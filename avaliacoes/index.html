@@ -79,6 +79,7 @@
           <option value="AGUA VERDE">Água Verde</option>
           <option value="SÃO BRAZ">São Braz</option>
           <option value="AHU">Ahú</option>
+          <option value="BOQUEIRAO" data-so-salao="1">Boqueirão</option>
         </select>
       </label>
       <label>Dia
@@ -104,7 +105,7 @@ const MODO = new URLSearchParams(location.search).get('modo') === 'salao' ? 'sal
 const TELA = MODO === 'salao' ? 'avalsalao' : 'avaldel';
 document.getElementById('titulo').textContent = MODO === 'salao'
   ? 'Avaliações do dia · Salão (Google)' : 'Avaliações do dia · Delivery (iFood e Site)';
-const NOME_UN = { 'AGUA VERDE': 'Água Verde', 'AHU': 'Ahú', 'SÃO BRAZ': 'São Braz' };
+const NOME_UN = { 'AGUA VERDE': 'Água Verde', 'AHU': 'Ahú', 'SÃO BRAZ': 'São Braz', 'BOQUEIRAO': 'Boqueirão' };
 const un = (u) => NOME_UN[u] || u || '—';
 const esc = trEscH;
 const TZ = { timeZone: 'America/Sao_Paulo' };
@@ -129,7 +130,9 @@ function exigirLogin(recado) {
 }
 
 // ------------------------------------------------ loja única (casca)
-const LOJAS_SUPORTADAS = ['AGUA VERDE', 'SÃO BRAZ', 'AHU'];
+// 28/11/2026: Boqueirão só no Google (salão), só leitura; o robô de respostas não responde por ele.
+if (MODO !== 'salao') { const o = document.querySelector('#fUnidade option[data-so-salao]'); if (o) o.remove(); }
+const LOJAS_SUPORTADAS = MODO === 'salao' ? ['AGUA VERDE', 'SÃO BRAZ', 'AHU', 'BOQUEIRAO'] : ['AGUA VERDE', 'SÃO BRAZ', 'AHU'];
 let SINCRONIZANDO = false, LOJA_FORA = false;
 function aplicarLojaDaCasca(loja) {
   const sel = document.getElementById('fUnidade');

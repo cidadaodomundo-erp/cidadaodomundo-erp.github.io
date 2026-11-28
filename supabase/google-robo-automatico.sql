@@ -4,3 +4,5 @@
 -- google_fila_confirmar(p_chave, p_itens): marca cada resposta como publicada ou falhou.
 -- Aplicado no banco como migração "google_robo_respostas_automatico". A chave nunca fica aqui: no banco só o hash dela.
 -- Modelos por estrelas: 5 (com e sem texto), 4, 3, 1-2 (com e sem texto). Ver a migração para os textos.
+-- 28/11/2026 (migração google_boqueirao_so_tela): Boqueirão entra só na tela do Google (leitura).
+-- O robô continua só com Água Verde, São Braz e Ahú. "Sem resposta" conta só o que o Google mandou na última hora.
