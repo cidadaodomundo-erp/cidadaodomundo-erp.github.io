@@ -56,5 +56,6 @@
     }
   ],
   "_som": "som: true liga a música da central (Escritório 1) nesta TV; false desliga. Hoje só o totem toca a música; cozinhas terão outros sons.",
-  "som_central": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true"
+  "som_central": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true",
+  "recarregar": 1
 }
