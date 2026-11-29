@@ -24,19 +24,21 @@
   ul.check { list-style:none; text-align:left; font-size:6vh; line-height:1.6; }
   ul.check li::before { content:"☐  "; color:var(--amarelo); }
   .rodape { position:absolute; bottom:3vh; right:3vw; font-size:2.4vh; color:#7d858c; }
+  #vid, #pag { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; display:none; }
+  #vid { object-fit:contain; }
   #aviso { position:absolute; top:2vh; left:2vw; font-size:2.4vh; color:#7d858c; }
 </style>
 </head>
 <body>
 <div id="palco"></div>
+<video id="vid" autoplay muted playsinline preload="auto"></video>
+<iframe id="pag" allow="autoplay; fullscreen"></iframe>
 <div class="faixa"></div>
 <div class="rodape" id="rodape"></div>
 <div id="aviso"></div>
 <script>
 const params = new URLSearchParams(location.search);
 const CODIGO = params.get('tv') || 'totem';
-// 28/11/2026 (Fábio): o totem passa os mesmos vídeos do Escritório 1, neste mesmo endereço.
-if (CODIGO === 'totem') location.replace('totem.html');
 const LOGO = '../logo.png';
 let prog = null, fila = [], i = 0, timer = null;
 
@@ -56,18 +58,74 @@ const TELAS = {
 function hora(d){ return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+// 29/11/2026 (Fábio): a central escolhe o que passa em cada TV, ou em todas ao mesmo tempo.
+// Em programacao.json: "fontes" (o que pode passar), cada TV tem "fonte", e "todas" manda uma fonte para todas as TVs
+// (menos as de "exceto"). Tipos de fonte: "telas" (avisos), "videos" (lista de mp4, guardada na caixinha) e
+// "pagina" (um endereço inteiro, ex.: a transmissão do Escritório 1 com jogo/Premiere). "som" liga a música da central.
+let fonteAtual = null, versao = null, somFrame = null;
+
+function escolherFonte(p, tv){
+  const t = p.todas;
+  if (t && t.fonte && !(t.exceto || []).includes(CODIGO) && p.fontes && p.fontes[t.fonte]) return t.fonte;
+  return (tv && tv.fonte && p.fontes && p.fontes[tv.fonte]) ? tv.fonte : 'telas';
+}
+
 async function carregar(){
   try {
     const r = await fetch('programacao.json?t=' + Date.now(), {cache:'no-store'});
     const novo = await r.json();
+    if (versao !== null && novo.recarregar !== versao) { location.reload(); return; }
+    versao = novo.recarregar;
     const tv = novo.tvs.find(t => t.codigo === CODIGO);
     document.getElementById('aviso').textContent = tv ? '' : 'TV "' + CODIGO + '" não está na central';
-    const novaFila = (tv ? tv.telas : ['marca']).filter(n => TELAS[n]);
-    const mudou = JSON.stringify(novaFila) !== JSON.stringify(fila) || !prog;
-    prog = novo; fila = novaFila;
     document.getElementById('rodape').textContent = tv ? tv.nome : CODIGO;
-    if (mudou) { i = 0; mostrar(); }
-  } catch(e) { document.getElementById('aviso').textContent = 'sem internet, mostrando a última programação'; if (!prog) { prog = {}; fila = ['marca']; mostrar(); } }
+    const idFonte = escolherFonte(novo, tv);
+    const fonte = (novo.fontes && novo.fontes[idFonte]) || {tipo:'telas'};
+    const chave = idFonte + JSON.stringify(fonte) + JSON.stringify(tv ? tv.telas : []);
+    const novaFila = (tv ? (tv.telas || []) : ['marca']).filter(n => TELAS[n]);
+    const mudouFila = JSON.stringify(novaFila) !== JSON.stringify(fila) || !prog;
+    prog = novo; fila = novaFila.length ? novaFila : ['marca'];
+    if (chave !== fonteAtual) { fonteAtual = chave; ligarFonte(fonte); }
+    else if (fonte.tipo === 'telas' && mudouFila) { i = 0; mostrar(); }
+    som(!!(tv && tv.som && novo.som_central && fonte.tipo !== 'pagina'), novo.som_central);
+  } catch(e) { document.getElementById('aviso').textContent = 'sem internet, mostrando a última programação'; if (!prog) { prog = {}; fila = ['marca']; fonteAtual = 'telas'; ligarFonte({tipo:'telas'}); } }
+}
+
+function som(ligar, url){
+  if (ligar && !somFrame) {
+    somFrame = document.createElement('iframe'); somFrame.allow = 'autoplay';
+    somFrame.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;border:0;pointer-events:none';
+    somFrame.src = url; document.body.appendChild(somFrame);
+  } else if (!ligar && somFrame) { somFrame.remove(); somFrame = null; }
+}
+
+// ---- vídeos: toca em repetição e guarda cada arquivo na caixinha para não travar ----
+const vid = document.getElementById('vid'), pag = document.getElementById('pag');
+let lista = [], vi = 0, local = {};
+function guardar(url){
+  if (!('caches' in window)) return Promise.resolve();
+  return caches.open('cdm-tv-videos-v1').then(c => c.match(url).then(r => r ? r.blob() :
+    fetch(url, {cache:'no-store'}).then(resp => { if (!resp.ok) throw 0; return c.put(url, resp.clone()).then(() => resp.blob()); })))
+    .then(b => { if (b && b.size > 100000) local[url] = URL.createObjectURL(b); }).catch(() => {});
+}
+function tocaVideo(){ if (!lista.length) return; const u = lista[vi % lista.length]; vid.src = local[u] || u; vid.play().catch(() => {}); }
+vid.addEventListener('ended', () => { vi++; tocaVideo(); });
+vid.addEventListener('error', () => { const u = lista[vi % lista.length]; if (u && local[u] && vid.src === local[u]) delete local[u]; setTimeout(() => { vi++; tocaVideo(); }, 3000); });
+setInterval(() => { if (vid.style.display === 'block' && vid.paused) vid.play().catch(() => {}); }, 30000);
+
+function ligarFonte(f){
+  clearTimeout(timer);
+  document.getElementById('palco').innerHTML = '';
+  vid.style.display = pag.style.display = 'none'; vid.pause(); vid.removeAttribute('src');
+  if (pag.src) pag.src = 'about:blank';
+  const marca = document.querySelector('.faixa'), rod = document.getElementById('rodape');
+  marca.style.display = rod.style.display = (f.tipo === 'telas') ? '' : 'none';
+  if (f.tipo === 'videos') {
+    lista = f.videos || []; vi = 0; vid.style.display = 'block'; tocaVideo();
+    lista.reduce((p, u) => p.then(() => guardar(u)), Promise.resolve());
+  } else if (f.tipo === 'pagina') {
+    pag.src = f.url; pag.style.display = 'block';
+  } else { i = 0; mostrar(); }
 }
 
 function mostrar(){
