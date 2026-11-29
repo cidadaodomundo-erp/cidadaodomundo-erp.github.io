@@ -39,7 +39,9 @@ fetch('programacao.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()
     c.querySelector('iframe').src = url;
     c.querySelector('b').textContent = t.nome;
     c.querySelector('.loja').textContent = 'Loja: ' + t.loja;
-    c.querySelector('.telas').textContent = 'Telas: ' + t.telas.join(', ') + ' · Música: ' + (t.som ? 'ligada' : 'desligada');
+    const todas = p.todas && p.todas.fonte && !(p.todas.exceto || []).includes(t.codigo) ? p.todas.fonte : null;
+    const f = (p.fontes || {})[todas || t.fonte] || {nome:'Telas de aviso'};
+    c.querySelector('.telas').textContent = 'Passando: ' + f.nome + (todas ? ' (em todas as TVs)' : '') + (f.tipo === 'telas' ? ' — ' + t.telas.join(', ') : '') + ' · Música: ' + (t.som ? 'ligada' : 'desligada');
     c.querySelector('.end').textContent = url.replace(/^https?:\/\//, '');
     g.appendChild(c);
   });
