@@ -39,7 +39,7 @@ fetch('programacao.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()
     c.querySelector('iframe').src = url;
     c.querySelector('b').textContent = t.nome;
     c.querySelector('.loja').textContent = 'Loja: ' + t.loja;
-    c.querySelector('.telas').textContent = 'Telas: ' + t.telas.join(', ');
+    c.querySelector('.telas').textContent = 'Telas: ' + t.telas.join(', ') + ' · Música: ' + (t.som ? 'ligada' : 'desligada');
     c.querySelector('.end').textContent = url.replace(/^https?:\/\//, '');
     g.appendChild(c);
   });

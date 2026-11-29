@@ -6,12 +6,11 @@
     {
       "codigo": "totem",
       "nome": "Totem do autoatendimento",
-      "loja": "a definir",
+      "loja": "Água Verde",
       "telas": [
-        "boas-vindas",
-        "como-pedir",
-        "marca"
-      ]
+        "videos do Escritório 1"
+      ],
+      "som": true
     },
     {
       "codigo": "sb",
@@ -21,7 +20,8 @@
         "relogio",
         "sacola",
         "recado"
-      ]
+      ],
+      "som": false
     },
     {
       "codigo": "av",
@@ -31,7 +31,8 @@
         "relogio",
         "sacola",
         "recado"
-      ]
+      ],
+      "som": false
     },
     {
       "codigo": "r4",
@@ -40,7 +41,8 @@
       "telas": [
         "marca",
         "relogio"
-      ]
+      ],
+      "som": false
     },
     {
       "codigo": "r5",
@@ -49,7 +51,10 @@
       "telas": [
         "marca",
         "relogio"
-      ]
+      ],
+      "som": false
     }
-  ]
+  ],
+  "_som": "som: true liga a música da central (Escritório 1) nesta TV; false desliga. Hoje só o totem toca a música; cozinhas terão outros sons.",
+  "som_central": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true"
 }
