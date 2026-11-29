@@ -63,6 +63,17 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt
 // (menos as de "exceto"). Tipos de fonte: "telas" (avisos), "videos" (lista de mp4, guardada na caixinha) e
 // "pagina" (um endereço inteiro, ex.: a transmissão do Escritório 1 com jogo/Premiere). "som" liga a música da central.
 let fonteAtual = null, versao = null, somFrame = null;
+// A programação mora no banco do ERP (tabela tv_central, mexida pelo painel da Central das TVs).
+// Se o banco não responder, vale o arquivo programacao.json.
+const ERP = 'https://rtmgzsikwglsvpopbfbw.supabase.co', ERP_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+async function lerProgramacao(){
+  try {
+    const r = await fetch(ERP + '/rest/v1/tv_central?id=eq.1&select=programacao', {cache:'no-store', headers:{apikey:ERP_ANON, Authorization:'Bearer ' + ERP_ANON}});
+    if (r.ok) { const l = await r.json(); if (l[0] && l[0].programacao && l[0].programacao.tvs) return l[0].programacao; }
+  } catch(e) {}
+  const r2 = await fetch('programacao.json?t=' + Date.now(), {cache:'no-store'});
+  return r2.json();
+}
 
 function escolherFonte(p, tv){
   const t = p.todas;
@@ -72,8 +83,7 @@ function escolherFonte(p, tv){
 
 async function carregar(){
   try {
-    const r = await fetch('programacao.json?t=' + Date.now(), {cache:'no-store'});
-    const novo = await r.json();
+    const novo = await lerProgramacao();
     if (versao !== null && novo.recarregar !== versao) { location.reload(); return; }
     versao = novo.recarregar;
     const tv = novo.tvs.find(t => t.codigo === CODIGO);

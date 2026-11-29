@@ -24,6 +24,16 @@
   .tvs-end { margin-top:8px; font-size:14px; color:var(--amber-2); word-break:break-all; }
   .tvs-sub { color:var(--tx-3); margin:4px 0 0; }
   .tvs-card:hover, .tvs-card:focus-visible { border-color:var(--amber-2); }
+  .tvs-ctrl { border-top:1px solid var(--line); padding:10px 14px; display:grid; gap:8px; font-size:14px; }
+  .tvs-ctrl label { display:flex; align-items:center; gap:8px; color:var(--tx-3); }
+  .tvs-ctrl select { flex:1; min-width:0; padding:6px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:inherit; font:inherit; }
+  .tvs-painel { margin-top:16px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; gap:10px; }
+  .tvs-painel[hidden] { display:none; }
+  .tvs-painel h2 { margin:0; font-size:17px; }
+  .tvs-painel .linha { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .tvs-painel select { padding:6px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:inherit; font:inherit; }
+  .tvs-btn { padding:8px 14px; border-radius:8px; border:1px solid var(--amber-2); background:transparent; color:var(--amber-2); font:inherit; font-weight:700; cursor:pointer; }
+  .tvs-status { color:var(--tx-3); font-size:14px; }
   .tvs-card .vivo { display:inline-block; margin-top:8px; font-size:13px; font-weight:700; color:#3fb950; }
 </style>
 </head>
@@ -31,7 +41,12 @@
 <div class="main-content">
   <div class="wrap">
     <h1>Central das TVs</h1>
-    <p class="tvs-sub">O que cada caixinha está mostrando agora. Para mudar, é só pedir no chat. Cada TV abre o endereço amarelo no app Fully Kiosk.</p>
+    <p class="tvs-sub">O que cada caixinha está mostrando agora. Escolha aqui o que passa em cada TV: a TV troca sozinha em até 2 minutos. Cada TV abre o endereço amarelo no app Fully Kiosk.</p>
+    <div class="tvs-painel" id="tvsPainel" hidden>
+      <h2>Passar em todas as TVs ao mesmo tempo</h2>
+      <div class="linha"><select id="tvsTodas"></select><span class="tvs-status">Marque nas TVs abaixo as que ficam de fora.</span></div>
+      <div class="linha"><button class="tvs-btn" id="tvsSalvar">Salvar e mandar para as TVs</button><button class="tvs-btn" id="tvsRecarregar">Recarregar todas as TVs</button><span class="tvs-status" id="tvsStatus"></span></div>
+    </div>
     <div class="tvs-grade" id="tvsGrade"></div>
   </div>
 </div>
@@ -39,22 +54,82 @@
 <script>
 (function(){
   const BASE = new URL('../tv/', location.href).href;
-  fetch(BASE + 'programacao.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()).then(p => {
-    const g = document.getElementById('tvsGrade');
-    p.tvs.forEach(t => {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let prog = null, ehDono = false;
+  const st = m => { document.getElementById('tvsStatus').textContent = m; };
+
+  async function ler(){
+    try {
+      const r = await fetch(SUPABASE_URL + '/rest/v1/tv_central?id=eq.1&select=programacao,atualizado_em,atualizado_por', {headers: rmbHeaders(), cache:'no-store'});
+      if (r.ok) { const l = await r.json(); if (l[0]) return {p: l[0].programacao, banco: true, quando: l[0].atualizado_em, quem: l[0].atualizado_por}; }
+    } catch(e) {}
+    const r2 = await fetch(BASE + 'programacao.json?t=' + Date.now(), {cache:'no-store'});
+    return {p: await r2.json(), banco: false};
+  }
+
+  async function souDono(){
+    if (!rmbSessao()) return false;
+    try {
+      const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/tr_meu_papel', {method:'POST', headers: rmbHeaders(), body:'{}'});
+      if (r.status === 401 && await rmbRenovar()) return souDono();
+      return r.ok && (await r.json()) === 'DONO';
+    } catch(e) { return false; }
+  }
+
+  function fonteDe(t){ const a = prog.todas; return (a && a.fonte && !(a.exceto || []).includes(t.codigo)) ? a.fonte : t.fonte; }
+
+  function desenhar(){
+    const g = document.getElementById('tvsGrade'); g.innerHTML = '';
+    const fontes = prog.fontes || {};
+    const opcoes = sel => Object.keys(fontes).map(k => '<option value="' + esc(k) + '"' + (k === sel ? ' selected' : '') + '>' + esc(fontes[k].nome) + '</option>').join('');
+    prog.tvs.forEach(t => {
       const url = BASE + 'tela.html?tv=' + t.codigo;
-      const c = document.createElement('a'); c.className = 'tvs-card'; c.href = url; c.target = '_blank'; c.rel = 'noopener'; c.title = 'Abrir esta TV ao vivo';
-      c.innerHTML = '<div class="tvs-prev"><iframe loading="lazy" title=""></iframe></div><div class="tvs-info"><b></b><div class="tvs-loja"></div><div class="tvs-telas"></div><div class="tvs-end"></div><span class="vivo">● Clique para ver ao vivo</span></div>';
+      const c = document.createElement('div'); c.className = 'tvs-card';
+      const f = fontes[fonteDe(t)] || {nome:'Telas de aviso'};
+      c.innerHTML = '<a class="tvs-prev" href="' + esc(url) + '" target="_blank" rel="noopener" title="Abrir esta TV ao vivo" style="display:block"><iframe loading="lazy" title=""></iframe></a>' +
+        '<div class="tvs-info"><b>' + esc(t.nome) + '</b><div class="tvs-loja">Loja: ' + esc(t.loja) + '</div>' +
+        '<div class="tvs-telas">Passando: ' + esc(f.nome) + (fonteDe(t) !== t.fonte ? ' (em todas as TVs)' : '') + ' · Música: ' + (t.som ? 'ligada' : 'desligada') + '</div>' +
+        '<div class="tvs-end">' + esc(url.replace(/^https?:\/\//, '')) + '</div><span class="vivo">● Clique na imagem para ver ao vivo</span></div>' +
+        (ehDono ? '<div class="tvs-ctrl"><label>Passa: <select data-k="fonte">' + opcoes(t.fonte) + '</select></label>' +
+          '<label><input type="checkbox" data-k="som"' + (t.som ? ' checked' : '') + '> Música da central</label>' +
+          '<label><input type="checkbox" data-k="exceto"' + ((prog.todas && (prog.todas.exceto || []).includes(t.codigo)) ? ' checked' : '') + '> Fica de fora do "todas as TVs"</label></div>' : '');
       c.querySelector('iframe').src = url;
-      c.querySelector('b').textContent = t.nome;
-      c.querySelector('.tvs-loja').textContent = 'Loja: ' + t.loja;
-      c.querySelector('.tvs-telas').textContent = 'Telas: ' + t.telas.join(', ');
-      c.querySelector('.tvs-end').textContent = url.replace(/^https?:\/\//, '');
+      c.querySelectorAll('[data-k]').forEach(el => el.addEventListener('change', () => {
+        const k = el.dataset.k;
+        if (k === 'fonte') t.fonte = el.value;
+        else if (k === 'som') t.som = el.checked;
+        else { const ex = new Set(prog.todas.exceto || []); el.checked ? ex.add(t.codigo) : ex.delete(t.codigo); prog.todas.exceto = [...ex]; }
+        st('Mudança ainda não salva.');
+      }));
       g.appendChild(c);
     });
+    const td = document.getElementById('tvsTodas');
+    td.innerHTML = '<option value="">Cada TV passa a sua (desligado)</option>' + opcoes((prog.todas && prog.todas.fonte) || '');
     const ajustar = () => document.querySelectorAll('.tvs-prev').forEach(d => d.querySelector('iframe').style.transform = 'scale(' + d.clientWidth / 1280 + ')');
     ajustar(); addEventListener('resize', ajustar);
-  });
+  }
+
+  async function salvar(){
+    st('Salvando…');
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/tv_central_gravar', {method:'POST', headers: rmbHeaders(), body: JSON.stringify({p_programacao: prog})});
+    if (r.status === 401 && await rmbRenovar()) return salvar();
+    if (!r.ok) { st('Não salvou (' + r.status + '). Tente de novo ou peça no chat.'); return; }
+    st('Salvo. As TVs trocam em até 2 minutos.'); desenhar();
+  }
+
+  (async () => {
+    const d = await ler(); prog = d.p; prog.todas = prog.todas || {fonte:null, exceto:[]};
+    ehDono = d.banco && await souDono();
+    document.getElementById('tvsPainel').hidden = !ehDono;
+    if (!d.banco) document.querySelector('.tvs-sub').textContent += ' (Os botões aparecem aqui assim que o painel for liberado no banco.)';
+    desenhar();
+    if (ehDono) {
+      document.getElementById('tvsTodas').addEventListener('change', e => { prog.todas.fonte = e.target.value || null; st('Mudança ainda não salva.'); });
+      document.getElementById('tvsSalvar').addEventListener('click', salvar);
+      document.getElementById('tvsRecarregar').addEventListener('click', () => { prog.recarregar = (prog.recarregar || 0) + 1; salvar(); });
+      if (d.quando) st('Última mudança: ' + new Date(d.quando).toLocaleString('pt-BR') + (d.quem ? ' por ' + d.quem.split('@')[0] : '') + '.');
+    }
+  })();
 })();
 </script>
 </body>
