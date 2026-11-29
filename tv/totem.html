@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>TV do Autoatendimento · Cidadão do Mundo</title>
+<!-- 28/11/2026: TV do totem igual ao Escritório 1 (C:\CDM\tv\index.html): vídeo do salão + vídeo passo a passo, em repetição.
+     Vídeos no armazenamento público "tv" do ERP. Sem placar por enquanto (ele entra depois, lendo do ERP). -->
+<style>
+  html,body{margin:0;height:100%;background:#000 url(../logo.png) center/30% no-repeat;overflow:hidden;cursor:none}
+  video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent}
+</style>
+</head>
+<body>
+<video id="vid" autoplay muted playsinline></video>
+<script>
+(function(){
+  var BASE = 'https://rtmgzsikwglsvpopbfbw.supabase.co/storage/v1/object/public/tv/';
+  var LISTA = ['autoatend-salao.mp4', 'autoatend-passo-a-passo.mp4'];
+  var vi = 0, v = document.getElementById('vid');
+  function toca(){ v.src = BASE + LISTA[vi]; v.play().catch(function(){}); }
+  function proximo(){ vi = (vi + 1) % LISTA.length; toca(); }
+  v.addEventListener('ended', proximo);
+  v.addEventListener('error', function(){ setTimeout(proximo, 5000); });
+  setInterval(function(){ if (v.paused) { v.play().catch(function(){}); } }, 30000);
+  setTimeout(function(){ location.reload(); }, 6 * 3600 * 1000);
+  toca();
+})();
+</script>
+</body>
+</html>

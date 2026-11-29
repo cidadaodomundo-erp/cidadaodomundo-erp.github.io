@@ -35,6 +35,8 @@
 <script>
 const params = new URLSearchParams(location.search);
 const CODIGO = params.get('tv') || 'totem';
+// 28/11/2026 (Fábio): o totem passa os mesmos vídeos do Escritório 1, neste mesmo endereço.
+if (CODIGO === 'totem') location.replace('totem.html');
 const LOGO = '../logo.png';
 let prog = null, fila = [], i = 0, timer = null;
 
