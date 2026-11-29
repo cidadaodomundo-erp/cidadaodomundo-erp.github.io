@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>KDS das cozinhas · Cidadão do Mundo</title>
+<meta name="theme-color" content="#111110">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<!-- KDS DAS COZINHAS · ÁGUA VERDE (29/11/2026). Pedidos do iFood lidos na nuvem do ERP (supabase/kds-cozinhas.sql).
+     Duas colunas: Cozinha do Burger e Cozinha da Comida; cada uma mostra só o que é dela.
+     SACOLA: bebida, molho e sobremesa (inclusive de dentro do combo). PRONTO só libera depois da sacola marcada.
+     Sem forma de pagamento, sem valor e sem dado do cliente. Tablet de uma cozinha só: ?cozinha=burger ou ?cozinha=comida. -->
+<script>
+  const NA_CASCA = window.parent !== window;
+  if (NA_CASCA) document.documentElement.classList.add('na-casca');
+  function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
+</script>
+<style>
+  :root { --bg:#121212; --card:#232323; --tx:#f2f2f2; --tx2:#b5b5b5; --azul:#3b82f6; --amarelo:#eab308; --verm:#dc2626;
+          --sacola:#0e4a6e; --sacola-tx:#7dd3fc; --verde:#16a34a; --burger:#7a3d00; --comida:#14532d; --ouro:#facc15; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--tx); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; justify-content:space-between; padding:10px 16px;
+           border-bottom:1px solid #333; background:#1b1b1b; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:22px; }
+  header .info { font-size:13px; color:var(--tx2); }
+  #alerta { display:none; margin:10px 16px 0; padding:10px 14px; border-radius:8px; background:#5b1010; color:#fff; font-weight:700; font-size:15px; }
+  #alerta.teste { background:#4a3b00; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:12px 16px 80px; }
+  main.uma { grid-template-columns:1fr; }
+  .coluna { background:#1a1a1a; border-radius:10px; padding:10px; min-width:0; }
+  .coluna h2 { margin:0 0 10px; padding:10px 12px; border-radius:8px; font-size:20px; letter-spacing:.3px; }
+  .coluna.burger h2 { background:var(--burger); } .coluna.comida h2 { background:var(--comida); }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; align-items:start; }
+  .vazio { color:var(--tx2); padding:14px; font-size:15px; }
+  .card { background:var(--card); border-radius:8px; border-top:8px solid var(--azul); padding:10px 12px 12px; }
+  .card.c2 { border-top-color:var(--amarelo); } .card.c3 { border-top-color:var(--verm); }
+  .topo { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .num { font-size:24px; font-weight:800; }
+  .min { font-size:22px; font-weight:800; color:var(--amarelo); white-space:nowrap; }
+  .loja { font-size:12px; color:var(--tx2); margin-top:1px; }
+  .div { display:inline-block; margin:6px 0 2px; background:#7f1d1d; color:#fecaca; font-size:13px; padding:3px 8px; border-radius:4px; }
+  .item { margin:8px 0 0; font-size:19px; font-weight:700; line-height:1.25; }
+  .item .de { display:block; font-size:12.5px; font-weight:400; color:var(--tx2); }
+  .ex { margin:3px 0 0 14px; font-size:16px; color:var(--tx2); }
+  .ex.pago { display:inline-block; margin-left:14px; background:var(--ouro); color:#111; font-weight:800; padding:2px 8px; border-radius:4px; }
+  .obs { margin:4px 0 0 14px; font-size:16px; color:var(--ouro); font-weight:700; }
+  .sacola { margin-top:10px; background:var(--sacola); border-radius:6px; padding:8px 10px; }
+  .sacola .t { font-size:13px; font-weight:800; color:var(--sacola-tx); letter-spacing:.5px; }
+  .sacola button { display:flex; gap:8px; align-items:flex-start; width:100%; text-align:left; background:none; border:0; color:#fff;
+                   font:inherit; font-size:17px; padding:6px 0; cursor:pointer; }
+  .sacola button .cx { font-size:20px; line-height:1; }
+  .sacola button.ok { color:#9ae6b4; text-decoration:line-through; }
+  .sacola .junta { font-size:16px; padding:4px 0; }
+  .pronto { margin-top:10px; width:100%; padding:12px; border:0; border-radius:6px; font:inherit; font-size:17px; font-weight:800;
+            background:var(--verde); color:#fff; cursor:pointer; }
+  .pronto:disabled { background:#444; color:#999; cursor:not-allowed; }
+  #desfazer { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); display:none; gap:12px; align-items:center;
+              background:#333; padding:10px 14px; border-radius:8px; font-size:15px; z-index:9; }
+  #desfazer button { font:inherit; font-weight:800; background:#555; color:#fff; border:0; border-radius:6px; padding:8px 12px; cursor:pointer; }
+  footer { position:fixed; bottom:0; left:0; right:0; background:#1b1b1b; border-top:1px solid #333; padding:6px 16px; font-size:12.5px; color:var(--tx2); }
+  @media (max-width: 760px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titulo">KDS · Água Verde</h1>
+  <div class="info" id="info">carregando…</div>
+</header>
+<div id="alerta" role="alert"></div>
+<main id="main"></main>
+<div id="desfazer" role="status"><span id="desfazerTxt"></span><button type="button" id="desfazerBt">Desfazer</button></div>
+<footer>Amarelo = adicional que o cliente pagou. Azul = SACOLA (bebida, molho e sobremesa, inclusive de dentro do combo). PRONTO só libera depois da sacola marcada. Cor do topo: azul até 5 min, amarelo até 10, vermelho acima.</footer>
+
+<script src="../nucleo/nucleo.js?v=20261122d"></script>
+<script>
+function exigirLogin(recado) {
+  localStorage.removeItem('rmbSessao');
+  if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: recado || '' }); return; }
+  location.href = '../sistema.html';
+}
+
+const PARAM = new URLSearchParams(location.search).get('cozinha');
+const COZINHAS = PARAM === 'burger' ? ['burger'] : PARAM === 'comida' ? ['comida'] : ['burger', 'comida'];
+const NOME = { burger: 'COZINHA DO BURGER', comida: 'COZINHA DA COMIDA' };
+let DADO = null;
+const LOCAL = new Map();            // marcações feitas aqui e ainda não confirmadas pelo banco
+let ULTIMO_PRONTO = null, T_DESF = null;
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const qtd = (q) => (Number(q) || 1) + 'x ';
+
+function marcado(p, chave) {
+  const k = p.id + '|' + chave;
+  if (LOCAL.has(k)) return LOCAL.get(k);
+  return !!(p.marcas && p.marcas[chave]);
+}
+function temBurger(p) { return (p.linhas || []).some((l) => l.cz === 'burger'); }
+function temComida(p) { return (p.linhas || []).some((l) => l.cz === 'comida'); }
+function donoDaSacola(p) { return temBurger(p) ? 'burger' : 'comida'; }
+
+function cartao(p, cz) {
+  const linhas = (p.linhas || []).filter((l) => l.cz === cz);
+  const sacola = (p.linhas || []).filter((l) => l.cz === 'sacola');
+  const dividido = temBurger(p) && temComida(p);
+  const minutos = Math.max(0, Math.floor((Date.now() - new Date(p.criado_em).getTime()) / 60000));
+  const cor = minutos > 10 ? 'c3' : minutos > 5 ? 'c2' : '';
+  let h = `<div class="card ${cor}"><div class="topo"><span class="num">#${esc(p.num)}</span><span class="min">${minutos} min</span></div>`;
+  h += `<div class="loja">${esc(p.loja)}</div>`;
+  if (dividido) h += `<div class="div">PEDIDO DIVIDIDO · ${cz === 'burger' ? 'a outra parte sai da Comida' : 'a outra parte sai do Burger'}</div>`;
+  for (const l of linhas) {
+    h += `<div class="item">${qtd(l.q)}${esc(l.nome)}${l.de ? `<span class="de">${esc(l.de)}</span>` : ''}</div>`;
+    for (const e of (l.extras || [])) {
+      if (e.t === 'adicional') { if (e.pago) h += '<div><span class="ex pago">ADICIONAL PAGO</span></div>'; continue; }
+      h += e.pago ? `<div><span class="ex pago">+ ${esc(e.t)}</span></div>` : `<div class="ex">+ ${esc(e.t)}</div>`;
+    }
+    if (l.obs) h += `<div class="obs">OBS: ${esc(l.obs)}</div>`;
+  }
+  let falta = 0;
+  if (donoDaSacola(p) === cz) {
+    if (sacola.length) {
+      h += '<div class="sacola"><div class="t">SACOLA</div>';
+      for (const l of sacola) {
+        const ok = marcado(p, l.k);
+        if (!ok) falta++;
+        h += `<button type="button" class="${ok ? 'ok' : ''}" data-id="${esc(p.id)}" data-k="${esc(l.k)}" aria-pressed="${ok}">` +
+             `<span class="cx">${ok ? '☑' : '☐'}</span><span>${qtd(l.q)}${esc(l.nome)}${l.de === 'veio no combo' ? ' (veio no combo)' : ''}</span></button>`;
+      }
+      h += '</div>';
+    }
+  } else if (dividido) {
+    h += '<div class="sacola"><div class="t">SACOLA</div><div class="junta">Junta com a parte do Burger</div></div>';
+  }
+  h += `<button type="button" class="pronto" data-pronto="${esc(p.id)}" data-cz="${cz}" ${falta ? 'disabled' : ''}>${falta ? 'PRONTO (marque a sacola)' : 'PRONTO'}</button>`;
+  return h + '</div>';
+}
+
+function desenhar() {
+  const main = document.getElementById('main');
+  main.classList.toggle('uma', COZINHAS.length === 1);
+  const peds = (DADO && DADO.pedidos) || [];
+  let h = '';
+  for (const cz of COZINHAS) {
+    const meus = peds.filter((p) => (p.linhas || []).some((l) => l.cz === cz) && !marcado(p, 'pronto:' + cz));
+    h += `<section class="coluna ${cz}"><h2>${NOME[cz]} · ${meus.length}</h2><div class="grade">` +
+         (meus.length ? meus.map((p) => cartao(p, cz)).join('') : '<div class="vazio">Nenhum pedido na fila.</div>') + '</div></section>';
+  }
+  main.innerHTML = h;
+}
+
+function avisoRobo() {
+  const el = document.getElementById('alerta');
+  const r = DADO && DADO.robo;
+  const teste = ((DADO && DADO.pedidos) || []).some((p) => p.situacao === 'TESTE');
+  let txt = '';
+  if (!r || !r.ultimo_sinal) txt = 'O leitor de pedidos do iFood ainda está DESLIGADO: pedidos novos não aparecem aqui.';
+  else if (Date.now() - new Date(r.ultimo_sinal).getTime() > 2 * 60000) txt = 'O leitor de pedidos do iFood parou há ' + Math.round((Date.now() - new Date(r.ultimo_sinal).getTime()) / 60000) + ' min: pedidos novos podem não aparecer. Use a impressora.';
+  else if (r.status === 'falha') txt = 'O leitor de pedidos avisou um problema: ' + (r.texto || '') + '. Use a impressora.';
+  if (teste) txt = (txt ? txt + ' ' : '') + 'Pedidos marcados como TESTE são de hoje, carregados só para conferir a tela.';
+  el.textContent = txt;
+  el.style.display = txt ? 'block' : 'none';
+  el.classList.toggle('teste', !!teste && !(r && r.status === 'falha'));
+}
+
+async function carregar() {
+  const r = await trRpcSeguro('kds_tela', {});
+  if (r.status === 401) { exigirLogin('Entre para ver o KDS.'); return; }
+  if (!r.ok) {
+    let msg = ''; try { msg = ((await r.json()) || {}).message || ''; } catch (e) {}
+    document.getElementById('info').textContent = /sem acesso/.test(msg) ? 'Seu usuário não tem acesso ao KDS.' : 'Sem conexão com o banco. Tentando de novo…';
+    return;
+  }
+  DADO = await r.json();
+  for (const [k, v] of LOCAL) {   // o banco já confirmou? então solta a marcação local
+    const [id, chave] = k.split('|');
+    const p = (DADO.pedidos || []).find((x) => String(x.id) === id);
+    if (!p || !!(p.marcas && p.marcas[chave]) === v) LOCAL.delete(k);
+  }
+  document.getElementById('info').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  avisoRobo();
+  desenhar();
+}
+
+async function marcar(id, chave, valor) {
+  LOCAL.set(id + '|' + chave, valor);
+  desenhar();
+  const r = await trRpcSeguro('kds_marcar', { p_id: id, p_chave: chave, p_marcado: valor });
+  if (!r.ok) {
+    LOCAL.delete(id + '|' + chave);
+    let msg = ''; try { msg = ((await r.json()) || {}).message || ''; } catch (e) {}
+    const el = document.getElementById('alerta');
+    el.textContent = 'Não gravou: ' + (msg || 'sem conexão') + '. Tente de novo.';
+    el.style.display = 'block';
+    desenhar();
+    return false;
+  }
+  return true;
+}
+
+document.getElementById('main').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.k) {
+    const p = (DADO.pedidos || []).find((x) => String(x.id) === b.dataset.id);
+    if (p) marcar(p.id, b.dataset.k, !marcado(p, b.dataset.k));
+  } else if (b.dataset.pronto) {
+    const p = (DADO.pedidos || []).find((x) => String(x.id) === b.dataset.pronto);
+    if (!p) return;
+    const chave = 'pronto:' + b.dataset.cz;
+    if (await marcar(p.id, chave, true)) {
+      ULTIMO_PRONTO = { id: p.id, chave };
+      document.getElementById('desfazerTxt').textContent = '#' + p.num + ' saiu da fila.';
+      document.getElementById('desfazer').style.display = 'flex';
+      clearTimeout(T_DESF);
+      T_DESF = setTimeout(() => { document.getElementById('desfazer').style.display = 'none'; ULTIMO_PRONTO = null; }, 10000);
+    }
+  }
+});
+document.getElementById('desfazerBt').addEventListener('click', () => {
+  if (!ULTIMO_PRONTO) return;
+  marcar(ULTIMO_PRONTO.id, ULTIMO_PRONTO.chave, false);
+  ULTIMO_PRONTO = null;
+  document.getElementById('desfazer').style.display = 'none';
+});
+
+if (PARAM === 'burger' || PARAM === 'comida') document.getElementById('titulo').textContent = 'KDS · Água Verde · ' + (PARAM === 'burger' ? 'Burger' : 'Comida');
+if (!rmbSessao()) exigirLogin('Entre para ver o KDS.');
+else {
+  carregar();
+  setInterval(() => { if (document.visibilityState !== 'hidden') carregar(); }, 10000);
+  setInterval(desenhar, 30000);   // minutos do cartão andam mesmo sem pedido novo
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+}
+</script>
+</body>
+</html>
