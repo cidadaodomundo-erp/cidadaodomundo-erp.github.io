@@ -51,10 +51,13 @@
   toca();
 
   // Música da central (Escritório 1). Liga/desliga pelo campo "som" do totem em programacao.json (relido a cada 2 min).
-  var somFrame = null;
+  var somFrame = null, versao = null;
   function som(){
     fetch('programacao.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(p){
       var tv = (p.tvs || []).filter(function(t){ return t.codigo === 'totem'; })[0];
+      // "recarregar": mudar este número na central faz a caixinha recarregar a página em até 2 min.
+      if (versao !== null && p.recarregar !== versao) { location.reload(); return; }
+      versao = p.recarregar;
       var ligar = !!(tv && tv.som && p.som_central);
       if (ligar && !somFrame) {
         somFrame = document.createElement('iframe');
