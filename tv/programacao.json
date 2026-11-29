@@ -39,7 +39,8 @@
         "marca"
       ],
       "som": true,
-      "fonte": "videos-autoatendimento"
+      "fonte": "videos-autoatendimento",
+      "placar": "AGUA VERDE"
     },
     {
       "codigo": "sb",
@@ -87,5 +88,6 @@
       "som": false,
       "fonte": "telas"
     }
-  ]
+  ],
+  "_placar": "TV com 'placar' (nome da loja como no login, ex.: AGUA VERDE) mostra PREPARANDO / PRONTO na direita. A equipe marca em tvs/placar.html."
 }

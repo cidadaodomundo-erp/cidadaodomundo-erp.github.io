@@ -27,6 +27,21 @@
   #vid, #pag { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; display:none; }
   #vid { object-fit:contain; }
   #aviso { position:absolute; top:2vh; left:2vw; font-size:2.4vh; color:#7d858c; }
+  /* placar PREPARANDO / PRONTO (tabela tv_placar do ERP), na coluna da direita das TVs que têm "placar" */
+  #placar { display:none; position:absolute; top:0; right:0; bottom:0; width:30vw; background:#111; border-left:.4vw solid #222; grid-template-rows:auto 1fr auto 1.25fr; }
+  body.complacar #placar { display:grid; }
+  body.complacar #vid, body.complacar #pag, body.complacar #palco .tela, body.complacar .faixa { right:30vw; width:70vw; }
+  .cab { padding:1.1vw 1.4vw; font-size:2vw; font-weight:900; letter-spacing:.05em; color:#111; }
+  .cab.prep { background:var(--amarelo); } .cab.pron { background:#3fb950; }
+  .nums { padding:1vw; display:flex; flex-wrap:wrap; align-content:flex-start; gap:.8vw; overflow:hidden; }
+  .nums span { font-size:3.4vw; font-weight:900; padding:.2vw 1vw; border-radius:.6vw; background:#222; }
+  .pron-l span { font-size:4.6vw; background:#0f3d24; color:#fff; }
+  .vazio { color:#666; font-size:1.4vw; padding:.4vw; }
+  #chamada { position:absolute; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; flex-direction:column; text-align:center; z-index:5; }
+  #chamada.on { display:flex; }
+  #chamada .t { font-size:4vw; font-weight:900; color:#3fb950; letter-spacing:.1em; }
+  #chamada .n { font-size:20vw; font-weight:900; line-height:1; }
+  #chamada .s { font-size:2.4vw; color:#ddd; }
 </style>
 </head>
 <body>
@@ -36,6 +51,8 @@
 <div class="faixa"></div>
 <div class="rodape" id="rodape"></div>
 <div id="aviso"></div>
+<div id="placar"><div class="cab prep">PREPARANDO</div><div class="nums" id="lprep"></div><div class="cab pron">PRONTO · RETIRE</div><div class="nums pron-l" id="lpron"></div></div>
+<div id="chamada"><div class="t">PEDIDO PRONTO</div><div class="n" id="cnum"></div><div class="s">Retire no balcão</div></div>
 <script>
 const params = new URLSearchParams(location.search);
 const CODIGO = params.get('tv') || 'totem';
@@ -97,6 +114,7 @@ async function carregar(){
     prog = novo; fila = novaFila.length ? novaFila : ['marca'];
     if (chave !== fonteAtual) { fonteAtual = chave; ligarFonte(fonte); }
     else if (fonte.tipo === 'telas' && mudouFila) { i = 0; mostrar(); }
+    placarLoja = (tv && tv.placar) || null; lerPlacar();
     som(!!(tv && tv.som && novo.som_central && fonte.tipo !== 'pagina'), novo.som_central);
   } catch(e) { document.getElementById('aviso').textContent = 'sem internet, mostrando a última programação'; if (!prog) { prog = {}; fila = ['marca']; fonteAtual = 'telas'; ligarFonte({tipo:'telas'}); } }
 }
@@ -150,6 +168,44 @@ function mostrar(){
   i++;
   timer = setTimeout(mostrar, ((prog && prog.segundos_por_tela) || 15) * 1000);
 }
+
+// ---- placar PREPARANDO / PRONTO: a equipe marca na tela "Placar da TV" do portal; a TV lê a cada 5 segundos ----
+// Se o placar não responder (ou a TV não tiver "placar"), a coluna some e o vídeo ocupa a tela inteira.
+let placarLoja = null, jaVistos = null, chamadas = [], chamando = false;
+const $ = id => document.getElementById(id);
+function apito(){
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), t0 = ctx.currentTime + 0.05;
+    [[784,0],[659,0.42],[523,0.84]].forEach(n => [[1,0.32],[2.01,0.07],[3.02,0.03]].forEach(h => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = n[0] * h[0];
+      o.connect(g); g.connect(ctx.destination); const t = t0 + n[1];
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(h[1], t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      o.start(t); o.stop(t + 1.5);
+    }));
+    setTimeout(() => { try { ctx.close(); } catch(e) {} }, 3000);
+  } catch(e) {}
+}
+function proximaChamada(){
+  if (chamando || !chamadas.length) return;
+  chamando = true; $('cnum').textContent = chamadas.shift(); $('chamada').classList.add('on'); apito();
+  setTimeout(() => { $('chamada').classList.remove('on'); chamando = false; setTimeout(proximaChamada, 600); }, 8000);
+}
+async function lerPlacar(){
+  if (!placarLoja) { document.body.classList.remove('complacar'); jaVistos = null; return; }
+  try {
+    const r = await fetch(ERP + '/rest/v1/rpc/tv_placar_ler', {method:'POST', cache:'no-store',
+      headers:{apikey:ERP_ANON, Authorization:'Bearer ' + ERP_ANON, 'Content-Type':'application/json'}, body: JSON.stringify({p_loja: placarLoja})});
+    if (!r.ok) throw 0;
+    const l = await r.json(), prep = l.filter(x => x.status === 'preparando'), pron = l.filter(x => x.status === 'pronto');
+    const lista = a => a.length ? a.map(x => '<span>' + esc(x.numero) + '</span>').join('') : '<div class="vazio">—</div>';
+    $('lprep').innerHTML = lista(prep); $('lpron').innerHTML = lista(pron);
+    document.body.classList.add('complacar');
+    const vistos = {}; pron.forEach(x => { vistos[x.numero + '|' + x.desde] = x.numero; });
+    if (jaVistos) { Object.keys(vistos).forEach(k => { if (!jaVistos[k]) chamadas.push(vistos[k]); }); proximaChamada(); }
+    jaVistos = vistos;
+  } catch(e) { document.body.classList.remove('complacar'); }
+}
+setInterval(lerPlacar, 5000);
 
 setInterval(() => { const h = document.getElementById('hora'); if (h) h.textContent = hora(new Date()); }, 10000);
 setInterval(carregar, 120000);
