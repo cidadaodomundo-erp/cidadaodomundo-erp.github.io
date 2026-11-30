@@ -2304,8 +2304,8 @@ function cgEtapas(comp, empsFlash) {
     else if (ab) conf = { st: 'falta', txt: `${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` };
     const volta = (() => { const m = /^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})/.exec(String(S.robo_ultima_volta || '')); if (!m) return null;
       const y = new Date().getFullYear(); return new Date(`${y}-${m[2]}-${m[1]}T${m[3]}:${m[4]}:00-03:00`); })();
-    const robo = !volta ? { st: 'erro', txt: 'o robô não deu sinal de vida — o RH foi avisado' }
-      : (Date.now() - volta.getTime()) > 15 * 60000 ? { st: 'erro', txt: `robô parado desde ${S.robo_ultima_volta} — o RH foi avisado` } : null;
+    const robo = !volta ? { st: 'erro', txt: 'o robô não deu sinal de vida — avise o RH' }
+      : (Date.now() - volta.getTime()) > 15 * 60000 ? { st: 'erro', txt: `robô parado desde ${S.robo_ultima_volta} — avise o RH` } : null;
     if (S.enviado_em || S.envio_status === 'FEITO') envio = { st: 'ok', txt: `${cgEnvQuando(S.enviado_em)}${S.envio_resposta ? ' — ' + S.envio_resposta : ''}` };
     else if (S.envio_status === 'RECUSADO' || (S.envio_resposta && !/^(ABERTO|FAZENDO)$/.test(S.envio_status || ''))) envio = { st: 'erro', txt: S.envio_resposta || 'recusado' };
     else if (S.envio_status === 'ABERTO' || S.envio_status === 'FAZENDO') envio = robo || { st: 'espera', txt: `aguardando o robô (última volta ${S.robo_ultima_volta})` };
