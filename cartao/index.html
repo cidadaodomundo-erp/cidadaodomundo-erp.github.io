@@ -163,6 +163,22 @@ function ccLinhasDoFiltro() {
     F = L.filter((x) => String(x.vencimento) === ult[x.conta_cartao]); }
   return F.filter((x) => (!CC.quemLinha || (CC.quemLinha === '—' ? !x.registrado_por : x.registrado_por === CC.quemLinha)) && (!CC.estado || x.estado === CC.estado));
 }
+// 30/11 14:10 (dono: "o nome do cartão e vencimento podem ser maiores também, tem que ser fácil de enxergar"): nome curto
+// (banco · loja · final), a loja embaixo e o estado como etiqueta
+function ccCartaoDe(conta) { return (CC.cartoes || []).find((x) => x.conta === conta) || {}; }
+function ccNomeCurto(f, nomeCartao) {
+  const c = ccCartaoDe(f.conta_cartao), txt = String(f.cartao || c.nome || nomeCartao(f.conta_cartao) || '');
+  const banco = /ITAU|ITAÚ/i.test(txt + ' ' + f.conta_cartao) ? 'Itaú' : /SANTANDER/i.test(txt) ? 'Santander' : '';
+  const finais = (c.finais && c.finais.length ? c.finais : (txt.match(/\d{4}/g) || [])).map(String);
+  const fim = finais.length ? finais[finais.length - 1] : '';
+  return [banco, ccLoja(c.unidade) || '', fim].filter(Boolean).join(' ') || txt;
+}
+function ccLojaNome(f) { const u = ccCartaoDe(f.conta_cartao).unidade || f.unidade; return ({ 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRAZ': 'São Braz', BOQUEIRAO: 'Boqueirão' }[u] || u || ''); }
+function ccEtiq(f) {
+  const [t, c] = f.status === 'ABERTA' ? ['aberta', 'var(--tx-4)'] : f.status === 'BAIXADA' ? ['paga', 'var(--farol-ok)'] : f.status === 'BATIDA' ? ['fechada · batida', 'var(--farol-ok)']
+    : f.status === 'FALTA ANEXAR' ? ['fechada · falta subir', 'var(--farol-perto)'] : ['fechada · com pendência', 'var(--farol-fora)'];
+  return `<span style="font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid ${c};color:${c};border-radius:999px;padding:2px 8px;">${t}</span>`;
+}
 function ccFaturaMesHtml(nomeCartao) {
   const ST = (CC.status || []).filter((f) => !CC.filtro || f.conta_cartao === CC.filtro);
   if (!ST.length && !Array.isArray(CC.linhas)) return '';
@@ -184,10 +200,14 @@ function ccFaturaMesHtml(nomeCartao) {
   h += `<div class="cards">${F.map((f) => { const L = linhasDe(f), falta = L.filter((x) => x.estado === 'FALTA REGISTRAR'), ab = CC.aberto === kOf(f);
       const sub = f.status === 'FALTA ANEXAR' || f.leitura_obs;
       return `<div class="card ${ab ? 'highlight' : sub || falta.length || /FALTA|SOBRA/.test(f.status || '') ? 'neutral' : 'neutral'}" style="text-align:left;cursor:pointer;${ab ? '' : ''}" onclick='if (event.target.closest("button,a,input")) return; CC.aberto = CC.aberto === ${ccE(JSON.stringify(kOf(f)))} ? null : ${ccE(JSON.stringify(kOf(f)))}; CC.sel = new Set(); ccDesenhar()'>
-        <div class="card-lbl">${ccE(f.cartao || nomeCartao(f.conta_cartao))} ${ab ? '▾' : '▸'}</div>
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+          <div><div style="font-size:17px;font-weight:800;color:var(--tx-1);">${ccE(ccNomeCurto(f, nomeCartao))} <span style="color:var(--tx-4);font-weight:400;">${ab ? '▾' : '▸'}</span></div>
+            <div style="font-size:12.5px;color:var(--tx-3);">${ccE(ccLojaNome(f))}</div></div>
+          ${ccEtiq(f)}</div>
+        <div style="font-size:16px;font-weight:700;margin:6px 0 2px;">vence ${ccD(f.vencimento).slice(0, 5)} <span style="font-size:12.5px;font-weight:400;color:var(--tx-4);">· fecha ${ccD(f.fechamento).slice(0, 5)}</span></div>
         <div class="card-val" style="font-size:20px;">${f.total_fatura != null ? ccR(f.total_fatura) : '<span style="color:var(--tx-4);font-size:14px;">sem fatura ainda</span>'}</div>
-        <div class="card-pct" style="line-height:1.6;">fecha ${ccD(f.fechamento).slice(0, 5)} · vence ${ccD(f.vencimento).slice(0, 5)}<br>
-          ${f.fatura_id ? '<span style="color:var(--farol-ok);">✓ fatura subida</span>' : f.status === 'ABERTA' ? '<span style="color:var(--tx-4);">fatura ainda aberta</span>' : '<span style="color:var(--farol-perto);font-weight:700;">falta subir a fatura</span>'}
+        <div class="card-pct" style="line-height:1.6;">
+          ${f.fatura_id ? '<span style="color:var(--farol-ok);">✓ fatura subida</span>' : f.status === 'ABERTA' ? '' : '<span style="color:var(--farol-perto);font-weight:700;">falta subir a fatura</span>'}
           ${falta.length ? ` · <span style="color:var(--farol-fora);font-weight:700;">${falta.length} ${falta.length === 1 ? 'pendência' : 'pendências'}</span>` : ''}<br>${ccStatusHtml(f)}</div></div>`; }).join('')}</div>`;
   // o detalhe do cartão aberto: as cobranças daquela fatura
   const fa = F.find((f) => CC.aberto === kOf(f));
