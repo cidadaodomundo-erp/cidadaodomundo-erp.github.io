@@ -1770,6 +1770,7 @@ function cgAbaFolha() {
   if (CARGOS.folha.erro) return `<div class="contexto">Não consegui ler a folha: ${cgEsc(CARGOS.folha.erro)}</div>`;
   const { emp, pes } = CARGOS.folha;
   const comps = [...new Set(emp.map((x) => String(x.competencia).slice(0, 10)))].sort().reverse();
+  try { const v = sessionStorage.getItem('cg13'); if (v) { sessionStorage.removeItem('cg13'); F.folhaComp = v; } } catch (e) {}   // atalho do Envio (30/11)
   if (F.folhaComp === '13_1' || F.folhaComp === '13_2') return cgEnvio13Html(comps, F.folhaComp, 'folhaComp');
   if (!comps.length) return '<div class="contexto">Nenhuma folha fechada da contabilidade no banco ainda.</div>';
   const comp = comps.includes(F.folhaComp) ? F.folhaComp : comps[0];
@@ -2631,6 +2632,10 @@ function cgEnvio13Html(comps, tipo, campo) {
   cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
   let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: a folha é o holerite aprovado (27/11); o por fora vem dos títulos "13 SALARIO POR FORA". Vence em 30/11.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento), mais o por fora. Pagamento em 18/12.'}</div>`;
   h += cgQuadroHtml('2026-11-01', tipo, null);
+  // 30/11/2026 [dono] (18:08: "pra esse o envio à contabilidade e conferência ficou igual"): o 13º mora na Conferência da folha (lista,
+  // imprimir, etapas); o Envio mostra só as etapas do ciclo e o atalho para a lista
+  if (campo === 'envioComp') return h + `<div class="contexto" style="text-align:left;">A lista do 13º (folha, por fora e total, por empresa) e o botão de imprimir ficam na <b>Conferência da folha</b>.
+    <div style="margin-top:8px;"><button type="button" class="preset-btn active" onclick="try { sessionStorage.setItem('cg13', '${tipo}'); } catch (e) {} mostrarModulo('pconf')">Ver a lista na Conferência da folha →</button></div></div>`;
   if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
   if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
   // 30/11/2026 [dono] (15:16: "não está considerando e mostrando os por fora que combinamos, meu, Hellen, Rita..."; RH): vw_rh_13_lista —
