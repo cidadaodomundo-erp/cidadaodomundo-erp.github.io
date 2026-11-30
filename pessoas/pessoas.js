@@ -1579,7 +1579,9 @@ function cgAbaVtVa() {
         <div class="card-pct" style="line-height:1.7;">${emps.map((e) => { const L = pelaFlash.filter((v) => (v.empresa || 'sem empresa') === e); return `${cgEsc(e)}: VT ${cgR(tv(L, 'vt_valor'))} · VA ${cgR(tv(L, 'va_valor'))}`; }).join('<br>')}</div></div>
       <div class="card neutral" style="text-align:left;"><div class="card-lbl">Por fora da Flash (PIX)</div><div class="card-val">${cgR(totFora)}</div><div class="card-pct">${fora.filter((v) => cgN(v.vt_valor) + cgN(v.va_valor) > 0).map((v) => cgEsc(cgNome(v.nome || v.apelido).replace(/\s*\(.*$/, ''))).join(', ') || 'ninguém'}</div></div>
     </div>`; })()}`;
-  if (!linhas.length) return h + cgFaltasFFHtml(mes, fechado, linhas);
+  // 30/11/2026 [dono] (13:43: "esse quadro não precisa, ele só confunde o usuário, todas as pendências devem ser fechadas no quadro acima"):
+  // o quadro "Faltas: Flash × folha" saiu da tela; diferença que importe vira pedido de correção no fluxo (livro chat-frente-telas/respostas/vtva-sem-quadro-faltas)
+  if (!linhas.length) return h;
   h += `<div id="tabelaCgVtVa"><table>
     <thead><tr><th>Loja</th><th>Nome</th><th>Dias</th><th>Faltas</th><th>VT por dia</th><th>VT</th><th>VA</th><th>Total</th></tr></thead>
     <tbody>${linhas.map((v) => `<tr>
@@ -1589,7 +1591,7 @@ function cgAbaVtVa() {
       <td style="font-weight:600;">${cgR(cgN(v.vt_valor) + cgN(v.va_valor))}</td></tr>`).join('')}</tbody>
     <tfoot><tr class="sub"><td colspan="5">Total</td><td>${cgR(totVt)}</td><td>${cgR(totVa)}</td><td>${cgR(totVt + totVa)}</td></tr></tfoot>
   </table></div>`;
-  h += cgFaltasFFHtml(mes, fechado, linhas);
+
   return h;
 }
 // 29/10/2026 (chat RH): a falta que a contabilidade descontou na folha e a Flash não passou ao VT (vw_rh_faltas_flash_folha)
