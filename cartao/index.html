@@ -169,7 +169,7 @@ function ccCartaoDe(conta) { return (CC.cartoes || []).find((x) => x.conta === c
 function ccNomeCurto(f, nomeCartao) {
   const c = ccCartaoDe(f.conta_cartao), txt = String(f.cartao || c.nome || nomeCartao(f.conta_cartao) || '');
   const banco = /ITAU|ITAÚ/i.test(txt + ' ' + f.conta_cartao) ? 'Itaú' : /SANTANDER/i.test(txt) ? 'Santander' : '';
-  const finais = (c.finais && c.finais.length ? c.finais : (txt.match(/\d{4}/g) || [])).map(String);
+  const finais = ((txt.match(/\d{4}/g) || []).length ? txt.match(/\d{4}/g) : (c.finais || [])).map(String);   // o final que está no nome do Saipos
   const fim = finais.length ? finais[finais.length - 1] : '';
   return [banco, ccLoja(c.unidade) || '', fim].filter(Boolean).join(' ') || txt;
 }
