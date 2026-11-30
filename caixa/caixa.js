@@ -476,10 +476,14 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // numero como a equipe ve no Saipos: "8517 (3391)" = venda + pedido no parceiro;
   // o id interno so aparece nos dias que a reimportacao ainda nao cobriu.
   // sem numero e sem mesa (o Saipos nao gravou a referencia da mesa): 'salao' — o id interno nao ajuda ninguem
-  const numVenda = x => x.numero ? String(x.numero) + (x.numero_pedido ? ' (' + x.numero_pedido + ')' : '') : x.mesa ? 'mesa ' + x.mesa : (x.caixa === 'SALÃO' || /SAL|BALC/.test(x.canal || '')) ? 'salão' : 'sem nº';
+  // 30/11/2026 [dono] (13:51: "o detalhe da venda do salão pode trazer o número da comanda também? no detalhe do delivery o número do
+  // pedido no iFood e no Saipos"; Financeiro): salão = mesa + comanda (numero_pedido); delivery = iFood nº + Saipos nº
+  const numVenda = x => x.mesa ? 'mesa ' + x.mesa + (x.numero_pedido ? ' · comanda ' + x.numero_pedido : '')
+    : x.numero ? (x.numero_pedido ? (/IFOOD/i.test(x.canal || '') ? 'iFood' : x.canal ? String(x.canal).toLowerCase() : 'pedido') + ' nº ' + x.numero_pedido + ' · ' : '') + 'Saipos nº ' + x.numero
+    : (x.caixa === 'SALÃO' || /SAL|BALC/.test(x.canal || '')) ? 'salão' + (x.numero_pedido ? ' · comanda ' + x.numero_pedido : '') : 'sem nº';
   // venda de outro dia (ex.: pagamento residual lancado dias depois): mostra "de DD/MM"
   const deOutroDia = x => x.data_venda && x.data_venda !== dia ? ' · de ' + String(x.data_venda).slice(8, 10) + '/' + String(x.data_venda).slice(5, 7) : '';
-  const rotVenda = x => (x.numero ? 'venda ' : '') + numVenda(x) + deOutroDia(x);
+  const rotVenda = x => numVenda(x) + deOutroDia(x);
   const moto = {};
   (cobr || []).forEach(c => { if (c.entregador) moto[String(c.id_sale)] = c.entregador; });
   const quem = t => moto[t.referencia] ? ' · motoboy ' + moto[t.referencia] : '';
@@ -577,7 +581,9 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       leitura: 'mesma forma, mesmo caixa, ' + distMin(s, r) + ' min de distância: provavelmente a mesma venda com valor diferente',
       acao: dv > 0 ? 'faltam ' + reaisCc(dv) + ': o resto foi pago de outro jeito (dinheiro, PIX, outro cartão)? ou o valor registrado está errado?' : 'passou ' + reaisCc(-dv) + ' a mais na máquina: valor digitado errado na maquininha? gorjeta?' });
   });
-  semParS.filter(s => !s._explicado).forEach(s => pend.push({ forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
+  // 30/11 (dono, motivos): passada da mesma forma até 30 min com diferença menor que R$ 1 = sugere "Valor digitado diferente"
+  const digitado = (s) => restoR.some((r) => formaPadrao(r.detalhe) === formaPadrao(s.detalhe) && Math.abs((r.t || 0) - (s.t || 0)) <= 30 && Math.abs(+r.valor - +s.valor) < 1);
+  semParS.filter(s => !s._explicado).forEach(s => pend.push({ digitado: digitado(s), forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
     saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
     leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'o Saipos não diz como foi pago (venda ficou "Pendente")' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? 'vale pode levar até uma semana para aparecer na Rede' : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
@@ -2373,11 +2379,13 @@ const CX_DECISOES = [['SOBRA_RECEITA', 'Sobra → receita'], ['FALTA_DELIVERY', 
 let CAIXA_LOTE = {};
 // 25/11/2026 [dono] (Organizador 21:04; Financeiro 21:50, livro venda-sem-lancamento-aviso-pontual-e-explicacao-opcoes): a explicação
 // é por OPÇÕES PRONTAS + "Outro"; cada opção já leva a decisão. "Outro" e toda FALTA pedem texto (mínimo 3 letras).
+// 30/11/2026 [dono] ("ok motivos", 13:46; livro chat-frente-financeiro/respostas/caixa-motivos-das-pendencias): "conta junta ou
+// dividida" saiu (o sistema casa sozinho, até 4 partes)
 const CX_OPC = {
-  maq: [['Refrigerante ou item vendido na entrega sem lançar', 'SOBRA_RECEITA'], ['Gorjeta na maquininha', 'SOBRA_RECEITA'],
-    ['Conta junta ou dividida (está em outra venda)', 'SEM_EFEITO'], ['Venda lançada em outra loja ou em outro dia', 'SEM_EFEITO'], ['Outro', '*']],
-  venda: [['Forma errada no Saipos (foi Pix, dinheiro ou outro cartão)', 'SEM_EFEITO'], ['Venda duplicada no Saipos', 'SEM_EFEITO'],
-    ['Conta junta ou dividida', 'SEM_EFEITO'], ['Cortesia (não era para cobrar)', 'FALTA_SALAO_NAO_DESCONTA'], ['Não foi pago', '#PAGO'], ['Outro', '*']] };
+  maq: [['Taxa ou item cobrado na entrega sem lançar', 'SOBRA_RECEITA'], ['Gorjeta', 'SOBRA_RECEITA'],
+    ['Venda de outro dia ou outra loja', 'SEM_EFEITO'], ['Cobrança repetida, devolvida ao cliente', 'SEM_EFEITO'], ['Outro (escrever)', '*']],
+  venda: [['Pago em outra forma (Pix, dinheiro, outro cartão)', 'SEM_EFEITO'], ['Valor digitado diferente na maquininha', 'SEM_EFEITO'],
+    ['Venda lançada em dobro', 'SEM_EFEITO'], ['Cortesia', 'FALTA_SALAO_NAO_DESCONTA'], ['Não foi pago: decidir desconto', '#PAGO'], ['Outro (escrever)', '*']] };
 const CX_DEC_TODAS = [...CX_DECISOES, ['SEM_EFEITO', 'Sem efeito (não mexe no caixa)']];
 function caixaOpcoes(p) { return String(p.chave || '').startsWith('rede:') ? CX_OPC.maq : CX_OPC.venda; }
 // a decisão de uma opção: '*' = a Hellen escolhe entre todas; '#PAGO' = delivery pede confirmação, salão a Hellen escolhe se desconta
@@ -2416,7 +2424,7 @@ function caixaPendRow(p, idx, lote) {
       ${p.bloco === 'difsaipos' && !lote ? `<button class="preset-btn" onclick="caixaHellenExplicar(${idx})">Explicar</button>` : `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</div>
     <div id="cxExp_${idx}" class="cx-exp" style="display:none;margin-top:6px;">
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-        <select id="cxOp_${idx}" ${lote ? 'disabled' : ''} onchange="caixaOpcMudou('${idx}', this)" style="background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${ops.map(([t], j) => `<option value="${j}">${t}</option>`).join('')}</select>
+        <select id="cxOp_${idx}" ${lote ? 'disabled' : ''} onchange="caixaOpcMudou('${idx}', this)" style="background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${ops.map(([t], j) => `<option value="${j}"${p.digitado && /Valor digitado diferente/.test(t) ? ' selected' : ''}>${t}</option>`).join('')}</select>
         <select id="cxDe_${idx}" ${lote ? 'disabled' : ''} style="display:none;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></select>
         <span id="cxDi_${idx}" style="font-size:12px;color:var(--tx-4);"></span>
         <input id="cxEx_${idx}" placeholder="detalhe (opcional)" ${lote ? 'disabled' : ''} style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
@@ -2506,7 +2514,8 @@ function caixaConfHtml(u, dia) {
       // deveria ter entrado"; Financeiro): o esperado já vem do banco descontando as retiradas (salão e envelope único)
       + ln(`Esperado no Saipos (abertura ${abre != null ? (Math.abs(abre) < 0.015 ? 'sem troco' : R(abre)) : '…'} + dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${R(esp)}</b>` : (abre == null ? ag : tr))
       + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
-      + ln('Diferença', df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:var(--farol-fora);">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
+      // 30/11 (Financeiro): esperado negativo = retirada maior que o dinheiro do dia (lançada em dobro ou em outro dia)
+      + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">retirada maior que o dinheiro do dia: conferir se foi lançada em dobro ou em outro dia</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:var(--farol-fora);">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
       + caixaFechSaiposHtml(u, dia, cx) + caixaFiadoValeHtml(u, dia, cx) + '</div>';
   }).join('');
   // 2) venda a venda
