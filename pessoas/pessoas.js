@@ -2270,7 +2270,45 @@ function cgEnvVal(k, v, pct) {
   return ['grat', 'vt', 'adt'].includes(k) ? cgR(v) : cgEnvHM(v);
 }
 function cgAbaEnvio() {
-  return cgAbaEnvioCorpo() + `<details style="margin-top:18px;"><summary style="cursor:pointer;font-size:12.5px;color:var(--tx-3);">reserva: subir o arquivo da Flash à mão</summary>${cgFlashTxtHtml()}</details>`;
+  const corpo = cgAbaEnvioCorpo(), E = CARGOS.etapas;
+  // 30/11 (dono: "reserva também gera dúvidas"): o upload à mão só aparece quando o robô não baixou a Flash, com o motivo
+  return corpo + (E && E.flash.st === 'erro' ? `<div class="contexto" style="text-align:left;margin-top:14px;border-color:var(--farol-fora);"><b style="color:var(--farol-fora);">O robô não baixou a Flash: ${cgEsc(E.flash.txt)}.</b> Suba os 3 arquivos à mão:${cgFlashTxtHtml()}</div>` : '');
+}
+// 30/11/2026 [dono] (10:58: "os botões deixem claro ao usuário o que foi feito e o que está pendente"): uma linha de etapas —
+// fechou o ponto → Flash baixada → conferido → enviado à contabilidade — cada uma com ✓ e data, ⏳ (aguardando) ou ✗ com o motivo.
+// Pedido do robô ABERTO há mais de 30 min sem resposta vira ✗ "o robô não respondeu" (em 27/11 ficou parado e a tela não disse nada).
+const CG_PARADO_MIN = 30;
+function cgEtapas(comp, empsFlash) {
+  const P = cgPedidos(comp), ff = P.find((y) => y.tipo === 'FOLHA_FECHADA'), cf = P.find((y) => y.tipo === 'CONFERIDO');
+  const parado = (x) => (x.status === 'ABERTO' || x.status === 'FAZENDO') && (Date.now() - new Date(x.criado_em).getTime()) > CG_PARADO_MIN * 60000;
+  const quem = (x) => cgEsc(cgEnvQuem(x.quem));
+  const est = (x, feitoTxt, esperaTxt) => !x ? { st: 'falta' }
+    : x.status === 'FEITO' ? { st: 'ok', txt: feitoTxt(x) }
+    : x.status === 'RECUSADO' ? { st: 'erro', txt: 'recusado' + (x.resposta ? ': ' + x.resposta : '') }
+    : x.status === 'FOI_AO_DONO' ? { st: 'espera', txt: 'foi ao Neto decidir' + (x.resposta ? ': ' + x.resposta : '') }
+    : parado(x) ? { st: 'erro', txt: `o robô não respondeu desde ${cgEnvQuando(x.criado_em)}` }
+    : { st: 'espera', txt: esperaTxt };
+  const fech = ff ? { st: 'ok', txt: `${cgEnvQuando(ff.criado_em)} por ${quem(ff)}` } : { st: 'falta' };
+  let flash;
+  if (empsFlash.size) flash = { st: 'ok', txt: `${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'}${ff && ff.status === 'FEITO' && ff.atendido_em ? ' em ' + cgEnvQuando(ff.atendido_em) : ''}` };
+  else if (!ff) flash = { st: 'falta' };
+  else { const e = est(ff, () => 'feito, mas sem as horas no banco', 'o robô está baixando'); flash = e.st === 'ok' ? { st: 'erro', txt: 'o robô disse que baixou, mas as horas não chegaram' } : e; }
+  const conf = cf ? { st: 'ok', txt: `${cgEnvQuando(cf.criado_em)} por ${quem(cf)}` } : { st: 'falta' };
+  const envio = cf ? est(cf, (x) => `${cgEnvQuando(x.atendido_em)}${x.resposta ? ' — ' + x.resposta : ''}`, 'o robô vai juntar os arquivos e mandar') : { st: 'falta' };
+  return CARGOS.etapas = { ff, cf, fech, flash, conf, envio };
+}
+function cgEtapasHtml(comp, E) {
+  const ic = { ok: ['✓', 'var(--farol-ok)'], espera: ['⏳', 'var(--farol-perto)'], erro: ['✗', 'var(--farol-fora)'], falta: ['○', 'var(--tx-5)'] };
+  const passo = (rot, e, botao) => { const [i, c] = ic[e.st];
+    return `<div style="flex:1 1 200px;border:1px solid ${e.st === 'erro' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:10px 12px;">
+      <div style="font-weight:700;"><span style="color:${c};">${i}</span> ${rot}</div>
+      <div style="font-size:12.5px;color:${e.st === 'erro' ? 'var(--farol-fora)' : 'var(--tx-3)'};margin-top:2px;">${e.txt ? cgEsc(e.txt) : e.st === 'falta' ? 'falta fazer' : ''}</div>
+      ${botao && e.st === 'falta' ? `<div style="margin-top:8px;">${botao}</div>` : ''}</div>`; };
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;">
+    ${passo('1 · Folha de ponto fechada', E.fech, cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`))}
+    ${passo('2 · Flash baixada pelo robô', E.flash)}
+    ${passo('3 · Conferido', E.conf, E.flash.st === 'ok' ? cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`) : '')}
+    ${passo('4 · Enviado à contabilidade', E.envio)}</div>`;
 }
 // 27/11/2026 [dono] (18:53: "um botão na conferência com o dizer, folha fechada, a Hellen clica nele... se tiver erros, tem que ter um
 // lugar pra ela te passar as correções, quando estiver ok, um botão que diz, conferido, pode enviar pra contabilidade"; RH, banco pronto):
@@ -2324,8 +2362,8 @@ function cgFolhaTopoHtml(comp, PT) {
     <button type="button" class="preset-btn active" onclick="cgPedidoTopo('${comp}')">Enviar a correção</button>
     <button type="button" class="preset-btn" onclick="CARGOS_F.envioCorr=null;renderModuloCargos()">Cancelar</button></div>`;
   return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;">
-      ${aberto ? '' : cgBotaoPasso('Pedir correção', "CARGOS_F.envioCorr='topo';renderModuloCargos()")}
-      ${cgFolhaConferidoHtml(comp).replace(/^<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 12px;">/, '<span style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;">').replace(/<\/div>$/, '</span>')}
+      ${aberto ? '' : cgBotaoPasso('Pedir correção', "CARGOS_F.envioCorr='topo';renderModuloCargos()", true)}
+      ${(() => { const ab = cgPedidos(comp).filter((y) => y.tipo === 'CORRECAO' && (y.status === 'ABERTO' || y.status === 'FAZENDO')).length; return ab ? `<span style="font-size:12.5px;color:var(--farol-perto);">${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}</span>` : ''; })()}
       ${form}</div>
     ${cgFolhaCorrecoesHtml(comp)}`;
 }
@@ -2376,7 +2414,7 @@ function cgAbaEnvioCorpo() {
   let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]), comp,
       "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }")}
     <div class="caption-label" style="text-align:left;">Período ${de.toLocaleDateString('pt-BR')} a ${ate.toLocaleDateString('pt-BR')}.</div>
-    ${cgFolhaFechadaHtml(comp)}
+    ${cgEtapasHtml(comp, cgEtapas(comp, empsFlash))}
     ${cgFolhaTopoHtml(comp, PT)}
     ${cgPassos([[`Horas da Flash${empsFlash.size ? ` (${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'})` : ''}`, empsFlash.size > 0],
                 ['Gratificações salão', tem((x) => CG_ENV_COLS[5][2](x))], ['VT', tem((x) => x.rubrica === '0048')], ['Adiantamento', tem((x) => x.rubrica === '0981')],
@@ -2430,16 +2468,16 @@ function cgAbaEnvioCorpo() {
       ${C.map(([k]) => { const pct = k === 'vt' && Q.some((p) => p.vtPct), n = Q.filter((p) => p[k]).length;
         return `<td>${pct ? `${n} ${n === 1 ? 'pessoa' : 'pessoas'}` : cgEnvVal(k, Q.reduce((a, p) => a + (p[k] || 0), 0))}</td>`; }).join('')}<td></td></tr></tfoot></table></div>`;
   };
-  h += avisos + `<div class="section-label" style="margin-top:14px;">1 · Arquivo da Flash — baixar na Flash</div>
-    <details class="caption-label" style="text-align:left;line-height:1.7;"><summary style="cursor:pointer;">Baixe na Flash: Controle de jornada › Integrações › Domínio › Exportar arquivo <span style="color:var(--tx-4);">(passo a passo)</span></summary>
+  const E = CARGOS.etapas || { flash: { st: 'falta' }, envio: { st: 'falta' } };
+  const stTit = (e, ok) => e.st === 'ok' ? `<span style="color:var(--farol-ok);">✓ ${ok}</span>` : e.st === 'erro' ? `<span style="color:var(--farol-fora);">✗ ${cgEsc(e.txt)}</span>` : e.st === 'espera' ? `<span style="color:var(--farol-perto);">⏳ ${cgEsc(e.txt)}</span>` : '<span style="color:var(--tx-4);">ainda não</span>';
+  h += avisos + `<div class="section-label" style="margin-top:14px;">Horas da Flash · ${stTit(E.flash, 'baixadas pelo robô' + (E.flash.txt ? ' · ' + cgEsc(E.flash.txt) : ''))}</div>
+    <${E.flash.st === 'ok' ? 'details style="display:none;"' : 'details class="caption-label" style="text-align:left;line-height:1.7;"'}><summary style="cursor:pointer;">Se precisar baixar à mão na Flash <span style="color:var(--tx-4);">(passo a passo)</span></summary>
       Flash › Controle de jornada › Integrações › Domínio › <b>Exportar arquivo</b> › código da empresa (945 / 944 / 413) › Período fechado (mês/ano) ›
       conjunto "Exportação para contabilidade" › Selecionar pessoas: <b>só os registrados da empresa que batem ponto</b>${comp >= '2026-11-01' ? ' › "Exportar apenas funcionários com espelho de ponto FECHADO" = <b>Sim</b>' : ''}.
       Cidadão AV (350) não tem arquivo. O txt baixado é o que vale: a Conferência da folha compara com ele.</details>
     ${tabela('tabelaCgEnvioFlash', CG_ENV_FLASH)}
-    <div class="section-label" style="margin-top:18px;">2 · Arquivo do painel — enviar à contabilidade</div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px;">
-      ${cgBotaoPasso('Gerar arquivo para a contabilidade (.xlsx)', 'cgEnvioXlsx()')}
-      <span class="caption-label" style="margin:0;">uma aba por empresa, com o total por rubrica</span></div>
+    <div class="section-label" style="margin-top:18px;">O que vai à contabilidade · ${E.envio.st === 'ok' ? `<span style="color:var(--farol-ok);">✓ enviado ${cgEsc(E.envio.txt)}</span>` : E.envio.st === 'falta' ? '<span style="color:var(--tx-4);">o robô envia depois do "Conferido"</span>' : stTit(E.envio)}</div>
+    <div class="caption-label" style="text-align:left;margin:2px 0 8px;">O robô junta este arquivo com o da Flash e manda para a contabilidade. <a href="javascript:void(0)" onclick="cgEnvioXlsx()">baixar uma cópia (.xlsx)</a></div>
     ${tabela('tabelaCgEnvioPainel', CG_ENV_PAINEL)}`;
   CARGOS.envComp = comp;   // a linha de cada pessoa usa no "Pedir correção"
   void botaoConferido;   // 27/11: o "Marcar como conferido" antigo deu lugar ao pedido CONFERIDO
