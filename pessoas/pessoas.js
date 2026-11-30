@@ -2314,8 +2314,8 @@ function cgEtapas(comp, empsFlash) {
 }
 // 30/11/2026 [dono] (11:24, regra nova): o ciclo da folha com a contabilidade em 5 etapas, uma linha por folha do mês
 // (mensal, 13º 1ª e 2ª parcela), de vw_rh_folha_ciclo: com data = ✓; a próxima sem data = ⏳; ⚠ se parada há mais de 3 dias
-function cgCicloHtml(comp) {
-  const C = (CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.ciclo) || [];
+function cgCicloHtml(comp, soTipo) {
+  const C = ((CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.ciclo) || []).filter((x) => !soTipo || x.tipo === soTipo);
   if (!C.length) return '';
   const tipoRot = { MENSAL: 'Folha do mês', '13_1': '13º · 1ª parcela', '13_2': '13º · 2ª parcela' };
   // 30/11 (RH): o texto de cada passo — feito, esperando (o que se espera) — e ⚠ "parado há N dias, avise o RH" depois de 3 dias
@@ -2438,8 +2438,59 @@ async function cgPedido(tipo, comp, pid, linha, idCampo) {
   avisoAcao('ok', tipo === 'FOLHA_FECHADA' ? `✓ Pedido feito às ${avisoHora()}: o robô baixa a Flash em até 5 min.` : tipo === 'CONFERIDO' ? `✓ Conferido às ${avisoHora()}: o robô envia à contabilidade.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece em "Correções pedidas".`);
   await cgPedidosCarregar(comp);
 }
+// 30/11/2026 [dono] (Organizador 11:41: "coloca as parcelas do décimo no filtro, vai ficar melhor"): o seletor de mês ganha
+// "13º 2026 – 1ª parcela" e "– 2ª parcela"; escolhida uma delas, a tela mostra o cálculo por pessoa (vw_rh_13_pessoa, mesma conta
+// da vw_rh_13_previsto), a lista para imprimir e as 5 etapas do ciclo (vw_rh_folha_ciclo, tipo 13_1 / 13_2)
+const CG_13_OPS = [['13_1', '13º 2026 – 1ª parcela'], ['13_2', '13º 2026 – 2ª parcela']];
+function cgEnvio13Html(comps, tipo) {
+  if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_pessoa?select=*&order=empresa,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
+  const sel = cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), tipo,
+    "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }");
+  const um = tipo === '13_1', L = CARGOS.t13;
+  // as etapas do ciclo: a linha do tipo, em qualquer competência
+  const cic = cgPedidos('2026-11-01') && ((CARGOS.ped && CARGOS.ped.ciclo) || []).filter((x) => x.tipo === tipo);
+  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: metade do 13º, menos o que já foi adiantado. Sem INSS.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento). Pagamento em 18/12.'}</div>`;
+  h += cic && cic.length ? cgCicloHtml('2026-11-01', tipo) : `<div class="caption-label" style="text-align:left;">${um ? '' : 'A 2ª parcela ainda não entrou no ciclo com a contabilidade: começa pela prévia.'}</div>`;
+  if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
+  if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
+  const P = (L || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), n = (v) => Number(v) || 0;
+  const val = (x) => um ? n(x.parcela1) : n(x.parcela2);
+  const emps = [...new Set(P.map((x) => x.empresa))];
+  h += `<div class="cards">${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
+    return `<div class="card neutral" style="text-align:left;"><div class="card-lbl">${cgEsc(e)}</div><div class="card-val" style="font-size:18px;">${cgR(Q.reduce((a, x) => a + val(x), 0))}</div>
+      <div class="card-pct">${Q.length} ${Q.length === 1 ? 'pessoa' : 'pessoas'}${um ? '' : ' · INSS ' + cgR(Q.reduce((a, x) => a + n(x.inss), 0))}</div></div>`; }).join('')}</div>`;
+  h += `<div style="margin:6px 0;"><button type="button" class="preset-btn" onclick="cgEnvio13Imprimir('${tipo}')">🖨️ Imprimir a lista</button></div>
+    <div id="tabelaCg13" style="overflow-x:auto;"><table><thead><tr><th>Nome</th><th>Empresa</th><th>Avos</th><th>Base (salário + média)</th><th>Total do 13º</th><th>Adiantado</th>${um ? '' : '<th>INSS</th>'}<th>${um ? '1ª parcela' : '2ª parcela'}</th></tr></thead><tbody>
+    ${P.map((x) => `<tr><td>${cgEsc(cgNome(x.nome))}</td><td style="font-size:12px;">${cgEsc(x.empresa)}</td><td>${n(x.avos)}/12</td><td>${cgR(n(x.salario) + n(x.media))}</td><td>${cgR(x.total)}</td>
+      <td>${n(x.adiantado) ? cgR(x.adiantado) : '–'}</td>${um ? '' : `<td>${cgR(x.inss)}</td>`}<td><b>${cgR(val(x))}</b></td></tr>`).join('')}
+    </tbody><tfoot><tr class="liq"><td>${P.length} pessoas</td><td></td><td></td><td></td><td>${cgR(P.reduce((a, x) => a + n(x.total), 0))}</td><td>${cgR(P.reduce((a, x) => a + n(x.adiantado), 0))}</td>${um ? '' : `<td>${cgR(P.reduce((a, x) => a + n(x.inss), 0))}</td>`}<td>${cgR(P.reduce((a, x) => a + val(x), 0))}</td></tr></tfoot></table></div>`;
+  return h;
+}
+function cgEnvio13Imprimir(tipo) {
+  const L = (CARGOS.t13 || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), um = tipo === '13_1', n = (v) => Number(v) || 0;
+  const w = window.open('', '_blank');
+  if (!w) return avisoAcao('erro', '✗ O navegador bloqueou a janela de impressão: libere as janelas (pop-ups) e clique de novo.');
+  const e = (t) => cgEsc(String(t == null ? '' : t));
+  const emps = [...new Set(L.map((x) => x.empresa))];
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>13º 2026 — ${um ? '1ª' : '2ª'} parcela</title><style>
+    body{font-family:Arial,sans-serif;margin:18px 24px;color:#000}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 4px}
+    table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #bbb;padding:5px 6px;font-size:12.5px;text-align:left}th{font-size:10px;text-transform:uppercase;color:#45443f}
+    .v{text-align:right;white-space:nowrap}.t td{font-weight:bold;border-top:2px solid #000}</style></head><body>
+    <h1>13º salário 2026 — ${um ? '1ª parcela' : '2ª parcela (pagamento 18/12)'}</h1><div style="font-size:12px;color:#45443f;">impresso em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
+    ${emps.map((em) => { const Q = L.filter((x) => x.empresa === em);
+      return `<h2>${e(em)}</h2><table><thead><tr><th>Nome</th><th>Avos</th><th class="v">Total</th><th class="v">Adiantado</th>${um ? '' : '<th class="v">INSS</th>'}<th class="v">A pagar</th></tr></thead><tbody>
+      ${Q.map((x) => `<tr><td>${e(cgNome(x.nome))}</td><td>${n(x.avos)}/12</td><td class="v">${cgR(x.total)}</td><td class="v">${n(x.adiantado) ? cgR(x.adiantado) : '–'}</td>${um ? '' : `<td class="v">${cgR(x.inss)}</td>`}<td class="v">${cgR(um ? x.parcela1 : x.parcela2)}</td></tr>`).join('')}
+      <tr class="t"><td>Total · ${Q.length}</td><td></td><td class="v">${cgR(Q.reduce((a, x) => a + n(x.total), 0))}</td><td class="v"></td>${um ? '' : `<td class="v">${cgR(Q.reduce((a, x) => a + n(x.inss), 0))}</td>`}<td class="v">${cgR(Q.reduce((a, x) => a + n(um ? x.parcela1 : x.parcela2), 0))}</td></tr></tbody></table>`; }).join('')}
+    </body></html>`);
+  w.document.close(); setTimeout(() => w.print(), 300);
+}
 function cgAbaEnvioCorpo() {
   const F = CARGOS_F;
+  if (F.envioComp === '13_1' || F.envioComp === '13_2') {
+    if (CARGOS.envio === undefined) { cgEnvioCarregar(); return '<div class="contexto">Lendo…</div>'; }
+    const comps = CARGOS.envio && CARGOS.envio.lin ? [...new Set(CARGOS.envio.lin.map((x) => String(x.competencia).slice(0, 10)))] : [];
+    return cgEnvio13Html(comps, F.envioComp);
+  }
   if (CARGOS.envio === undefined) { cgEnvioCarregar(); return '<div class="contexto">Lendo o fechamento da folha…</div>'; }
   if (CARGOS.envio === null) return '<div class="contexto">Lendo o fechamento da folha…</div>';
   // 05/11/2026: a prévia ainda não abre para o login do painel (o RH está liberando a leitura do adiantamento)
@@ -2461,10 +2512,10 @@ function cgAbaEnvioCorpo() {
   const empNome = new Map();
   (CARGOS.envio.prev || []).concat(CARGOS.pessoas || []).forEach((x) => { const m = /^(\d+)\s*-\s*(.+)$/.exec(String(x.empresa || '')); if (m && !empNome.has(m[1])) empNome.set(m[1], m[2]); });
   const empRot = (e) => empNome.has(String(e)) ? `${cgEsc(empNome.get(String(e)))} (${cgEsc(e)})` : `Empresa ${cgEsc(e)}`;
-  let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]), comp,
+  let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), comp,
       "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }")}
     <div class="caption-label" style="text-align:left;">Período ${de.toLocaleDateString('pt-BR')} a ${ate.toLocaleDateString('pt-BR')}.</div>
-    ${cgCicloHtml(comp)}
+    ${cgCicloHtml(comp, 'MENSAL')}
     <div class="section-label" style="margin-top:8px;">Etapa 1 · prévia: ponto, Flash e envio das variáveis</div>
     ${cgEtapasHtml(comp, cgEtapas(comp, empsFlash))}
     ${cgFolhaTopoHtml(comp, PT)}
