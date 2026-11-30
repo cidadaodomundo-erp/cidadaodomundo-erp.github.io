@@ -1557,8 +1557,10 @@ function cgVtPed(mes) {
   return CARGOS.vtped.L || [];
 }
 async function cgVtPedCarregar(mes) {
-  try { CARGOS.vtped = { mes, L: await consultarTudo(`vw_rh_vt_va_pedido?select=*&mes=eq.${mes}&order=criado_em.desc,id.desc`) }; }
-  catch (e) { CARGOS.vtped = { mes, L: [] }; }
+  try { const [L, sit] = await Promise.all([consultarTudo(`vw_rh_vt_va_pedido?select=*&mes=eq.${mes}&order=criado_em.desc,id.desc`),
+      consultarTudo(`vw_rh_vt_va_situacao?select=*&mes=eq.${mes}&order=destino`).catch(() => [])]);   // 30/11 (RH): por destino (empresa ou PIX)
+    CARGOS.vtped = { mes, L, sit }; }
+  catch (e) { CARGOS.vtped = { mes, L: [], sit: [] }; }
   if (CARGOS_F.aba === 'vtva') renderModuloCargos();
   clearTimeout(CARGOS.vtpedT);
   if (CARGOS.vtped.L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS.vtpedT = setTimeout(() => cgVtPedCarregar(mes), 20000);
@@ -1598,7 +1600,9 @@ function cgAbaVtVa() {
   const corrAb = VP.filter((x) => x.tipo === 'CORRECAO' && (x.status === 'ABERTO' || x.status === 'FAZENDO')).length;
   let h = `${cgSelPeriodo('Mês', [...meses].sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.mes = v; renderModuloCargos(); }")}
     <h3 style="margin:8px 0 0;">VT e VA de ${cgMesRot(mes)} · fecha no último dia útil de ${cgMesRot((() => { const d = new Date(mes + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })()).split(' ')[0]}</h3>
-    ${cgPassos([['calculado', !!ca, cgDiaMes(ca)], ['conferido pela Hellen', !!ok, ok ? cgDiaMes(ok.criado_em) : ''], ['pedido gerado na Flash', !!okFeito, okFeito ? cgDiaMes(ok.atendido_em) : ''], ['enviado', !!en, cgDiaMes(en)]])}
+    ${(() => { const S = (CARGOS.vtped && CARGOS.vtped.mes === mes && CARGOS.vtped.sit) || [], mx = (k) => S.map((x) => x[k]).filter(Boolean).sort().pop(), todos = (k) => S.length && S.filter((x) => x.destino !== 'PIX').every((x) => x[k]);
+      const co = mx('conferido_em') || (ok && ok.criado_em), pg = todos('pedido_gerado_em') ? mx('pedido_gerado_em') : (okFeito ? ok.atendido_em : null), pa = todos('pago_em') ? mx('pago_em') : en;
+      return cgPassos([['calculado', !!ca, cgDiaMes(ca)], ['conferido pela Hellen', !!co, cgDiaMes(co)], ['pedido gerado na Flash', !!pg, cgDiaMes(pg)], ['pago', !!pa, cgDiaMes(pa)]]); })()}
     ${linhas.length ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">
       ${ok ? `<span style="font-size:12.5px;">${okFeito ? '<span style="color:var(--farol-ok);font-weight:700;">✓ pedidos gerados na Flash</span>' : '<span style="color:var(--farol-perto);font-weight:700;">⏳ o robô está gerando os pedidos na Flash</span>'}</span>`
         : cgBotaoPasso('Conferido, pode gerar o pedido', `cgVtPedido('CONFERIDO','${mes}')`)}
@@ -1610,6 +1614,12 @@ function cgAbaVtVa() {
         : `${cgBotaoPasso(linhas.length ? 'Recalcular' : 'Calcular', `cgVtCalcular('${mes}')`, linhas.length > 0)}${linhas.length ? cgBotaoPasso('Fechar o mês', `cgVtFechar('${mes}', false)`) : ''}`}
     </div>
     ${(() => {   // 30/11 (dono, Organizador 13:40): o "VT + VA" somava o de fora; separa o pedido na Flash por empresa e o pago por fora (PIX)
+      const S = (CARGOS.vtped && CARGOS.vtped.mes === mes && CARGOS.vtped.sit) || [];
+      if (S.length) return `<div class="cards">${S.map((x) => `<div class="card neutral" style="text-align:left;"><div class="card-lbl">${x.destino === 'PIX' ? 'Por fora da Flash (PIX)' : 'Pedido na Flash · ' + cgEsc(x.destino)}</div>
+        <div class="card-val" style="font-size:18px;">${cgR(x.total)}</div>
+        <div class="card-pct" style="line-height:1.6;">VT ${cgR(x.vt)} · VA ${cgR(x.va)} · ${Number(x.pessoas) || 0} ${Number(x.pessoas) === 1 ? 'pessoa' : 'pessoas'}${Number(x.correcoes_abertas) ? `<br><span style="color:var(--farol-perto);">${x.correcoes_abertas} correção aberta</span>` : ''}
+        ${x.destino === 'PIX' ? '' : `<br>${x.pago_em ? `<span style="color:var(--farol-ok);">✓ pago ${cgDiaMes(x.pago_em)}</span>` : x.pedido_gerado_em ? `pedido gerado ${cgDiaMes(x.pedido_gerado_em)}${x.vencimento ? ' · vence ' + cgDiaMes(x.vencimento) : ''}` : 'pedido ainda não gerado'}`}
+        ${x.linha_digitavel && !x.pago_em ? `<br><span style="font-size:11px;word-break:break-all;">${cgEsc(x.linha_digitavel)}</span> <a href="javascript:void(0)" onclick="navigator.clipboard.writeText(${cgEsc(JSON.stringify(x.linha_digitavel))});avisoAcao('ok','✓ Linha digitável copiada.')">copiar</a>` : ''}</div></div>`).join('')}</div>`;
       const emps = [...new Set(pelaFlash.map((v) => v.empresa || 'sem empresa'))].sort();
       const tv = (L, k) => L.reduce((a, v) => a + cgN(v[k]), 0);
       return `<div class="cards">
