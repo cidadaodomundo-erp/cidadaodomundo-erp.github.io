@@ -2620,27 +2620,35 @@ async function cgPedido(tipo, comp, pid, linha, idCampo) {
 const CG_13_OPS = [['13_1', '13º 2026 – 1ª parcela'], ['13_2', '13º 2026 – 2ª parcela']];
 function cgEnvio13Html(comps, tipo, campo) {
   campo = campo || 'envioComp';   // 30/11 11:45 (dono): o 13º também no filtro da Conferência da folha (folhaComp)
-  if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_pessoa?select=*&order=empresa,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
+  if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_lista?select=*&order=empresa,tipo,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
   const sel = cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), tipo,
     `(v) => { CARGOS_F.${campo} = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; CARGOS_F.folhaCol = null; CARGOS_F.folhaAberta = null; renderModuloCargos(); }`);
   const um = tipo === '13_1', L = CARGOS.t13;
   // as etapas do ciclo: a linha do tipo, em qualquer competência
   cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
-  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: metade do 13º, menos o que já foi adiantado. Sem INSS. <b style="color:var(--farol-perto);">Valores previstos pelo painel: a 1ª já foi aprovada (27/11) e o holerite da contabilidade entra aqui em seguida.</b>' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento). Pagamento em 18/12.'}</div>`;
+  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: a folha é o holerite aprovado (27/11); o por fora vem dos títulos "13 SALARIO POR FORA". Vence em 30/11.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento), mais o por fora. Pagamento em 18/12.'}</div>`;
   h += cgQuadroHtml('2026-11-01', tipo, null);
   if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
   if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
+  // 30/11/2026 [dono] (15:16: "não está considerando e mostrando os por fora que combinamos, meu, Hellen, Rita..."; RH): vw_rh_13_lista —
+  // a folha (1ª = holerite aprovado) + o por fora dos títulos "13 SALARIO POR FORA" do Saipos; quem só tem por fora vem como "SÓ POR FORA"
   const P = (L || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), n = (v) => Number(v) || 0;
-  const val = (x) => um ? n(x.parcela1) : n(x.parcela2);
+  const fol = (x) => um ? n(x.parcela1) : n(x.parcela2), pf = (x) => um ? n(x.por_fora_p1) : n(x.por_fora_p2), tot = (x) => um ? n(x.total_p1) : n(x.total_p2);
+  const S = (Q, f) => Q.reduce((a, x) => a + f(x), 0);
   const emps = [...new Set(P.map((x) => x.empresa))];
+  const venc = (P.find((x) => um ? x.venc_p1 : x.venc_p2) || {});
   h += `<div class="cards">${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
-    return `<div class="card neutral" style="text-align:left;"><div class="card-lbl">${cgEsc(e)}</div><div class="card-val" style="font-size:18px;">${cgR(Q.reduce((a, x) => a + val(x), 0))}</div>
-      <div class="card-pct">${Q.length} ${Q.length === 1 ? 'pessoa' : 'pessoas'}${um ? '' : ' · INSS ' + cgR(Q.reduce((a, x) => a + n(x.inss), 0))}</div></div>`; }).join('')}</div>`;
+    return `<div class="card neutral" style="text-align:left;"><div class="card-lbl">${cgEsc(e)}</div><div class="card-val" style="font-size:18px;">${cgR(S(Q, tot))}</div>
+      <div class="card-pct">folha ${cgR(S(Q, fol))} · por fora ${cgR(S(Q, pf))}</div></div>`; }).join('')}
+    <div class="card neutral" style="text-align:left;"><div class="card-lbl">Total geral${(um ? venc.venc_p1 : venc.venc_p2) ? ' · vence ' + cgEsc(String(um ? venc.venc_p1 : venc.venc_p2).slice(8, 10) + '/' + String(um ? venc.venc_p1 : venc.venc_p2).slice(5, 7)) : ''}</div><div class="card-val" style="font-size:18px;">${cgR(S(P, tot))}</div>
+      <div class="card-pct">folha ${cgR(S(P, fol))} · por fora ${cgR(S(P, pf))}</div></div></div>`;
+  const linha = (x) => `<tr><td>${cgEsc(cgNome(x.nome))}${x.tipo === 'SÓ POR FORA' ? ' <span style="font-size:11px;color:var(--tx-4);">só por fora</span>' : ''}</td><td style="font-size:12px;">${cgEsc(x.empresa)}</td>
+      <td>${fol(x) ? cgR(fol(x)) : '–'}</td><td>${pf(x) ? cgR(pf(x)) : '–'}</td><td><b>${cgR(tot(x))}</b></td></tr>`;
   h += `<div style="margin:6px 0;"><button type="button" class="preset-btn" onclick="cgEnvio13Imprimir('${tipo}')">🖨️ Imprimir a lista</button></div>
-    <div id="tabelaCg13" style="overflow-x:auto;"><table><thead><tr><th>Nome</th><th>Empresa</th><th>Avos</th><th>Base (salário + média)</th><th>Total do 13º</th><th>Adiantado</th>${um ? '' : '<th>INSS</th>'}<th>${um ? '1ª parcela' : '2ª parcela'}</th></tr></thead><tbody>
-    ${P.map((x) => `<tr><td>${cgEsc(cgNome(x.nome))}</td><td style="font-size:12px;">${cgEsc(x.empresa)}</td><td>${n(x.avos)}/12</td><td>${cgR(n(x.salario) + n(x.media))}</td><td>${cgR(x.total)}</td>
-      <td>${n(x.adiantado) ? cgR(x.adiantado) : '–'}</td>${um ? '' : `<td>${cgR(x.inss)}</td>`}<td><b>${cgR(val(x))}</b></td></tr>`).join('')}
-    </tbody><tfoot><tr class="liq"><td>${P.length} pessoas</td><td></td><td></td><td></td><td>${cgR(P.reduce((a, x) => a + n(x.total), 0))}</td><td>${cgR(P.reduce((a, x) => a + n(x.adiantado), 0))}</td>${um ? '' : `<td>${cgR(P.reduce((a, x) => a + n(x.inss), 0))}</td>`}<td>${cgR(P.reduce((a, x) => a + val(x), 0))}</td></tr></tfoot></table></div>`;
+    <div id="tabelaCg13" style="overflow-x:auto;"><table><thead><tr><th>Nome</th><th>Empresa</th><th>Folha</th><th>Por fora</th><th>Total</th></tr></thead><tbody>
+    ${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
+      return Q.map(linha).join('') + `<tr style="font-weight:700;background:var(--surface-2);"><td>Total ${cgEsc(e)} · ${Q.length}</td><td></td><td>${cgR(S(Q, fol))}</td><td>${cgR(S(Q, pf))}</td><td>${cgR(S(Q, tot))}</td></tr>`; }).join('')}
+    </tbody><tfoot><tr class="liq"><td>Total geral · ${P.length}</td><td></td><td>${cgR(S(P, fol))}</td><td>${cgR(S(P, pf))}</td><td>${cgR(S(P, tot))}</td></tr></tfoot></table></div>`;
   return h;
 }
 function cgEnvio13Imprimir(tipo) {
@@ -2655,9 +2663,11 @@ function cgEnvio13Imprimir(tipo) {
     .v{text-align:right;white-space:nowrap}.t td{font-weight:bold;border-top:2px solid #000}</style></head><body>
     <h1>13º salário 2026 — ${um ? '1ª parcela' : '2ª parcela (pagamento 18/12)'}</h1><div style="font-size:12px;color:#45443f;">impresso em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
     ${emps.map((em) => { const Q = L.filter((x) => x.empresa === em);
-      return `<h2>${e(em)}</h2><table><thead><tr><th>Nome</th><th>Avos</th><th class="v">Total</th><th class="v">Adiantado</th>${um ? '' : '<th class="v">INSS</th>'}<th class="v">A pagar</th></tr></thead><tbody>
-      ${Q.map((x) => `<tr><td>${e(cgNome(x.nome))}</td><td>${n(x.avos)}/12</td><td class="v">${cgR(x.total)}</td><td class="v">${n(x.adiantado) ? cgR(x.adiantado) : '–'}</td>${um ? '' : `<td class="v">${cgR(x.inss)}</td>`}<td class="v">${cgR(um ? x.parcela1 : x.parcela2)}</td></tr>`).join('')}
-      <tr class="t"><td>Total · ${Q.length}</td><td></td><td class="v">${cgR(Q.reduce((a, x) => a + n(x.total), 0))}</td><td class="v"></td>${um ? '' : `<td class="v">${cgR(Q.reduce((a, x) => a + n(x.inss), 0))}</td>`}<td class="v">${cgR(Q.reduce((a, x) => a + n(um ? x.parcela1 : x.parcela2), 0))}</td></tr></tbody></table>`; }).join('')}
+      const fo = (x) => n(um ? x.parcela1 : x.parcela2), pf = (x) => n(um ? x.por_fora_p1 : x.por_fora_p2), to = (x) => n(um ? x.total_p1 : x.total_p2), S = (R, f) => R.reduce((a, x) => a + f(x), 0);
+      return `<h2>${e(em)}</h2><table><thead><tr><th>Nome</th><th class="v">Folha</th><th class="v">Por fora</th><th class="v">Total</th></tr></thead><tbody>
+      ${Q.map((x) => `<tr><td>${e(cgNome(x.nome))}${x.tipo === 'SÓ POR FORA' ? ' (só por fora)' : ''}</td><td class="v">${fo(x) ? cgR(fo(x)) : '–'}</td><td class="v">${pf(x) ? cgR(pf(x)) : '–'}</td><td class="v">${cgR(to(x))}</td></tr>`).join('')}
+      <tr class="t"><td>Total · ${Q.length}</td><td class="v">${cgR(S(Q, fo))}</td><td class="v">${cgR(S(Q, pf))}</td><td class="v">${cgR(S(Q, to))}</td></tr></tbody></table>`; }).join('')}
+    <h2>Total geral: ${cgR(L.reduce((a, x) => a + n(um ? x.total_p1 : x.total_p2), 0))} (folha ${cgR(L.reduce((a, x) => a + n(um ? x.parcela1 : x.parcela2), 0))} + por fora ${cgR(L.reduce((a, x) => a + n(um ? x.por_fora_p1 : x.por_fora_p2), 0))})</h2>
     </body></html>`);
   w.document.close(); setTimeout(() => w.print(), 300);
 }
