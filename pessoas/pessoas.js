@@ -2318,18 +2318,28 @@ function cgCicloHtml(comp) {
   const C = (CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.ciclo) || [];
   if (!C.length) return '';
   const tipoRot = { MENSAL: 'Folha do mês', '13_1': '13º · 1ª parcela', '13_2': '13º · 2ª parcela' };
-  const ET = [['Prévia na conferência', (x) => x.previa_em], ['Folha fechada recebida e conferida', (x) => x.conferida_em || null, (x) => x.fechada_recebida_em],
-    ['Dúvidas enviadas à contabilidade', (x) => x.duvidas_em], ['OK enviado à contabilidade', (x) => x.ok_em], ['Folha final lançada e fechada', (x) => x.fechada_em || null, (x) => x.final_lancada_em]];
+  // 30/11 (RH): o texto de cada passo — feito, esperando (o que se espera) — e ⚠ "parado há N dias, avise o RH" depois de 3 dias
+  const D = cgEnvQuando;
+  const passo = (x, i) => {
+    const P = [
+      x.previa_em ? ['ok', D(x.previa_em)] : ['espera', 'prévia em conferência'],
+      x.conferida_em ? ['ok', `${x.fechada_recebida_em ? 'recebida ' + D(x.fechada_recebida_em) + ', ' : ''}conferida ${D(x.conferida_em)}`]
+        : x.fechada_recebida_em ? ['espera', 'o robô está conferindo contra a prévia'] : x.previa_em ? ['espera', 'aguardando a folha fechada da contabilidade'] : ['falta', ''],
+      x.duvidas_em ? ['ok', D(x.duvidas_em) + (x.obs ? ' — ' + x.obs : '')] : x.ok_em ? ['ok', 'sem dúvidas'] : ['falta', ''],
+      x.ok_em ? ['ok', D(x.ok_em)] : x.duvidas_em ? ['espera', 'aguardando a resposta das dúvidas'] : ['falta', ''],
+      x.fechada_em ? ['ok', D(x.fechada_em)] : x.final_lancada_em ? ['espera', 'folha final lançada, falta marcar fechada'] : x.ok_em ? ['espera', 'aguardando a folha final'] : ['falta', '']][i];
+    return P;
+  };
+  const ROT = ['Prévia', 'Folha fechada da contabilidade', 'Dúvidas', 'OK à contabilidade', 'Final e fechada'];
   return `<div class="section-label" style="margin-top:12px;">Ciclo da folha com a contabilidade</div>` + C.map((x) => {
     const velha = x.ultima_etapa_em && (Date.now() - new Date(x.ultima_etapa_em).getTime()) > 3 * 86400000;
-    let prox = false;
-    const passos = ET.map(([rot, f, meio], i) => {
-      const d = f(x), m = meio ? meio(x) : null;
-      let ic, cor, txt;
-      if (d) { ic = '✓'; cor = 'var(--farol-ok)'; txt = cgEnvQuando(d); }
-      else if (!prox) { prox = true; ic = velha ? '⚠' : '⏳'; cor = velha ? 'var(--farol-fora)' : 'var(--farol-perto)'; txt = m ? 'recebida em ' + cgEnvQuando(m) + ', falta conferir' : velha ? 'parado desde ' + cgEnvQuando(x.ultima_etapa_em) : 'é a próxima'; }
-      else { ic = '○'; cor = 'var(--tx-5)'; txt = m ? cgEnvQuando(m) : ''; }
-      return `<div style="flex:1 1 150px;border:1px solid ${ic === '⚠' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:8px 10px;">
+    const dias = x.ultima_etapa_em ? Math.floor((Date.now() - new Date(x.ultima_etapa_em).getTime()) / 86400000) : 0;
+    let marcou = false;
+    const passos = ROT.map((rot, i) => {
+      let [st, txt] = passo(x, i);
+      if (st === 'espera' && !marcou) { marcou = true; if (velha) { st = 'alerta'; txt = `${txt} · parado há ${dias} dias, avise o RH`; } }
+      const [ic, cor] = { ok: ['✓', 'var(--farol-ok)'], espera: ['⏳', 'var(--farol-perto)'], alerta: ['⚠', 'var(--farol-fora)'], falta: ['○', 'var(--tx-5)'] }[st];
+      return `<div style="flex:1 1 150px;border:1px solid ${st === 'alerta' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:8px 10px;">
         <div style="font-weight:700;font-size:13px;"><span style="color:${cor};">${ic}</span> ${i + 1} · ${rot}</div><div style="font-size:12px;color:var(--tx-3);">${cgEsc(txt)}</div></div>`; }).join('');
     return `<div style="margin:6px 0 10px;"><div style="font-size:13px;margin-bottom:4px;"><b>${cgEsc(tipoRot[x.tipo] || x.tipo)}</b> · <span style="color:var(--tx-3);">${cgEsc(x.etapa || '')}</span>${x.obs ? ` <span style="color:var(--tx-4);">· ${cgEsc(x.obs)}</span>` : ''}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;">${passos}</div></div>`; }).join('');
