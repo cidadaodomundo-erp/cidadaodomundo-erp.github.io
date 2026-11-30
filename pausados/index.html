@@ -58,6 +58,7 @@
   .ps-titulo-lista { font-size:15px; margin:14px 0 6px; }
   .ps-chope { display:inline-block; font-size:11px; font-weight:800; padding:1px 6px; border-radius:6px; background:#e0a33a; color:#111; margin-left:6px; }
   .ps-acao { font-weight:700; }
+  .ps-cat { font-weight:800; font-size:13px; text-transform:uppercase; letter-spacing:.04em; padding-top:16px !important; opacity:.9; }
   .ps-linha-dif td { background:rgba(255,107,107,.08); }
 </style>
 </head>
@@ -321,7 +322,7 @@ function desenharComparativo(dados) {
 
 // 29/11/2026 (pedido do Fábio): no delivery, QUEM MANDA É O iFOOD e o site (Accon) tem de ficar igual.
 // Uma linha por item e loja: iFood primeiro, site ao lado e, em vermelho, o que fazer no site quando não bate.
-// Ordem: site diferente do iFood -> chope -> mais dias pausado.
+// 29/11/2026: separado por categoria do cardápio do iFood; dentro de cada uma, site diferente primeiro, depois mais dias pausado.
 const RX_CHOPE = /chop[pe]|brahma|pilsen|\bbeer\b/i;
 function normNome(t) { return String(t || '').replace(/^\[[^\]]*\]\s*(\([^)]*\)\s*)?/, '').replace(/\s*\(grupo:.*$/, '').trim().toLowerCase(); }
 function diasDesde(d) {
@@ -340,7 +341,7 @@ function desenharDelivery(dados) {
     const k = x.unidade + '|' + normNome(x.item);
     if (!mapa.has(k)) mapa.set(k, { unidade: x.unidade, nome: x.canal === 'iFood' ? x.item : x.item.replace(/^\[[^\]]*\]\s*(\([^)]*\)\s*)?/, '').replace(/\s*\(grupo:.*$/, ''), ifood: null, site: null });
     const g = mapa.get(k);
-    if (x.canal === 'iFood') { g.ifood = x; g.nome = x.item; } else g.site = x;
+    if (x.canal === 'iFood') { g.ifood = x; g.nome = x.item; g.categoria = x.categoria || g.categoria; } else g.site = x;
   });
   let linhas = [...mapa.values()].map((g) => {
     const siteLido = temSite.has(g.unidade);
@@ -351,7 +352,9 @@ function desenharDelivery(dados) {
   });
   if (canalF === 'iFood') linhas = linhas.filter((l) => l.ifood);
   if (canalF === 'Accon') linhas = linhas.filter((l) => l.site);
-  linhas.sort((a, b) => (a.bate - b.bate) || (b.chope - a.chope) || (b.dias - a.dias) || String(a.nome).localeCompare(String(b.nome)));
+  linhas.forEach((l) => { l.cat = l.categoria || (l.ifood ? 'Sem categoria' : 'Só no site'); });
+  const difCat = {}; linhas.forEach((l) => { if (!l.bate) difCat[l.cat] = 1; });
+  linhas.sort((a, b) => ((difCat[b.cat] || 0) - (difCat[a.cat] || 0)) || a.cat.localeCompare(b.cat, 'pt-BR') || (a.bate - b.bate) || (b.dias - a.dias) || String(a.nome).localeCompare(String(b.nome)));
   const dif = linhas.filter((l) => !l.bate).length;
   const chopes = linhas.filter((l) => l.chope).length;
   const velhos = linhas.filter((l) => l.dias >= 2).length;
@@ -372,7 +375,7 @@ function desenharDelivery(dados) {
       '<div class="ps-comp-card"><b>' + linhas.length + '</b><span>itens pausados</span></div>' +
     '</div>' + avisoVelho + '</div>' +
     (linhas.length ? '<div id="tabelaPausados"><table class="ps-tab"><thead><tr><th>Loja</th><th>Item</th><th>iFood (manda)</th><th>Site (Accon)</th><th>O que fazer</th></tr></thead><tbody>' +
-      linhas.map((l) => '<tr' + (l.bate ? '' : ' class="ps-linha-dif"') + '>' +
+      linhas.map((l, i) => (i === 0 || linhas[i - 1].cat !== l.cat ? '<tr><td colspan="5" class="ps-cat">' + esc(l.cat) + ' <small>(' + linhas.filter((z) => z.cat === l.cat).length + ')</small></td></tr>' : '') + '<tr' + (l.bate ? '' : ' class="ps-linha-dif"') + '>' +
         '<td>' + esc(un(l.unidade)) + '</td>' +
         '<td>' + esc(l.nome || '—') + (l.chope ? '<span class="ps-chope">CHOPE</span>' : '') + '</td>' +
         '<td>' + cel(l.ifood) + '</td>' +

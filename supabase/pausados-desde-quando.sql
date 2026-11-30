@@ -3,6 +3,7 @@
 --   desde = Tablet (Goomer) e Site (Accon): cardapio_pausado.primeiro_visto (1º dia em que o leitor viu o item assim)
 --           iFood: 1º dia da sequência atual fora do ar, pela leitura diária da API (ifood_cardapio_api),
 --                  depois do último dia em que o item apareceu disponível. Várias marcas: a data mais antiga.
+-- 29/11/2026: categoria = categoria do item no cardápio do iFood (sem "Mais pedidos"), para a tela separar por categoria.
 -- E um campo no topo: inicio_leituras = 1º dia de leitura de cada canal. Se "desde" = esse dia, o item já
 -- estava assim quando a leitura começou (a tela mostra "ou antes").
 CREATE OR REPLACE FUNCTION public.erp_pausados_ler(p_unidade text DEFAULT NULL::text, p_canal text DEFAULT NULL::text)
@@ -39,13 +40,13 @@ BEGIN
     IF v_canal IS NULL THEN RAISE EXCEPTION 'canal inválido: %', p_canal USING ERRCODE = '22023'; END IF;
   END IF;
 
-  CREATE TEMP TABLE IF NOT EXISTS _ps_linhas2 (unidade text, canal text, item text, tipo text, estado text, marca text, atualizado_em timestamptz, visto_em date, nome_norm text, desde date) ON COMMIT DROP;
+  CREATE TEMP TABLE IF NOT EXISTS _ps_linhas2 (unidade text, canal text, item text, tipo text, estado text, marca text, atualizado_em timestamptz, visto_em date, nome_norm text, desde date, categoria text) ON COMMIT DROP;
   TRUNCATE _ps_linhas2;
 
   INSERT INTO _ps_linhas2
   SELECT p.unidade, p.canal, p.item, p.tipo, p.estado, p.marca, p.atualizado_em, p.visto_em,
          lower(btrim(regexp_replace(regexp_replace(p.item, '^\[[^\]]*\]\s*(\([^)]*\)\s*)?', ''), '\s*\(grupo:.*$', ''))),
-         p.primeiro_visto
+         p.primeiro_visto, NULL::text
   FROM public.cardapio_pausado p
   WHERE p.canal IN ('Tablet (Goomer)', 'Accon')
     AND (v_unidade IS NULL OR p.unidade = v_unidade)
@@ -62,7 +63,8 @@ BEGIN
                    AND coalesce(b.status, '') <> 'AVAILABLE'
                    AND b.data_leitura > coalesce((SELECT max(c.data_leitura) FROM public.ifood_cardapio_api c
                                                    WHERE c.merchant = a.merchant AND c.item_id = a.item_id
-                                                     AND c.status = 'AVAILABLE'), DATE '1900-01-01')))
+                                                     AND c.status = 'AVAILABLE'), DATE '1900-01-01'))),
+           coalesce(min(a.categoria) FILTER (WHERE a.categoria NOT ILIKE 'mais pedidos%'), min(a.categoria))
     FROM public.ifood_cardapio_api a
     JOIN public.dim_lojas d ON d.id_merchant_ifood::uuid = a.merchant
     JOIN (SELECT merchant, max(data_leitura) dl FROM public.ifood_cardapio_api GROUP BY merchant) u
@@ -75,7 +77,7 @@ BEGIN
 
   SELECT count(*) INTO v_total FROM _ps_linhas2;
   SELECT jsonb_agg(x) INTO v_itens FROM (
-    SELECT unidade, canal, item, tipo, estado, marca, atualizado_em, visto_em, desde
+    SELECT unidade, canal, item, tipo, estado, marca, atualizado_em, visto_em, desde, categoria
     FROM _ps_linhas2 ORDER BY unidade, canal, item LIMIT 1000) x;
 
   v_inicio := jsonb_build_object(
