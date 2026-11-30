@@ -2380,6 +2380,14 @@ function cgQuadroHtml(comp, tipo, E) {
     if (E.fech.st === 'falta') bt = cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`);
     else if (E.conf.st === 'falta' && E.flash.st === 'ok') bt = cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`);
   }
+  // 30/11 (RH: rh_folha_ciclo_marcar): o botão da etapa só quando a anterior tem data; a 2 (recebida/conferida) é do robô
+  const mk = (et, rot, sec) => cgBotaoPasso(rot, `cgCicloMarcar('${comp}','${tipo}','${et}')`, sec);
+  if (prox === 2) bt = `${mk('ok', 'OK enviado à contabilidade')} ${CARGOS_F.cicloDuv ? '' : mk('duvidas', 'Dúvidas enviadas', true)}`
+    + (CARGOS_F.cicloDuv ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><input id="cgCicloDuv" placeholder="quais dúvidas foram enviadas" style="flex:1 1 260px;padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;">
+      <button type="button" class="preset-btn active" onclick="cgCicloMarcar('${comp}','${tipo}','duvidas',document.getElementById('cgCicloDuv').value)">Gravar as dúvidas</button>
+      <button type="button" class="preset-btn" onclick="CARGOS_F.cicloDuv=false;renderModuloCargos()">Cancelar</button></div>` : '');
+  else if (prox === 3) bt = mk('ok', 'OK enviado à contabilidade');
+  else if (prox === 4) bt = C.final_lancada_em ? mk('fechada', 'Marcar como fechada') : mk('final', 'Folha final lançada');
   return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:10px 0;">${cards}</div>${bt ? `<div style="margin:0 0 8px;">${bt}</div>` : ''}
     ${tipo === 'MENSAL' && CARGOS_F.envioDet && E ? cgEtapasHtml(comp, E, true) : ''}`;
 }
@@ -2461,6 +2469,16 @@ function cgPedidoTopo(comp) {
   if (!pid) return avisoAcao('atencao', '! Escolha a pessoa.');
   const l = (document.getElementById('cgCorrTopo_l') || {}).value || null;
   return cgPedido('CORRECAO', comp, pid, l, 'cgCorrTopo');
+}
+async function cgCicloMarcar(comp, tipo, etapa, obs) {
+  if (etapa === 'duvidas' && obs === undefined) { CARGOS_F.cicloDuv = true; return renderModuloCargos(); }
+  if (etapa === 'duvidas' && String(obs || '').trim().length < 3) return avisoAcao('atencao', '! Escreva quais dúvidas foram enviadas.');
+  avisoAcao('enviando', '… gravando');
+  const r = await trRpcSeguro('rh_folha_ciclo_marcar', { p_competencia: comp, p_tipo: tipo, p_etapa: etapa, p_obs: obs ? String(obs).trim() : null, p_desfazer: false });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não gravou: ${/permiss|denied/i.test(e) ? 'este login não pode marcar a etapa — fale com o Neto' : e}`, () => cgCicloMarcar(comp, tipo, etapa, obs)); }
+  CARGOS_F.cicloDuv = false;
+  avisoAcao('ok', `✓ ${{ duvidas: 'Dúvidas registradas', ok: 'OK à contabilidade registrado', final: 'Folha final lançada', fechada: 'Folha marcada como fechada' }[etapa] || 'Gravado'} às ${avisoHora()}.`);
+  CARGOS.ped = null; cgPedidos(comp);
 }
 async function cgPedido(tipo, comp, pid, linha, idCampo) {
   let texto = null, motivo = null;
