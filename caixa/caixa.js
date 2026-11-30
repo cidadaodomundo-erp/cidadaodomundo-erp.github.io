@@ -608,8 +608,9 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   semParS.filter(s => !s._explicado).forEach(s => pend.push({ digitado: digitado(s), forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
     saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
-    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'o Saipos não diz como foi pago (venda ficou "Pendente")' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? 'vale pode levar até uma semana para aparecer na Rede' : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
-    acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'fechar a venda no Saipos com a forma certa, ou confirmar se foi paga' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, falta a Hellen decidir o desconto' : 'confira se foi pago em outra forma ou junto com outra mesa; se não foi pago, falta a Hellen decidir o desconto' }));
+    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'venda ficou Pendente no Saipos: escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? 'vale pode levar até uma semana para aparecer na Rede' : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
+    pendente: semForma(s) && !madrugadaSemRede(s),
+    acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, falta a Hellen decidir o desconto' : 'confira se foi pago em outra forma ou junto com outra mesa; se não foi pago, falta a Hellen decidir o desconto' }));
   // 26/11/2026 (Financeiro 12:20, caixa_terminal_rede): a maquininha sem venda leva a frente do terminal; terminal MISTA fica sem frente (aparece nos dois filtros)
   restoR.forEach(r => pend.push({ forma: formaPadrao(r.detalhe), caixa: r.caixa || (['SALÃO', 'DELIVERY'].includes(r.frente_terminal) ? r.frente_terminal : null), chave: 'rede:' + r.referencia, bloco: 'maquininha', efeito: -(+r.valor),
     p: 2, cor: 'var(--farol-perto)', hora: hhmm(r.hora), saipos: 'nada desse valor no Saipos', real: limpa(r.detalhe), valor: +r.valor,
@@ -1972,6 +1973,8 @@ async function caixaHellenCarregar() {
     ]);
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
+    // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
+    CAIXA_TFP = await consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + des + '&' + un + '&order=pedido_em').catch(() => []);
     CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
@@ -2018,7 +2021,8 @@ function caixaHellenItens() {
     // online pago com a forma errada (canal do pedido ≠ forma registrada)
     (H.onl || []).filter(x => x.unidade === u && x.dia >= corte).forEach(x => add({ u, dia: x.dia, caixa: x.caixa || '', ordem: 2, valor: +x.valor,
       oque: `venda ${x.numero || ''} registrada como ${x.tipo}, mas o pedido é do canal ${x.canal}`, acao: 'abrir', botao: x.canal_ok === false ? 'corrigir a forma' : 'conferir',
-      bloco: 'online', hora: String(x.hora || '').slice(11, 16), venda: x.numero ? 'nº ' + x.numero : '', forma: x.tipo + ' · canal ' + x.canal }));
+      bloco: 'online', hora: String(x.hora || '').slice(11, 16), venda: x.numero ? 'nº ' + x.numero : '', forma: x.tipo + ' · canal ' + x.canal,
+      id_sale: x.id_sale, seq: x.seq, tipo: x.tipo, canal_ok: x.canal_ok }));
     // cofre: contado diferente do Saipos, e hoje sem contagem
     const cof = (COFRE_DIA || []).filter(r => r.unidade === u && r.dia >= corte);
     cof.filter(r => r.contagem_cobre_cofre === true && r.diferenca != null && Math.abs(+r.diferenca) >= 0.01).forEach(r => add({ u, dia: r.dia, ordem: 3, valor: +r.diferenca,
@@ -2142,7 +2146,9 @@ function caixaHellenHtml() {
       case 'difsaipos': return [`${loja}${+x.valor < 0 ? 'Falta' : 'Sobra'} de ${R(x.valor)} no fechamento ${trEscH(x.frente || '')} (${dd})`, B('Confirmar', `caixaHellenExplicar(${x.i})`)];
       case 'quebra': return [`${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd})${caixaEstadoFalta(x) ? ' · ' + caixaEstadoFalta(x) : ''}`,
         caixaFaltaAConfirmar(x) && caixaPodeConfirmar() ? caixaBotaoConfirmar(x.chave) : B('Abrir', `caixaHellenAbrir(${x.i})`)];
-      case 'online': return [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · forma do online errada`, B('Corrigir', `caixaHellenAbrir(${x.i})`)];
+      case 'online': return x.canal_ok === false && x.id_sale
+        ? [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · forma do online errada: escolha a forma certa → o robô troca no Saipos${caixaTfpHtml({ u: x.u, dia: x.dia, caixa: x.caixa, id_sale: x.id_sale, seq: x.seq, valor: x.valor, antes: x.tipo, motivo: 'ONLINE' })}`, '']
+        : [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · forma do online a conferir`, B('Abrir', `caixaHellenAbrir(${x.i})`)];
       case 'cofre': return x.acao === 'naochegou'
         ? [`Envio do São Braz de ${dd} · ${R(x.valor)} · chegou na Água Verde?`, podeNaoChegou && x.id ? B('Não chegou', `cofreNaoChegou(${Number(x.id)})`) : '']
         : [`${loja}${trEscH(x.oque || 'dinheiro do cofre')}`, ''];
@@ -2460,6 +2466,53 @@ function caixaOpcMudou(idx, el) {
 let CAIXA_PEND_IDX = {};
 // 26/11/2026 [conserto] (dono 14:34: "o Explicar não está funcionando pra Hellen"): a diferença no fechamento do Saipos (dinheiro) não é
 // venda — as opções de venda não serviam. Ela abre a janela de quebra/sobra (caixaHellenExplicar), a mesma do "Para você resolver".
+// TROCA DE FORMA PELO ROBÔ (30/11/2026 [dono], Financeiro 577fc06): pedido em caixa_troca_forma_pedido; o robô troca no Saipos
+// (passo R2h-b). TROCADO/JA_ESTAVA somem na releitura; DUVIDA/NAO_DEU mostram o texto e a escolha volta.
+let CAIXA_TFP = [];
+function caixaFormasDoDia(u, dia) {
+  const H = CAIXA_HELLEN || {};
+  const fs = new Set((H.trs || []).filter(t => t.unidade === u && String(t.dia).slice(0, 10) === dia && t.origem === 'SAIPOS' && t.detalhe).map(t => String(t.detalhe).replace(' (hora da entrega)', '')));
+  ['Dinheiro', 'Pix CNPJ', 'Pix QRCode Rede'].forEach(f => fs.add(f));
+  return [...fs].filter(f => !/pendente/i.test(f)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+function caixaTfpHtml(o) {
+  const P = (CAIXA_TFP || []).filter(x => String(x.id_sale) === String(o.id_sale) && (o.seq == null ? x.seq == null : Number(x.seq) === Number(o.seq))).slice(-1)[0];
+  const hh = t => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
+  if (P && !P.feito_em) return `<div style="font-size:12.5px;margin-top:4px;color:var(--farol-perto);">⏳ pedido ao robô em ${hh(P.pedido_em)}: ${trEscH(P.forma_antes || '')} → <b>${trEscH(P.forma_nova)}</b> <a href="javascript:void(0)" onclick="caixaTfpCancelar(${Number(P.id)})" style="color:var(--tx-4);margin-left:6px;">cancelar</a></div>`;
+  if (P && /TROCADO|JA_ESTAVA/.test(P.resultado || '')) return `<div style="font-size:12.5px;margin-top:4px;color:var(--farol-ok);">✓ o robô trocou para ${trEscH(P.forma_nova)} em ${hh(P.feito_em)} (some quando o dia for relido)</div>`;
+  const volta = P ? `<div style="font-size:12.5px;margin-top:4px;color:var(--farol-fora);">✗ o robô não trocou: ${trEscH(P.resultado || '')}</div>` : '';
+  const k = 'cxTfp_' + o.id_sale + '_' + (o.seq == null ? 'p' : o.seq);
+  const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;';
+  return volta + `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px;" onclick="event.stopPropagation()">
+    <select id="${k}" style="${sel}"><option value="">${o.motivo === 'PENDENTE' ? 'como foi paga?' : 'qual é a forma certa?'}</option>${caixaFormasDoDia(o.u, o.dia).filter(f => f !== o.antes).map(f => `<option value="${trEscH(f)}">${trEscH(f)}</option>`).join('')}</select>
+    <button class="preset-btn active" onclick='caixaTfpPedir(${trEscH(JSON.stringify(o))}, "${k}")'>Pedir ao robô</button></div>`;
+}
+async function caixaTfpPedir(o, k) {
+  const f = (document.getElementById(k) || {}).value || '';
+  if (!f) return avisoAcao('atencao', '! Escolha a forma.');
+  const s = rmbSessao() || {};
+  avisoAcao('enviando', 'Pedindo ao robô…');
+  try { await rmbGarantirTokenValido(); } catch (e) {}
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/caixa_troca_forma_pedido`, { method: 'POST', headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+    body: JSON.stringify({ unidade: o.u, dia: o.dia, caixa: o.caixa || null, id_sale: Number(o.id_sale), seq: o.seq == null ? null : Number(o.seq), valor: Number(o.valor) || 0,
+      forma_antes: o.antes || 'Pendente', forma_nova: f, motivo: o.motivo, quem: s.email }) });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não pediu: ${/duplicate|unique/i.test(e) ? 'já há um pedido aberto para esta venda' : /permission|policy|denied/i.test(e) ? 'este login não pode pedir nesta loja — fale com o Neto' : e}`); }
+  avisoAcao('ok', `✓ Pedido ao robô às ${avisoHora()}: troca para ${f} no Saipos.`);
+  await caixaTfpReler();
+}
+async function caixaTfpCancelar(id) {
+  avisoAcao('enviando', 'Cancelando o pedido…');
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/caixa_troca_forma_pedido?id=eq.${id}&feito_em=is.null`, { method: 'PATCH', headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ cancelado: true }) });
+  if (!r.ok) return avisoAcao('erro', '✗ Não cancelou: ' + await trErroDe(r));
+  avisoAcao('ok', `✓ Pedido cancelado às ${avisoHora()}.`);
+  await caixaTfpReler();
+}
+async function caixaTfpReler() {
+  const H = CAIXA_HELLEN || {}; if (!H.lojas) return;
+  const un = 'unidade=in.(' + H.lojas.map(u => '"' + encodeURIComponent(u) + '"').join(',') + ')';
+  CAIXA_TFP = await consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + H.des + '&' + un + '&order=pedido_em').catch(() => CAIXA_TFP);
+  renderModuloCaixa();
+}
 function caixaPendRow(p, idx, lote) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   CAIXA_PEND_IDX[idx] = p;
@@ -2467,7 +2520,7 @@ function caixaPendRow(p, idx, lote) {
   setTimeout(() => caixaOpcMudou(idx), 0);
   return `<div class="cx-pend" data-idx="${idx}" style="padding:8px 0;border-top:1px dashed var(--line);">
     <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;"><span><b>${trEscH(p.hora || '')}</b> · ${String(p.chave || '').startsWith('rede:') ? 'maquininha' : trEscH(p.venda || 'venda')} · ${trEscH(p.forma || '')} · <b>${R(p.valor)}</b>
-      <span style="font-size:12.5px;color:var(--tx-3);"> — ${trEscH(p.leitura || '')}</span>${p.detalhe ? `<br><span style="font-size:12px;color:var(--tx-4);">${trEscH(p.detalhe)}</span>` : ''}</span>
+      <span style="font-size:12.5px;color:var(--tx-3);"> — ${trEscH(p.leitura || '')}</span>${p.detalhe ? `<br><span style="font-size:12px;color:var(--tx-4);">${trEscH(p.detalhe)}</span>` : ''}${p.pendente && !lote && caixaIdDaChave(p.chave) ? caixaTfpHtml({ u: p.u, dia: p.dia, caixa: p.caixa, id_sale: caixaIdDaChave(p.chave), seq: null, valor: p.valor, antes: 'Pendente', motivo: 'PENDENTE' }) : ''}</span>
       ${p.bloco === 'difsaipos' && !lote ? `<button class="preset-btn" onclick="caixaHellenExplicar(${idx})">Explicar</button>` : `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</div>
     <div id="cxExp_${idx}" class="cx-exp" style="display:none;margin-top:6px;">
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -2567,7 +2620,7 @@ function caixaConfHtml(u, dia) {
   }).join('');
   // 2) venda a venda
   const pend = (H && !H.erro && H.trs ? caixaHellenItens().filter(x => x.u === u && x.dia === dia && x.pend) : [])
-    .map(x => ({ hora: x.hora, venda: x.venda, forma: x.forma, valor: x.valor, leitura: x.pend.leitura, efeito: x.pend.efeito, caixa: x.caixa, quem: x.quem, chave: x.pend.chave, idx: x.i, bloco: x.bloco, detalhe: x.pend.detalheFech || caixaRefTxt(caixaIdDaChave(x.pend.chave)) }));
+    .map(x => ({ hora: x.hora, venda: x.venda, forma: x.forma, valor: x.valor, leitura: x.pend.leitura, efeito: x.pend.efeito, caixa: x.caixa, quem: x.quem, chave: x.pend.chave, idx: x.i, bloco: x.bloco, detalhe: x.pend.detalheFech || caixaRefTxt(caixaIdDaChave(x.pend.chave)), pendente: x.pend.pendente, u: x.u, dia: x.dia }));
   const abertosD = caixaDescAbertos(u, dia), abertosC = caixaCancAbertos(u, dia);
   const eu = String((rmbSessao() || {}).email || '').toLowerCase();
   const podeConf = (typeof souODono === 'function' && souODono()) || (CAIXA_RESP || []).some(r => r.unidade === u && String(r.email).toLowerCase() === eu);
