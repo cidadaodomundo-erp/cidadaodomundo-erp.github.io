@@ -143,8 +143,10 @@ function caixaFormaVendasHtml(u, dia, forma, cx) {
   const L = (CAIXA_FVEND[k] || []).filter(v => v.tipo === forma && (!cx || !CAIXA_VREF[String(v.id_sale)] || !CAIXA_VREF[String(v.id_sale)].caixa || CAIXA_VREF[String(v.id_sale)].caixa === cx));
   if (!L.length) return '';
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
-  return L.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {};
+  const lin = L.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {};
     return `<div style="font-size:12px;color:var(--tx-3);padding-left:10px;">${trEscH(ref.ref_venda || ('venda ' + v.id_sale))} · ${trEscH(String(v.hora_ref || ref.hora || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}${v.canal ? ' · ' + trEscH(String(v.canal).toLowerCase()) : ''} · ${R(v.valor)}</div>`; }).join('');
+  // forma com muitas vendas (ex.: iFood online): a diferença não é de uma venda só — a lista fica recolhida
+  return L.length <= 8 ? lin : `<details style="padding-left:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--tx-3);">${L.length} vendas nesta forma · ${R(L.reduce((a, v) => a + Number(v.valor || 0), 0))}</summary>${lin}</details>`;
 }
 function caixaFechSaiposHtml(u, dia, cx) {
   const L = (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx);
