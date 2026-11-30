@@ -2089,6 +2089,18 @@ const PLP_SIT = [
   ['MEDIDA A CONFIRMAR', 'Medida a confirmar', 'neutral'],
 ];
 
+function plpSaldoHoraHtml() {
+  const t = PLP.saldoHora ? new Date(PLP.saldoHora).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : null;
+  return `<div id="plpSaldoHora" class="caption-label" style="text-align:left;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${t ? `Saldo de ${t}` : 'Saldo do estoque'} <button class="preset-btn" style="font-size:12px;" onclick="plpSaldoAtualizar(this)" title="use depois de fechar a contagem ou apontar a produção (leva uns 5 s)">↻ Atualizar saldo agora</button></div>`;
+}
+async function plpSaldoAtualizar(bt) {
+  bt.disabled = true; bt.textContent = 'atualizando… (~5 s)';
+  avisoAcao('enviando', 'Atualizando o saldo do estoque…');
+  const r = await trRpcSeguro('est_saldo_cache_atualizar', {});
+  if (!r.ok) { bt.disabled = false; bt.textContent = '↻ Atualizar saldo agora'; return avisoAcao('erro', '✗ Não atualizou: ' + (await trErroDe(r)), () => plpSaldoAtualizar(bt)); }
+  avisoAcao('ok', `✓ Saldo atualizado às ${avisoHora()}.`);
+  entrarPlprod();
+}
 async function entrarPlprod() {
   const alvo = document.getElementById('view-plprod');
   if (!alvo) return;
@@ -2096,6 +2108,8 @@ async function entrarPlprod() {
   const sessao = rmbSessao();
   if (!sessao) { alvo.innerHTML = `<div class="contexto">Entre no painel para ver o plano de produção.</div>`; return; }
   alvo.innerHTML = `<div class="contexto">Carregando…</div>`;
+  // 30/11 (Estoque): o saldo do plano vem de um cache de 10 em 10 min — a tela diz de que hora é
+  trRpc('est_saldo_cache_hora').then(async (r) => { PLP.saldoHora = r.ok ? await r.json() : null; const e = document.getElementById('plpSaldoHora'); if (e) e.outerHTML = plpSaldoHoraHtml(); }).catch(() => {});
   try {
     const uT = await estLojaDaTela(alvo, entrarPlprod); if (!uT) return;
     if (!PLP || PLP.unidade !== uT) PLP = { unidade: uT, filtro: null, busca: '' };
@@ -2186,7 +2200,7 @@ function plpRender() {
   }
 
   let h = `<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;"><h2>Planejar produção</h2>
-      <button class="preset-btn active" onclick="plpManual(true)" title="Escolher as receitas e digitar a quantidade, sem a sugestão">✎ Plano manual</button></div>` + estFilaHtml() + estPassoHtml('plano');
+      <button class="preset-btn active" onclick="plpManual(true)" title="Escolher as receitas e digitar a quantidade, sem a sugestão">✎ Plano manual</button></div>` + plpSaldoHoraHtml() + estFilaHtml() + estPassoHtml('plano');
 
   // aviso CONDICIONAL: retrato velho faz a tela mentir sem avisar
   if (PLP.idade && PLP.idade.retrato_atrasado) {
