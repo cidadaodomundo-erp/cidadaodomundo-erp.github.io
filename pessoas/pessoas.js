@@ -2293,8 +2293,23 @@ function cgEtapas(comp, empsFlash) {
   if (empsFlash.size) flash = { st: 'ok', txt: `${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'}${ff && ff.status === 'FEITO' && ff.atendido_em ? ' em ' + cgEnvQuando(ff.atendido_em) : ''}` };
   else if (!ff) flash = { st: 'falta' };
   else { const e = est(ff, () => 'feito, mas sem as horas no banco', 'o robô está baixando'); flash = e.st === 'ok' ? { st: 'erro', txt: 'o robô disse que baixou, mas as horas não chegaram' } : e; }
-  const conf = cf ? { st: 'ok', txt: `${cgEnvQuando(cf.criado_em)} por ${quem(cf)}` } : { st: 'falta' };
-  const envio = cf ? est(cf, (x) => `${cgEnvQuando(x.atendido_em)}${x.resposta ? ' — ' + x.resposta : ''}`, 'o robô vai juntar os arquivos e mandar') : { st: 'falta' };
+  let conf = cf ? { st: 'ok', txt: `${cgEnvQuando(cf.criado_em)} por ${quem(cf)}` } : { st: 'falta' };
+  let envio = cf ? est(cf, (x) => `${cgEnvQuando(x.atendido_em)}${x.resposta ? ' — ' + x.resposta : ''}`, 'o robô vai juntar os arquivos e mandar') : { st: 'falta' };
+  // 30/11 (RH, vw_rh_folha_situacao): Flash com data e empresas, correções abertas, envio e a última volta do robô (>15 min = parado)
+  const S = (CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.sit) || null;
+  if (S) {
+    if (S.flash_baixada_em) flash = { st: 'ok', txt: `${cgEnvQuando(S.flash_baixada_em)}${S.flash_empresas ? ' (' + S.flash_empresas + ')' : ''}` };
+    const ab = Number(S.correcoes_abertas) || 0;
+    if (S.conferido_em) conf = { st: 'ok', txt: `${cgEnvQuando(S.conferido_em)}${cf ? ' por ' + quem(cf) : ''}${ab ? ` · ${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` : ''}` };
+    else if (ab) conf = { st: 'falta', txt: `${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` };
+    const volta = (() => { const m = /^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})/.exec(String(S.robo_ultima_volta || '')); if (!m) return null;
+      const y = new Date().getFullYear(); return new Date(`${y}-${m[2]}-${m[1]}T${m[3]}:${m[4]}:00-03:00`); })();
+    const robo = !volta ? { st: 'erro', txt: 'o robô não deu sinal de vida — o RH foi avisado' }
+      : (Date.now() - volta.getTime()) > 15 * 60000 ? { st: 'erro', txt: `robô parado desde ${S.robo_ultima_volta} — o RH foi avisado` } : null;
+    if (S.enviado_em || S.envio_status === 'FEITO') envio = { st: 'ok', txt: `${cgEnvQuando(S.enviado_em)}${S.envio_resposta ? ' — ' + S.envio_resposta : ''}` };
+    else if (S.envio_status === 'RECUSADO' || (S.envio_resposta && !/^(ABERTO|FAZENDO)$/.test(S.envio_status || ''))) envio = { st: 'erro', txt: S.envio_resposta || 'recusado' };
+    else if (S.envio_status === 'ABERTO' || S.envio_status === 'FAZENDO') envio = robo || { st: 'espera', txt: `aguardando o robô (última volta ${S.robo_ultima_volta})` };
+  }
   return CARGOS.etapas = { ff, cf, fech, flash, conf, envio };
 }
 function cgEtapasHtml(comp, E) {
@@ -2320,7 +2335,9 @@ function cgPedidos(comp) {
   return CARGOS.ped.L || [];
 }
 async function cgPedidosCarregar(comp) {
-  try { const r = await trFetch(`vw_rh_folha_pedido?select=*&competencia=eq.${comp}&order=criado_em.desc,id.desc`); CARGOS.ped = { comp, L: r.ok ? await r.json() : [] }; }
+  try { const [r, rs] = await Promise.all([trFetch(`vw_rh_folha_pedido?select=*&competencia=eq.${comp}&order=criado_em.desc,id.desc`),
+      trFetch(`vw_rh_folha_situacao?select=*&competencia=eq.${comp}`).catch(() => null)]);   // 30/11 (RH): a situação do mês numa linha
+    CARGOS.ped = { comp, L: r.ok ? await r.json() : [], sit: rs && rs.ok ? ((await rs.json()) || [])[0] || null : null }; }
   catch (e) { CARGOS.ped = { comp, L: [] }; }
   if (CARGOS_F.aba === 'envio') renderModuloCargos();
   clearTimeout(CARGOS.pedT);
