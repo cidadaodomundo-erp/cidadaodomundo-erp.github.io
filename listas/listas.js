@@ -2899,6 +2899,8 @@ async function trTelaFechamento() {
   if (!ru.ok) { alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">${await trErroDe(ru)}</div>`; return; }
   const avulsos = ra.ok ? await ra.json() : [];
   const avulsosExtra = await trAvulsosExtra(avulsos);   // 18/10/2026: a Rita corrige aqui (trAvulsosBloco)
+  // 30/11/2026 [dono] (14:45; Estoque): pedidos de correção da Rita e a resposta do dono (vw_tr_avulso_pedidos)
+  try { const rp = await trFetch('vw_tr_avulso_pedidos?select=*&order=pedido_em.desc'); window._trAvPed = rp.ok ? await rp.json() : []; } catch (e) { window._trAvPed = []; }
   // regras sao versionadas por vigencia (desde 01/09 ha duas por unidade):
   // o dropdown mostra so a vigente — a primeira de cada unidade, ja que a
   // consulta vem ordenada por vigencia decrescente.
@@ -3042,14 +3044,15 @@ function trAvulsosBloco(avulsos, extra) {
           <label for="travf_${a.id}" id="travfl_${a.id}" style="font-size:12px;"></label>
           <input id="travf_${a.id}" class="trc-in" inputmode="decimal" placeholder="ex.: 5" style="width:70px;"></span>
         <datalist id="travdl_${a.id}">${sugOpcoes(a.id)}${opcoes}</datalist>
-        <select id="travc_${a.id}" class="trc-in" title="obrigatório: esta linha é cobrada da filial?" style="flex:0 0 auto;">
-          <option value="">cobra?</option><option value="COBRA">cobra</option><option value="NAO_COBRA">não cobra</option></select>
+        <select id="travc_${a.id}" class="trc-in" title="esta linha é cobrada da filial?" style="flex:0 0 auto;" onchange="trAvulsoRegra(${a.id})">
+          <option value="COBRA" selected>Cobrar da filial</option><option value="NAO_COBRA">Não cobrar</option></select>
+        <span id="travr_${a.id}" style="font-size:12px;color:var(--tx-3);flex:1 1 100%;"></span>
         <button class="preset-btn" onclick="trAvulsoCorrigir(${a.id})">corrigir</button></span>`;
     const tirar = saiu
       ? '<span style="color:var(--tx-3); font-size:12px;">saiu mercadoria: ligue a um item</span>'
       : `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 220px; min-width:0;">
-        <input id="travm_${a.id}" class="trc-in" placeholder="ou o motivo de tirar" style="flex:1 1 150px; min-width:0; max-width:280px;">
-        <button class="preset-btn" onclick="trAvulsoTirar(${a.id})">não vai na lista</button></span>`;
+        <input id="travm_${a.id}" class="trc-in" placeholder="motivo de tirar (obrigatório)" style="flex:1 1 150px; min-width:0; max-width:280px;">
+        <button class="preset-btn" onclick="trAvulsoTirar(${a.id})">Não é item de lista: tirar</button></span>`;
     return `<div style="border-top:1px solid var(--line); padding:8px 0;">
       <div><b>${trEscH(a.item)}</b> · lista #${a.id_lista} · ${trEscH(a.unidade)}${situacao}</div>
       <div style="font-size:12px;">pedido ${nq(q.qtd_solicitada)} · separado ${nq(q.qtd_separada)} · recebido ${nq(q.qtd_recebida)} ${trEscH(a.un_medida || '')}${pacotes}</div>
@@ -3057,15 +3060,66 @@ function trAvulsosBloco(avulsos, extra) {
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px;">${a.avulso === false
         ? '<span style="color:var(--tx-3); font-size:12px;">item da grade sem custo (não foi escrito à mão): o custo é com o Neto</span>'
         : ligar + tirar}</div>
+      ${trAvulsoPedidosHtml(a)}
     </div>`;
   };
   return `
     <div class="contexto" style="border-color:var(--farol-perto); margin-top:12px; text-align:left;">${topo}
-      <div style="margin-top:4px; font-size:12px;" title="As sugestões vêm do nome que a filial escreveu; digitando, aparece a grade ativa. Fornecedor: preço da nota, sem os 19%. Outra unidade (ex.: pacote) pede quanto 1 dá na unidade do item. Sugestão da base entra na grade sem aparecer no pedido das filiais. Nome que não está em lugar nenhum: item novo é com o Neto.">Escolha o item e <b>marque se cobra</b> — o preço vem da grade. Não é item de lista? Escreva o motivo e tire.</div>
+      <div style="margin-top:4px; font-size:12px;" title="As sugestões vêm do nome que a filial escreveu; digitando, aparece a grade ativa. Fornecedor: preço da nota, sem os 19%. Outra unidade (ex.: pacote) pede quanto 1 dá na unidade do item. Sugestão da base entra na grade sem aparecer no pedido das filiais. Nome que não está em lugar nenhum: item novo é com o Neto.">Escolha o item — já vem "Cobrar da filial", e o sistema diz como cobra. Não é item de lista? Escreva o motivo e tire. Dúvida? "Pedir correção".</div>
       <div id="trAvulsoMsg" style="font-size:12px; margin-top:4px;"></div>
       <div style="margin-top:6px;">${lista.map(cartao).join('')}</div>
       ${feitos ? `<div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px;">${feitos}</div>` : ''}
     </div>`;
+}
+// 30/11/2026 [dono] (14:45; Estoque): "Pedir correção" na linha (texto de 10 letras ou mais) e, para o dono (Neto e Fabio), a resposta
+function trAvulsoPedidosHtml(a) {
+  const P = (window._trAvPed || []).filter(x => Number(x.id_linha) === Number(a.id));
+  const dono = (typeof souODono === 'function' && souODono()) || /^fabio@/i.test(String((rmbSessao() || {}).email || ''));
+  const inp = 'flex:1 1 220px; min-width:0;';
+  const lista = P.map(x => `<div style="font-size:12px; margin-top:4px; padding:4px 8px; border-left:2px solid ${x.situacao === 'ABERTO' ? 'var(--farol-perto)' : 'var(--farol-ok)'};">
+      <b>Pedido:</b> ${trEscH(x.texto)} <span style="color:var(--tx-4);">· ${trEscH(String(x.pedido_por || '').split('@')[0])}</span>
+      ${x.situacao === 'RESPONDIDO' ? `<br><b style="color:var(--farol-ok);">Resposta:</b> ${trEscH(x.resposta || '')} <span style="color:var(--tx-4);">· ${trEscH(String(x.respondido_por || '').split('@')[0])}</span>`
+        : dono ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;"><input id="travresp_${x.id}" class="trc-in" placeholder="resposta" style="${inp}"><button class="preset-btn" onclick="trAvulsoResponder(${x.id})">Responder</button></div>`
+        : '<span style="color:var(--farol-perto);"> · aguardando a resposta</span>'}</div>`).join('');
+  const aberto = window._trAvPedAberto === a.id;
+  return `${lista}<div style="margin-top:4px;">${aberto
+    ? `<div style="display:flex; gap:6px; flex-wrap:wrap;"><input id="travped_${a.id}" class="trc-in" placeholder="o que precisa corrigir (10 letras ou mais)" style="${inp}">
+       <button class="preset-btn" onclick="trAvulsoPedir(${a.id})">Enviar</button><button class="preset-btn" onclick="window._trAvPedAberto=null; trTelaFechamento()">Cancelar</button></div>`
+    : `<a href="javascript:void(0)" style="font-size:12px;" onclick="window._trAvPedAberto=${a.id}; trTelaFechamento()">Pedir correção</a>`}</div>`;
+}
+async function trAvulsoPedir(id) {
+  const t = ((document.getElementById('travped_' + id) || {}).value || '').trim();
+  if (t.replace(/\s+/g, ' ').length < 10) return trAvulsoAvisa('Escreva o que precisa corrigir (10 letras ou mais).', 'var(--farol-fora)');
+  avisoAcao('enviando', 'Enviando o pedido…');
+  const r = await trRpcSeguro('tr_avulso_pedir_correcao', { p_id: id, p_texto: t });
+  if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
+  window._trAvPedAberto = null;
+  await trTelaFechamento();
+  trAvulsoAvisa('Pedido de correção enviado: a resposta aparece na linha.', 'var(--farol-ok)');
+}
+async function trAvulsoResponder(pedido) {
+  const t = ((document.getElementById('travresp_' + pedido) || {}).value || '').trim();
+  if (t.length < 2) return trAvulsoAvisa('Escreva a resposta.', 'var(--farol-fora)');
+  avisoAcao('enviando', 'Gravando a resposta…');
+  const r = await trRpcSeguro('tr_avulso_responder_pedido', { p_pedido: pedido, p_resposta: t });
+  if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
+  await trTelaFechamento();
+  trAvulsoAvisa('Resposta gravada.', 'var(--farol-ok)');
+}
+// 30/11 (dono: "não deveria ser só cobra ou não cobra...?"): como cobrar o sistema decide; a tela mostra a regra (simulação)
+async function trAvulsoRegra(id) {
+  const el = document.getElementById('travr_' + id), item = ((document.getElementById('travg_' + id) || {}).value || '').trim();
+  const cobra = ((document.getElementById('travc_' + id) || {}).value || 'COBRA');
+  if (!el) return;
+  if (!item) { el.textContent = ''; return; }
+  if (cobra === 'NAO_COBRA') { el.textContent = 'não cobra da filial'; return; }
+  clearTimeout(window['_trRg' + id]);
+  window['_trRg' + id] = setTimeout(async () => {
+    const daBase = ((window._trAvulsoSug || {})[id] || []).some(s => s.origem === 'BASE' && s.pode_escolher && s.nome_base === item);
+    const args = daBase ? { p_id: id, p_nome_base: item, p_cobranca: cobra, p_simular: true } : { p_id: id, p_item: item, p_cobranca: cobra, p_simular: true };
+    try { const rs = await trRpc(daBase ? 'tr_avulso_corrigir_base' : 'tr_avulso_corrigir', args);
+      const x = rs.ok ? await rs.json() : null; el.textContent = x && x.regra ? 'como cobra: ' + x.regra : ''; } catch (e) { el.textContent = ''; }
+  }, 600);
 }
 function trAvulsoAvisa(t, cor) {
   // 29/10/2026: resultado de ação vai à barra do resultado (o redesenho apagava o recado)
@@ -3087,7 +3141,8 @@ function trAvulsoFatorVer(id) {
   // 04/11/2026 (dono: "senti falta da marcação cobra pela NF"): item de fornecedor → a opção diz "pela NF".
   // O valor enviado continua COBRA; quem grava COBRA_NF é o banco (tr_avulso_corrigir).
   const optC = document.querySelector('#travc_' + id + ' option[value="COBRA"]');
-  if (optC) optC.textContent = s && s.fornecedor ? 'cobra pela NF (sem 19%)' : 'cobra';
+  if (optC) optC.textContent = 'Cobrar da filial';
+  trAvulsoRegra(id);
   let de = null, para = null;
   if (s && s.precisa_fator) { de = s.un_escrita; para = s.un_item; }
   else if (!s) {
@@ -3107,8 +3162,7 @@ async function trAvulsoCorrigir(id) {
   const item = ((campo && campo.value) || '').trim();
   if (!a) return;
   if (!item) return trAvulsoAvisa('Escolha o item da grade no campo da linha.', 'var(--farol-fora)');
-  const cobra = ((document.getElementById('travc_' + id) || {}).value || '');
-  if (!cobra) return trAvulsoAvisa('Marque se cobra ou não cobra.', 'var(--farol-fora)');
+  const cobra = ((document.getElementById('travc_' + id) || {}).value || 'COBRA');
   // nome da base fora da grade (sugestão 'BASE'): a correção cria o item na grade (inativo, fornecedor)
   const daBase = ((window._trAvulsoSug || {})[id] || []).some(s => s.origem === 'BASE' && s.pode_escolher && s.nome_base === item);
   const fn = daBase ? 'tr_avulso_corrigir_base' : 'tr_avulso_corrigir';
