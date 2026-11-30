@@ -75,7 +75,7 @@ async function entrarCartao() {
   // 27/11/2026 [dono] (17:44: "a tela está bem bagunçada"; Cartões, proposta 2026-11-27-compras-cartao): a fatura do mês, linha a linha
   CC.linhas = await consultarTudo('vw_fin_cartao_fatura_linha_tela?select=*&order=vencimento.desc,data_compra').catch(() => null);
   // 30/11 14:21 (Cartões b41a481): um quadro por cartão ativo × mês, inclusive sem fatura, com o estado em palavras
-  CC.quadro = await consultarTudo('vw_fin_cartao_quadro_mes?select=conta_cartao,cartao,unidade,mes,fechamento,vencimento,fatura_id,fatura_subida,total_fatura,lancado_saipos,pago_banco,data_pagamento,diferenca,status,estado,aviso_arquivo,cobrancas_falta_registrar,cobrancas_na_fila&order=vencimento').catch(() => null);
+  CC.quadro = await consultarTudo('vw_fin_cartao_quadro_mes?select=conta_cartao,cartao,unidade,mes,fechamento,vencimento,fatura_id,fatura_subida,total_fatura,lancado_saipos,pago_banco,data_pagamento,diferenca,status,estado,aviso_arquivo,cobrancas_falta_registrar,cobrancas_na_fila,linhas_da_diferenca,pendencias&order=vencimento').catch(() => null);
   [CC.faturas, CC.pend, CC.status, CC.regras, CC.cats] = await Promise.all([
     consultarTudo('fin_cartao_fatura?select=id,conta_cartao,vencimento,total,anexado_por,anexado_em,estado,leitura_obs,lido_em&order=vencimento.desc,conta_cartao&limit=24').catch(() => null),
     consultarTudo('vw_fin_cartao_fatura_pendente?select=fatura_id,conta_cartao,unidade,vencimento,linha_id,data_compra,descricao,final_cartao,parcela,parcelas,valor,grupo&order=grupo,data_compra').catch(() => null),
