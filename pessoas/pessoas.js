@@ -1650,6 +1650,7 @@ function cgAbaFolha() {
   if (CARGOS.folha.erro) return `<div class="contexto">Não consegui ler a folha: ${cgEsc(CARGOS.folha.erro)}</div>`;
   const { emp, pes } = CARGOS.folha;
   const comps = [...new Set(emp.map((x) => String(x.competencia).slice(0, 10)))].sort().reverse();
+  if (F.folhaComp === '13_1' || F.folhaComp === '13_2') return cgEnvio13Html(comps, F.folhaComp, 'folhaComp');
   if (!comps.length) return '<div class="contexto">Nenhuma folha fechada da contabilidade no banco ainda.</div>';
   const comp = comps.includes(F.folhaComp) ? F.folhaComp : comps[0];
   const E = emp.filter((x) => String(x.competencia).slice(0, 10) === comp);
@@ -1663,7 +1664,7 @@ function cgAbaFolha() {
   };
   const guiasTit = (x) => `proventos ${cgR0(x.proventos)} · FGTS folha ${cgR(x.fgts_folha)} × guia ${x.fgts_guia == null ? '—' : cgR(x.fgts_guia)} · consignado ${cgR(x.consignado_folha)} × ${x.consignado_guia == null ? '—' : cgR(x.consignado_guia)} · INSS da guia ${x.inss_guia == null ? '—' : cgR(x.inss_guia)}`;
   const tp = cgFolhaTotalPagar(comp);
-  let h = `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c) + ((CARGOS.folha.previa || new Set()).has(c) ? ' (prévia)' : '')]), comp,
+  let h = `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c) + ((CARGOS.folha.previa || new Set()).has(c) ? ' (prévia)' : '')]).concat(CG_13_OPS), comp,
       "(v) => { CARGOS_F.folhaComp = v; CARGOS_F.folhaCol = null; CARGOS_F.folhaAberta = null; renderModuloCargos(); }")}
       ${cgBotaoPasso('🖨 Imprimir / PDF do pagamento', `cgImprimirFolha('${comp}')`, true)}</div>
     ${cgFolhaImportarHtml()}
@@ -2480,10 +2481,11 @@ async function cgPedido(tipo, comp, pid, linha, idCampo) {
 // "13º 2026 – 1ª parcela" e "– 2ª parcela"; escolhida uma delas, a tela mostra o cálculo por pessoa (vw_rh_13_pessoa, mesma conta
 // da vw_rh_13_previsto), a lista para imprimir e as 5 etapas do ciclo (vw_rh_folha_ciclo, tipo 13_1 / 13_2)
 const CG_13_OPS = [['13_1', '13º 2026 – 1ª parcela'], ['13_2', '13º 2026 – 2ª parcela']];
-function cgEnvio13Html(comps, tipo) {
+function cgEnvio13Html(comps, tipo, campo) {
+  campo = campo || 'envioComp';   // 30/11 11:45 (dono): o 13º também no filtro da Conferência da folha (folhaComp)
   if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_pessoa?select=*&order=empresa,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
   const sel = cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), tipo,
-    "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }");
+    `(v) => { CARGOS_F.${campo} = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; CARGOS_F.folhaCol = null; CARGOS_F.folhaAberta = null; renderModuloCargos(); }`);
   const um = tipo === '13_1', L = CARGOS.t13;
   // as etapas do ciclo: a linha do tipo, em qualquer competência
   cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
