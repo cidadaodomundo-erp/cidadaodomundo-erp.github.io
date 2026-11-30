@@ -263,8 +263,8 @@ function caixaFechSaiposHtml(u, dia, cx) {
   const R = v => (Number(v) < 0 ? '− ' : '') + 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const soma = f => L.filter(f).reduce((a, x) => a + Number(x.saldo || 0), 0);
   const tot = soma(() => true), maq = soma(x => x.situacao === 'MAQUININHA'), din = soma(x => x.situacao === 'DINHEIRO'),
-    agu = soma(x => x.situacao === 'AGUARDANDO'), jus = soma(x => x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' || x.situacao === 'SUGESTAO_FORMA'), bco = soma(x => x.situacao === 'BANCO');
-  const cab = `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">Saipos: saldo do fechamento <b>${R(tot)}</b> = maquininha ${R(maq)} + dinheiro ${R(din)} + aguardando ${R(agu)}${bco ? ' + entrou no banco ' + R(bco) : ''} + a justificar ${R(jus)}</div>`;
+    agu = soma(x => x.situacao === 'AGUARDANDO'), jus = soma(x => x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' || x.situacao === 'SUGESTAO_FORMA'), bco = soma(x => x.situacao === 'BANCO'), cas = soma(x => x.situacao === 'CASADO_AUTO');
+  const cab = `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">Saipos: saldo do fechamento <b>${R(tot)}</b> = maquininha ${R(maq)} + dinheiro ${R(din)} + aguardando ${R(agu)}${bco ? ' + entrou no banco ' + R(bco) : ''}${cas ? ' + casado com a maquininha ' + R(cas) : ''} + a justificar ${R(jus)}</div>`;
   const lin = x => {
     const k = 'fd' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
     // 26/11 16:17 (dono: "não estamos mais aceitando fiado, com exceção de compras do Fabio, Hellen e Jane"): as vendas do Fiado abertas
@@ -274,7 +274,7 @@ function caixaFechSaiposHtml(u, dia, cx) {
     const fiadoTx = vendasTx + fiado.map(f => `<div style="font-size:12px;color:${f.situacao === 'ALERTA' ? 'var(--farol-fora)' : 'var(--tx-4)'};padding-left:10px;">${trEscH(f.ref_venda || 'venda')} · ${/\d\d\/\d\d/.test(String(f.hora || '')) ? trEscH(String(f.hora)) : caixaDdm(String(f.dia).slice(0, 10)) + ' ' + trEscH(String(f.hora || '').slice(0, 5))} · ${trEscH(f.cliente || 'sem cliente')} · ${R(f.valor)}${f.situacao === 'ALERTA' ? ' · ⚠ fiado não autorizado' : f.situacao === 'AUTORIZADO' ? ' · autorizado' : f.situacao === 'SEM VALOR' ? ' · refeição sem valor' : ''}</div>`).join('');
     const base = `<b>${trEscH(x.forma)}</b> · ${R(x.saldo)}`;
     // 30/11 (Financeiro 366c0a4): Pix que entrou no extrato = resolvido; forma errada com passada da maquininha = o robô troca
-    if (x.situacao === 'BANCO') return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--farol-ok);">${base} <span style="font-size:12px;">${trEscH(x.explicacao || '✓ entrou no banco')}</span></div>`;
+    if (x.situacao === 'BANCO' || x.situacao === 'CASADO_AUTO') return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--farol-ok);">${base} <span style="font-size:12px;">${trEscH(x.explicacao || '✓ entrou no banco')}</span></div>`;
     if (x.situacao === 'SUGESTAO_FORMA') return caixaSugFormaHtml(x, base);
     const V = x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' ? caixaFormaVendas(u, dia, x.forma, x.caixa) : null;
     if (V && V.length && V.length <= 8) return caixaFormaTabelaHtml(x, V);
@@ -444,6 +444,14 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // minutos contados a partir da meia-noite do dia aberto (vespera negativa, seguinte > 1440)
   // hora antes das 10h pertence ao FIM do turno (dia = turno; corte 06:00 de 10/09/2026, 10:00 desde 03/11/2026 — dono: "o dia vai das 10:00 até o fechamento do caixa")
   const CORTE_TURNO = 600;
+  // 30/11/2026 [dono] (Financeiro 45e7ab6): o que o banco casou sozinho (caixa_casado_auto) sai das pendências — a passada (nsu) e os
+  // pagamentos sem forma (id_sale) — e vira uma linha de "Absorvido"
+  const casAuto = (CAIXA_CASAUTO || []).filter(c => c.unidade === unidade);
+  if (casAuto.length) {
+    const nsus = new Set(casAuto.map(c => String(c.nsu))), ids = new Set();
+    casAuto.forEach(c => (Array.isArray(c.pagamentos) ? c.pagamentos : []).forEach(pg => ids.add(String(pg.id_sale))));
+    trs = trs.filter(x => !(x.origem === 'REDE' && nsus.has(String(x.referencia))) && !(x.origem === 'SAIPOS' && ids.has(String(x.referencia)) && /não cadastrado|pendente/i.test(String(x.detalhe || ''))));
+  }
   trs.forEach(x => { const m0 = min(x.hora); x.t = m0 + (m0 < CORTE_TURNO ? 1440 : 0) + Math.round((new Date(x.dia + 'T12:00:00') - new Date(dia + 'T12:00:00')) / 864e5) * 1440; });
   // 25/11/2026 [conserto] (Organizador 19:47; Financeiro 20:00): a venda é do dia do TURNO (dia_turno), não do relógio — a de 00:03
   // num caixa aberto em 24/11 fica no 24
@@ -779,6 +787,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const resolvidos = [
     ...divididas.map(d => ({ hora: d.hora, tipo: 'conta dividida', texto: d.texto })),
     ...compostos.map(c => ({ hora: hhmm(c.alvo.hora), tipo: 'conta dividida', texto: `${c.rotulo}: ${reaisCc(c.alvo.valor)} (${limpa(c.alvo.detalhe)}) = ${c.itens.map(t => reaisCc(t.valor) + ' às ' + hhmm(t.hora)).join(' + ')}` })),
+    ...casAuto.filter(c => String(c.dia).slice(0, 10) === dia).map(c => { const n = Array.isArray(c.pagamentos) ? c.pagamentos.length : 0;
+      return { hora: String(c.hora || '').slice(0, 5), tipo: 'casado pelo banco', texto: `✓ casado com ${n} venda${n === 1 ? '' : 's'} em ${trEscH(c.forma_saipos || 'Pagamento não cadastrado')}: passada ${reaisCc(c.valor_maquininha)} (${trEscH(c.forma_maquininha || '')}) às ${String(c.hora || '').slice(0, 5)}` }; }),
     ...arredond.map(q => ({ hora: hhmm(q.s.hora), tipo: 'centavos', texto: `${limpa(q.s.detalhe)} ${reaisCc(q.s.valor)} × maquininha ${reaisCc(q.r.valor)}${Math.abs(q.dv || 0) >= 0.005 ? ` — casou com ${reaisCc(Math.abs(q.dv))} de diferença` : ''}` })),
     // forma diferente da registrada: o Saipos diz X, passou Y — a base ja usa o Y
     // (decisao do dono, 09/09/2026: nada se corrige no Saipos). Fica so o registro.
@@ -2094,6 +2104,8 @@ async function caixaHellenCarregar() {
     CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
     // 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): a passada da maquininha que explica o "Pagamento não cadastrado"/"Pendente"
     CAIXA_SUGF = await consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []);
+    // 30/11/2026 [dono] (16:27/16:37; Financeiro 45e7ab6): passada da maquininha casada pelo banco com venda(s) sem forma
+    CAIXA_CASAUTO = await consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []);
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
     CAIXA_VREF = {};
@@ -2631,7 +2643,7 @@ let CAIXA_PEND_IDX = {};
 // venda — as opções de venda não serviam. Ela abre a janela de quebra/sobra (caixaHellenExplicar), a mesma do "Para você resolver".
 // TROCA DE FORMA PELO ROBÔ (30/11/2026 [dono], Financeiro 577fc06): pedido em caixa_troca_forma_pedido; o robô troca no Saipos
 // (passo R2h-b). TROCADO/JA_ESTAVA somem na releitura; DUVIDA/NAO_DEU mostram o texto e a escolha volta.
-let CAIXA_TFP = [], CAIXA_FORMAS = {}, CAIXA_SUGF = [];
+let CAIXA_TFP = [], CAIXA_FORMAS = {}, CAIXA_SUGF = [], CAIXA_CASAUTO = [];
 function caixaFormasDoDia(u, dia) {
   if ((CAIXA_FORMAS[u] || []).length) return CAIXA_FORMAS[u].slice().sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const H = CAIXA_HELLEN || {};
