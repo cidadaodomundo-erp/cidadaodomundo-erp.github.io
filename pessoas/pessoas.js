@@ -2622,6 +2622,13 @@ async function cgPedido(tipo, comp, pid, linha, idCampo) {
 // "13º 2026 – 1ª parcela" e "– 2ª parcela"; escolhida uma delas, a tela mostra o cálculo por pessoa (vw_rh_13_pessoa, mesma conta
 // da vw_rh_13_previsto), a lista para imprimir e as 5 etapas do ciclo (vw_rh_folha_ciclo, tipo 13_1 / 13_2)
 const CG_13_OPS = [['13_1', '13º 2026 – 1ª parcela'], ['13_2', '13º 2026 – 2ª parcela']];
+// 30/11/2026 [dono] (RH c62b43c/a2ea607): holerite = parcela + adiantado; o adiantado sai como desconto; "a pagar" = parcela (soma dos
+// títulos do Saipos). Quem tem CLT só no papel (Neto, Hellen) vem "no holerite, não soma"
+function cg13Campos(x, um) {
+  const n = (v) => Number(v) || 0, nulo = (um ? x.parcela1 : x.parcela2) == null;
+  const pag = n(um ? x.parcela1 : x.parcela2), adt = n(um ? x.adiantado_p1 : x.adiantado_p2), pf = n(um ? x.por_fora_p1 : x.por_fora_p2);
+  return { nulo, so: /^SÓ POR FORA/.test(String(x.tipo || '')), hol: pag + adt, adt, pag, pf, tot: n(um ? x.total_p1 : x.total_p2) };
+}
 function cgEnvio13Html(comps, tipo, campo) {
   campo = campo || 'envioComp';   // 30/11 11:45 (dono): o 13º também no filtro da Conferência da folha (folhaComp)
   if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_lista?select=*&order=empresa,tipo,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
@@ -2641,7 +2648,7 @@ function cgEnvio13Html(comps, tipo, campo) {
   // 30/11/2026 [dono] (15:16: "não está considerando e mostrando os por fora que combinamos, meu, Hellen, Rita..."; RH): vw_rh_13_lista —
   // a folha (1ª = holerite aprovado) + o por fora dos títulos "13 SALARIO POR FORA" do Saipos; quem só tem por fora vem como "SÓ POR FORA"
   const P = (L || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), n = (v) => Number(v) || 0;
-  const fol = (x) => um ? n(x.parcela1) : n(x.parcela2), pf = (x) => um ? n(x.por_fora_p1) : n(x.por_fora_p2), tot = (x) => um ? n(x.total_p1) : n(x.total_p2);
+  const C = (x) => cg13Campos(x, um), fol = (x) => C(x).pag, pf = (x) => C(x).pf, tot = (x) => C(x).tot, adt = (x) => C(x).adt, hol = (x) => C(x).nulo ? 0 : C(x).hol;
   const S = (Q, f) => Q.reduce((a, x) => a + f(x), 0);
   const emps = [...new Set(P.map((x) => x.empresa))];
   const venc = (P.find((x) => um ? x.venc_p1 : x.venc_p2) || {});
@@ -2650,13 +2657,18 @@ function cgEnvio13Html(comps, tipo, campo) {
       <div class="card-pct">folha ${cgR(S(Q, fol))} · por fora ${cgR(S(Q, pf))}</div></div>`; }).join('')}
     <div class="card neutral" style="text-align:left;"><div class="card-lbl">Total geral${(um ? venc.venc_p1 : venc.venc_p2) ? ' · vence ' + cgEsc(String(um ? venc.venc_p1 : venc.venc_p2).slice(8, 10) + '/' + String(um ? venc.venc_p1 : venc.venc_p2).slice(5, 7)) : ''}</div><div class="card-val" style="font-size:18px;">${cgR(S(P, tot))}</div>
       <div class="card-pct">folha ${cgR(S(P, fol))} · por fora ${cgR(S(P, pf))}</div></div></div>`;
-  const linha = (x) => `<tr><td>${cgEsc(cgNome(x.nome))}${x.tipo === 'SÓ POR FORA' ? ' <span style="font-size:11px;color:var(--tx-4);">só por fora</span>' : ''}</td><td style="font-size:12px;">${cgEsc(x.empresa)}</td>
-      <td>${fol(x) ? cgR(fol(x)) : '–'}</td><td>${pf(x) ? cgR(pf(x)) : '–'}</td><td><b>${cgR(tot(x))}</b></td></tr>`;
+  const linha = (x) => { const c = C(x);
+    return `<tr><td>${cgEsc(cgNome(x.nome))}${c.so ? ' <span style="font-size:11px;color:var(--tx-4);">só por fora</span>' : ''}</td><td style="font-size:12px;">${cgEsc(x.empresa)}</td>
+      <td>${c.nulo ? '<span style="font-size:12px;color:var(--tx-4);">no holerite, não soma</span>' : c.hol ? cgR(c.hol) : '–'}</td>
+      <td>${c.adt ? `<span style="color:var(--farol-perto);">− ${cgR(c.adt)}</span><div style="font-size:11px;color:var(--tx-4);">adiantado, desconto por fora</div>` : '–'}</td>
+      <td>${c.nulo ? '–' : cgR(c.pag)}</td><td>${c.pf ? cgR(c.pf) : '–'}</td><td><b>${cgR(c.tot)}</b></td></tr>`; };
+  const cab = '<th>Nome</th><th>Empresa</th><th>Holerite</th><th>Adiantado</th><th>Folha a pagar</th><th>Por fora</th><th>Total</th>';
+  const tot5 = (Q) => `<td>${cgR(S(Q, hol))}</td><td>${S(Q, adt) ? '− ' + cgR(S(Q, adt)) : '–'}</td><td>${cgR(S(Q, fol))}</td><td>${cgR(S(Q, pf))}</td><td>${cgR(S(Q, tot))}</td>`;
   h += `<div style="margin:6px 0;"><button type="button" class="preset-btn" onclick="cgEnvio13Imprimir('${tipo}')">🖨️ Imprimir a lista</button></div>
-    <div id="tabelaCg13" style="overflow-x:auto;"><table><thead><tr><th>Nome</th><th>Empresa</th><th>Folha</th><th>Por fora</th><th>Total</th></tr></thead><tbody>
+    <div id="tabelaCg13" style="overflow-x:auto;"><table><thead><tr>${cab}</tr></thead><tbody>
     ${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
-      return Q.map(linha).join('') + `<tr style="font-weight:700;background:var(--surface-2);"><td>Total ${cgEsc(e)} · ${Q.length}</td><td></td><td>${cgR(S(Q, fol))}</td><td>${cgR(S(Q, pf))}</td><td>${cgR(S(Q, tot))}</td></tr>`; }).join('')}
-    </tbody><tfoot><tr class="liq"><td>Total geral · ${P.length}</td><td></td><td>${cgR(S(P, fol))}</td><td>${cgR(S(P, pf))}</td><td>${cgR(S(P, tot))}</td></tr></tfoot></table></div>`;
+      return Q.map(linha).join('') + `<tr style="font-weight:700;background:var(--surface-2);"><td>Total ${cgEsc(e)} · ${Q.length}</td><td></td>${tot5(Q)}</tr>`; }).join('')}
+    </tbody><tfoot><tr class="liq"><td>Total geral · ${P.length}</td><td></td>${tot5(P)}</tr></tfoot></table></div>`;
   return h;
 }
 function cgEnvio13Imprimir(tipo) {
@@ -2671,11 +2683,14 @@ function cgEnvio13Imprimir(tipo) {
     .v{text-align:right;white-space:nowrap}.t td{font-weight:bold;border-top:2px solid #000}</style></head><body>
     <h1>13º salário 2026 — ${um ? '1ª parcela' : '2ª parcela (pagamento 18/12)'}</h1><div style="font-size:12px;color:#45443f;">impresso em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
     ${emps.map((em) => { const Q = L.filter((x) => x.empresa === em);
-      const fo = (x) => n(um ? x.parcela1 : x.parcela2), pf = (x) => n(um ? x.por_fora_p1 : x.por_fora_p2), to = (x) => n(um ? x.total_p1 : x.total_p2), S = (R, f) => R.reduce((a, x) => a + f(x), 0);
-      return `<h2>${e(em)}</h2><table><thead><tr><th>Nome</th><th class="v">Folha</th><th class="v">Por fora</th><th class="v">Total</th></tr></thead><tbody>
-      ${Q.map((x) => `<tr><td>${e(cgNome(x.nome))}${x.tipo === 'SÓ POR FORA' ? ' (só por fora)' : ''}</td><td class="v">${fo(x) ? cgR(fo(x)) : '–'}</td><td class="v">${pf(x) ? cgR(pf(x)) : '–'}</td><td class="v">${cgR(to(x))}</td></tr>`).join('')}
-      <tr class="t"><td>Total · ${Q.length}</td><td class="v">${cgR(S(Q, fo))}</td><td class="v">${cgR(S(Q, pf))}</td><td class="v">${cgR(S(Q, to))}</td></tr></tbody></table>`; }).join('')}
-    <h2>Total geral: ${cgR(L.reduce((a, x) => a + n(um ? x.total_p1 : x.total_p2), 0))} (folha ${cgR(L.reduce((a, x) => a + n(um ? x.parcela1 : x.parcela2), 0))} + por fora ${cgR(L.reduce((a, x) => a + n(um ? x.por_fora_p1 : x.por_fora_p2), 0))})</h2>
+      const C = (x) => cg13Campos(x, um), S = (R, f) => R.reduce((a, x) => a + f(x), 0);
+      const fo = (x) => C(x).pag, pf = (x) => C(x).pf, to = (x) => C(x).tot, ad = (x) => C(x).adt, ho = (x) => C(x).nulo ? 0 : C(x).hol;
+      return `<h2>${e(em)}</h2><table><thead><tr><th>Nome</th><th class="v">Holerite</th><th class="v">Adiantado</th><th class="v">Folha a pagar</th><th class="v">Por fora</th><th class="v">Total</th></tr></thead><tbody>
+      ${Q.map((x) => { const c = C(x); return `<tr><td>${e(cgNome(x.nome))}${c.so ? ' (só por fora)' : ''}</td><td class="v">${c.nulo ? 'no holerite, não soma' : c.hol ? cgR(c.hol) : '–'}</td><td class="v">${c.adt ? '− ' + cgR(c.adt) : '–'}</td>
+        <td class="v">${c.nulo ? '–' : cgR(c.pag)}</td><td class="v">${c.pf ? cgR(c.pf) : '–'}</td><td class="v">${cgR(c.tot)}</td></tr>`; }).join('')}
+      <tr class="t"><td>Total · ${Q.length}</td><td class="v">${cgR(S(Q, ho))}</td><td class="v">${S(Q, ad) ? '− ' + cgR(S(Q, ad)) : '–'}</td><td class="v">${cgR(S(Q, fo))}</td><td class="v">${cgR(S(Q, pf))}</td><td class="v">${cgR(S(Q, to))}</td></tr></tbody></table>`; }).join('')}
+    <h2>Total geral: ${cgR(L.reduce((a, x) => a + cg13Campos(x, um).tot, 0))} (folha ${cgR(L.reduce((a, x) => a + cg13Campos(x, um).pag, 0))} + por fora ${cgR(L.reduce((a, x) => a + cg13Campos(x, um).pf, 0))})</h2>
+    <div style="font-size:11px;color:#45443f;margin-top:8px;">Holerite = folha a pagar + adiantado (o adiantado é descontado por fora). "No holerite, não soma": CLT só no papel; o valor é o por fora.</div>
     </body></html>`);
   w.document.close(); setTimeout(() => w.print(), 300);
 }
