@@ -113,10 +113,23 @@ const caixaDdm = d => String(d || '').slice(8, 10) + '/' + String(d || '').slice
 let CAIXA_FRENTE = null, CAIXA_DIFSAI = null, CAIXA_SOBRAFALTA = {}, CAIXA_VREF = {}, CAIXA_TRANSITO = [], CAIXA_FECHDIF = [], CAIXA_FIADO = [], CAIXA_VALE = [];
 // 26/11 16:33 (dono: "listar todos os fiados, até pra Hellen poder conferir se o fiado dela, Fabio e Jane"; "os voucher acho que pode
 // aparecer no dia, pra Hellen saber que está em espera por conta do delay deles com a Rede"): bloco próprio por setor
+// 30/11/2026 [dono] (16:12: "o fiado se repete no quadro e após o quadro"): a venda do fiado aparece UMA vez — na tabela da forma,
+// com a etiqueta; o bloco "Fiado do dia" fica só com os fiados que não estão numa forma a explicar (ex.: refeição de R$ 0)
+function caixaFiadoEtiq(idSale) {
+  const f = (CAIXA_FIADO || []).find(y => String(y.id_sale) === String(idSale)); if (!f) return '';
+  return f.situacao === 'ALERTA' ? ' <b style="color:var(--farol-fora);">⚠ fiado não autorizado</b>'
+    : f.situacao === 'AUTORIZADO' ? ` <span style="color:var(--farol-ok);">fiado autorizado${f.cliente ? ' · ' + trEscH(f.cliente) : ''}</span>`
+    : ' <span style="color:var(--tx-4);">refeição sem valor</span>';
+}
+function caixaIdsNasFormas(u, dia, cx) {
+  const fs = new Set((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma));
+  return new Set((CAIXA_FVEND[u + '|' + dia] || []).filter(v => fs.has(v.tipo) && (!CAIXA_VREF[String(v.id_sale)] || !CAIXA_VREF[String(v.id_sale)].caixa || CAIXA_VREF[String(v.id_sale)].caixa === cx)).map(v => String(v.id_sale)));
+}
 function caixaFiadoValeHtml(u, dia, cx) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const doSet = L => (L || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (f.caixa || 'DELIVERY') === cx);
-  const F = doSet(CAIXA_FIADO), V = doSet(CAIXA_VALE);
+  const nasFormas = caixaIdsNasFormas(u, dia, cx);
+  const F = doSet(CAIXA_FIADO).filter(f => !nasFormas.has(String(f.id_sale))), V = doSet(CAIXA_VALE);
   let h = '';
   if (V.length) h += `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">${V.map(x => `vale em espera · ${R(x.valor)}${x.id && CAIXA_VREF[String(x.id)] ? ' · ' + trEscH(CAIXA_VREF[String(x.id)].ref_venda || '') : ''} · atraso da Rede · vira pendência em ${caixaDdm(caixaHellenMais(dia, 6))}`).join('<br>')}</div>`;
   if (!F.length) return h;
@@ -150,7 +163,7 @@ function caixaFormaTabelaHtml(x, V) {
   const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:5px;';
   const ln = V.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {}, partes = String(ref.ref_venda || ('venda ' + v.id_sale)).split(' · ');
     const e = val.get(ck(v)), id = 'cxFv_' + String(v.id_sale) + '_' + String(x.chave).replace(/[^A-Za-z0-9]/g, '');
-    return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
+    return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
       <td>${trEscH(ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : String(v.canal || '').toLowerCase())}</td><td style="text-align:right;">${R(v.valor)}</td>
       <td style="white-space:normal;">${e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>'}</td>
       <td>${e || x.situacao === 'DECIDIDA' ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
@@ -197,7 +210,7 @@ function caixaFormaVendasHtml(u, dia, forma, cx) {
   if (!L.length) return '';
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const lin = L.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {};
-    return `<div style="font-size:12px;color:var(--tx-3);padding-left:10px;">${trEscH(ref.ref_venda || ('venda ' + v.id_sale))} · ${trEscH(String(v.hora_ref || ref.hora || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}${v.canal ? ' · ' + trEscH(String(v.canal).toLowerCase()) : ''} · ${R(v.valor)}</div>`; }).join('');
+    return `<div style="font-size:12px;color:var(--tx-3);padding-left:10px;">${trEscH(ref.ref_venda || ('venda ' + v.id_sale))} · ${trEscH(String(v.hora_ref || ref.hora || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}${v.canal ? ' · ' + trEscH(String(v.canal).toLowerCase()) : ''} · ${R(v.valor)}${caixaFiadoEtiq(v.id_sale)}</div>`; }).join('');
   // forma com muitas vendas (ex.: iFood online): a diferença não é de uma venda só — a lista fica recolhida
   return L.length <= 8 ? lin : `<details style="padding-left:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--tx-3);">${L.length} vendas nesta forma · ${R(L.reduce((a, v) => a + Number(v.valor || 0), 0))}</summary>${lin}</details>`;
 }
