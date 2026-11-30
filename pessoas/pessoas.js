@@ -2288,7 +2288,7 @@ function cgEtapas(comp, empsFlash) {
     : x.status === 'FOI_AO_DONO' ? { st: 'espera', txt: 'foi ao Neto decidir' + (x.resposta ? ': ' + x.resposta : '') }
     : parado(x) ? { st: 'erro', txt: `o robô não respondeu desde ${cgEnvQuando(x.criado_em)}` }
     : { st: 'espera', txt: esperaTxt };
-  const fech = ff ? { st: 'ok', txt: `${cgEnvQuando(ff.criado_em)} por ${quem(ff)}` } : { st: 'falta' };
+  let fech = ff ? { st: 'ok', txt: `${cgEnvQuando(ff.criado_em)} por ${quem(ff)}` } : { st: 'falta' };
   let flash;
   if (empsFlash.size) flash = { st: 'ok', txt: `${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'}${ff && ff.status === 'FEITO' && ff.atendido_em ? ' em ' + cgEnvQuando(ff.atendido_em) : ''}` };
   else if (!ff) flash = { st: 'falta' };
@@ -2298,7 +2298,8 @@ function cgEtapas(comp, empsFlash) {
   // 30/11 (RH, vw_rh_folha_situacao): Flash com data e empresas, correções abertas, envio e a última volta do robô (>15 min = parado)
   const S = (CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.sit) || null;
   if (S) {
-    if (S.flash_baixada_em) flash = { st: 'ok', txt: `${cgEnvQuando(S.flash_baixada_em)}${S.flash_empresas ? ' (' + S.flash_empresas + ')' : ''}` };
+    if (fech.st === 'falta' && (S.flash_baixada_em || S.enviado_em)) fech = { st: 'ok', txt: 'feito' };
+    if (S.flash_baixada_em) flash = { st: 'ok', txt: `${cgEnvQuando(S.flash_baixada_em)}${S.flash_empresas ? ' · ' + S.flash_empresas.split(',').length + ' empresas' : ''}` };
     const ab = Number(S.correcoes_abertas) || 0;
     if (S.conferido_em) conf = { st: 'ok', txt: `${cgEnvQuando(S.conferido_em)}${cf ? ' por ' + quem(cf) : ''}${ab ? ` · ${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` : ''}` };
     else if (ab) conf = { st: 'falta', txt: `${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` };
@@ -2306,7 +2307,7 @@ function cgEtapas(comp, empsFlash) {
       const y = new Date().getFullYear(); return new Date(`${y}-${m[2]}-${m[1]}T${m[3]}:${m[4]}:00-03:00`); })();
     const robo = !volta ? { st: 'erro', txt: 'o robô não deu sinal de vida — avise o RH' }
       : (Date.now() - volta.getTime()) > 15 * 60000 ? { st: 'erro', txt: `robô parado desde ${S.robo_ultima_volta} — avise o RH` } : null;
-    if (S.enviado_em || S.envio_status === 'FEITO') envio = { st: 'ok', txt: `${cgEnvQuando(S.enviado_em)}${S.envio_resposta ? ' — ' + S.envio_resposta : ''}` };
+    if (S.enviado_em || S.envio_status === 'FEITO') envio = { st: 'ok', txt: cgEnvQuando(S.enviado_em) };
     else if (S.envio_status === 'RECUSADO' || (S.envio_resposta && !/^(ABERTO|FAZENDO)$/.test(S.envio_status || ''))) envio = { st: 'erro', txt: S.envio_resposta || 'recusado' };
     else if (S.envio_status === 'ABERTO' || S.envio_status === 'FAZENDO') envio = robo || { st: 'espera', txt: `aguardando o robô (última volta ${S.robo_ultima_volta})` };
   }
@@ -2344,7 +2345,44 @@ function cgCicloHtml(comp, soTipo) {
     return `<div style="margin:6px 0 10px;"><div style="font-size:13px;margin-bottom:4px;"><b>${cgEsc(tipoRot[x.tipo] || x.tipo)}</b> · <span style="color:var(--tx-3);">${cgEsc(x.etapa || '')}</span>${x.obs ? ` <span style="color:var(--tx-4);">· ${cgEsc(x.obs)}</span>` : ''}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;">${passos}</div></div>`; }).join('');
 }
-function cgEtapasHtml(comp, E) {
+// 30/11/2026 11:43 [dono] ("no quadro de fluxo aparece somente o que estiver no filtro, menos campos, informação mais objetiva"):
+// UM quadro com as 5 etapas da folha do filtro (mês OU 13º 1ª OU 2ª). Cada cartão: ✓/⏳/✗/○ + nome + UMA data curta (o texto longo
+// fica no "title"). A etapa 1 (prévia) junta ponto, Flash, conferido e envio: o detalhe abre ao clicar. Etapa feita implica as de
+// antes feitas (sem contradição). Botão só na etapa pendente que é da Hellen.
+const cgDCurta = (t) => { if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }); };
+function cgQuadroHtml(comp, tipo, E) {
+  const C = ((CARGOS.ped && CARGOS.ped.ciclo) || []).find((x) => x.tipo === tipo) || {};
+  const ROT = ['Prévia', 'Folha fechada da contabilidade', 'Dúvidas', 'OK à contabilidade', 'Final e fechada'];
+  // a data de cada etapa (null = não feita); "sem dúvidas" quando o OK veio sem dúvidas
+  const D = [C.previa_em || (tipo === 'MENSAL' && E && E.envio.st === 'ok' ? (CARGOS.ped.sit || {}).enviado_em || true : null),
+    C.conferida_em || null, C.duvidas_em || (C.ok_em ? 'sem dúvidas' : null), C.ok_em || null, C.fechada_em || null];
+  for (let i = D.length - 2; i >= 0; i--) if (!D[i] && D.slice(i + 1).some(Boolean)) D[i] = true;   // a de depois feita = esta feita
+  const prox = D.findIndex((d) => !d);
+  const velha = C.ultima_etapa_em && (Date.now() - new Date(C.ultima_etapa_em).getTime()) > 3 * 86400000;
+  // a etapa 1 do mês, enquanto pendente, mostra o estado das suas partes (o pior delas)
+  const e1 = tipo === 'MENSAL' && E && prox === 0 ? [E.fech, E.flash, E.conf, E.envio].find((x) => x.st === 'erro') || [E.envio, E.conf, E.flash, E.fech].find((x) => x.st === 'espera') || null : null;
+  const cards = ROT.map((rot, i) => {
+    let ic = '○', cor = 'var(--tx-5)', txt = '', tit = '';
+    if (D[i]) { ic = '✓'; cor = 'var(--farol-ok)'; txt = D[i] === true ? 'feito' : typeof D[i] === 'string' && !/^\d{4}-/.test(D[i]) ? D[i] : cgDCurta(D[i]); }
+    else if (i === prox) {
+      if (e1 && e1.st === 'erro') { ic = '✗'; cor = 'var(--farol-fora)'; txt = 'parado'; tit = e1.txt; }
+      else if (velha) { ic = '⚠'; cor = 'var(--farol-fora)'; txt = 'parado ' + Math.floor((Date.now() - new Date(C.ultima_etapa_em).getTime()) / 86400000) + ' dias'; tit = 'avise o RH'; }
+      else { ic = '⏳'; cor = 'var(--farol-perto)'; txt = 'aguardando'; tit = (e1 && e1.txt) || C.etapa || ''; }
+    }
+    const clic = i === 0 && tipo === 'MENSAL' ? ` style="cursor:pointer;" onclick="CARGOS_F.envioDet=!CARGOS_F.envioDet;renderModuloCargos()" title="ver o detalhe da prévia"` : tit ? ` title="${cgEsc(tit)}"` : '';
+    return `<div${clic}><div style="flex:1 1 130px;min-width:130px;border:1px solid ${ic === '✗' || ic === '⚠' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:8px 10px;height:100%;">
+      <div style="font-weight:700;font-size:13px;"><span style="color:${cor};">${ic}</span> ${i + 1} · ${rot}${i === 0 && tipo === 'MENSAL' ? ` <span style="color:var(--tx-4);font-weight:400;">${CARGOS_F.envioDet ? '▾' : '▸'}</span>` : ''}</div>
+      <div style="font-size:12px;color:${ic === '✗' || ic === '⚠' ? 'var(--farol-fora)' : 'var(--tx-3)'};">${cgEsc(txt)}</div></div></div>`; }).join('');
+  // o botão da Hellen: só na etapa 1 do mês, e só o que é dela
+  let bt = '';
+  if (tipo === 'MENSAL' && prox === 0 && E) {
+    if (E.fech.st === 'falta') bt = cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`);
+    else if (E.conf.st === 'falta' && E.flash.st === 'ok') bt = cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`);
+  }
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:10px 0;">${cards}</div>${bt ? `<div style="margin:0 0 8px;">${bt}</div>` : ''}
+    ${tipo === 'MENSAL' && CARGOS_F.envioDet && E ? cgEtapasHtml(comp, E, true) : ''}`;
+}
+function cgEtapasHtml(comp, E, soLeitura) {
   const ic = { ok: ['✓', 'var(--farol-ok)'], espera: ['⏳', 'var(--farol-perto)'], erro: ['✗', 'var(--farol-fora)'], falta: ['○', 'var(--tx-5)'] };
   const passo = (rot, e, botao) => { const [i, c] = ic[e.st];
     return `<div style="flex:1 1 200px;border:1px solid ${e.st === 'erro' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:10px 12px;">
@@ -2352,10 +2390,10 @@ function cgEtapasHtml(comp, E) {
       <div style="font-size:12.5px;color:${e.st === 'erro' ? 'var(--farol-fora)' : 'var(--tx-3)'};margin-top:2px;">${e.txt ? cgEsc(e.txt) : e.st === 'falta' ? 'falta fazer' : ''}</div>
       ${botao && e.st === 'falta' ? `<div style="margin-top:8px;">${botao}</div>` : ''}</div>`; };
   return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;">
-    ${passo('1 · Folha de ponto fechada', E.fech, cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`))}
-    ${passo('2 · Flash baixada pelo robô', E.flash)}
-    ${passo('3 · Conferido', E.conf, E.flash.st === 'ok' ? cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`) : '')}
-    ${passo('4 · Enviado à contabilidade', E.envio)}</div>`;
+    ${passo('Ponto fechado', E.fech, soLeitura ? '' : cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`))}
+    ${passo('Flash baixada', E.flash)}
+    ${passo('Conferido', E.conf, !soLeitura && E.flash.st === 'ok' ? cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`) : '')}
+    ${passo('Enviado à contabilidade', E.envio)}</div>`;
 }
 // 27/11/2026 [dono] (18:53: "um botão na conferência com o dizer, folha fechada, a Hellen clica nele... se tiver erros, tem que ter um
 // lugar pra ela te passar as correções, quando estiver ok, um botão que diz, conferido, pode enviar pra contabilidade"; RH, banco pronto):
@@ -2448,9 +2486,9 @@ function cgEnvio13Html(comps, tipo) {
     "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }");
   const um = tipo === '13_1', L = CARGOS.t13;
   // as etapas do ciclo: a linha do tipo, em qualquer competência
-  const cic = cgPedidos('2026-11-01') && ((CARGOS.ped && CARGOS.ped.ciclo) || []).filter((x) => x.tipo === tipo);
+  cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
   let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: metade do 13º, menos o que já foi adiantado. Sem INSS.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento). Pagamento em 18/12.'}</div>`;
-  h += cic && cic.length ? cgCicloHtml('2026-11-01', tipo) : `<div class="caption-label" style="text-align:left;">${um ? '' : 'A 2ª parcela ainda não entrou no ciclo com a contabilidade: começa pela prévia.'}</div>`;
+  h += cgQuadroHtml('2026-11-01', tipo, null);
   if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
   if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
   const P = (L || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), n = (v) => Number(v) || 0;
@@ -2515,13 +2553,8 @@ function cgAbaEnvioCorpo() {
   let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), comp,
       "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }")}
     <div class="caption-label" style="text-align:left;">Período ${de.toLocaleDateString('pt-BR')} a ${ate.toLocaleDateString('pt-BR')}.</div>
-    ${cgCicloHtml(comp, 'MENSAL')}
-    <div class="section-label" style="margin-top:8px;">Etapa 1 · prévia: ponto, Flash e envio das variáveis</div>
-    ${cgEtapasHtml(comp, cgEtapas(comp, empsFlash))}
-    ${cgFolhaTopoHtml(comp, PT)}
-    ${cgPassos([[`Horas da Flash${empsFlash.size ? ` (${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'})` : ''}`, empsFlash.size > 0],
-                ['Gratificações salão', tem((x) => CG_ENV_COLS[5][2](x))], ['VT', tem((x) => x.rubrica === '0048')], ['Adiantamento', tem((x) => x.rubrica === '0981')],
-                [`Dias das faltas${fPend ? ` (faltam ${fPend})` : ''}`, !fPend && (fComF > 0 || empsFlash.size > 0)], [conf ? `Conferido por ${cgEnvQuem(conf.conferido_por)}` : 'Conferido', !!conf, conf ? cgEnvQuando(conf.conferido_em) : '']])}`;
+    ${cgQuadroHtml(comp, 'MENSAL', cgEtapas(comp, empsFlash))}
+    ${cgFolhaTopoHtml(comp, PT)}`;
   const botaoConferido = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 12px;">${conf
       ? `<span style="font-size:12.5px;color:var(--farol-ok);">✓ Conferido — pode enviar à contabilidade.</span> ${cgBotaoPasso('Desfazer a conferência', `cgEnvioConferir('${comp}',false)`, true)}`
       : cgBotaoPasso('Marcar como conferido', `cgEnvioConferir('${comp}',true)`)}</div>`;
