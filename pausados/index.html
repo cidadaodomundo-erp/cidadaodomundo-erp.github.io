@@ -56,6 +56,9 @@
   .ps-bate { color:var(--farol-ok, #3fb950); }
   .ps-difere { color:var(--farol-fora, #ff6b6b); }
   .ps-titulo-lista { font-size:15px; margin:14px 0 6px; }
+  .ps-chope { display:inline-block; font-size:11px; font-weight:800; padding:1px 6px; border-radius:6px; background:#e0a33a; color:#111; margin-left:6px; }
+  .ps-acao { font-weight:700; }
+  .ps-linha-dif td { background:rgba(255,107,107,.08); }
 </style>
 </head>
 <body>
@@ -316,6 +319,73 @@ function desenharComparativo(dados) {
   '</div>';
 }
 
+// 29/11/2026 (pedido do Fábio): no delivery, QUEM MANDA É O iFOOD e o site (Accon) tem de ficar igual.
+// Uma linha por item e loja: iFood primeiro, site ao lado e, em vermelho, o que fazer no site quando não bate.
+// Ordem: site diferente do iFood -> chope -> mais dias pausado.
+const RX_CHOPE = /chop[pe]|brahma|pilsen|\bbeer\b/i;
+function normNome(t) { return String(t || '').replace(/^\[[^\]]*\]\s*(\([^)]*\)\s*)?/, '').replace(/\s*\(grupo:.*$/, '').trim().toLowerCase(); }
+function diasDesde(d) {
+  if (!d) return -1;
+  const [a, m, dd] = String(d).slice(0, 10).split('-').map(Number);
+  const hoje = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) + 'T00:00:00');
+  return Math.round((hoje - new Date(a, m - 1, dd)) / 86400000);
+}
+function desenharDelivery(dados) {
+  document.getElementById('comparativo').innerHTML = '';
+  const canalF = document.getElementById('fCanal').value;
+  const itens = (dados.itens || []).filter((x) => (x.canal === 'iFood' || x.canal === 'Accon') && (x.tipo || '') !== 'Categoria');
+  const temSite = new Set((dados.itens || []).filter((x) => x.canal === 'Accon').map((x) => x.unidade));
+  const mapa = new Map();
+  itens.forEach((x) => {
+    const k = x.unidade + '|' + normNome(x.item);
+    if (!mapa.has(k)) mapa.set(k, { unidade: x.unidade, nome: x.canal === 'iFood' ? x.item : x.item.replace(/^\[[^\]]*\]\s*(\([^)]*\)\s*)?/, '').replace(/\s*\(grupo:.*$/, ''), ifood: null, site: null });
+    const g = mapa.get(k);
+    if (x.canal === 'iFood') { g.ifood = x; g.nome = x.item; } else g.site = x;
+  });
+  let linhas = [...mapa.values()].map((g) => {
+    const siteLido = temSite.has(g.unidade);
+    const bate = !siteLido || (!!g.ifood === !!g.site);
+    const acao = !siteLido ? 'site sem leitura' : bate ? 'igual' : (g.ifood ? 'PAUSAR no site' : 'DESPAUSAR no site');
+    const ref = g.ifood || g.site;
+    return Object.assign(g, { bate, acao, chope: RX_CHOPE.test(g.nome), dias: diasDesde(ref && ref.desde) });
+  });
+  if (canalF === 'iFood') linhas = linhas.filter((l) => l.ifood);
+  if (canalF === 'Accon') linhas = linhas.filter((l) => l.site);
+  linhas.sort((a, b) => (a.bate - b.bate) || (b.chope - a.chope) || (b.dias - a.dias) || String(a.nome).localeCompare(String(b.nome)));
+  const dif = linhas.filter((l) => !l.bate).length;
+  const chopes = linhas.filter((l) => l.chope).length;
+  const velhos = linhas.filter((l) => l.dias >= 2).length;
+  const fontes = (dados.fonte && dados.fonte.fontes) || [];
+  const quando = (c) => fontes.filter((f) => f.canal === c && f.ultimo_ok).map((f) => un(f.unidade) + ' ' + horaCurta(f.ultimo_ok)).join(' · ') || 'sem leitura';
+  const okSite = fontes.filter((f) => f.canal === 'Accon' && f.ultimo_ok).map((f) => new Date(f.ultimo_ok).getTime());
+  const siteVelho = !okSite.length || (Date.now() - Math.min(...okSite)) > 2 * 3600000;
+  const avisoVelho = siteVelho ? '<div class="ps-comp-card" style="border-color:var(--farol-fora,#ff6b6b);margin:0 0 10px"><b class="ps-difere" style="font-size:15px">⚠️ Leitura do site parada</b><span>A última leitura boa do site é de ' + esc(quando('Accon')) + '. A coluna do site pode estar desatualizada: confira no Accon antes de mexer.</span></div>' : '';
+  const cel = (x) => x ? '<span class="ps-difere ps-est">pausado</span> · ' + desdeHtml(x) : '<span class="ps-bate">vendendo</span>';
+  const c = document.getElementById('conteudo');
+  c.innerHTML = '<div class="ps-comp">' +
+    '<h2>Site igual ao iFood? ' + (dif ? '<span class="ps-difere">não: ' + dif + ' item(ns) diferente(s)</span>' : '<span class="ps-bate">sim</span>') + '</h2>' +
+    '<p class="ps-comp-sub">Quem manda é o iFood: o site (Accon) deve ficar sempre igual a ele. Leitura do iFood: ' + esc(quando('iFood')) + '. Leitura do site: ' + esc(quando('Accon')) + '.</p>' +
+    '<div class="ps-comp-resumo">' +
+      '<div class="ps-comp-card"><b class="' + (dif ? 'ps-difere' : 'ps-bate') + '">' + dif + '</b><span>site diferente do iFood</span></div>' +
+      '<div class="ps-comp-card"><b class="' + (chopes ? 'ps-difere' : 'ps-bate') + '">' + chopes + '</b><span>chope pausado</span></div>' +
+      '<div class="ps-comp-card"><b class="' + (velhos ? 'ps-difere' : 'ps-bate') + '">' + velhos + '</b><span>pausados há 2 dias ou mais</span></div>' +
+      '<div class="ps-comp-card"><b>' + linhas.length + '</b><span>itens pausados</span></div>' +
+    '</div>' + avisoVelho + '</div>' +
+    (linhas.length ? '<div id="tabelaPausados"><table class="ps-tab"><thead><tr><th>Loja</th><th>Item</th><th>iFood (manda)</th><th>Site (Accon)</th><th>O que fazer</th></tr></thead><tbody>' +
+      linhas.map((l) => '<tr' + (l.bate ? '' : ' class="ps-linha-dif"') + '>' +
+        '<td>' + esc(un(l.unidade)) + '</td>' +
+        '<td>' + esc(l.nome || '—') + (l.chope ? '<span class="ps-chope">CHOPE</span>' : '') + '</td>' +
+        '<td>' + cel(l.ifood) + '</td>' +
+        '<td>' + (temSite.has(l.unidade) ? cel(l.site) : '<span style="opacity:.7">sem leitura</span>') + '</td>' +
+        '<td class="ps-acao ' + (l.bate ? 'ps-bate' : 'ps-difere') + '">' + esc(l.acao) + '</td>' +
+        '</tr>').join('') + '</tbody></table></div>'
+      : '<div class="ps-vazio">Nenhum item pausado no iFood nem no site para este filtro.</div>');
+  const nota = document.createElement('p');
+  nota.className = 'ps-nota';
+  nota.textContent = 'Fontes: iFood pela API oficial (só itens principais, Boqueirão fora) e Site (Accon) pelo leitor próprio. Compara pelo nome do item. Só consulta: pausar e despausar continuam no iFood e no Accon.';
+  c.appendChild(nota);
+}
+
 function desenhar(dados) {
   if (CANAIS_DO_MODO) {
     dados.itens = (dados.itens || []).filter((x) => CANAIS_DO_MODO.includes(x.canal));
@@ -323,6 +393,12 @@ function desenhar(dados) {
   }
   if (MODO === 'salao') dados.comparativo = [];
   montarFontes(dados.fonte && dados.fonte.fontes);
+  if (MODO === 'delivery') {
+    document.getElementById('consultado').textContent = dados.consultado_em ? 'Consultado em ' + horaCurta(dados.consultado_em) : '';
+    INICIO_LEITURAS = dados.inicio_leituras || {};
+    desenharDelivery(dados);
+    return;
+  }
   desenharComparativo(dados);
   document.getElementById('consultado').textContent = dados.consultado_em ? 'Consultado em ' + horaCurta(dados.consultado_em) : '';
 
