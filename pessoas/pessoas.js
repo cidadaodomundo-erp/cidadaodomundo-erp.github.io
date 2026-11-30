@@ -1549,6 +1549,36 @@ function cgBotaoPasso(rot, onclick, secundario) {
 }
 function cgHojeIso() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()); }
 function cgDiaMes(s) { return s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : ''; }
+// 30/11/2026 [dono] (13:40: "na tela de cálculo do VT falta o botão pra Hellen dizer que está ok e outro de correção, temos que pensar
+// na rotina sem eu corrigindo as falhas direto por aqui"; RH: rh_vt_va_pedido_gravar + vw_rh_vt_va_pedido): etapas calculado → conferido
+// pela Hellen → pedido gerado na Flash → enviado; "Conferido, pode gerar o pedido" e "Pedir correção" por pessoa ou geral
+function cgVtPed(mes) {
+  if (!CARGOS.vtped || CARGOS.vtped.mes !== mes) { CARGOS.vtped = { mes, L: null }; cgVtPedCarregar(mes); }
+  return CARGOS.vtped.L || [];
+}
+async function cgVtPedCarregar(mes) {
+  try { CARGOS.vtped = { mes, L: await consultarTudo(`vw_rh_vt_va_pedido?select=*&mes=eq.${mes}&order=criado_em.desc,id.desc`) }; }
+  catch (e) { CARGOS.vtped = { mes, L: [] }; }
+  if (CARGOS_F.aba === 'vtva') renderModuloCargos();
+  clearTimeout(CARGOS.vtpedT);
+  if (CARGOS.vtped.L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS.vtpedT = setTimeout(() => cgVtPedCarregar(mes), 20000);
+}
+async function cgVtPedido(tipo, mes, pid, idCampo) {
+  let texto = null;
+  if (tipo === 'CORRECAO') { texto = ((document.getElementById(idCampo) || {}).value || '').trim(); if (texto.length < 3) return avisoAcao('atencao', '! Escreva o que está errado.'); }
+  avisoAcao('enviando', '… enviando');
+  const r = await trRpcSeguro('rh_vt_va_pedido_gravar', { p_tipo: tipo, p_mes: mes, p_pessoa_id: pid || null, p_texto: texto });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgVtPedido(tipo, mes, pid, idCampo)); }
+  CARGOS_F.vtCorr = null;
+  avisoAcao('ok', tipo === 'CONFERIDO' ? `✓ Conferido às ${avisoHora()}: o robô gera os pedidos na Flash em até 5 min.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece em "Correções e OK".`);
+  await cgVtPedCarregar(mes);
+}
+function cgVtCorrForm(mes, pid) {
+  const id = `cgVtCorr_${pid || 'geral'}`, inp = 'padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;';
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0;"><input id="${id}" placeholder="o que está errado" style="flex:1 1 240px;${inp}">
+    <button type="button" class="preset-btn active" onclick="cgVtPedido('CORRECAO','${mes}',${pid || 'null'},'${id}')">Enviar a correção</button>
+    <button type="button" class="preset-btn" onclick="CARGOS_F.vtCorr=null;renderModuloCargos()">Cancelar</button></div>`;
+}
 function cgAbaVtVa() {
   const F = CARGOS_F;
   const meses = [...new Set(CARGOS.vtva.map((v) => String(v.mes).slice(0, 10)))].sort().reverse();
@@ -1564,9 +1594,17 @@ function cgAbaVtVa() {
   const totFlash = soma(pelaFlash), totFora = soma(fora), nFlash = pelaFlash.filter((v) => cgN(v.vt_valor) + cgN(v.va_valor) > 0).length;
   const dt = (k) => linhas.map((v) => v[k]).filter(Boolean).sort().pop();
   const ca = dt('calculado_em'), fe = dt('fechado_em'), en = dt('enviado_em');
+  const VP = cgVtPed(mes), ok = VP.find((x) => x.tipo === 'CONFERIDO' && x.status !== 'RECUSADO'), okFeito = ok && ok.status === 'FEITO';
+  const corrAb = VP.filter((x) => x.tipo === 'CORRECAO' && (x.status === 'ABERTO' || x.status === 'FAZENDO')).length;
   let h = `${cgSelPeriodo('Mês', [...meses].sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.mes = v; renderModuloCargos(); }")}
     <h3 style="margin:8px 0 0;">VT e VA de ${cgMesRot(mes)} · fecha no último dia útil de ${cgMesRot((() => { const d = new Date(mes + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })()).split(' ')[0]}</h3>
-    ${cgPassos([['calculado', !!ca, cgDiaMes(ca)], ['fechado', !!fe, cgDiaMes(fe)], ['enviado', !!en, cgDiaMes(en)]])}
+    ${cgPassos([['calculado', !!ca, cgDiaMes(ca)], ['conferido pela Hellen', !!ok, ok ? cgDiaMes(ok.criado_em) : ''], ['pedido gerado na Flash', !!okFeito, okFeito ? cgDiaMes(ok.atendido_em) : ''], ['enviado', !!en, cgDiaMes(en)]])}
+    ${linhas.length ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">
+      ${ok ? `<span style="font-size:12.5px;">${okFeito ? '<span style="color:var(--farol-ok);font-weight:700;">✓ pedidos gerados na Flash</span>' : '<span style="color:var(--farol-perto);font-weight:700;">⏳ o robô está gerando os pedidos na Flash</span>'}</span>`
+        : cgBotaoPasso('Conferido, pode gerar o pedido', `cgVtPedido('CONFERIDO','${mes}')`)}
+      ${CARGOS_F.vtCorr === 'geral' ? '' : cgBotaoPasso('Pedir correção', "CARGOS_F.vtCorr='geral';renderModuloCargos()", true)}
+      ${corrAb ? `<span style="font-size:12.5px;color:var(--farol-perto);">${corrAb} ${corrAb === 1 ? 'correção aberta' : 'correções abertas'}</span>` : ''}</div>
+      ${CARGOS_F.vtCorr === 'geral' ? cgVtCorrForm(mes, null) : ''}` : ''}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
       ${fechado ? cgBotaoPasso('reabrir', `cgVtFechar('${mes}', true)`, true)
         : `${cgBotaoPasso(linhas.length ? 'Recalcular' : 'Calcular', `cgVtCalcular('${mes}')`, linhas.length > 0)}${linhas.length ? cgBotaoPasso('Fechar o mês', `cgVtFechar('${mes}', false)`) : ''}`}
@@ -1583,14 +1621,20 @@ function cgAbaVtVa() {
   // o quadro "Faltas: Flash × folha" saiu da tela; diferença que importe vira pedido de correção no fluxo (livro chat-frente-telas/respostas/vtva-sem-quadro-faltas)
   if (!linhas.length) return h;
   h += `<div id="tabelaCgVtVa"><table>
-    <thead><tr><th>Loja</th><th>Nome</th><th>Dias</th><th>Faltas</th><th>VT por dia</th><th>VT</th><th>VA</th><th>Total</th></tr></thead>
+    <thead><tr><th>Loja</th><th>Nome</th><th>Dias</th><th>Faltas</th><th>VT por dia</th><th>VT</th><th>VA</th><th>Total</th><th></th></tr></thead>
     <tbody>${linhas.map((v) => `<tr>
       <td>${cgEsc(v.unidade)}</td><td>${cgEsc(cgNome(v.nome))}${v.pago_fora_flash ? ` <div style="font-size:11px;color:var(--tx-2);white-space:normal;">por fora da Flash</div>` : ''}${v.editado ? ` <div style="font-size:11px;color:var(--farol-perto);white-space:normal;">ajustado${v.motivo ? ': ' + cgEsc(v.motivo) : ''}</div>` : ''}</td>
       <td>${v.vt_dias}</td><td>${v.faltas}</td><td>${v.vt_por_dia}</td>
       <td>${cgR(v.vt_valor)}</td><td>${cgR(v.va_valor)}</td>
-      <td style="font-weight:600;">${cgR(cgN(v.vt_valor) + cgN(v.va_valor))}</td></tr>`).join('')}</tbody>
-    <tfoot><tr class="sub"><td colspan="5">Total</td><td>${cgR(totVt)}</td><td>${cgR(totVa)}</td><td>${cgR(totVt + totVa)}</td></tr></tfoot>
+      <td style="font-weight:600;">${cgR(cgN(v.vt_valor) + cgN(v.va_valor))}</td>
+      <td>${CARGOS_F.vtCorr === v.pessoa_id ? '' : `<button type="button" class="preset-btn" onclick="CARGOS_F.vtCorr=${Number(v.pessoa_id)};renderModuloCargos()">Pedir correção</button>`}</td></tr>
+      ${CARGOS_F.vtCorr === v.pessoa_id ? `<tr><td colspan="9">${cgVtCorrForm(mes, v.pessoa_id)}</td></tr>` : ''}`).join('')}</tbody>
+    <tfoot><tr class="sub"><td colspan="5">Total</td><td>${cgR(totVt)}</td><td>${cgR(totVa)}</td><td>${cgR(totVt + totVa)}</td><td></td></tr></tfoot>
   </table></div>`;
+  if (VP.length) h += `<div class="section-label" style="margin-top:14px;">Correções e OK · ${VP.length}</div>
+    <div id="tabelaCgVtPedidos" style="overflow-x:auto;"><table><thead><tr><th>Quando</th><th>O quê</th><th>Pessoa</th><th>Texto</th><th>Situação</th></tr></thead><tbody>
+    ${VP.map((x) => `<tr><td>${cgEnvQuando(x.criado_em)}</td><td>${x.tipo === 'CONFERIDO' ? 'Conferido' : 'Correção'}</td><td>${cgEsc(cgNome(x.nome || (x.pessoa_id ? '' : 'geral')))}</td>
+      <td style="white-space:normal;">${cgEsc(x.texto || '')}</td><td style="white-space:normal;">${cgPedSt(x)}</td></tr>`).join('')}</tbody></table></div>`;
 
   return h;
 }
