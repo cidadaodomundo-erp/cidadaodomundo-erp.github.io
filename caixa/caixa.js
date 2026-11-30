@@ -129,6 +129,23 @@ function caixaFiadoValeHtml(u, dia, cx) {
 }
 // 26/11/2026 [dono] (Boletim 16:09: "o que são essa diferenças? porque elas não apareceram pra Hellen justificar no painel";
 // Financeiro 3627b3c): toda forma do fechamento do Saipos com saldo ≠ 0 (vw_caixa_fechamento_diferenca), por setor
+// as vendas de uma forma de pagamento no dia (vw_saipos_pagamentos), lidas sob demanda, com a referência (mesa/comanda, iFood/Saipos nº)
+const CAIXA_FVEND = {};
+function caixaFormaVendasHtml(u, dia, forma, cx) {
+  const k = u + '|' + dia;
+  if (CAIXA_FVEND[k] === undefined) {
+    CAIXA_FVEND[k] = null;
+    const fs = [...new Set((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma))];
+    consultarTudo(`vw_saipos_pagamentos?select=id_sale,tipo,valor,hora_ref,canal&unidade=eq.${encodeURIComponent(u)}&shift_date=eq.${dia}&cancelada=is.false&tipo=in.(${fs.map(f => '"' + encodeURIComponent(f) + '"').join(',')})`)
+      .then(L => { CAIXA_FVEND[k] = L || []; renderModuloCaixa(); }).catch(() => { CAIXA_FVEND[k] = []; });
+    return '';
+  }
+  const L = (CAIXA_FVEND[k] || []).filter(v => v.tipo === forma && (!cx || !CAIXA_VREF[String(v.id_sale)] || !CAIXA_VREF[String(v.id_sale)].caixa || CAIXA_VREF[String(v.id_sale)].caixa === cx));
+  if (!L.length) return '';
+  const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
+  return L.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {};
+    return `<div style="font-size:12px;color:var(--tx-3);padding-left:10px;">${trEscH(ref.ref_venda || ('venda ' + v.id_sale))} · ${trEscH(String(v.hora_ref || ref.hora || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}${v.canal ? ' · ' + trEscH(String(v.canal).toLowerCase()) : ''} · ${R(v.valor)}</div>`; }).join('');
+}
 function caixaFechSaiposHtml(u, dia, cx) {
   const L = (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx);
   if (!L.length) return '';
@@ -141,7 +158,9 @@ function caixaFechSaiposHtml(u, dia, cx) {
     const k = 'fd' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
     // 26/11 16:17 (dono: "não estamos mais aceitando fiado, com exceção de compras do Fabio, Hellen e Jane"): as vendas do Fiado abertas
     const fiado = [];   // 26/11 16:33: o fiado tem bloco próprio (caixaFiadoValeHtml), com todos, inclusive os de R$ 0
-    const fiadoTx = fiado.map(f => `<div style="font-size:12px;color:${f.situacao === 'ALERTA' ? 'var(--farol-fora)' : 'var(--tx-4)'};padding-left:10px;">${trEscH(f.ref_venda || 'venda')} · ${/\d\d\/\d\d/.test(String(f.hora || '')) ? trEscH(String(f.hora)) : caixaDdm(String(f.dia).slice(0, 10)) + ' ' + trEscH(String(f.hora || '').slice(0, 5))} · ${trEscH(f.cliente || 'sem cliente')} · ${R(f.valor)}${f.situacao === 'ALERTA' ? ' · ⚠ fiado não autorizado' : f.situacao === 'AUTORIZADO' ? ' · autorizado' : f.situacao === 'SEM VALOR' ? ' · refeição sem valor' : ''}</div>`).join('');
+    // 30/11 15:30 (dono: "os detalhes pararam de aparecer nas justificativas"): cada forma a justificar mostra as vendas dela
+    const vendasTx = x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' ? caixaFormaVendasHtml(u, dia, x.forma, x.caixa) : '';
+    const fiadoTx = vendasTx + fiado.map(f => `<div style="font-size:12px;color:${f.situacao === 'ALERTA' ? 'var(--farol-fora)' : 'var(--tx-4)'};padding-left:10px;">${trEscH(f.ref_venda || 'venda')} · ${/\d\d\/\d\d/.test(String(f.hora || '')) ? trEscH(String(f.hora)) : caixaDdm(String(f.dia).slice(0, 10)) + ' ' + trEscH(String(f.hora || '').slice(0, 5))} · ${trEscH(f.cliente || 'sem cliente')} · ${R(f.valor)}${f.situacao === 'ALERTA' ? ' · ⚠ fiado não autorizado' : f.situacao === 'AUTORIZADO' ? ' · autorizado' : f.situacao === 'SEM VALOR' ? ' · refeição sem valor' : ''}</div>`).join('');
     const base = `<b>${trEscH(x.forma)}</b> · ${R(x.saldo)}`;
     if (x.situacao === 'PENDENTE') return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
       <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;"><span>${base} <span style="font-size:12px;color:var(--farol-perto);">a justificar</span></span>
