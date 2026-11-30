@@ -171,7 +171,7 @@ function caixaSugFormaHtml(x, base) {
     return /TROCADO|JA_ESTAVA/.test(t.resultado || '') ? `<span style="color:var(--farol-ok);">✓ o robô trocou para ${trEscH(t.forma_nova)} em ${hh(t.feito_em)}</span>` : `<span style="color:var(--farol-fora);">✗ o robô não trocou: ${trEscH(t.resultado || '')}</span>`; };
   const falta = P.filter(y => { const t = caixaSugFormaPed(y); return !t || (t.feito_em && !/TROCADO|JA_ESTAVA/.test(t.resultado || '')); });
   const ln = P.map(y => { const ref = CAIXA_VREF[String(y.id_sale)] || {};
-    return `<tr><td>${trEscH(String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(ref.ref_venda || 'venda ' + y.id_sale)}</td><td style="text-align:right;">${R(y.valor)}</td><td style="white-space:normal;">${st(y)}</td></tr>`; }).join('');
+    return `<tr><td>${trEscH(String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(ref.ref_venda || 'venda ' + y.id_sale)}${caixaHorasSub(y.id_sale)}</td><td style="text-align:right;">${R(y.valor)}</td><td style="white-space:normal;">${st(y)}</td></tr>`; }).join('');
   const sug = (P.find(y => y.forma_sugerida) || {}).forma_sugerida || '', k = 'cxSf_' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
   const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;';
   const acao = !falta.length ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;">
@@ -206,7 +206,7 @@ function caixaFormaTabelaHtml(x, V) {
   const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:5px;';
   const ln = V.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {}, partes = String(ref.ref_venda || ('venda ' + v.id_sale)).split(' · ');
     const e = val.get(ck(v)), id = 'cxFv_' + String(v.id_sale) + '_' + String(x.chave).replace(/[^A-Za-z0-9]/g, '');
-    return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
+    return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}${caixaHorasSub(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
       <td>${trEscH(ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : String(v.canal || '').toLowerCase())}</td><td style="text-align:right;">${R(v.valor)}</td>
       <td style="white-space:normal;">${e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>'}</td>
       <td>${e || x.situacao === 'DECIDIDA' ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
@@ -337,7 +337,15 @@ async function caixaTransitoReceber(id, valor, bt) {
 // id_sale da chave da pendência (dif:/pdv:/pix:/quase:/troca:/divid: o 1º) e a linha de detalhe da venda
 const caixaIdDaChave = (c) => (String(c || '').match(/^(?:dif|pdv|pix|quase|troca|divid):(\d+)/) || [])[1] || null;
 // 30/11 (Financeiro, mesa 70 AV 27/11): a hora daqui é a de ABERTURA da venda; a do começo da linha é a do pagamento
-function caixaRefTxt(id) { const v = id && CAIXA_VREF[String(id)]; if (!v) return ''; return [v.ref_venda, v.hora ? 'aberta ' + String(v.hora).slice(0, 5) : '', v.caixa ? 'setor ' + (v.caixa === 'SALÃO' ? 'salão' : 'delivery') : ''].filter(Boolean).join(' · '); }
+// 30/11/2026 [dono] (Financeiro 19:05): a venda do salão chega ao Saipos 6 h atrasada (o painel soma 6 h) — a tela mostra as duas horas
+// da abertura e a do pagamento, para a Hellen achar a venda no Saipos: "aberta 20:46 (no Saipos 14:46) · paga 23:30"
+function caixaHorasTxt(id) {
+  const v = id && CAIXA_VREF[String(id)]; if (!v) return '';
+  const h = t => String(t || '').slice(0, 5), a = h(v.hora_aberta || v.hora), sp = h(v.hora_aberta_saipos), pg = h(v.hora_paga);
+  return [a ? 'aberta ' + a + (sp && sp !== a ? ' (no Saipos ' + sp + ')' : '') : '', pg && pg !== a ? 'paga ' + pg : ''].filter(Boolean).join(' · ');
+}
+function caixaHorasSub(id) { const t = caixaHorasTxt(id); return t ? `<div style="font-size:11.5px;color:var(--tx-4);">${trEscH(t)}</div>` : ''; }
+function caixaRefTxt(id) { const v = id && CAIXA_VREF[String(id)]; if (!v) return ''; return [v.ref_venda, caixaHorasTxt(id), v.caixa ? 'setor ' + (v.caixa === 'SALÃO' ? 'salão' : 'delivery') : ''].filter(Boolean).join(' · '); }
 const cgNum = v => Number(v) || 0;
 function caixaFrenteNome(u, cx) {   // 'Caixa 14808' → 'CaixaSalao' (caixa_frente_nome); desconhecido fica "caixa <id>"
   const id = String(cx || '').replace(/\D/g, '');
@@ -2080,7 +2088,7 @@ async function caixaHellenCarregar() {
       // 26/11 16:33 (dono): o vale aparece no próprio dia, em espera pela Rede (delivery: cobrança VOUCHER aguardando; salão: vale_aguardando)
       consultarTudo('vw_cartao_entrega_cobranca?select=dia,unidade,id_sale,valor,frente&grupo=eq.VOUCHER&aguardando=is.true&dia=gte.' + des + '&' + un).catch(() => []),
       consultarTudo('vw_caixa_pendencias_dia?select=dia,unidade,caixa,valor,referencia&tipo=eq.vale_aguardando&dia=gte.' + des + '&' + un).catch(() => []),
-      consultarTudo('vw_caixa_venda_ref?select=id_sale,hora,ref_venda,caixa' + faixa(mais(des, -1), hoje)).catch(() => []),
+      consultarTudo('vw_caixa_venda_ref?select=id_sale,hora,ref_venda,caixa,hora_aberta,hora_aberta_saipos,hora_paga' + faixa(mais(des, -1), hoje)).catch(() => []),
       // 25/11/2026: os descontos do salão e do balcão sem motivo ou sem autorização viram item da conferência (Financeiro 20:05)
       consultarTudo('vw_descontos_venda?select=unidade,dia,id_sale,numero,mesa,hora,desconto,motivo,lancado_por,quem,canal,frente,alerta_sem_motivo,alerta_sem_autorizacao&refeicao_equipe=is.false&desconto=gt.0&dia=gte.' + CAIXA_DESC_DESDE + '&' + un).catch(() => []),
       // FALTA_DELIVERY exige o nome do cadastro (Financeiro 20:15): a lista vem de vw_motoboy_nomes
@@ -2315,7 +2323,7 @@ function caixaDescCancDiaHtml(u, dia) {
       const hora = String(d.data_hora || '').slice(11, 16) || String(x.hora || '').slice(0, 5);
       const venda = d.ref_venda || (x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'venda');
       const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : !precisa(x) ? `<span style="color:var(--tx-3);">${trEscH(x.motivo || 'com motivo no Saipos')}</span>` : '<span style="color:var(--farol-perto);">falta explicar (sem motivo no Saipos)</span>';
-      return `<tr><td>${trEscH(hora)}</td><td>${trEscH(venda)}</td><td>${trEscH(d.lancado_por_nome || x.lancado_por || x.quem || '')}</td><td style="text-align:right;">${R(x.desconto)}</td><td style="white-space:normal;">${expl}</td>
+      return `<tr><td>${trEscH(hora)}</td><td>${trEscH(venda)}${caixaHorasSub(x.id_sale)}</td><td>${trEscH(d.lancado_por_nome || x.lancado_por || x.quem || '')}</td><td style="text-align:right;">${R(x.desconto)}</td><td style="white-space:normal;">${expl}</td>
         <td>${e || !precisa(x) ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
         ${e || !precisa(x) ? '' : `<tr id="${id}" style="display:none;"><td colspan="6"><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxDx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
           <button class="preset-btn active" onclick="caixaDescExplicar('${u.replace(/'/g, "\\'")}', '${dia}', '${trEscH(x.id_sale)}', ${Number(x.desconto) || 0}, this)">Gravar</button></div></td></tr>`}`; }).join('');
@@ -2328,7 +2336,7 @@ function caixaDescCancDiaHtml(u, dia) {
     const abertos = C.filter(x => !val.has(x.chave)).length;
     const ln = C.map(x => { const e = val.get(x.chave), id = 'cxCxl_' + x.id_sale;
       const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>';
-      return `<tr><td>${trEscH(String(x.data_hora || '').slice(11, 16))}</td><td style="white-space:normal;">${trEscH(x.ref_venda || 'venda')}${x.itens ? `<div style="font-size:11.5px;color:var(--tx-4);">${trEscH(x.itens)}</div>` : ''}</td>
+      return `<tr><td>${trEscH(String(x.data_hora || '').slice(11, 16))}</td><td style="white-space:normal;">${trEscH(x.ref_venda || 'venda')}${caixaHorasSub(x.id_sale)}${x.itens ? `<div style="font-size:11.5px;color:var(--tx-4);">${trEscH(x.itens)}</div>` : ''}</td>
         <td>${trEscH(x.quem_cancelou || '')}${x.autorizou && x.autorizou !== x.quem_cancelou ? `<div style="font-size:11.5px;color:var(--tx-4);">autorizou ${trEscH(x.autorizou)}</div>` : ''}</td>
         <td style="text-align:right;">${x.tipo_cancelamento === 'PARCIAL' ? '<span style="font-size:11px;color:var(--tx-4);">parcial</span> ' : ''}${R(x.valor)}</td>
         <td style="white-space:normal;">${expl}<div style="font-size:11.5px;color:var(--tx-4);">motivo: ${trEscH(x.motivo || 'não informado')}</div></td>
