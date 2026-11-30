@@ -1538,6 +1538,63 @@ function cgAbaSetor() {
     </table></div>`;
 }
 
+// 30/11/2026 [dono] (14:16, todas as abas de Cálculos da folha: "caibam botões de correções e validação final quando estiver ok"; RH:
+// rh_calculo_pedido_gravar + vw_rh_calculo_pedido / vw_rh_calculo_etapa). O mesmo bloco nas abas Adiantamento, Gratificações,
+// Bonificação e Por fora: "Conferido / validação final" (a RPC recusa com correção aberta), "Pedir correção" geral ou por pessoa e a
+// lista das correções com a resposta. O VT/VA tem o seu (rh_vt_va_pedido).
+function cgCalc(aba, comp) {
+  const k = aba + '|' + comp; CARGOS.calc = CARGOS.calc || {};
+  if (!CARGOS.calc[k]) { CARGOS.calc[k] = { L: null, E: null }; cgCalcCarregar(aba, comp); }
+  return CARGOS.calc[k];
+}
+async function cgCalcCarregar(aba, comp) {
+  const k = aba + '|' + comp;
+  try { const [L, E] = await Promise.all([consultarTudo(`vw_rh_calculo_pedido?select=*&aba=eq.${aba}&competencia=eq.${comp}&order=criado_em.desc,id.desc`),
+      consultarTudo(`vw_rh_calculo_etapa?select=*&aba=eq.${aba}&competencia=eq.${comp}`).catch(() => [])]);
+    CARGOS.calc[k] = { L, E: E[0] || null }; }
+  catch (e) { CARGOS.calc[k] = { L: [], E: null, erro: e.message }; }
+  renderModuloCargos();
+  clearTimeout(CARGOS['calcT' + k]);
+  if (CARGOS.calc[k].L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS['calcT' + k] = setTimeout(() => cgCalcCarregar(aba, comp), 20000);
+}
+// "validado pela Hellen dd/mm" para entrar nas etapas da aba
+function cgCalcValidado(aba, comp) { const C = comp ? cgCalc(aba, comp) : null, E = C && C.E; return ['validado pela Hellen', !!(E && E.validado_em), E && E.validado_em ? cgDiaMes(E.validado_em) : '']; }
+async function cgCalcPedido(aba, comp, tipo, pid, idCampo) {
+  let texto = null;
+  if (tipo === 'CORRECAO') {
+    texto = ((document.getElementById(idCampo) || {}).value || '').trim();
+    const sel = document.getElementById(idCampo + '_p'); if (sel && sel.value) pid = Number(sel.value);
+    if (texto.length < 3) return avisoAcao('atencao', '! Escreva o que está errado.');
+  }
+  avisoAcao('enviando', '… enviando');
+  const r = await trRpcSeguro('rh_calculo_pedido_gravar', { p_aba: aba, p_tipo: tipo, p_competencia: comp, p_pessoa_id: pid || null, p_texto: texto });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgCalcPedido(aba, comp, tipo, pid, idCampo)); }
+  CARGOS_F.calcCorr = null;
+  avisoAcao('ok', tipo === 'CONFERIDO' ? `✓ Validado às ${avisoHora()}.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece na lista abaixo.`);
+  await cgCalcCarregar(aba, comp);
+}
+function cgCalcHtml(aba, comp) {
+  if (!comp) return '';
+  const C = cgCalc(aba, comp), L = C.L || [], E = C.E, k = aba + '|' + comp;
+  const valid = E && E.validado_em, ab = L.filter((x) => x.tipo === 'CORRECAO' && (x.status === 'ABERTO' || x.status === 'FAZENDO')).length;
+  const inp = 'padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;';
+  const idc = 'cgCalcCorr_' + aba;
+  const pes = (CARGOS.pessoas || []).filter((p) => !p.desligamento).sort((a, b) => cgNome(a.nome).localeCompare(cgNome(b.nome), 'pt-BR'));
+  let h = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px;">
+    ${valid ? `<span style="font-size:12.5px;color:var(--farol-ok);font-weight:700;">✓ validado por ${cgEsc(cgEnvQuem(E.validado_por))} em ${cgEnvQuando(E.validado_em)}</span>` : cgBotaoPasso('Conferido, validação final', `cgCalcPedido('${aba}','${comp}','CONFERIDO')`)}
+    ${CARGOS_F.calcCorr === k ? '' : cgBotaoPasso('Pedir correção', `CARGOS_F.calcCorr='${k}';renderModuloCargos()`, true)}
+    ${ab ? `<span style="font-size:12.5px;color:var(--farol-perto);">${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}</span>` : ''}
+    ${E && E.passo_seguinte ? `<span style="font-size:12.5px;color:var(--tx-3);">próximo: ${cgEsc(E.passo_seguinte)}${E.passo_seguinte_em ? ' ' + cgEnvQuando(E.passo_seguinte_em) : ''}</span>` : ''}</div>`;
+  if (CARGOS_F.calcCorr === k) h += `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;">
+    <select id="${idc}_p" style="${inp}"><option value="">geral (toda a aba)</option>${pes.map((p) => `<option value="${p.id}">${cgEsc(cgNome(p.nome))}</option>`).join('')}</select>
+    <input id="${idc}" placeholder="o que está errado" style="flex:1 1 240px;${inp}">
+    <button type="button" class="preset-btn active" onclick="cgCalcPedido('${aba}','${comp}','CORRECAO',null,'${idc}')">Enviar a correção</button>
+    <button type="button" class="preset-btn" onclick="CARGOS_F.calcCorr=null;renderModuloCargos()">Cancelar</button></div>`;
+  if (L.length) h += `<details${ab ? ' open' : ''} style="margin:0 0 12px;"><summary style="cursor:pointer;font-size:12.5px;color:var(--tx-3);">correções e validação · ${L.length}</summary>
+    <div style="overflow-x:auto;"><table style="font-size:12.5px;"><thead><tr><th>Quando</th><th>O quê</th><th>Pessoa</th><th>Texto</th><th>Situação</th></tr></thead><tbody>
+    ${L.map((x) => `<tr><td>${cgEnvQuando(x.criado_em)}</td><td>${x.tipo === 'CONFERIDO' ? 'Validação' : 'Correção'}</td><td>${cgEsc(cgNome(x.nome || (x.pessoa_id ? '' : 'geral')))}</td><td style="white-space:normal;">${cgEsc(x.texto || '')}</td><td style="white-space:normal;">${cgPedSt(x)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  return h;
+}
 // ---------- VT E VA DO MÊS ----------
 // 29/10/2026 (dono): o esqueleto dos cálculos — situação em etiquetas e UM botão do próximo passo
 function cgPassos(lista) {
@@ -2100,6 +2157,7 @@ function cgAbaFfCalc() {
   const Ls = M.filter((x) => d10(x.mes) === mes).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''))).map(comV);
   const aberta = F.ffPessoa != null && Ls.find((l) => String(l.ff.pessoa_id) === String(F.ffPessoa));
   let h = `${cgFiltroUnidade(CARGOS.pessoas)}${cgSelPeriodo('Mês', meses.slice().sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.ffMes = v; CARGOS_F.ffPessoa = null; renderModuloCargos(); }")}
+    ${mes ? cgPassos([['calculado', true], cgCalcValidado('POR_FORA', mes)]) + cgCalcHtml('POR_FORA', mes) : ''}
     <div id="tabelaCgFfCalc" style="overflow-x:auto;"><table><thead><tr><th>Nome</th>${CG_FF_COLS.map(([, r]) => `<th>${r}</th>`).join('')}<th>Pago</th><th>Recibo</th></tr></thead><tbody>
     ${Ls.map(({ ff, mes: m, V }) => { const ab = aberta && aberta.ff === ff;
       return `<tr><td style="cursor:pointer;" onclick="CARGOS_F.ffPessoa=${ab ? 'null' : `'${cgEsc(String(ff.pessoa_id))}'`};renderModuloCargos()"><b>${ab ? '▾' : '▸'} ${cgEsc(cgNome(ff.nome))}</b><div style="font-size:11px;color:var(--tx-4);">${cgEsc(ff.unidade || '')} · conta ${cgEsc(ff.conta || '–')}</div></td>${cgFfCelulas(ff, V)}${pago(ff)}${recibo(ff, m)}</tr>`; }).join('')}
@@ -2228,6 +2286,7 @@ function cgAbaDez() {
   const P = pes.filter((x) => d10(x.competencia) === comp && (!F.unidade || x.unidade === F.unidade));
   const parcial = R.length && R.every((x) => !x.periodo_fechado);
   let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c) + (res.some((x) => d10(x.competencia) === c && x.periodo_fechado) ? '' : ' (parcial)')]), comp, "(v) => { CARGOS_F.dezComp = v; renderModuloCargos(); }")}
+    ${cgPassos([['calculado', true], cgCalcValidado('GRATIFICACAO', comp)])}${cgCalcHtml('GRATIFICACAO', comp)}
     ${R[0] ? `<div class="caption-label" style="text-align:left;">Período ${cgData(R[0].periodo_inicio)} a ${cgData(R[0].periodo_fim)}${parcial ? ' — <b>parcial até hoje</b>: a conta muda até o dia 25' : ''}.</div>` : ''}`;
   if (!R.length) return h + '<div class="contexto">Nenhuma unidade com gratificação nesta competência.</div>';
   const linhaEsc = (rot, v, forte, neg) => `<div style="display:flex;justify-content:space-between;gap:12px;${forte ? 'font-weight:700;border-top:1px solid var(--line);padding-top:3px;margin-top:3px;' : ''}"><span>${rot}</span><span>${neg ? '− ' : ''}${cgR(v)}</span></div>`;
@@ -3681,7 +3740,8 @@ function cgAbaAdt() {
   const travado = !!enviado || pago;
   let h = `${cgSelPeriodo('Mês', [...meses].sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.mesAdt = v; renderModuloCargos(); }")}
     <h3 style="margin:8px 0 0;">Adiantamento de ${cgMesRot(mes)} · paga ${cgData(dia)}</h3>
-    ${cgPassos([['calculado', linhas.length > 0], ['enviado ao RH', !!enviado, enviado ? cgDiaMes(enviado.enviado_em) : ''], ['pago', pago, cgDiaMes(dia)]])}
+    ${cgPassos([['calculado', linhas.length > 0], cgCalcValidado('ADIANTAMENTO', mes), ['enviado ao RH', !!enviado, enviado ? cgDiaMes(enviado.enviado_em) : ''], ['pago', pago, cgDiaMes(dia)]])}
+    ${linhas.length ? cgCalcHtml('ADIANTAMENTO', mes) : ''}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
       ${travado ? '' : cgBotaoPasso(linhas.length ? 'Recalcular' : 'Calcular', `cgAdtGerar('${mes}')`, linhas.length > 0)}
       ${linhas.length || fora.length ? cgBotaoPasso('🖨 Imprimir / PDF da lista', `cgImprimirAdt('${mes}')`, true) : ''}
@@ -3795,6 +3855,7 @@ function cgAbaBonif() {
   const triRot = (p) => { const M = [1, 2, 3].map((n) => L.find((x) => d10(x.pagamento) === p && Number(x.n) === n)).filter(Boolean);
     return `paga ${cgData(p)}${M.length ? ` · ${M.map((m) => mesRot(m)).join(', ')}` : ''}`; };
   let h = `${cgSelPeriodo('Trimestre', pags.map((p) => [p, triRot(p)]), pag, "(v) => { CARGOS_F.bonifPag = v; CARGOS_F.bonifCel = null; renderModuloCargos(); }")}
+    ${pag ? cgPassos([['calculado', true], cgCalcValidado('BONIFICACAO', String(pag).slice(0, 10))]) + cgCalcHtml('BONIFICACAO', String(pag).slice(0, 10)) : ''}
     <div class="cards">${emps.map((e) => { const l = doPag.filter((x) => x.empresa === e); const np = new Set(l.map(pk)).size;
       return `<div class="card neutral"><div class="card-lbl">${cgEsc(cgEmpresaCurta(e))}</div><div class="card-val">${cgR0(soma(l))}</div><div class="card-pct">${np} ${np === 1 ? 'pessoa' : 'pessoas'}</div></div>`; }).join('')}
       <div class="card blue"><div class="card-lbl">Total geral</div><div class="card-val">${cgR0(soma(doPag))}</div><div class="card-pct">paga ${cgData(pag)}</div></div></div>
