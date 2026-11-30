@@ -212,7 +212,7 @@ function ccFaturaMesHtml(nomeCartao) {
         <div style="font-size:16px;font-weight:700;margin:6px 0 2px;">vence ${ccD(f.vencimento).slice(0, 5)} <span style="font-size:12.5px;font-weight:400;color:var(--tx-4);">· fecha ${ccD(f.fechamento).slice(0, 5)}</span></div>
         <div class="card-val" style="font-size:20px;">${f.total_fatura != null ? ccR(f.total_fatura) : '<span style="color:var(--tx-4);font-size:14px;">sem fatura ainda</span>'}</div>
         <div class="card-pct" style="line-height:1.6;">
-          ${f.fatura_id ? '<span style="color:var(--farol-ok);">✓ fatura subida</span>' : f.status === 'ABERTA' ? '' : '<span style="color:var(--farol-perto);font-weight:700;">falta subir a fatura</span>'}
+          ${(f.fatura_subida != null ? f.fatura_subida : !!f.fatura_id) ? '<span style="color:var(--farol-ok);">✓ fatura subida</span>' : f.status === 'ABERTA' || f.status === 'BAIXADA' ? '' : '<span style="color:var(--farol-perto);font-weight:700;">falta subir a fatura</span>'}
           ${falta.length ? ` · <span style="color:var(--farol-fora);font-weight:700;">${falta.length} ${falta.length === 1 ? 'pendência' : 'pendências'}</span>` : ''}<br>${ccStatusHtml(f)}</div></div>`; }).join('')}</div>`;
   // o detalhe do cartão aberto: as cobranças daquela fatura
   const fa = F.find((f) => CC.aberto === kOf(f));
