@@ -234,10 +234,31 @@ function ccStatusHtml(f) {
     'ABERTA': `<span style="color:var(--tx-4);">fecha em ${ccD(f.fechamento).slice(0, 5)}</span>`,
     'FALTA ANEXAR': `<span style="color:var(--farol-perto);font-weight:700;">falta anexar</span>${anexar('Anexar')}`,
     'BATIDA': '<span style="color:var(--farol-ok);font-weight:700;">batida</span> <span style="color:var(--tx-4);font-size:12px;">— baixa sozinha quando o banco pagar</span>',
-    'FALTA LANCAR': `<span style="color:var(--farol-fora);font-weight:700;">faltam ${ccR(dif)}</span> <button type="button" class="preset-btn" style="margin-left:6px;" onclick="ccVerCobrancas(${Number(f.fatura_id) || 'null'})">Ver cobranças</button>`,
-    'SOBRA NO SAIPOS': `<span style="color:var(--farol-fora);font-weight:700;">sobram ${ccR(dif)} no Saipos</span>`,
+    'FALTA LANCAR': `<a href="javascript:void(0)" onclick="ccDifAbrir(${Number(f.fatura_id) || 'null'})" style="color:var(--farol-fora);font-weight:700;">faltam ${ccR(dif)} · o que é?</a>`,
+    'SOBRA NO SAIPOS': `<a href="javascript:void(0)" onclick="ccDifAbrir(${Number(f.fatura_id) || 'null'})" style="color:var(--farol-fora);font-weight:700;">sobram ${ccR(dif)} no Saipos · o que é?</a>`,
     'BAIXADA': '<span style="color:var(--farol-ok);font-weight:700;">✓ baixada</span>' }[f.status];
-  return (st || ccE(String(f.status || '').toLowerCase())) + fila;
+  return (st || ccE(String(f.status || '').toLowerCase())) + fila + ccDifHtml(f.fatura_id);
+}
+// 30/11/2026 [dono] (13:53: "nesses casos de diferença, vc consegue mostrar o que é a diferença?"; Cartões, proposta
+// 2026-11-30-cartao-diferenca-clicavel): as linhas de vw_fin_cartao_fatura_diferenca da fatura; a soma = a diferença
+const CC_DIF = {};
+async function ccDifAbrir(id) {
+  if (!id) return;
+  if (CC_DIF[id]) { delete CC_DIF[id]; return ccDesenhar(); }
+  CC_DIF[id] = 'lendo'; ccDesenhar();
+  try { CC_DIF[id] = await consultarTudo(`vw_fin_cartao_fatura_diferenca?select=*&fatura_id=eq.${id}&order=data`); }
+  catch (e) { CC_DIF[id] = { erro: e.message }; }
+  ccDesenhar();
+}
+function ccDifHtml(id) {
+  const L = CC_DIF[id];
+  if (!L) return '';
+  if (L === 'lendo') return '<div class="caption-label" style="text-align:left;">lendo…</div>';
+  if (L.erro) return `<div style="color:var(--farol-fora);font-size:12px;">✗ não consegui ler: ${ccE(L.erro)}</div>`;
+  if (!L.length) return '<div class="caption-label" style="text-align:left;">nenhuma linha explica a diferença agora (o robô pode ter acertado: recarregue a tela)</div>';
+  return `<div style="margin-top:6px;overflow-x:auto;"><table style="font-size:12px;"><thead><tr><th>Data</th><th>Descrição</th><th>No Saipos</th><th>Na fatura</th><th>Diferença</th><th>Por quê</th></tr></thead><tbody>
+    ${L.map((x) => `<tr><td>${ccD(x.data).slice(0, 5)}</td><td style="white-space:normal;">${ccE(x.descricao)}</td><td>${ccR(x.valor_saipos)}</td><td>${ccR(x.valor_fatura)}</td><td><b>${ccR(x.diferenca)}</b></td><td style="white-space:normal;">${ccE(x.motivo)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="4">Soma</td><td><b>${ccR(L.reduce((a, x) => a + Number(x.diferenca || 0), 0))}</b></td><td></td></tr></tfoot></table></div>`;
 }
 function ccVerCobrancas(faturaId) {
   CC.fatFiltro = faturaId; CC.sel = new Set(); ccDesenhar();
