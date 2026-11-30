@@ -883,7 +883,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     trocas.filter(x => noCxItem(x, cx)).forEach(x => {
       // 25/11/2026 [conserto] (dono #107): a troca provada pela maquininha é do robô — vai para "aguardando", não para "1º ajustar"
       L(x.de).esperar.push({ contrib: x.valor, hora: x.hora, venda: x.venda, valor: x.valor, texto: trocaBaixa(x) ? `✓ bandeira trocada (${x.de} → ${x.para}) — baixa dada, fica só o registro` : `🤖 o robô ${x.pd ? 'fecha a venda com a forma' : 'troca para'} <b>${x.para}</b> no Saipos (${x.de} → ${x.para})`, porque: 'foi assim que passou na maquininha' });
-      if (!x.pd) L(x.para).notas.push({ texto: `inclui ${reaisCc(x.valor)} de ${x.venda}, registrada no Saipos como ${x.de} (some quando corrigir lá)`, contrib: -x.valor }); });
+      if (!x.pd) L(x.para).notas.push({ texto: `inclui ${reaisCc(x.valor)} de ${x.venda}, registrada no Saipos como ${x.de} (some quando o robô trocar a forma)`, contrib: -x.valor }); });
     viradas.filter(x => noCxItem(x, cx)).forEach(x => L(x.forma).notas.push({ texto: x.texto, contrib: x.contrib }));
     // 2º CONFERIR / AGUARDANDO: pendencias abertas deste caixa, por forma
     // com que sinal cada pendencia entra na diferenca da forma (registrado − passou)
@@ -1026,9 +1026,9 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:4px;">
       <div style="font-size:15px; font-weight:700;">${unidade} — ${dia.split('-').reverse().join('/')}</div>
       ${filtroCx}
-      ${podeExplicar ? `<button onclick="caixaAtualizarDia(this)" title="relê este dia no Saipos (1 a 2 min) e refaz a conferência — use depois de corrigir lá" style="font:inherit; font-size:12px; padding:3px 10px; cursor:pointer; margin-left:auto;">↻ Já corrigi no Saipos — atualizar este dia</button>` : ''}
+      ${podeExplicar ? `<button onclick="caixaAtualizarDia(this)" title="relê este dia no Saipos (1 a 2 min) e refaz a conferência" style="font:inherit; font-size:12px; padding:3px 10px; cursor:pointer; margin-left:auto;">↻ Atualizar este dia</button>` : ''}
     </div>
-    <div style="font-size:12px; color:var(--tx-3);">Mesma leitura do fechamento do Saipos, preenchida sozinha: <b style="color:var(--tx-creme);">registrado</b> é o que o turno lançou; <b style="color:var(--tx-creme);">passou de verdade</b> é a maquininha, o banco e a contagem. Primeiro o <span style="color:var(--farol-perto);">1º</span> (corrigir no Saipos e clicar atualizar), depois o <span style="color:var(--farol-fora);">2º</span>. ${bateram} pagamento(s) bateram sozinhos${viradaSaipos || viradaRede ? ` · na virada do dia: ${viradaSaipos ? reaisCc(viradaSaipos) + ' do Saipos veio da véspera' : ''}${viradaSaipos && viradaRede ? ', ' : ''}${viradaRede ? reaisCc(viradaRede) + ' da maquininha caiu na madrugada seguinte' : ''}` : ''}.</div>
+    <div style="font-size:12px; color:var(--tx-3);">Mesma leitura do fechamento do Saipos, preenchida sozinha: <b style="color:var(--tx-creme);">registrado</b> é o que o turno lançou; <b style="color:var(--tx-creme);">passou de verdade</b> é a maquininha, o banco e a contagem. Primeiro o <span style="color:var(--farol-perto);">1º</span> (o robô corrige no Saipos; a tela atualiza), depois o <span style="color:var(--farol-fora);">2º</span>. ${bateram} pagamento(s) bateram sozinhos${viradaSaipos || viradaRede ? ` · na virada do dia: ${viradaSaipos ? reaisCc(viradaSaipos) + ' do Saipos veio da véspera' : ''}${viradaSaipos && viradaRede ? ', ' : ''}${viradaRede ? reaisCc(viradaRede) + ' da maquininha caiu na madrugada seguinte' : ''}` : ''}.</div>
     ${dia > CAIXA_DINHEIRO_ATE ? cofreLinhaDia(unidade, dia) : ''}
     ${blocosCaixa || '<div style="margin-top:10px; color:#9aa4af;">Nenhum caixa neste dia.</div>'}
     ${blocoResto ? caixa('Já tratado', '#9aa4af', blocoResto) : ''}
@@ -2304,10 +2304,10 @@ function caixaAtualBotao(u, dia) {
   const nome = e => { const n = String(e || '').split('@')[0].split(/[._]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : ''; };
   const P = (CAIXA_ATUAL || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia).slice(-1)[0];
   let R = !P ? [] : (CAIXA_ROBO || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && !x.cancelado && x.pedido_em && x.pedido_em >= P.pedido_em);
-  const bt = (cls, tx) => `<button class="preset-btn${cls}" style="font-weight:600;" title="relê este dia no Saipos (1 a 2 min) e refaz a conferência — use depois de corrigir lá" onclick="caixaAtualizarDia(this, '${u.replace(/'/g, "\\'")}', '${dia}')">${tx}</button>`;
+  const bt = (cls, tx) => `<button class="preset-btn${cls}" style="font-weight:600;" title="relê este dia no Saipos (1 a 2 min) e refaz a conferência" onclick="caixaAtualizarDia(this, '${u.replace(/'/g, "\\'")}', '${dia}')">${tx}</button>`;
   const cap = (cor, tx) => ` <span class="caption-label" style="color:${cor};">${tx}</span>`;
   let h;
-  if (!P) h = bt(' active', '↻ Atualizar este dia') + cap('var(--tx-4)', 'depois de corrigir no Saipos');
+  if (!P) h = bt(' active', '↻ Atualizar este dia');   // 30/11 (dono 15:32, §C28): a tela nunca manda ao Saipos
   else if (P.status === 'PENDENTE' || P.status === 'RODANDO') h = bt('', '↻ Atualizar este dia') + cap('var(--farol-perto)', `relendo o Saipos · pedido às ${hh(P.pedido_em)} por ${trEscH(nome(P.quem))}`);
   else if (P.status !== 'OK') h = bt(' active', '↻ Atualizar este dia') + cap('var(--farol-fora)', `erro às ${hh(P.terminado_em || P.pedido_em)}: ${trEscH(P.resumo || P.status)} — clique de novo`);
   else {
@@ -2318,7 +2318,7 @@ function caixaAtualBotao(u, dia) {
     const fim = R.map(x => x.feito_em).concat([P.terminado_em]).filter(Boolean).sort().slice(-1)[0];
     if (fila.length) h = bt('', '↻ Atualizar este dia') + cap('var(--farol-perto)', `relido às ${hh(P.terminado_em)} · enviado ao robô · ${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do Saipos`);
     else if (err.length) h = bt(' active', '↻ Atualizar este dia') + cap('var(--farol-fora)', 'o robô não lançou: ' + err.map(x => trEscH(x.forma_saipos + ' — ' + String(x.resultado || '').replace(/^FALHOU:\s*/, '').replace(/\s*—\s*não lançado$/, ''))).join(' · '));
-    else h = bt('', `✓ Atualizado às ${hh(fim)} por ${trEscH(nome(P.quem))}`) + cap('var(--tx-4)', (R.length ? R.length + ' lançado' + (R.length > 1 ? 's' : '') + ' no Saipos · ' : '') + 'clique de novo se corrigir mais alguma coisa');
+    else h = bt('', `✓ Atualizado às ${hh(fim)}${R.length ? ` · ${R.length} ${R.length > 1 ? 'lançados' : 'lançado'} no Saipos pelo robô` : ''}`);   // 30/11 (dono 15:32): sem "corrigir no Saipos"
     if (fila.length) caixaAtualVigiar();
   }
   if (P && (P.status === 'PENDENTE' || P.status === 'RODANDO')) caixaAtualVigiar();
@@ -2639,7 +2639,7 @@ async function caixaHellenAbrir(i) {
   if (x.bloco === 'online' && x.botao === 'corrigir a forma') {
     const bt = document.querySelector('#concartao-dia button[onclick^="caixaAtualizarDia"]');
     if (bt) { bt.scrollIntoView({ behavior: 'smooth', block: 'center' }); bt.style.outline = '2px solid var(--marca-amarelo)';
-      avisoAcao('atencao', `! A Hellen corrige a forma do online (caixa do dia → Ver → a venda → mudar a forma → salvar ajustes) e depois clica em "Já corrigi no Saipos — atualizar este dia".`); }
+      avisoAcao('atencao', `! A Hellen corrige a forma do online (caixa do dia → Ver → a venda → mudar a forma → salvar ajustes) e depois clica em "Atualizar este dia".`); }
   }
 }
 function caixaHellenCofre() {
