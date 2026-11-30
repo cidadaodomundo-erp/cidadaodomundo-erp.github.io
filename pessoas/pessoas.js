@@ -2489,7 +2489,7 @@ function cgEnvio13Html(comps, tipo, campo) {
   const um = tipo === '13_1', L = CARGOS.t13;
   // as etapas do ciclo: a linha do tipo, em qualquer competência
   cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
-  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: metade do 13º, menos o que já foi adiantado. Sem INSS.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento). Pagamento em 18/12.'}</div>`;
+  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: metade do 13º, menos o que já foi adiantado. Sem INSS. <b style="color:var(--farol-perto);">Valores previstos pelo painel: a 1ª já foi aprovada (27/11) e o holerite da contabilidade entra aqui em seguida.</b>' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento). Pagamento em 18/12.'}</div>`;
   h += cgQuadroHtml('2026-11-01', tipo, null);
   if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
   if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
