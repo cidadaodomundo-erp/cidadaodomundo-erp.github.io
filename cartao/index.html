@@ -75,7 +75,7 @@ async function entrarCartao() {
   // 27/11/2026 [dono] (17:44: "a tela está bem bagunçada"; Cartões, proposta 2026-11-27-compras-cartao): a fatura do mês, linha a linha
   CC.linhas = await consultarTudo('vw_fin_cartao_fatura_linha_tela?select=*&order=vencimento.desc,data_compra').catch(() => null);
   // 30/11 14:21 (Cartões b41a481): um quadro por cartão ativo × mês, inclusive sem fatura, com o estado em palavras
-  CC.quadro = await consultarTudo('vw_fin_cartao_quadro_mes?select=*&order=vencimento').catch(() => null);
+  CC.quadro = await consultarTudo('vw_fin_cartao_quadro_mes?select=conta_cartao,cartao,unidade,mes,fechamento,vencimento,fatura_id,fatura_subida,total_fatura,lancado_saipos,pago_banco,data_pagamento,diferenca,status,estado,aviso_arquivo,cobrancas_falta_registrar,cobrancas_na_fila&order=vencimento').catch(() => null);
   [CC.faturas, CC.pend, CC.status, CC.regras, CC.cats] = await Promise.all([
     consultarTudo('fin_cartao_fatura?select=id,conta_cartao,vencimento,total,anexado_por,anexado_em,estado,leitura_obs,lido_em&order=vencimento.desc,conta_cartao&limit=24').catch(() => null),
     consultarTudo('vw_fin_cartao_fatura_pendente?select=fatura_id,conta_cartao,unidade,vencimento,linha_id,data_compra,descricao,final_cartao,parcela,parcelas,valor,grupo&order=grupo,data_compra').catch(() => null),
@@ -202,7 +202,7 @@ function ccFaturaMesHtml(nomeCartao) {
       <select style="${sel}" onchange="CC.mesQ=this.value||null;CC.aberto=null;CC.sel=new Set();ccDesenhar()">${mesesSt.map((m) => `<option value="${m}"${m === mes ? ' selected' : ''}>vence em ${mesRot(m)}</option>`).join('')}</select>
       <span class="caption-label" style="margin:0;">clique no quadro para ver as cobranças daquele cartão</span></div>`;
   if (!F.length) return h + '<div class="caption-label" style="text-align:left;">Nenhum cartão neste mês.</div>';
-  h += `<div class="cards">${F.map((f) => { const L = linhasDe(f), ab = CC.aberto === kOf(f), falta = f.pendencias != null ? { length: Number(f.pendencias) || 0 } : L.filter((x) => x.estado === 'FALTA REGISTRAR');
+  h += `<div class="cards">${F.map((f) => { const L = linhasDe(f), ab = CC.aberto === kOf(f), falta = f.pendencias != null ? { length: Number(f.pendencias) || 0 } : f.cobrancas_falta_registrar != null ? { length: Number(f.cobrancas_falta_registrar) || 0 } : L.filter((x) => x.estado === 'FALTA REGISTRAR');
       const sub = f.status === 'FALTA ANEXAR' || f.leitura_obs;
       return `<div class="card ${ab ? 'highlight' : sub || falta.length || /FALTA|SOBRA/.test(f.status || '') ? 'neutral' : 'neutral'}" style="text-align:left;cursor:pointer;${ab ? '' : ''}" onclick='if (event.target.closest("button,a,input")) return; CC.aberto = CC.aberto === ${ccE(JSON.stringify(kOf(f)))} ? null : ${ccE(JSON.stringify(kOf(f)))}; CC.sel = new Set(); ccDesenhar()'>
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
