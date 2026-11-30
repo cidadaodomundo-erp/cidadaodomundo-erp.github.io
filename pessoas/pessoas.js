@@ -1676,7 +1676,10 @@ function cgAbaVtVa() {
         <div class="card-val" style="font-size:18px;">${cgR(x.total)}</div>
         <div class="card-pct" style="line-height:1.6;">VT ${cgR(x.vt)} · VA ${cgR(x.va)} · ${Number(x.pessoas) || 0} ${Number(x.pessoas) === 1 ? 'pessoa' : 'pessoas'}${Number(x.correcoes_abertas) ? `<br><span style="color:var(--farol-perto);">${x.correcoes_abertas} correção aberta</span>` : ''}
         ${x.destino === 'PIX' ? '' : `<br>${x.pago_em ? `<span style="color:var(--farol-ok);">✓ pago ${cgDiaMes(x.pago_em)}</span>` : x.pedido_gerado_em ? `pedido gerado ${cgDiaMes(x.pedido_gerado_em)}${x.vencimento ? ' · vence ' + cgDiaMes(x.vencimento) : ''}` : 'pedido ainda não gerado'}`}
-        ${x.linha_digitavel && !x.pago_em ? `<br><span style="font-size:11px;word-break:break-all;">${cgEsc(x.linha_digitavel)}</span> <a href="javascript:void(0)" onclick="navigator.clipboard.writeText(${cgEsc(JSON.stringify(x.linha_digitavel))});avisoAcao('ok','✓ Linha digitável copiada.')">copiar</a>` : ''}</div></div>`).join('')}</div>`;
+        ${x.linha_digitavel && !x.pago_em ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);">   <!-- 30/11/2026 [dono] (RH): o pedido na Flash é sempre PIX; a coluna linha_digitavel guarda o PIX copia e cola -->
+          <b>PIX copia e cola</b>${x.vencimento ? ` · vence ${cgDiaMes(x.vencimento)}` : ''}
+          <div style="font-size:11px;word-break:break-all;color:var(--tx-3);margin:4px 0;">${cgEsc(x.linha_digitavel)}</div>
+          <button type="button" class="preset-btn active" onclick="navigator.clipboard.writeText(${cgEsc(JSON.stringify(x.linha_digitavel))}).then(() => avisoAcao('ok', '✓ PIX copiado às ' + avisoHora() + ': cole no app do banco.'), () => avisoAcao('erro', '✗ Não copiou: selecione o código e copie à mão.'))">📋 Copiar PIX</button></div>` : ''}</div></div>`).join('')}</div>`;
       const emps = [...new Set(pelaFlash.map((v) => v.empresa || 'sem empresa'))].sort();
       const tv = (L, k) => L.reduce((a, v) => a + cgN(v[k]), 0);
       return `<div class="cards">
