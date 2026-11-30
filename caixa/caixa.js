@@ -155,6 +155,49 @@ function caixaFormaVendas(u, dia, forma, cx) {
 // (caixa_pendencia_decidir, chave 'fechv:<chave da forma>:<id_sale>', bloco 'fechamento'). Com todas explicadas, a forma é dada como
 // explicada sozinha (SEM_EFEITO na forma: o efeito fica em cada venda). Forma com muitas vendas (ex.: iFood) segue com a explicação da forma.
 const CX_TIPO_ROT = { SOBRA: 'sobra → receita', PERDA_MOTOBOY: 'falta delivery (motoboy)', PERDA_SALAO: 'falta salão (desconta)', OUTRO: 'falta salão (perda da casa)', REGISTRO: 'sem efeito' };
+// 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): "Pagamento não cadastrado"/"Pendente" que bate com uma passada da maquininha:
+// a tela mostra a passada, os pagamentos e UM botão que pede ao robô a troca de todos (caixa_troca_forma_pedido, motivo FECHAMENTO)
+function caixaSugFormaDoX(x) {
+  const dia = String(x.dia).slice(0, 10);
+  return (CAIXA_SUGF || []).filter(y => y.unidade === x.unidade && String(y.dia).slice(0, 10) === dia && y.caixa === x.caixa && y.forma_antes === x.forma);
+}
+function caixaSugFormaPed(y) { return (CAIXA_TFP || []).filter(t => String(t.id_sale) === String(y.id_sale) && Number(t.seq) === Number(y.seq)).slice(-1)[0]; }
+function caixaSugFormaHtml(x, base) {
+  const dia = String(x.dia).slice(0, 10), R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
+  const P = caixaSugFormaDoX(x);
+  const hh = t => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
+  const st = y => { const t = caixaSugFormaPed(y); if (!t) return '<span style="color:var(--farol-perto);">falta trocar</span>';
+    if (!t.feito_em) return `<span style="color:var(--farol-perto);">⏳ pedido ao robô em ${hh(t.pedido_em)}: → ${trEscH(t.forma_nova)}</span> <a href="javascript:void(0)" onclick="caixaTfpCancelar(${Number(t.id)})" style="color:var(--tx-4);">cancelar</a>`;
+    return /TROCADO|JA_ESTAVA/.test(t.resultado || '') ? `<span style="color:var(--farol-ok);">✓ o robô trocou para ${trEscH(t.forma_nova)} em ${hh(t.feito_em)}</span>` : `<span style="color:var(--farol-fora);">✗ o robô não trocou: ${trEscH(t.resultado || '')}</span>`; };
+  const falta = P.filter(y => { const t = caixaSugFormaPed(y); return !t || (t.feito_em && !/TROCADO|JA_ESTAVA/.test(t.resultado || '')); });
+  const ln = P.map(y => { const ref = CAIXA_VREF[String(y.id_sale)] || {};
+    return `<tr><td>${trEscH(String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(ref.ref_venda || 'venda ' + y.id_sale)}</td><td style="text-align:right;">${R(y.valor)}</td><td style="white-space:normal;">${st(y)}</td></tr>`; }).join('');
+  const sug = (P.find(y => y.forma_sugerida) || {}).forma_sugerida || '', k = 'cxSf_' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
+  const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;';
+  const acao = !falta.length ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+    <select id="${k}" style="${sel}">${sug ? '' : '<option value="">qual é a forma certa?</option>'}${caixaFormasDoDia(x.unidade, dia).filter(f => f !== x.forma).map(f => `<option value="${trEscH(f)}"${f === sug ? ' selected' : ''}>${trEscH(f)}</option>`).join('')}</select>
+    <button class="preset-btn active" onclick="caixaSugFormaPedir('${trEscH(String(x.chave)).replace(/'/g, '')}', '${k}')">${falta.length > 1 ? 'Trocar todas' : 'Trocar'} no Saipos (robô)</button></div>`;
+  return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
+    <div><span>${base}</span> <span style="font-size:12.5px;color:var(--farol-perto);">forma errada no Saipos</span></div>
+    <div style="font-size:12.5px;color:var(--tx-3);margin-top:2px;">${trEscH(x.explicacao || '')}</div>
+    ${P.length ? `<div style="overflow-x:auto;margin-top:4px;"><table style="font-size:12.5px;"><thead><tr><th>Hora</th><th>Venda</th><th style="text-align:right;">Valor</th><th>Situação</th></tr></thead><tbody>${ln}</tbody></table></div>` : ''}${acao}</div>`;
+}
+async function caixaSugFormaPedir(chave, k) {
+  const x = (CAIXA_FECHDIF || []).find(y => String(y.chave) === chave); if (!x) return;
+  const f = (document.getElementById(k) || {}).value || '';
+  if (!f) return avisoAcao('atencao', '! Escolha a forma.');
+  const dia = String(x.dia).slice(0, 10), s = rmbSessao() || {};
+  const P = caixaSugFormaDoX(x).filter(y => { const t = caixaSugFormaPed(y); return !t || (t.feito_em && !/TROCADO|JA_ESTAVA/.test(t.resultado || '')); });
+  if (!P.length) return;
+  avisoAcao('enviando', 'Pedindo ao robô…');
+  try { await rmbGarantirTokenValido(); } catch (e) {}
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/caixa_troca_forma_pedido`, { method: 'POST', headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+    body: JSON.stringify(P.map(y => ({ unidade: x.unidade, dia, caixa: x.caixa || null, id_sale: Number(y.id_sale), seq: y.seq == null ? null : Number(y.seq), valor: Number(y.valor) || 0,
+      forma_antes: x.forma, forma_nova: f, motivo: 'FECHAMENTO', quem: s.email }))) });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não pediu: ${/duplicate|unique/i.test(e) ? 'já há um pedido aberto para esta venda' : /permission|policy|denied|check/i.test(e) ? 'o banco recusou: ' + e : e}`); }
+  avisoAcao('ok', `✓ Pedido ao robô às ${avisoHora()}: ${P.length} pagamento${P.length > 1 ? 's' : ''} para ${f} no Saipos.`);
+  await caixaTfpReler();
+}
 function caixaFormaTabelaHtml(x, V) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const val = new Map((CAIXA_VALID || []).map(v => [v.chave, v]));
@@ -220,8 +263,8 @@ function caixaFechSaiposHtml(u, dia, cx) {
   const R = v => (Number(v) < 0 ? '− ' : '') + 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const soma = f => L.filter(f).reduce((a, x) => a + Number(x.saldo || 0), 0);
   const tot = soma(() => true), maq = soma(x => x.situacao === 'MAQUININHA'), din = soma(x => x.situacao === 'DINHEIRO'),
-    agu = soma(x => x.situacao === 'AGUARDANDO'), jus = soma(x => x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA');
-  const cab = `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">Saipos: saldo do fechamento <b>${R(tot)}</b> = maquininha ${R(maq)} + dinheiro ${R(din)} + aguardando ${R(agu)} + a justificar ${R(jus)}</div>`;
+    agu = soma(x => x.situacao === 'AGUARDANDO'), jus = soma(x => x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' || x.situacao === 'SUGESTAO_FORMA'), bco = soma(x => x.situacao === 'BANCO');
+  const cab = `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">Saipos: saldo do fechamento <b>${R(tot)}</b> = maquininha ${R(maq)} + dinheiro ${R(din)} + aguardando ${R(agu)}${bco ? ' + entrou no banco ' + R(bco) : ''} + a justificar ${R(jus)}</div>`;
   const lin = x => {
     const k = 'fd' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
     // 26/11 16:17 (dono: "não estamos mais aceitando fiado, com exceção de compras do Fabio, Hellen e Jane"): as vendas do Fiado abertas
@@ -230,6 +273,9 @@ function caixaFechSaiposHtml(u, dia, cx) {
     const vendasTx = x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' ? caixaFormaVendasHtml(u, dia, x.forma, x.caixa) : '';
     const fiadoTx = vendasTx + fiado.map(f => `<div style="font-size:12px;color:${f.situacao === 'ALERTA' ? 'var(--farol-fora)' : 'var(--tx-4)'};padding-left:10px;">${trEscH(f.ref_venda || 'venda')} · ${/\d\d\/\d\d/.test(String(f.hora || '')) ? trEscH(String(f.hora)) : caixaDdm(String(f.dia).slice(0, 10)) + ' ' + trEscH(String(f.hora || '').slice(0, 5))} · ${trEscH(f.cliente || 'sem cliente')} · ${R(f.valor)}${f.situacao === 'ALERTA' ? ' · ⚠ fiado não autorizado' : f.situacao === 'AUTORIZADO' ? ' · autorizado' : f.situacao === 'SEM VALOR' ? ' · refeição sem valor' : ''}</div>`).join('');
     const base = `<b>${trEscH(x.forma)}</b> · ${R(x.saldo)}`;
+    // 30/11 (Financeiro 366c0a4): Pix que entrou no extrato = resolvido; forma errada com passada da maquininha = o robô troca
+    if (x.situacao === 'BANCO') return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--farol-ok);">${base} <span style="font-size:12px;">${trEscH(x.explicacao || '✓ entrou no banco')}</span></div>`;
+    if (x.situacao === 'SUGESTAO_FORMA') return caixaSugFormaHtml(x, base);
     const V = x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' ? caixaFormaVendas(u, dia, x.forma, x.caixa) : null;
     if (V && V.length && V.length <= 8) return caixaFormaTabelaHtml(x, V);
     if (x.situacao === 'PENDENTE') return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
@@ -2046,6 +2092,8 @@ async function caixaHellenCarregar() {
     // 30/11 (Financeiro 16:50): as formas mudam por loja (ex.: SB "PIX", Ahú "Pago iFood Online"): as da própria loja nos últimos 60 dias
     CAIXA_FORMAS = {}; (await consultarTudo('vw_saipos_formas_loja?select=unidade,forma&' + un).catch(() => [])).forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
     CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
+    // 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): a passada da maquininha que explica o "Pagamento não cadastrado"/"Pendente"
+    CAIXA_SUGF = await consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []);
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
     CAIXA_VREF = {};
@@ -2298,7 +2346,7 @@ function caixaQuadroHtml(todos, vis) {
     const lote = cf.some(caixaFechouLote);
     const ab = abertosDe(u, d);
     const pend = todos.filter(x => x.u === u && x.dia === d && x.pend && caixaNaFrente(x.caixa)).length + caixaDescAbertos(u, d).length + caixaCancAbertos(u, d).length
-      + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && x.situacao === 'PENDENTE' && caixaNaFrente(x.caixa)).length;
+      + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaNaFrente(x.caixa)).length;
     const so = soltas(u, d);
     const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
     const n = pend + so.length;
@@ -2583,7 +2631,7 @@ let CAIXA_PEND_IDX = {};
 // venda — as opções de venda não serviam. Ela abre a janela de quebra/sobra (caixaHellenExplicar), a mesma do "Para você resolver".
 // TROCA DE FORMA PELO ROBÔ (30/11/2026 [dono], Financeiro 577fc06): pedido em caixa_troca_forma_pedido; o robô troca no Saipos
 // (passo R2h-b). TROCADO/JA_ESTAVA somem na releitura; DUVIDA/NAO_DEU mostram o texto e a escolha volta.
-let CAIXA_TFP = [], CAIXA_FORMAS = {};
+let CAIXA_TFP = [], CAIXA_FORMAS = {}, CAIXA_SUGF = [];
 function caixaFormasDoDia(u, dia) {
   if ((CAIXA_FORMAS[u] || []).length) return CAIXA_FORMAS[u].slice().sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const H = CAIXA_HELLEN || {};
@@ -2748,7 +2796,7 @@ function caixaConfHtml(u, dia) {
   const ok = !pendF.length && !abertosD.length && !abertosC.length && envGrav;
   // 26/11 (dono: SB "1 a fazer" com "nenhuma pendente"): diz QUAL é a coisa a fazer
   const faltaEnv = setores.filter(cd => cd.contado == null).map(cd => 'contar o envelope do ' + (cd.caixa === 'SALÃO' ? 'Salão' : 'Delivery'));
-  const fechPend = setores.reduce((a, cd) => a + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && x.situacao === 'PENDENTE').length, 0);
+  const fechPend = setores.reduce((a, cd) => a + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA')).length, 0);
   if (fechPend) faltaEnv.push(fechPend + (fechPend === 1 ? ' forma do fechamento a justificar' : ' formas do fechamento a justificar'));
   const fazer = faltaEnv.concat(pendF.length ? [pendF.length + (pendF.length === 1 ? ' pendente' : ' pendentes')] : [], abertosD.length ? [abertosD.length + ' desconto(s) sem explicação'] : [], abertosC.length ? [abertosC.length + ' cancelamento(s) sem explicação'] : []);
   return sec(`Conferência do caixa de ${caixaDdm(dia)} · ${ok && !fechPend ? '<span style="color:var(--farol-ok);">✓ fechada</span>' : `<span style="color:var(--farol-perto);">a fazer: ${fazer.join(' · ') || 'contar o envelope'}</span>`}`,
