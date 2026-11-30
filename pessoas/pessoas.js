@@ -2312,6 +2312,28 @@ function cgEtapas(comp, empsFlash) {
   }
   return CARGOS.etapas = { ff, cf, fech, flash, conf, envio };
 }
+// 30/11/2026 [dono] (11:24, regra nova): o ciclo da folha com a contabilidade em 5 etapas, uma linha por folha do mês
+// (mensal, 13º 1ª e 2ª parcela), de vw_rh_folha_ciclo: com data = ✓; a próxima sem data = ⏳; ⚠ se parada há mais de 3 dias
+function cgCicloHtml(comp) {
+  const C = (CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.ciclo) || [];
+  if (!C.length) return '';
+  const tipoRot = { MENSAL: 'Folha do mês', '13_1': '13º · 1ª parcela', '13_2': '13º · 2ª parcela' };
+  const ET = [['Prévia na conferência', (x) => x.previa_em], ['Folha fechada recebida e conferida', (x) => x.conferida_em || null, (x) => x.fechada_recebida_em],
+    ['Dúvidas enviadas à contabilidade', (x) => x.duvidas_em], ['OK enviado à contabilidade', (x) => x.ok_em], ['Folha final lançada e fechada', (x) => x.fechada_em || null, (x) => x.final_lancada_em]];
+  return `<div class="section-label" style="margin-top:12px;">Ciclo da folha com a contabilidade</div>` + C.map((x) => {
+    const velha = x.ultima_etapa_em && (Date.now() - new Date(x.ultima_etapa_em).getTime()) > 3 * 86400000;
+    let prox = false;
+    const passos = ET.map(([rot, f, meio], i) => {
+      const d = f(x), m = meio ? meio(x) : null;
+      let ic, cor, txt;
+      if (d) { ic = '✓'; cor = 'var(--farol-ok)'; txt = cgEnvQuando(d); }
+      else if (!prox) { prox = true; ic = velha ? '⚠' : '⏳'; cor = velha ? 'var(--farol-fora)' : 'var(--farol-perto)'; txt = m ? 'recebida em ' + cgEnvQuando(m) + ', falta conferir' : velha ? 'parado desde ' + cgEnvQuando(x.ultima_etapa_em) : 'é a próxima'; }
+      else { ic = '○'; cor = 'var(--tx-5)'; txt = m ? cgEnvQuando(m) : ''; }
+      return `<div style="flex:1 1 150px;border:1px solid ${ic === '⚠' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:8px 10px;">
+        <div style="font-weight:700;font-size:13px;"><span style="color:${cor};">${ic}</span> ${i + 1} · ${rot}</div><div style="font-size:12px;color:var(--tx-3);">${cgEsc(txt)}</div></div>`; }).join('');
+    return `<div style="margin:6px 0 10px;"><div style="font-size:13px;margin-bottom:4px;"><b>${cgEsc(tipoRot[x.tipo] || x.tipo)}</b> · <span style="color:var(--tx-3);">${cgEsc(x.etapa || '')}</span>${x.obs ? ` <span style="color:var(--tx-4);">· ${cgEsc(x.obs)}</span>` : ''}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">${passos}</div></div>`; }).join('');
+}
 function cgEtapasHtml(comp, E) {
   const ic = { ok: ['✓', 'var(--farol-ok)'], espera: ['⏳', 'var(--farol-perto)'], erro: ['✗', 'var(--farol-fora)'], falta: ['○', 'var(--tx-5)'] };
   const passo = (rot, e, botao) => { const [i, c] = ic[e.st];
@@ -2337,7 +2359,8 @@ function cgPedidos(comp) {
 async function cgPedidosCarregar(comp) {
   try { const [r, rs] = await Promise.all([trFetch(`vw_rh_folha_pedido?select=*&competencia=eq.${comp}&order=criado_em.desc,id.desc`),
       trFetch(`vw_rh_folha_situacao?select=*&competencia=eq.${comp}`).catch(() => null)]);   // 30/11 (RH): a situação do mês numa linha
-    CARGOS.ped = { comp, L: r.ok ? await r.json() : [], sit: rs && rs.ok ? ((await rs.json()) || [])[0] || null : null }; }
+    const rc = await trFetch(`vw_rh_folha_ciclo?select=*&competencia=eq.${comp}&order=tipo`).catch(() => null);   // 30/11 11:24 (dono): as 5 etapas
+    CARGOS.ped = { comp, L: r.ok ? await r.json() : [], sit: rs && rs.ok ? ((await rs.json()) || [])[0] || null : null, ciclo: rc && rc.ok ? await rc.json() : [] }; }
   catch (e) { CARGOS.ped = { comp, L: [] }; }
   if (CARGOS_F.aba === 'envio') renderModuloCargos();
   clearTimeout(CARGOS.pedT);
@@ -2431,6 +2454,8 @@ function cgAbaEnvioCorpo() {
   let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]), comp,
       "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }")}
     <div class="caption-label" style="text-align:left;">Período ${de.toLocaleDateString('pt-BR')} a ${ate.toLocaleDateString('pt-BR')}.</div>
+    ${cgCicloHtml(comp)}
+    <div class="section-label" style="margin-top:8px;">Etapa 1 · prévia: ponto, Flash e envio das variáveis</div>
     ${cgEtapasHtml(comp, cgEtapas(comp, empsFlash))}
     ${cgFolhaTopoHtml(comp, PT)}
     ${cgPassos([[`Horas da Flash${empsFlash.size ? ` (${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'})` : ''}`, empsFlash.size > 0],
