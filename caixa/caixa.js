@@ -2479,7 +2479,7 @@ function caixaFormasDoDia(u, dia) {
   return [...fs].filter(f => !/pendente/i.test(f)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 function caixaTfpHtml(o) {
-  const P = (CAIXA_TFP || []).filter(x => String(x.id_sale) === String(o.id_sale) && (o.seq == null ? x.seq == null : Number(x.seq) === Number(o.seq))).slice(-1)[0];
+  const P = (CAIXA_TFP || []).filter(x => String(x.id_sale) === String(o.id_sale) && (o.motivo === 'PENDENTE' ? x.motivo === 'PENDENTE' : Number(x.seq) === Number(o.seq))).slice(-1)[0];
   const hh = t => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
   if (P && !P.feito_em) return `<div style="font-size:12.5px;margin-top:4px;color:var(--farol-perto);">⏳ pedido ao robô em ${hh(P.pedido_em)}: ${trEscH(P.forma_antes || '')} → <b>${trEscH(P.forma_nova)}</b> <a href="javascript:void(0)" onclick="caixaTfpCancelar(${Number(P.id)})" style="color:var(--tx-4);margin-left:6px;">cancelar</a></div>`;
   if (P && /TROCADO|JA_ESTAVA/.test(P.resultado || '')) return `<div style="font-size:12.5px;margin-top:4px;color:var(--farol-ok);">✓ o robô trocou para ${trEscH(P.forma_nova)} em ${hh(P.feito_em)} (some quando o dia for relido)</div>`;
