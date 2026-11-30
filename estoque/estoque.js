@@ -2089,8 +2089,9 @@ const PLP_SIT = [
   ['MEDIDA A CONFIRMAR', 'Medida a confirmar', 'neutral'],
 ];
 
+let PLP_SALDO_HORA = null;
 function plpSaldoHoraHtml() {
-  const t = PLP.saldoHora ? new Date(PLP.saldoHora).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : null;
+  const t = PLP_SALDO_HORA ? new Date(PLP_SALDO_HORA).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : null;
   return `<div id="plpSaldoHora" class="caption-label" style="text-align:left;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${t ? `Saldo de ${t}` : 'Saldo do estoque'} <button class="preset-btn" style="font-size:12px;" onclick="plpSaldoAtualizar(this)" title="use depois de fechar a contagem ou apontar a produção (leva uns 5 s)">↻ Atualizar saldo agora</button></div>`;
 }
 async function plpSaldoAtualizar(bt) {
@@ -2109,7 +2110,7 @@ async function entrarPlprod() {
   if (!sessao) { alvo.innerHTML = `<div class="contexto">Entre no painel para ver o plano de produção.</div>`; return; }
   alvo.innerHTML = `<div class="contexto">Carregando…</div>`;
   // 30/11 (Estoque): o saldo do plano vem de um cache de 10 em 10 min — a tela diz de que hora é
-  trRpc('est_saldo_cache_hora').then(async (r) => { PLP.saldoHora = r.ok ? await r.json() : null; const e = document.getElementById('plpSaldoHora'); if (e) e.outerHTML = plpSaldoHoraHtml(); }).catch(() => {});
+  trRpc('est_saldo_cache_hora').then(async (r) => { PLP_SALDO_HORA = r.ok ? await r.json() : null; const e = document.getElementById('plpSaldoHora'); if (e) e.outerHTML = plpSaldoHoraHtml(); }).catch(() => {});
   try {
     const uT = await estLojaDaTela(alvo, entrarPlprod); if (!uT) return;
     if (!PLP || PLP.unidade !== uT) PLP = { unidade: uT, filtro: null, busca: '' };
