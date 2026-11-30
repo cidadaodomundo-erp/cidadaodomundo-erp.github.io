@@ -390,7 +390,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const livre = (t) => !t._composto;
     const combina5 = (alvo, pool) => {
       const P = pool.filter((t) => livre(t) && formaPadrao(t.detalhe) === formaPadrao(alvo.detalhe) && (!alvo.caixa || !t.caixa || t.caixa === alvo.caixa));
-      for (const n of [2, 3]) {
+      for (const n of [2, 3, 4]) {   // 30/11 (Financeiro): o banco junta até 4 partes; a tela também
         const combos = [];
         (function gera(ini, atual) { if (atual.length === n) { combos.push([...atual]); return; } for (let i = ini; i < P.length; i++) { atual.push(P[i]); gera(i + 1, atual); atual.pop(); } })(0, []);
         for (const itens of combos) {
@@ -580,8 +580,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   semParS.filter(s => !s._explicado).forEach(s => pend.push({ forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
     saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
-    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'o Saipos não diz como foi pago (venda ficou "Pendente")' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? 'vale pode levar até uma semana para aparecer na Rede' : 'não passou na maquininha: a Hellen autoriza o desconto',   // 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
-    acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'fechar a venda no Saipos com a forma certa, ou confirmar se foi paga' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, a Hellen autoriza o desconto' : 'a Hellen autoriza o desconto (ou acha a venda paga em outra forma)' }));
+    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'o Saipos não diz como foi pago (venda ficou "Pendente")' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? 'vale pode levar até uma semana para aparecer na Rede' : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
+    acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'fechar a venda no Saipos com a forma certa, ou confirmar se foi paga' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, a Hellen autoriza o desconto' : 'confira se foi pago em outra forma ou junto com outra mesa; se não foi pago, a Hellen autoriza o desconto' }));
   // 26/11/2026 (Financeiro 12:20, caixa_terminal_rede): a maquininha sem venda leva a frente do terminal; terminal MISTA fica sem frente (aparece nos dois filtros)
   restoR.forEach(r => pend.push({ forma: formaPadrao(r.detalhe), caixa: r.caixa || (['SALÃO', 'DELIVERY'].includes(r.frente_terminal) ? r.frente_terminal : null), chave: 'rede:' + r.referencia, bloco: 'maquininha', efeito: -(+r.valor),
     p: 2, cor: 'var(--farol-perto)', hora: hhmm(r.hora), saipos: 'nada desse valor no Saipos', real: limpa(r.detalhe), valor: +r.valor,
