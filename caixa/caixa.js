@@ -131,6 +131,59 @@ function caixaFiadoValeHtml(u, dia, cx) {
 // Financeiro 3627b3c): toda forma do fechamento do Saipos com saldo ≠ 0 (vw_caixa_fechamento_diferenca), por setor
 // as vendas de uma forma de pagamento no dia (vw_saipos_pagamentos), lidas sob demanda, com a referência (mesa/comanda, iFood/Saipos nº)
 const CAIXA_FVEND = {};
+function caixaFormaVendas(u, dia, forma, cx) {
+  const k = u + '|' + dia;
+  if (CAIXA_FVEND[k] === undefined) { caixaFormaVendasHtml(u, dia, forma, cx); return null; }
+  if (CAIXA_FVEND[k] === null) return null;
+  return (CAIXA_FVEND[k] || []).filter(v => v.tipo === forma && (!cx || !CAIXA_VREF[String(v.id_sale)] || !CAIXA_VREF[String(v.id_sale)].caixa || CAIXA_VREF[String(v.id_sale)].caixa === cx));
+}
+// 30/11/2026 [dono] (16:02: "a diferença ali de cada dia pode ser listada por blocos em uma tabela melhor formatada, e cada linha tem que ter
+// sua explicação"): uma tabela por forma — Hora · Venda · Atendente · Setor · Valor · Explicação · ação — e a explicação por VENDA
+// (caixa_pendencia_decidir, chave 'fechv:<chave da forma>:<id_sale>', bloco 'fechamento'). Com todas explicadas, a forma é dada como
+// explicada sozinha (SEM_EFEITO na forma: o efeito fica em cada venda). Forma com muitas vendas (ex.: iFood) segue com a explicação da forma.
+const CX_TIPO_ROT = { SOBRA: 'sobra → receita', PERDA_MOTOBOY: 'falta delivery (motoboy)', PERDA_SALAO: 'falta salão (desconta)', OUTRO: 'falta salão (perda da casa)', REGISTRO: 'sem efeito' };
+function caixaFormaTabelaHtml(x, V) {
+  const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
+  const val = new Map((CAIXA_VALID || []).map(v => [v.chave, v]));
+  const ck = (v) => 'fechv:' + x.chave + ':' + v.id_sale;
+  const feitas = V.filter(v => val.has(ck(v))).length;
+  const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:5px;';
+  const ln = V.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {}, partes = String(ref.ref_venda || ('venda ' + v.id_sale)).split(' · ');
+    const e = val.get(ck(v)), id = 'cxFv_' + String(v.id_sale) + '_' + String(x.chave).replace(/[^A-Za-z0-9]/g, '');
+    return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
+      <td>${trEscH(ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : String(v.canal || '').toLowerCase())}</td><td style="text-align:right;">${R(v.valor)}</td>
+      <td style="white-space:normal;">${e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>'}</td>
+      <td>${e || x.situacao === 'DECIDIDA' ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+      ${e || x.situacao === 'DECIDIDA' ? '' : `<tr id="${id}" style="display:none;"><td colspan="7"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <select class="cx-fv-d" style="${sel}">${CX_DEC_TODAS.slice().reverse().map(([d, t]) => `<option value="${d}">${t}</option>`).join('')}</select>
+        <input class="cx-fv-t" placeholder="o que aconteceu (obrigatório)" style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
+        <button class="preset-btn active" onclick="caixaFechVendaJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${V.length})">Gravar</button></div></td></tr>`}`; }).join('');
+  return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
+    <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><span><b>${trEscH(x.forma)}</b> · ${Number(x.saldo) < 0 ? '− ' : ''}${R(x.saldo)}</span>
+      <span style="font-size:12.5px;color:${x.situacao === 'DECIDIDA' || feitas === V.length ? 'var(--farol-ok)' : 'var(--farol-perto)'};">${x.situacao === 'DECIDIDA' ? '✓ explicada' + (x.explicacao ? ' — ' + trEscH(x.explicacao) : '') : `${feitas} de ${V.length} explicadas`}</span></div>
+    <div style="overflow-x:auto;margin-top:4px;"><table style="font-size:12.5px;"><thead><tr><th>Hora</th><th>Venda</th><th>Atendente</th><th>Setor</th><th style="text-align:right;">Valor</th><th>Explicação</th><th></th></tr></thead><tbody>${ln}</tbody></table></div></div>`;
+}
+async function caixaFechVendaJustificar(bt, chave, idSale, valor, total) {
+  const x = (CAIXA_FECHDIF || []).find(y => String(y.chave) === chave); if (!x) return;
+  const tr = bt.closest('tr'), dec = tr.querySelector('.cx-fv-d').value, tx = (tr.querySelector('.cx-fv-t').value || '').trim();
+  if (tx.length < 3) return avisoAcao('atencao', '! Escreva o que aconteceu.');
+  bt.disabled = true; bt.textContent = 'gravando…';
+  const dia = String(x.dia).slice(0, 10), ref = (CAIXA_VREF[String(idSale)] || {}).ref_venda || ('venda ' + idSale);
+  const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: 'fechv:' + x.chave + ':' + idSale, p_bloco: 'fechamento',
+    p_valor: valor, p_explicacao: tx, p_decisao: dec, p_caixa: x.caixa, p_responsavel: null, p_descricao: 'fechamento do Saipos · ' + x.forma + ' · ' + ref });
+  if (!r.ok) { bt.disabled = false; bt.textContent = 'Gravar'; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaFechVendaJustificar(bt, chave, idSale, valor, total)); }
+  await caixaRecarregarValidadas();
+  // todas as vendas explicadas → a forma fica explicada (sem efeito na forma: o efeito já está em cada venda)
+  const feitas = (CAIXA_VALID || []).filter(v => String(v.chave).startsWith('fechv:' + x.chave + ':')).length;
+  if (feitas >= total) {
+    const rf = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: x.chave, p_bloco: 'fechamento', p_valor: Number(x.saldo) || 0,
+      p_explicacao: `explicada venda a venda (${total})`, p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null, p_descricao: 'fechamento do Saipos · ' + x.forma });
+    if (rf.ok) { const novo = await consultarTudo('vw_caixa_fechamento_diferenca?select=*&dia=eq.' + dia + '&unidade=eq.' + encodeURIComponent(x.unidade)).catch(() => null);
+      if (novo) CAIXA_FECHDIF = (CAIXA_FECHDIF || []).filter(y => !(y.unidade === x.unidade && String(y.dia).slice(0, 10) === dia)).concat(novo); }
+  }
+  avisoAcao('ok', `✓ Explicado às ${avisoHora()}${feitas >= total ? ': a forma está toda explicada' : ` (${feitas} de ${total})`}.`);
+  renderModuloCaixa();
+}
 function caixaFormaVendasHtml(u, dia, forma, cx) {
   const k = u + '|' + dia;
   if (CAIXA_FVEND[k] === undefined) {
@@ -164,6 +217,8 @@ function caixaFechSaiposHtml(u, dia, cx) {
     const vendasTx = x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' ? caixaFormaVendasHtml(u, dia, x.forma, x.caixa) : '';
     const fiadoTx = vendasTx + fiado.map(f => `<div style="font-size:12px;color:${f.situacao === 'ALERTA' ? 'var(--farol-fora)' : 'var(--tx-4)'};padding-left:10px;">${trEscH(f.ref_venda || 'venda')} · ${/\d\d\/\d\d/.test(String(f.hora || '')) ? trEscH(String(f.hora)) : caixaDdm(String(f.dia).slice(0, 10)) + ' ' + trEscH(String(f.hora || '').slice(0, 5))} · ${trEscH(f.cliente || 'sem cliente')} · ${R(f.valor)}${f.situacao === 'ALERTA' ? ' · ⚠ fiado não autorizado' : f.situacao === 'AUTORIZADO' ? ' · autorizado' : f.situacao === 'SEM VALOR' ? ' · refeição sem valor' : ''}</div>`).join('');
     const base = `<b>${trEscH(x.forma)}</b> · ${R(x.saldo)}`;
+    const V = x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA' ? caixaFormaVendas(u, dia, x.forma, x.caixa) : null;
+    if (V && V.length && V.length <= 8) return caixaFormaTabelaHtml(x, V);
     if (x.situacao === 'PENDENTE') return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
       <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;"><span>${base} <span style="font-size:12px;color:var(--farol-perto);">a justificar</span></span>
       <button class="preset-btn" onclick="const d=this.closest('.cx-fd').querySelector('.cx-fd-f'); d.style.display = d.style.display === 'none' ? '' : 'none';">Justificar</button></div>${fiadoTx}
