@@ -268,7 +268,7 @@ function ccStatusHtml(f) {
     'FALTA LANCAR': `<a href="javascript:void(0)" onclick="ccDifAbrir(${Number(f.fatura_id) || 'null'})" style="color:var(--farol-fora);font-weight:700;">faltam ${ccR(dif)} · o que é?</a>`,
     'SOBRA NO SAIPOS': `<a href="javascript:void(0)" onclick="ccDifAbrir(${Number(f.fatura_id) || 'null'})" style="color:var(--farol-fora);font-weight:700;">sobram ${ccR(dif)} no Saipos · o que é?</a>`,
     'BAIXADA': '<span style="color:var(--farol-ok);font-weight:700;">✓ baixada</span>' }[f.status];
-  return (st || ccE(String(f.status || '').toLowerCase())) + fila + ccDifHtml(f.fatura_id);
+  return (st != null ? st : ccE(String(f.status || '').toLowerCase())) + fila + ccDifHtml(f.fatura_id);
 }
 // 30/11/2026 [dono] (13:53: "nesses casos de diferença, vc consegue mostrar o que é a diferença?"; Cartões, proposta
 // 2026-11-30-cartao-diferenca-clicavel): as linhas de vw_fin_cartao_fatura_diferenca da fatura; a soma = a diferença
