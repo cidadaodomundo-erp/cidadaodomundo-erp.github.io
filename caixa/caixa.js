@@ -2472,7 +2472,7 @@ let CAIXA_TFP = [];
 function caixaFormasDoDia(u, dia) {
   const H = CAIXA_HELLEN || {};
   const fs = new Set((H.trs || []).filter(t => t.unidade === u && String(t.dia).slice(0, 10) === dia && t.origem === 'SAIPOS' && t.detalhe).map(t => String(t.detalhe).replace(' (hora da entrega)', '')));
-  ['Dinheiro', 'Pix CNPJ', 'Pix QRCode Rede'].forEach(f => fs.add(f));
+  ['Dinheiro', 'Pix CNPJ', 'Pix QRCode Rede', 'Pago IFood Online', 'Pago Site Online', 'Pago Online', 'Voucher iFood'].forEach(f => fs.add(f));   // nomes como o Saipos escreve (vw_saipos_pagamentos.tipo)
   return [...fs].filter(f => !/pendente/i.test(f)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 function caixaTfpHtml(o) {
