@@ -1975,6 +1975,8 @@ async function caixaHellenCarregar() {
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
     // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
     CAIXA_TFP = await consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + des + '&' + un + '&order=pedido_em').catch(() => []);
+    // 30/11 (Financeiro 16:50): as formas mudam por loja (ex.: SB "PIX", Ahú "Pago iFood Online"): as da própria loja nos últimos 60 dias
+    CAIXA_FORMAS = {}; (await consultarTudo('vw_saipos_formas_loja?select=unidade,forma&' + un).catch(() => [])).forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
     CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
@@ -2468,8 +2470,9 @@ let CAIXA_PEND_IDX = {};
 // venda — as opções de venda não serviam. Ela abre a janela de quebra/sobra (caixaHellenExplicar), a mesma do "Para você resolver".
 // TROCA DE FORMA PELO ROBÔ (30/11/2026 [dono], Financeiro 577fc06): pedido em caixa_troca_forma_pedido; o robô troca no Saipos
 // (passo R2h-b). TROCADO/JA_ESTAVA somem na releitura; DUVIDA/NAO_DEU mostram o texto e a escolha volta.
-let CAIXA_TFP = [];
+let CAIXA_TFP = [], CAIXA_FORMAS = {};
 function caixaFormasDoDia(u, dia) {
+  if ((CAIXA_FORMAS[u] || []).length) return CAIXA_FORMAS[u].slice().sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const H = CAIXA_HELLEN || {};
   const fs = new Set((H.trs || []).filter(t => t.unidade === u && String(t.dia).slice(0, 10) === dia && t.origem === 'SAIPOS' && t.detalhe).map(t => String(t.detalhe).replace(' (hora da entrega)', '')));
   ['Dinheiro', 'Pix CNPJ', 'Pix QRCode Rede', 'Pago IFood Online', 'Pago Site Online', 'Pago Online', 'Voucher iFood'].forEach(f => fs.add(f));   // nomes como o Saipos escreve (vw_saipos_pagamentos.tipo)
@@ -2493,6 +2496,10 @@ async function caixaTfpPedir(o, k) {
   const s = rmbSessao() || {};
   avisoAcao('enviando', 'Pedindo ao robô…');
   try { await rmbGarantirTokenValido(); } catch (e) {}
+  // 30/11 (Financeiro): a venda Pendente é um pagamento do tipo "Pendente", com seq; seq nulo só para venda sem pagamento nenhum
+  if (o.motivo === 'PENDENTE' && o.seq == null) {
+    try { const L = await consultarTudo(`vw_saipos_pagamentos?select=seq&id_sale=eq.${Number(o.id_sale)}&tipo=eq.Pendente&limit=1`); if (L && L[0] && L[0].seq != null) o.seq = L[0].seq; } catch (e) {}
+  }
   const r = await fetch(`${SUPABASE_URL}/rest/v1/caixa_troca_forma_pedido`, { method: 'POST', headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
     body: JSON.stringify({ unidade: o.u, dia: o.dia, caixa: o.caixa || null, id_sale: Number(o.id_sale), seq: o.seq == null ? null : Number(o.seq), valor: Number(o.valor) || 0,
       forma_antes: o.antes || 'Pendente', forma_nova: f, motivo: o.motivo, quem: s.email }) });
