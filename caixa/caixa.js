@@ -2047,11 +2047,12 @@ function caixaHellenItens() {
 // 06/11/2026 (dono, via Financeiro: "arrumar a tabulação desse bloco, está com a leitura ruim"): cada pendência em campos fixos
 function caixaHellenCampos(x) {
   const sp = String(x.saipos || '').replace(/<[^>]+>/g, '');
-  const venda = (sp.match(/venda [\d]+(?: \([\d]+\))?|mesa [\w]+/i) || [''])[0].replace(/^venda /i, 'nº ');
+  // 30/11 (Financeiro): o resumo leva o mesmo rótulo do detalhe — "mesa M · comanda C" e "iFood nº X · Saipos nº Y"
+  const venda = (sp.match(/mesa \S+(?: · comanda \d+)?|salão · comanda \d+|(?:[\wçãéí ]+ nº \d+ · )?Saipos nº \d+|venda [\d]+(?: \([\d]+\))?/i) || [''])[0].replace(/^venda /i, 'nº ').trim();
   const quem = (sp.match(/motoboy ([^·]+)/i) || [])[1];
   const pix = String(x.chave).startsWith('pix:');
   const espera = x.p === 3 || /aguardando|pode levar até/i.test(x.leitura || '');
-  return { bloco: espera ? 'aguardando' : pix ? 'pix' : 'semcobr', hora: x.hora, venda, quem: quem ? quem.trim() : '', forma: x.forma || '' };
+  return { bloco: espera ? 'aguardando' : pix ? 'pix' : 'semcobr', hora: x.hora, venda, quem: quem ? quem.trim() : '', forma: x.forma || '', maq: String(x.chave || '').startsWith('rede:') };
 }
 const CAIXA_BLOCOS = [
   ['aberto', 'Falta fechar no Saipos', 'a frente de caixa não foi fechada: quem fecha aquele caixa fecha no Saipos (AV: salão · SB: Diego · Ahú: Edgar)'],
@@ -2137,7 +2138,7 @@ function caixaHellenHtml() {
     const dd = caixaDdm(x.dia), loja = caixaLojasVis().length > 1 ? nomeLoja(x.u) + ' · ' : '';
     const B = (rot, f) => `<button class="preset-btn" style="min-width:110px;" onclick="event.stopPropagation(); ${f}">${rot}</button>`;
     switch (x.bloco) {
-      case 'semcobr': return [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · falta explicar: não achamos na maquininha`, B('Explicar', `caixaHellenExplicar(${x.i})`)];   // 30/11 (Financeiro; dono 12:40: o texto pede a ação, não diz que foi feita)
+      case 'semcobr': return [`${loja}${x.maq ? 'maquininha' : trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · falta explicar: ${x.maq ? 'não achamos a venda no Saipos' : 'não achamos na maquininha'}`, B('Explicar', `caixaHellenExplicar(${x.i})`)];   // 30/11 (Financeiro; dono 12:40: o texto pede a ação, não diz que foi feita)
       case 'pix': return [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · PIX não entrou no banco`, B('Resolver', `caixaHellenExplicar(${x.i})`)];
       case 'difsaipos': return [`${loja}${+x.valor < 0 ? 'Falta' : 'Sobra'} de ${R(x.valor)} no fechamento ${trEscH(x.frente || '')} (${dd})`, B('Confirmar', `caixaHellenExplicar(${x.i})`)];
       case 'quebra': return [`${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd})${caixaEstadoFalta(x) ? ' · ' + caixaEstadoFalta(x) : ''}`,
