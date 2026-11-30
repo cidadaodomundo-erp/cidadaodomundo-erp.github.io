@@ -2216,12 +2216,57 @@ function caixaHellenHtml() {
   // abriria o detalhe em um só lugar"): UM quadro no topo; "Caixa de ontem" e "Para a Hellen" saíram (o que era só deles entra no quadro)
   return caixaQuadroHtml(todos, vis)
     + (caixaHellenLojas().includes('AGUA VERDE') ? caixaTransitoHtml() : '')
-    + caixaDescontosHtml() + caixaCancelamentosHtml();
+    ;   // 30/11 16:04 (dono): descontos e cancelamentos entram no detalhe de cada dia (caixaDescCancDiaHtml)
 }
 let CAIXA_CURTA = null;
 // O QUADRO: cada dia × loja com o estado — aberto no Saipos / N pendências / ✓ fechado —, os abertos e com pendência primeiro, o mais
 // antigo em cima; os ✓ dos últimos 7 dias depois. Clicar abre a conferência do dia (envelope, Resolvidos/Pendentes/Explicar) ali mesmo,
 // mais as linhas soltas do dia (falta a confirmar, envio do cofre, forma do online, PIX).
+// 30/11/2026 [dono] (16:04: "inclui descontos e cancelamentos no mesmo quadro, dia a dia, a ideia é o usuário conseguir entender e
+// justificar tudo que depende dele na mesma tela"): no detalhe do dia, uma tabela de descontos e uma de cancelamentos — Hora · Venda ·
+// Atendente · Valor · Explicação · ação. Pede explicação o desconto sem motivo (o com motivo mostra o motivo do Saipos) e todo cancelamento.
+function caixaDescCancDiaHtml(u, dia) {
+  if (dia < CAIXA_DESC_DESDE) return '';
+  const H = CAIXA_HELLEN || {}, R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
+  const val = new Map((CAIXA_VALID || []).map(v => [v.chave, v]));
+  const inp = 'flex:1 1 200px;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;';
+  const tabela = (tit, linhas, cols) => `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);margin-top:8px;">
+    <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;"><b>${tit}</b>${cols}</div>
+    <div style="overflow-x:auto;margin-top:4px;"><table style="font-size:12.5px;"><thead><tr><th>Hora</th><th>Venda</th><th>Atendente</th><th style="text-align:right;">Valor</th><th>Explicação</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div></div>`;
+  // descontos do dia
+  const D = (H.desc || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && caixaNaFrente(x.frente || caixaFrenteDoCanal(x.canal)));
+  let h = '';
+  if (D.length) {
+    const precisa = x => !!x.alerta_sem_motivo, abertos = D.filter(x => precisa(x) && !val.has('desc:' + x.id_sale)).length;
+    const ln = D.map(x => { const d = CAIXA_DESCDET[String(x.id_sale)] || {}, e = val.get('desc:' + x.id_sale), id = 'cxDxl_' + x.id_sale;
+      const hora = String(d.data_hora || '').slice(11, 16) || String(x.hora || '').slice(0, 5);
+      const venda = d.ref_venda || (x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'venda');
+      const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : !precisa(x) ? `<span style="color:var(--tx-3);">${trEscH(x.motivo || 'com motivo no Saipos')}</span>` : '<span style="color:var(--farol-perto);">falta explicar (sem motivo no Saipos)</span>';
+      return `<tr><td>${trEscH(hora)}</td><td>${trEscH(venda)}</td><td>${trEscH(d.lancado_por_nome || x.lancado_por || x.quem || '')}</td><td style="text-align:right;">${R(x.desconto)}</td><td style="white-space:normal;">${expl}</td>
+        <td>${e || !precisa(x) ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+        ${e || !precisa(x) ? '' : `<tr id="${id}" style="display:none;"><td colspan="6"><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxDx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
+          <button class="preset-btn active" onclick="caixaDescExplicar('${u.replace(/'/g, "\\'")}', '${dia}', '${trEscH(x.id_sale)}', ${Number(x.desconto) || 0}, this)">Gravar</button></div></td></tr>`}`; }).join('');
+    h += tabela(`Descontos · ${D.length} · ${R(D.reduce((a, x) => a + Number(x.desconto || 0), 0))}`, ln,
+      `<span style="font-size:12.5px;color:${abertos ? 'var(--farol-perto)' : 'var(--farol-ok)'};">${abertos ? abertos + ' a explicar' : '✓ nada a explicar'} · senha: o Saipos não informa</span>`);
+  }
+  // cancelamentos do dia
+  const C = (H.canc || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && caixaNaFrente(x.frente || caixaFrenteDoCanal(x.canal)));
+  if (C.length) {
+    const abertos = C.filter(x => !val.has(x.chave)).length;
+    const ln = C.map(x => { const e = val.get(x.chave), id = 'cxCxl_' + x.id_sale;
+      const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>';
+      return `<tr><td>${trEscH(String(x.data_hora || '').slice(11, 16))}</td><td style="white-space:normal;">${trEscH(x.ref_venda || 'venda')}${x.itens ? `<div style="font-size:11.5px;color:var(--tx-4);">${trEscH(x.itens)}</div>` : ''}</td>
+        <td>${trEscH(x.quem_cancelou || '')}${x.autorizou && x.autorizou !== x.quem_cancelou ? `<div style="font-size:11.5px;color:var(--tx-4);">autorizou ${trEscH(x.autorizou)}</div>` : ''}</td>
+        <td style="text-align:right;">${x.tipo_cancelamento === 'PARCIAL' ? '<span style="font-size:11px;color:var(--tx-4);">parcial</span> ' : ''}${R(x.valor)}</td>
+        <td style="white-space:normal;">${expl}<div style="font-size:11.5px;color:var(--tx-4);">motivo: ${trEscH(x.motivo || 'não informado')}</div></td>
+        <td>${e ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+        ${e ? '' : `<tr id="${id}" style="display:none;"><td colspan="6"><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxCx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
+          <button class="preset-btn active" onclick="caixaCancExplicar('${trEscH(x.id_sale)}', this)">Gravar</button></div></td></tr>`}`; }).join('');
+    h += tabela(`Cancelamentos · ${C.length} · ${R(C.reduce((a, x) => a + Number(x.valor || 0), 0))}`, ln,
+      `<span style="font-size:12.5px;color:${abertos ? 'var(--farol-perto)' : 'var(--farol-ok)'};">${abertos ? abertos + ' a explicar' : '✓ nada a explicar'}</span>`);
+  }
+  return h;
+}
 function caixaQuadroHtml(todos, vis) {
   const nomeLoja = u => typeof lojaNome === 'function' ? lojaNome(u) : u;
   const hojeSP = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -2253,7 +2298,7 @@ function caixaQuadroHtml(todos, vis) {
   linhas.sort((a, b) => (a.ord < 2 ? 0 : 1) - (b.ord < 2 ? 0 : 1) || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
   const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
     : l.lote ? '<span style="color:var(--farol-ok);">✓ fechado em lote</span>'
-    : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} ${l.n === 1 ? 'pendência' : 'pendências'}</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope</div>' : ''}`
+    : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a explicar</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope</div>' : ''}`
     : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
   const R = v => 'R$ ' + fmt(Number(v));
   const tr = linhas.map(l => {
@@ -2262,7 +2307,7 @@ function caixaQuadroHtml(todos, vis) {
     const din = c && c.contado != null ? R(c.contado) + (c.diferenca != null && Math.abs(Number(c.diferenca)) >= 0.005 ? `<div style="font-size:11.5px;color:var(--farol-fora);">${Number(c.diferenca) < 0 ? 'faltou' : 'sobrou'} ${R(Math.abs(Number(c.diferenca)))}</div>` : '') : '<span style="color:var(--tx-4);">—</span>';
     return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
-      + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</td></tr>` : '');
+      + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}${caixaDescCancDiaHtml(l.u, l.d)}</td></tr>` : '');
   }).join('');
   const nPend = linhas.filter(l => l.ord < 2).length;
   return `<div class="section-label" style="text-align:left;">Caixas${nPend ? ` · <span style="color:var(--farol-perto);">${nPend} ${nPend === 1 ? 'dia por fechar' : 'dias por fechar'}</span>` : ''}</div>
