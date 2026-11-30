@@ -1571,10 +1571,14 @@ function cgAbaVtVa() {
       ${fechado ? cgBotaoPasso('reabrir', `cgVtFechar('${mes}', true)`, true)
         : `${cgBotaoPasso(linhas.length ? 'Recalcular' : 'Calcular', `cgVtCalcular('${mes}')`, linhas.length > 0)}${linhas.length ? cgBotaoPasso('Fechar o mês', `cgVtFechar('${mes}', false)`) : ''}`}
     </div>
-    <div class="cards" style="max-width:520px;">
-      <div class="card neutral"><div class="card-lbl">VT + VA</div><div class="card-val">${cgR(totVt + totVa)}</div><div class="card-pct">VT ${cgR(totVt)} · VA ${cgR(totVa)} · ${linhas.length} ${linhas.length === 1 ? 'pessoa' : 'pessoas'}</div></div>
-      <div class="card neutral"><div class="card-lbl">Por fora da Flash</div><div class="card-val">${cgR(totFora)}</div><div class="card-pct">${fora.map((v) => cgEsc(cgNome(v.nome || v.apelido).replace(/\s*\(.*$/, ''))).join(', ') || 'ninguém'}</div></div>
-    </div>`;
+    ${(() => {   // 30/11 (dono, Organizador 13:40): o "VT + VA" somava o de fora; separa o pedido na Flash por empresa e o pago por fora (PIX)
+      const emps = [...new Set(pelaFlash.map((v) => v.empresa || 'sem empresa'))].sort();
+      const tv = (L, k) => L.reduce((a, v) => a + cgN(v[k]), 0);
+      return `<div class="cards">
+      <div class="card neutral" style="text-align:left;"><div class="card-lbl">Pedido na Flash</div><div class="card-val">${cgR(totFlash)}</div>
+        <div class="card-pct" style="line-height:1.7;">${emps.map((e) => { const L = pelaFlash.filter((v) => (v.empresa || 'sem empresa') === e); return `${cgEsc(e)}: VT ${cgR(tv(L, 'vt_valor'))} · VA ${cgR(tv(L, 'va_valor'))}`; }).join('<br>')}</div></div>
+      <div class="card neutral" style="text-align:left;"><div class="card-lbl">Por fora da Flash (PIX)</div><div class="card-val">${cgR(totFora)}</div><div class="card-pct">${fora.filter((v) => cgN(v.vt_valor) + cgN(v.va_valor) > 0).map((v) => cgEsc(cgNome(v.nome || v.apelido).replace(/\s*\(.*$/, ''))).join(', ') || 'ninguém'}</div></div>
+    </div>`; })()}`;
   if (!linhas.length) return h + cgFaltasFFHtml(mes, fechado, linhas);
   h += `<div id="tabelaCgVtVa"><table>
     <thead><tr><th>Loja</th><th>Nome</th><th>Dias</th><th>Faltas</th><th>VT por dia</th><th>VT</th><th>VA</th><th>Total</th></tr></thead>
