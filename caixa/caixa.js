@@ -201,7 +201,8 @@ async function caixaTransitoReceber(id, valor, bt) {
 }
 // id_sale da chave da pendência (dif:/pdv:/pix:/quase:/troca:/divid: o 1º) e a linha de detalhe da venda
 const caixaIdDaChave = (c) => (String(c || '').match(/^(?:dif|pdv|pix|quase|troca|divid):(\d+)/) || [])[1] || null;
-function caixaRefTxt(id) { const v = id && CAIXA_VREF[String(id)]; if (!v) return ''; return [v.ref_venda, String(v.hora || '').slice(0, 5), v.caixa ? 'setor ' + (v.caixa === 'SALÃO' ? 'salão' : 'delivery') : ''].filter(Boolean).join(' · '); }
+// 30/11 (Financeiro, mesa 70 AV 27/11): a hora daqui é a de ABERTURA da venda; a do começo da linha é a do pagamento
+function caixaRefTxt(id) { const v = id && CAIXA_VREF[String(id)]; if (!v) return ''; return [v.ref_venda, v.hora ? 'aberta ' + String(v.hora).slice(0, 5) : '', v.caixa ? 'setor ' + (v.caixa === 'SALÃO' ? 'salão' : 'delivery') : ''].filter(Boolean).join(' · '); }
 const cgNum = v => Number(v) || 0;
 function caixaFrenteNome(u, cx) {   // 'Caixa 14808' → 'CaixaSalao' (caixa_frente_nome); desconhecido fica "caixa <id>"
   const id = String(cx || '').replace(/\D/g, '');
