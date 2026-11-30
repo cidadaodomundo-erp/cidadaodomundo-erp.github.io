@@ -2164,7 +2164,9 @@ function caixaQuadroHtml(todos, vis) {
     if (ord === 2 && d < caixaHellenMais(hojeSP, -CAIXA_HIST_N)) return;
     linhas.push({ u, d, ab, n, so, semEnv, lote, ord });
   }));
-  linhas.sort((a, b) => a.ord - b.ord || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
+  // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
+  // juntos, só pela data crescente; os ✓ depois
+  linhas.sort((a, b) => (a.ord < 2 ? 0 : 1) - (b.ord < 2 ? 0 : 1) || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
   const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
     : l.lote ? '<span style="color:var(--farol-ok);">✓ fechado em lote</span>'
     : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} ${l.n === 1 ? 'pendência' : 'pendências'}</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope</div>' : ''}`
