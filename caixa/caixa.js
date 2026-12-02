@@ -1687,7 +1687,7 @@ let CAIXA_DIAS = null, CAIXA_CONTAGENS = null, CAIXA_RESP = null;
 let CAIXA_MODO = new URLSearchParams(location.search).get('modo') || '';
 // a casca não aceita outra URL no quadro: os descontos abrem na própria tela (o mesmo modo, sem trocar de endereço)
 function caixaVerDescontos(on) { CAIXA_MODO = on ? 'descontos' : ''; renderModuloCaixa(); window.scrollTo(0, 0); }
-let CAIXA_HIST_N = 7, CAIXA_HIST_ABERTO = null;   // dias à vista no histórico ("ver mais" mostra 30)
+let CAIXA_HIST_N = 7, CAIXA_HIST_ABERTO = null, CAIXA_VER_FECH = false;   // 02/12 (dono 17:49): os fechados ficam atrás de "Ver os fechados"   // dias à vista no histórico ("ver mais" mostra 30)
 let CAIXA_CARTAO = null, CAIXA_PIX = null, CAIXA_TURNOS = null, CAIXA_VALID = null, CAIXA_DIAS_CX = null, CAIXA_CONF = null, CAIXA_CARTAO_CX = null, CAIXA_PIX_CX = null, CAIXA_AVISOS = null;
 
 // FECHAMENTO DE CAIXAS (09/09/2026) — modulo unico, decisao do dono: absorveu
@@ -2610,7 +2610,9 @@ function caixaQuadroHtml(todos, vis) {
     const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
     const n = pend + so.length;
     const ord = ab.length ? 0 : (n || semEnv) ? 1 : 2;
-    if (ord === 2 && d < caixaHellenMais(hojeSP, -CAIXA_HIST_N)) return;
+    // 02/12/2026 [dono] (17:49, chat Rotinas: "quando um caixa fecha, ele sai da tela de pendencias e vai pro botão 'Ver os fechados'
+    // que fica abaixo"): a tabela mostra só o que falta; os ✓ (inclusive lote) dos últimos 30 dias ficam numa tabela à parte, sob o botão
+    if (ord === 2 && d < caixaHellenMais(hojeSP, -30)) return;
     linhas.push({ u, d, ab, n, so, semEnv, lote, ord });
   }));
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
@@ -2621,18 +2623,21 @@ function caixaQuadroHtml(todos, vis) {
     : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a decidir (Hellen)</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope (loja)</div>' : ''}`
     : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope (loja)</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
   const R = v => 'R$ ' + fmt(Number(v));
-  const tr = linhas.map(l => {
+  const linTr = L => L.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = CAIXA_HIST_ABERTO === kk;
     const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos);
     return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</td></tr>` : '');
   }).join('');
-  const nPend = linhas.filter(l => l.ord < 2).length;
+  const LP = linhas.filter(l => l.ord < 2), LF = linhas.filter(l => l.ord === 2), tr = linTr(LP);
+  const nPend = LP.length;
   return `<div class="section-label" style="text-align:left;">Caixas${nPend ? ` · <span style="color:var(--farol-perto);">${nPend} ${nPend === 1 ? 'dia por fechar' : 'dias por fechar'}</span>` : ''}</div>
     <div class="caption-label" style="text-align:left;">Primeiro o que falta, o mais antigo em cima. Clique no dia para abrir a conferência.</div>
-    <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4">Nada para mostrar.</td></tr>'}</tbody></table></div>
-    <div style="margin-top:6px;"><button class="preset-btn" onclick="CAIXA_HIST_N = CAIXA_HIST_N > 7 ? 7 : 30; renderModuloCaixa();">${CAIXA_HIST_N > 7 ? 'ver os ✓ só dos últimos 7 dias' : 'ver os ✓ dos últimos 30 dias'}</button></div>`;
+    <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>'}</tbody></table></div>
+    <div style="margin-top:6px;"><button class="preset-btn" onclick="CAIXA_VER_FECH = !CAIXA_VER_FECH; renderModuloCaixa();">${CAIXA_VER_FECH ? 'Esconder os fechados' : `Ver os fechados (${LF.length})`}</button></div>
+    ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · últimos 30 dias</div>
+    <div style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado nos últimos 30 dias.</td></tr>'}</tbody></table></div>` : ''}`;
 }
 // 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
 // antigo por loja (COFRE_DIA, vazio desde a separação por setor de 26/11) e mostrava "—". Agora lê a contagem de cada setor (COFRE_CDIA,
