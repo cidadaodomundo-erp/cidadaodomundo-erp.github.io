@@ -46,7 +46,28 @@ function formaPadrao(t) {
   if (/^pago (ifood )?online$/.test(low)) return 'Pago iFood Online';
   if (/^pix qrcode rede/.test(low)) return 'Pix QRCode Rede';
   if (/^pendente|nao cadastrado/.test(low)) return 'Pendente';
+  if (/^credito$/.test(low)) return 'Crédito';
+  if (/^debito$/.test(low)) return 'Débito';
+  if (/^voucher$/.test(low)) return 'Voucher';
+  if (/^pix$/.test(low)) return 'PIX';
   return s0;
+}
+// 02/12/2026 [dono] (12:47, formas novas do Saipos SEM bandeira: Crédito, Débito, PIX, Voucher; antigas e novas convivem): o casamento
+// venda × maquininha é pela MODALIDADE quando um dos lados é genérico (mesma régua forma_casa() do banco)
+const CAIXA_GENERICA = { C: 'Crédito', D: 'Débito', V: 'Voucher' };
+function caixaModalidade(f) {
+  const p = formaPadrao(f);
+  if (/Crédito$/.test(p) || p === 'Amex') return 'C';
+  if (/Débito$/.test(p)) return 'D';
+  if (/^(Alelo|Pluxee \(Sodexo\)|Ticket|Vr|Visa|Master|Elo|Voucher)$/.test(p)) return 'V';   // bandeira sozinha só vem de "vale X"
+  if (/^(PIX|Pix QRCode Rede|Pix CNPJ)$/.test(p)) return 'P';
+  return '';
+}
+function caixaEhGenerica(f) { const p = formaPadrao(f); return p === 'Crédito' || p === 'Débito' || p === 'Voucher'; }
+function formaCasa(a, b) {
+  const x = formaPadrao(a), y = formaPadrao(b);
+  if (x === y) return true;
+  return (caixaEhGenerica(x) || caixaEhGenerica(y)) && !!caixaModalidade(x) && caixaModalidade(x) === caixaModalidade(y);
 }
 // TROCO DE ABERTURA (21/10/2026, erro provado com as contagens da Arissa): a gaveta abre com o
 // troco que ficou na contagem anterior. Conta certa: enviado = abriu + vendido − ficou, ou seja,
@@ -482,7 +503,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const dt = Math.abs(r.t - s.t);
     if (dt > 180) return;                              // tolerância: 3 h
     if (s.entrega && s.tPago !== null && s.tPago <= s.t && r.t < s.tPago - 5) return;   // cobrou antes de o pedido existir
-    const mesma = formaPadrao(r.detalhe) === formaPadrao(s.detalhe);
+    const mesma = formaCasa(r.detalhe, s.detalhe);
     // mesmo valor em dois caixas: prefere a maquininha do caixa da venda (SD = salao — dono, 10/09/2026)
     pares.push({ s, r, d: dt + (r.caixa && s.caixa && r.caixa !== s.caixa ? 60 : 0), ordem: dt + (mesma ? 0 : 15) + (r.caixa && s.caixa && r.caixa !== s.caixa ? 60 : 0) });
   }));
@@ -491,8 +512,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // pagamento lançado no Saipos depois da cobrança (pago_em em outro dia, ex. 19,79 cobrado 31/10 e lançado 03/11) ou
   // cobrado na entrega bem depois (pedido 7901): segunda rodada, só MESMO valor e MESMA forma, até 2 dias de distância
   saipos.filter(s => !s.par).forEach(s => {
-    const fs = formaPadrao(s.detalhe);
-    const c = rede.filter(r => !r.usado && Math.abs(+r.valor - +s.valor) < 0.005 && formaPadrao(r.detalhe) === fs
+    const c = rede.filter(r => !r.usado && Math.abs(+r.valor - +s.valor) < 0.005 && formaCasa(r.detalhe, s.detalhe)
       && (Math.abs(r.t - s.t) <= 2880 || (s.tPago !== null && Math.abs(r.t - s.tPago) <= 2880)))
       .sort((a, b) => Math.min(Math.abs(a.t - s.t), s.tPago !== null ? Math.abs(a.t - s.tPago) : 1e9) - Math.min(Math.abs(b.t - s.t), s.tPago !== null ? Math.abs(b.t - s.tPago) : 1e9))[0];
     if (c) { c.usado = true; c.parDe = s; s.par = c; s.dist = Math.abs(c.t - s.t); }
@@ -541,7 +561,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   if (dia >= CAIXA_NOVO_FLUXO) {
     const livre = (t) => !t._composto;
     const combina5 = (alvo, pool) => {
-      const P = pool.filter((t) => livre(t) && formaPadrao(t.detalhe) === formaPadrao(alvo.detalhe) && (!alvo.caixa || !t.caixa || t.caixa === alvo.caixa));
+      const P = pool.filter((t) => livre(t) && formaCasa(t.detalhe, alvo.detalhe) && (!alvo.caixa || !t.caixa || t.caixa === alvo.caixa));
       for (const n of [2, 3, 4]) {   // 30/11 (Financeiro): o banco junta até 4 partes; a tela também
         const combos = [];
         (function gera(ini, atual) { if (atual.length === n) { combos.push([...atual]); return; } for (let i = ini; i < P.length; i++) { atual.push(P[i]); gera(i + 1, atual); atual.pop(); } })(0, []);
@@ -575,7 +595,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // e até 15 min depois; no DELIVERY, ±15 min. Casa como "centavos" (resolvido, o centavo fica na sobra ou falta do dia).
   if (dia >= CAIXA_NOVO_FLUXO) {
     const cabe = (s, r) => { const dv = Math.abs(+r.valor - +s.valor), d = s.t - r.t;   // d > 0: o cartão passou antes da venda
-      if (dv > 0.05 || formaPadrao(r.detalhe) !== formaPadrao(s.detalhe)) return false;
+      if (dv > 0.05 || !formaCasa(r.detalhe, s.detalhe)) return false;
       return s.caixa === 'SALÃO' ? (d <= 180 && d >= -15) : Math.abs(d) <= 15; };   // 25/11 21:40 (Financeiro): mesa que fecha até 168 min depois de pagar
     const S0 = semParS.filter(s => !s._composto), R0 = semParR.filter(r => !r._composto);
     S0.forEach(s => {
@@ -689,7 +709,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       if (!S.length || !R.length || g.length > 6 || g.length < 3) return;   // 1 × 1 é par, quase-par ou diferença: segue como hoje
       const somaS = S.reduce((a, t) => a + +t.valor, 0), somaR = R.reduce((a, t) => a + +t.valor, 0), dif = Math.round((somaS - somaR) * 100) / 100;
       if (Math.abs(dif) > 2.0001) return;
-      const porForma = (L) => { const m = {}; L.forEach(t => { const f = formaPadrao(t.detalhe); m[f] = Math.round(((m[f] || 0) + +t.valor) * 100) / 100; }); return m; };
+      const genG = new Set(S.concat(R).filter(t => caixaEhGenerica(t.detalhe)).map(t => caixaModalidade(t.detalhe)));
+      const porForma = (L) => { const m = {}; L.forEach(t => { const md = caixaModalidade(t.detalhe), f = genG.has(md) ? CAIXA_GENERICA[md] : formaPadrao(t.detalhe); m[f] = Math.round(((m[f] || 0) + +t.valor) * 100) / 100; }); return m; };
       const fS = porForma(S), fR = porForma(R), formas = [...new Set([...Object.keys(fS), ...Object.keys(fR)])];
       const mesmaForma = formas.every(f => Math.abs((fS[f] || 0) - (fR[f] || 0)) < 0.005);
       S.forEach(t => { t._explicado = true; });
@@ -722,7 +743,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const distMin = (a, b) => Math.abs(min(a.hora) - min(b.hora));
   semParS.filter(s => !s._explicado && !semForma(s)).forEach(s => {
     const fs = formaPadrao(s.detalhe);
-    const cands = restoR.map((r, i) => ({ r, i })).filter(({ r }) => formaPadrao(r.detalhe) === fs && (!s.caixa || !r.caixa || s.caixa === r.caixa) && distMin(s, r) <= 15)
+    const cands = restoR.map((r, i) => ({ r, i })).filter(({ r }) => formaCasa(r.detalhe, s.detalhe) && (!s.caixa || !r.caixa || s.caixa === r.caixa) && distMin(s, r) <= 15)
       .sort((a, b) => distMin(s, a.r) - distMin(s, b.r));
     if (!cands.length) return;
     const r = restoR.splice(cands[0].i, 1)[0];
@@ -734,7 +755,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       acao: dv > 0 ? 'faltam ' + reaisCc(dv) + ': o resto foi pago de outro jeito (dinheiro, PIX, outro cartão)? ou o valor registrado está errado?' : 'passou ' + reaisCc(-dv) + ' a mais na máquina: valor digitado errado na maquininha? gorjeta?' });
   });
   // 30/11 (dono, motivos): passada da mesma forma até 30 min com diferença menor que R$ 1 = sugere "Valor digitado diferente"
-  const digitado = (s) => restoR.some((r) => formaPadrao(r.detalhe) === formaPadrao(s.detalhe) && Math.abs((r.t || 0) - (s.t || 0)) <= 30 && Math.abs(+r.valor - +s.valor) < 1);
+  const digitado = (s) => restoR.some((r) => formaCasa(r.detalhe, s.detalhe) && Math.abs((r.t || 0) - (s.t || 0)) <= 30 && Math.abs(+r.valor - +s.valor) < 1);
   semParS.filter(s => !s._explicado).forEach(s => pend.push({ digitado: digitado(s), forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
     saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
@@ -926,8 +947,12 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // — nao dependem da varredura materializada; a varredura entra so no que faltar (PIX etc.)
   const trocas = [];
   const ehPendenteTxt = t => /pendente|n[aã]o cadastrado/i.test(t || '');
-  const addTroca = (sRow, rRow, valor, venda) => { const de = formaPadrao(sRow.detalhe), para = formaPadrao(rRow.detalhe); if (de === para || roboT(sRow)) return;
-    trocas.push({ hora: hhmm(sRow.hora), venda, valor: +valor, de, para, pd: ehPendenteTxt(sRow.detalhe), caixa: sRow.caixa || rRow.caixa || null, ref: String(sRow.referencia) }); };
+  const usaForma = g => saipos.some(x => formaPadrao(x.detalhe) === g) || (CAIXA_FORMAS[unidade] || []).some(f => formaPadrao(f) === g);
+  const alvoTroca = (de, passou) => { const md = caixaModalidade(passou), g = CAIXA_GENERICA[md];
+    return g && md !== caixaModalidade(de) && (caixaEhGenerica(de) || usaForma(g)) ? g : passou; };
+  const addTroca = (sRow, rRow, valor, venda) => { const de = formaPadrao(sRow.detalhe), passou = formaPadrao(rRow.detalhe); if (formaCasa(de, passou) || roboT(sRow)) return;
+    const para = alvoTroca(de, passou);
+    trocas.push({ hora: hhmm(sRow.hora), venda, valor: +valor, de, para, passou, pd: ehPendenteTxt(sRow.detalhe), caixa: sRow.caixa || rRow.caixa || null, ref: String(sRow.referencia) }); };
   casados.forEach(sRow => { if (sRow.par) addTroca(sRow, sRow.par, sRow.valor, rotVenda(sRow)); });
   arredond.forEach(q => addTroca(q.s, q.r, q.s.valor, rotVenda(q.s)));
   compostos.forEach(c => { if (c.alvo.origem === 'REDE') c.itens.forEach(it => addTroca(it, c.alvo, it.valor, rotVenda(it))); else c.itens.forEach(it => addTroca(c.alvo, it, it.valor, rotVenda(c.alvo))); });
@@ -945,8 +970,10 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   (forma || []).forEach(f => { if (trocasRefs.has(String(f.id_sale)) || pareadosRefs.has(String(f.id_sale)) || roboT(f)) return;
     const kv = chaveVarr(f);
     if (kv && (redeUsada.has(String(f.referencia)) || varrUsada.has(kv))) return;
-    if (kv) varrUsada.add(kv); const de = formaPadrao(f.registrado), para = formaPadrao(f.passou);
-    trocas.push({ hora: hhmm(String(f.hora || '').slice(11)), venda: f.numero ? 'venda ' + f.numero : f.mesa ? 'mesa ' + f.mesa : 'salão', valor: +f.valor, de, para, pd: ehPendenteTxt(f.registrado), caixa: f.caixa || null, ref: String(f.id_sale) }); });
+    if (kv) varrUsada.add(kv); const de = formaPadrao(f.registrado), passou = formaPadrao(f.passou);
+    if (formaCasa(de, passou)) return;
+    const para = alvoTroca(de, passou);
+    trocas.push({ hora: hhmm(String(f.hora || '').slice(11)), venda: f.numero ? 'venda ' + f.numero : f.mesa ? 'mesa ' + f.mesa : 'salão', valor: +f.valor, de, para, passou, pd: ehPendenteTxt(f.registrado), caixa: f.caixa || null, ref: String(f.id_sale) }); });
   // 06/11/2026 (dono, via Financeiro: "bandeira trocada que já passou fica como registro"): troca com baixa em
   // caixa_pendencia_validada (chave 'troca:<id_sale>') não é mais pendência — fica só o registro na forma
   const trocaBaixa = t => !!valDe['troca:' + t.ref];
@@ -965,7 +992,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // virada do dia: casou com a maquininha de outro dia (entra na diferenca da forma, com valor)
   const viradas = [];
   casados.forEach(sRow => { if (sRow.par && !doDia(sRow.par)) viradas.push({ forma: formaPadrao(sRow.detalhe), caixa: sRow.caixa || null, contrib: +sRow.valor, texto: `${rotVenda(sRow)} ${reaisCc(sRow.valor)}: a maquininha registrou em ${String(sRow.par.dia).split('-').reverse().slice(0, 2).join('/')} às ${hhmm(sRow.par.hora)} (virada do dia)` }); });
-  rede.filter(r => doDia(r) && r.parDe && !doDia(r.parDe)).forEach(r => viradas.push({ forma: formaPadrao(r.detalhe), caixa: r.caixa || null, contrib: -(+r.valor), texto: `${reaisCc(r.valor)} às ${hhmm(r.hora)}: a venda no Saipos é de ${String(r.parDe.dia).split('-').reverse().slice(0, 2).join('/')} (virada do dia)` }));
+  rede.filter(r => doDia(r) && r.parDe && !doDia(r.parDe)).forEach(r => viradas.push({ forma: formaPadrao(r.detalhe), maq: true, caixa: r.caixa || null, contrib: -(+r.valor), texto: `${reaisCc(r.valor)} às ${hhmm(r.hora)}: a venda no Saipos é de ${String(r.parDe.dia).split('-').reverse().slice(0, 2).join('/')} (virada do dia)` }));
   // ===== FORMATO DO FECHAMENTO DO SAIPOS (dono, 10/09/2026 noite: "compara com a tela do
   // Saipos, ainda acho que da pra simplificar") — uma tabela por caixa, uma linha por forma:
   // registrado no Saipos | passou de verdade (maquininha / banco / contagem) | diferenca |
@@ -1004,7 +1031,18 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     });
     // CARTAO / VALE / PENDENTE: registrado no Saipos x passou na Rede (so o proprio dia)
     saipos.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaDe(x)); l.saipos += +x.valor; l.nS++; if (ehPendente(x.detalhe)) l.ordem = 4; });
-    rede.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaPadrao(x.detalhe)); l.real += +x.valor; l.nR++; });
+    const formasS = new Set(saipos.filter(doDia).filter(x => noCxItem(x, cx)).map(formaDe));
+    const linhaMaq = f => { const pr = formaPadrao(f), g = CAIXA_GENERICA[caixaModalidade(pr)]; return !formasS.has(pr) && g && formasS.has(g) ? g : pr; };
+    rede.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(linhaMaq(x.detalhe)); l.real += +x.valor; l.nR++; });
+    // venda genérica casada com uma bandeira que tem linha antiga própria no setor: o valor cruza de linha, e a nota fecha a conta
+    const paresCx = casados.filter(s => s.par).map(s => [s, s.par, +s.par.valor]).concat(arredond.map(q => [q.s, q.r, +q.r.valor]), conferir.map(q => [q.s, q.r, +q.r.valor]),
+      ...compostos.map(c => c.itens.map(it => c.alvo.origem === 'REDE' ? [it, c.alvo, +it.valor] : [c.alvo, it, +it.valor])));
+    paresCx.filter(([s, m]) => doDia(s) && doDia(m) && noCxItem(s, cx) && noCxItem(m, cx) && !roboT(s)).forEach(([s, m, v]) => {
+      const ls = formaDe(s), lm = linhaMaq(m.detalhe);
+      if (ls === lm || !formaCasa(s.detalhe, m.detalhe)) return;
+      L(ls).notas.push({ texto: `${rotVenda(s)} ${reaisCc(v)}: passou na maquininha como ${formaPadrao(m.detalhe)} e está somado na linha ${lm}`, contrib: v });
+      L(lm).notas.push({ texto: `inclui ${reaisCc(v)} de ${rotVenda(s)}, registrada no Saipos como ${ls}`, contrib: -v });
+    });
     // PIX x banco
     pix.filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaPadrao(x.tipo)); l.ordem = 2; l.pix = true; l.saipos += +x.valor; l.nS++; if (x.recebido) { l.real += +x.valor; l.nR++; } });
     // ONLINE: forma x canal do pedido
@@ -1016,12 +1054,13 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     trocas.filter(x => noCxItem(x, cx)).forEach(x => {
       // 25/11/2026 [conserto] (dono #107): a troca provada pela maquininha é do robô — vai para "aguardando", não para "1º ajustar"
       L(x.de).esperar.push({ contrib: x.valor, hora: x.hora, venda: x.venda, valor: x.valor, texto: trocaBaixa(x) ? `✓ bandeira trocada (${x.de} → ${x.para}) — baixa dada, fica só o registro` : `🤖 o robô ${x.pd ? 'fecha a venda com a forma' : 'troca para'} <b>${x.para}</b> no Saipos (${x.de} → ${x.para})`, porque: 'foi assim que passou na maquininha' });
-      if (!x.pd) L(x.para).notas.push({ texto: `inclui ${reaisCc(x.valor)} de ${x.venda}, registrada no Saipos como ${x.de} (some quando o robô trocar a forma)`, contrib: -x.valor }); });
-    viradas.filter(x => noCxItem(x, cx)).forEach(x => L(x.forma).notas.push({ texto: x.texto, contrib: x.contrib }));
+      if (!x.pd) L(linhaMaq(x.passou)).notas.push({ texto: `inclui ${reaisCc(x.valor)} de ${x.venda}, registrada no Saipos como ${x.de} (some quando o robô trocar a forma)`, contrib: -x.valor }); });
+    viradas.filter(x => noCxItem(x, cx)).forEach(x => L(x.maq ? linhaMaq(x.forma) : x.forma).notas.push({ texto: x.texto, contrib: x.contrib }));
     // 2º CONFERIR / AGUARDANDO: pendencias abertas deste caixa, por forma
     // com que sinal cada pendencia entra na diferenca da forma (registrado − passou)
-    abertas.filter(x => noCxItem(x, cx)).forEach(x => { const l = L(x.forma || 'Outros'); x.contrib = contribDe(x); (grupoDe(x) === 'auto' ? l.esperar : l.conferir).push(x); });
-    explicadas.filter(x => noCxItem(x, cx)).forEach(x => { L(x.forma || 'Outros').explicadas++; });
+    const linhaPend = x => String(x.chave).startsWith('rede:') ? linhaMaq(x.forma) : (x.forma || 'Outros');
+    abertas.filter(x => noCxItem(x, cx)).forEach(x => { const l = L(linhaPend(x)); x.contrib = contribDe(x); (grupoDe(x) === 'auto' ? l.esperar : l.conferir).push(x); });
+    explicadas.filter(x => noCxItem(x, cx)).forEach(x => { L(linhaPend(x)).explicadas++; });
     const lista = Object.values(linhas).sort((a, b) => a.ordem - b.ordem || a.forma.localeCompare(b.forma, 'pt'));
     let nA = 0, nC = 0, nE = 0;
     lista.forEach(l => { nA += l.ajustar.length; nC += l.conferir.length; nE += l.esperar.length; });
@@ -1084,9 +1123,9 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
             if (r) {
               const fr = formaPadrao(r.detalhe);
               passou = `${limpa(r.detalhe)} ${reaisCc(r.valor)} às ${hhmm(r.hora)}${!doDia(r) ? ` <span style="color:var(--farol-perto);">(${ddmm(r.dia)})</span>` : ''}${extra}`;
-              if (fr !== l.forma) { contrib = +x.valor; cor = 'var(--tx-creme)'; bg = 'background:rgba(245,166,35,.05);';
+              if (!formaCasa(l.forma, fr)) { contrib = +x.valor; cor = 'var(--tx-creme)'; bg = 'background:rgba(245,166,35,.05);';
                 // 25/11/2026 [conserto] (dono #107): com a prova da maquininha, a troca é do robô — em cinza, nada a fazer
-                status = `<span style="color:#9aa4af;">🤖 passou como <b>${fr}</b>: o robô ${ehPendenteTxt(x.detalhe) ? 'fecha a venda com essa forma' : 'troca'} no Saipos (${l.forma} → ${fr})</span>`; }
+                status = `<span style="color:#9aa4af;">🤖 passou como <b>${fr}</b>: o robô ${ehPendenteTxt(x.detalhe) ? 'fecha a venda com essa forma' : 'troca'} no Saipos (${l.forma} → ${alvoTroca(l.forma, fr)})</span>`; }
               else if (!doDia(r)) { contrib = +x.valor; status = '<span style="color:#9aa4af;">✔ bateu · virada do dia: a maquininha registrou em outro dia</span>'; }
               else status = '<span style="color:#7bc47f;">✔ bateu</span>';
             }
@@ -1095,7 +1134,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
           }
           det.push({ ord: min(x.hora), hora: hhmm(x.hora), venda: rotVenda(x) + (moto[x.referencia] ? ' · 🛵 ' + moto[x.referencia] : ''), reg: `${limpa(x.detalhe)} ${reaisCc(x.valor)}`, passou, contrib, status, cor, bg });
         });
-        pend.filter(px => String(px.chave).startsWith('rede:') && px.forma === l.forma && noCxItem(px, cx)).forEach(px => { const st = statusPend(px);
+        pend.filter(px => String(px.chave).startsWith('rede:') && linhaMaq(px.forma) === l.forma && noCxItem(px, cx)).forEach(px => { const st = statusPend(px);
           det.push({ ord: min(px.hora + ':00'), hora: px.hora, venda: '—', reg: '<span style="color:#9aa4af;">nada no Saipos</span>', passou: px.real, contrib: contribDe(px), status: st.status, cor: st.cor, bg: st.bg }); });
         pix.filter(x => noCxItem(x, cx) && formaPadrao(x.tipo) === l.forma).forEach(x => {
           const px = pendPorRef[l.forma + '|' + String(x.id_sale)];
