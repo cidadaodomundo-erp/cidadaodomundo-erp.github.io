@@ -22,6 +22,9 @@
 <link rel="stylesheet" href="../nucleo/nucleo.css?v=20261107t">
 <style>
   .na-casca body::before { display:none !important; }
+  /* 02/12 (dono 15:44): leader de pontos entre o enunciado e o valor no detalhe do dia */
+  .cx-ln { display:flex; align-items:baseline; gap:8px; padding:4px 0; }
+  .cx-ln-pt { flex:1 1 auto; min-width:16px; border-bottom:1px dotted var(--line); transform:translateY(-4px); }
 </style>
 </head>
 <body>
@@ -38,7 +41,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261202fiado4"></script>
+<script src="caixa.js?v=20261202pontos"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };

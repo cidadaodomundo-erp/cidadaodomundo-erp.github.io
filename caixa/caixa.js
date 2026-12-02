@@ -2524,8 +2524,7 @@ function caixaQuadroHtml(todos, vis) {
   const R = v => 'R$ ' + fmt(Number(v));
   const tr = linhas.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = CAIXA_HIST_ABERTO === kk;
-    const c = (COFRE_DIA || []).find(r => r.unidade === l.u && String(r.dia).slice(0, 10) === l.d);
-    const din = c && c.contado != null ? R(c.contado) + (c.diferenca != null && Math.abs(Number(c.diferenca)) >= 0.005 ? `<div style="font-size:11.5px;color:var(--farol-fora);">${Number(c.diferenca) < 0 ? 'faltou' : 'sobrou'} ${R(Math.abs(Number(c.diferenca)))}</div>` : '') : '<span style="color:var(--tx-4);">—</span>';
+    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d);
     return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}${caixaDescCancDiaHtml(l.u, l.d)}</td></tr>` : '');
@@ -2535,6 +2534,23 @@ function caixaQuadroHtml(todos, vis) {
     <div class="caption-label" style="text-align:left;">Primeiro o que falta, o mais antigo em cima. Clique no dia para abrir a conferência.</div>
     <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4">Nada para mostrar.</td></tr>'}</tbody></table></div>
     <div style="margin-top:6px;"><button class="preset-btn" onclick="CAIXA_HIST_N = CAIXA_HIST_N > 7 ? 7 : 30; renderModuloCaixa();">${CAIXA_HIST_N > 7 ? 'ver os ✓ só dos últimos 7 dias' : 'ver os ✓ dos últimos 30 dias'}</button></div>`;
+}
+// 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
+// antigo por loja (COFRE_DIA, vazio desde a separação por setor de 26/11) e mostrava "—". Agora lê a contagem de cada setor (COFRE_CDIA,
+// a mesma do detalhe do dia): "✓ contado R$ X · sobrou/faltou/bateu" ou "falta contar", por setor quando a loja tem dois.
+function caixaDinContadoHtml(u, d) {
+  const R = v => 'R$ ' + fmt(Math.abs(Number(v)));
+  const S = (COFRE_CDIA || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO'));
+  const dois = S.length > 1, V = dois ? S.filter(x => caixaNaFrente(x.caixa)) : S;
+  if (!V.length) return '<span style="color:var(--tx-4);">—</span>';
+  return V.sort((a, b) => String(a.caixa).localeCompare(String(b.caixa))).map(x => {
+    const rot = dois ? (x.caixa === 'SALÃO' ? 'Salão: ' : 'Delivery: ') : '';
+    if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar</b></div>`;
+    const tot = x.total_contado != null ? Number(x.total_contado) : Number(x.contado), df = x.diferenca_total;
+    const res = df == null ? '<span style="color:var(--tx-4);">aguardando o Saipos</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
+      : `<span style="color:var(--farol-fora);">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)}</span>`;
+    return `<div><span style="color:var(--farol-ok);">✓</span> ${rot}contado ${R(tot)} · ${res}</div>`;
+  }).join('');
 }
 // "Contar dinheiro": abre o dia de hoje da loja já na contagem por cédula (com o campo do troco)
 // 25/11/2026 [dono] (Organizador 19:47: "o abrir detalhe podia aparecer logo abaixo da caixa do caixa do dia"): o quadro do dia
@@ -2926,7 +2942,8 @@ function caixaConfHtml(u, dia) {
   const setores = doDia.filter(x => x.caixa === 'DELIVERY' || x.caixa === 'SALÃO').filter(x => !doisCx || caixaNaFrente(x.caixa)).sort((a, b) => String(a.caixa).localeCompare(String(b.caixa)));
   const num = (v) => v == null ? null : Number(v);
   const ag = '<span style="color:var(--tx-4);">aguardando a leitura do Saipos</span>', tr = '<span style="color:var(--tx-4);">—</span>';
-  const ln = (rot, val) => `<div style="display:flex;gap:10px;justify-content:space-between;padding:4px 0;"><span>${rot}</span><span style="text-align:right;">${val}</span></div>`;
+  // 02/12 (dono 15:44: "como não tem linha e a distancia entre o enunciado e o valor é grande, fica dificil a leitura"): leader de pontos
+  const ln = (rot, val) => `<div class="cx-ln"><span>${rot}</span><span class="cx-ln-pt"></span><span style="text-align:right;">${val}</span></div>`;
   let envGrav = setores.length > 0;
   const din = !setores.length ? ln('Envelope contado', ag) : setores.map(cd => {
     const cx = cd.caixa || 'LOJA', kc = k + cx.replace(/[^A-Z]/g, '');
