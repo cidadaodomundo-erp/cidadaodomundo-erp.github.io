@@ -22,12 +22,41 @@
     <div id="bloqueio" hidden role="alert"></div>
     <div id="statusGeral" role="status" aria-live="polite"></div>
     <div id="app" hidden></div>
+    <section class="oc-tv" aria-labelledby="titulo-tv-cozinha" hidden>
+      <h2 id="titulo-tv-cozinha">TV da cozinha</h2>
+      <details>
+        <summary>Ver programação da TV</summary>
+        <p><a href="https://cidadaodomundo.github.io/#tv" target="_top">Abrir no portal antigo em tela cheia</a></p>
+        <iframe title="Programação da TV da cozinha" data-origem="https://cidadaodomundo.github.io/#tv"
+          allow="fullscreen; screen-wake-lock" style="width:100%;height:70vh;border:0"></iframe>
+      </details>
+    </section>
   </div>
 </div>
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
 <script src="../operacao-construcao/construcao.js?v=20261111a"></script>
 <script>
+const appCozinha = document.getElementById('app');
+const atalhoTv = document.querySelector('.oc-tv');
+const painelTv = atalhoTv.querySelector('details');
+const quadroTv = painelTv.querySelector('iframe');
+painelTv.addEventListener('toggle', () => {
+  if (painelTv.open && !quadroTv.hasAttribute('src')) quadroTv.src = quadroTv.dataset.origem;
+});
+function atualizarAtalhoTv() {
+  atalhoTv.hidden = appCozinha.hidden;
+  if (appCozinha.hidden) {
+    painelTv.open = false;
+    quadroTv.removeAttribute('src');
+  }
+}
+new MutationObserver(atualizarAtalhoTv).observe(appCozinha, {
+  attributes: true,
+  attributeFilter: ['hidden']
+});
+atualizarAtalhoTv();
+
 OperacaoConstrucao.iniciar({
   titulo: 'Cozinha',
   aviso: 'A fila da cozinha ainda não está ligada. Esta tela não muda nenhum pedido.',
