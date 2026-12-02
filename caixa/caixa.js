@@ -562,7 +562,7 @@ function caixaFrentesFaixa(unidade, dia) {
     const nome = caixaFrenteNome(unidade, t.caixa), d = D.find(l => String(l.descricao || '').replace(/^.*?-\s*/, '').toLowerCase() === nome.toLowerCase());
     const v = d ? Math.round((cgNum(d.credito) - cgNum(d.debito)) * 100) / 100 : null;
     const sai = t.fechado === false ? `<b style="color:var(--farol-fora);">aberta desde ${hm(t.aberto_em)}</b>` : `<span style="color:var(--farol-ok);">fechada${t.fechado_em ? ' às ' + hm(t.fechado_em) : ''}</span>`;
-    const rotT = { RECEITA: 'sobra → receita', QUEBRA_SALAO: 'quebra do salão', QUEBRA_DELIVERY: 'quebra do delivery' };   // regra do dono de 11/11
+    const rotT = { RECEITA: 'sobra → receita', QUEBRA_SALAO: 'quebra do salão', QUEBRA_DELIVERY: 'quebra do delivery', CONTAGEM_BATEU: 'a contagem bateu; o robô corrige o Em caixa do Saipos', NA_CONTAGEM: 'já está na contagem do dia' };   // 02/12 (Financeiro 19:3x): 2 códigos novos   // regra do dono de 11/11
     const dif = t.fechado === false ? '—' : v == null || Math.abs(v) <= 1.0001 ? 'sem diferença'
       : d && d.tratamento ? `R$ ${fmt(v)} <span style="color:var(--tx-4);">· ${rotT[d.tratamento] || trEscH(d.tratamento)}</span>` : `<b style="color:var(--farol-perto);">R$ ${fmt(v)}</b>`;
     return `<tr><td><b>${trEscH(nome)}</b></td><td>${sai}</td><td>${dif}</td></tr>`;
@@ -2675,6 +2675,8 @@ function caixaQuadroHtml(todos, vis) {
 // O destino vem da coluna da vw_caixa_contagem_dia quando o Financeiro expuser (destino / destino_diferenca); até lá, da decisão gravada
 // no dinheiro do dia/setor (caixa_pendencia_validada.tipo); sobra sem decisão = sobra de caixa.
 function caixaDinDestino(x, u, d) {
+  // 02/12 (Financeiro 19:3x; dono 17:36: dia fechado mostra o destino, sem vermelho): vw_caixa_contagem_dia.destino já vem em palavras
+  if (x.destino && !/_/.test(x.destino) && !x.destino_diferenca) return x.destino === 'quebra da empresa' ? 'quebra (empresa)' : x.destino;
   const t0 = String(x.destino_diferenca || x.destino || '').toUpperCase();
   const V = (CAIXA_VALID || []).filter(v => v.unidade === u && String(v.dia).slice(0, 10) === d && v.bloco === 'dinheiro' && (!v.caixa || v.caixa === x.caixa)).map(v => String(v.tipo || '').toUpperCase());
   const t = t0 || V.slice(-1)[0] || '';
@@ -2747,7 +2749,7 @@ function caixaDetalhesHtml() {
   const rb = H.robo || [], somaRb = A => 'R$ ' + fmt(A.reduce((a, x) => a + +x.valor, 0));
   const vai = rb.filter(x => x.acao === 'TROCAR'), feito = rb.filter(x => x.acao !== 'TROCAR');
   const SF = H.lojas.flatMap(u => (CAIXA_SOBRAFALTA[u] || []).map(x => ({ ...x, u })));
-  const rotT = { RECEITA: 'sobra → receita', QUEBRA_SALAO: 'quebra do salão', QUEBRA_DELIVERY: 'quebra do delivery' };
+  const rotT = { RECEITA: 'sobra → receita', QUEBRA_SALAO: 'quebra do salão', QUEBRA_DELIVERY: 'quebra do delivery', CONTAGEM_BATEU: 'a contagem bateu; o robô corrige o Em caixa do Saipos', NA_CONTAGEM: 'já está na contagem do dia' };   // 02/12 (Financeiro 19:3x): 2 códigos novos
   return cinza(`aguardando · ${esp.length}`, esp.map(x => `${nomeLoja(x.u)} · ${caixaTarefa(x).txt}`).join('<br>'))
     + cinza(`trocas de bandeira do robô · ${rb.length}`, rb.length ? `${vai.length ? `vai trocar ${vai.length} (${somaRb(vai)})` : ''}${vai.length && feito.length ? ' · ' : ''}${feito.length ? `trocou ${feito.length} (${somaRb(feito)})` : ''}` : '')
     + cinza(`sobras e quebras do fechamento do Saipos · ${SF.length}`, SF.map(x => `${nomeLoja(x.u)} · ${caixaDdm(x.dia)} · ${trEscH(x.frente || '')} · ${x.valor < 0 ? 'faltou' : 'sobrou'} R$ ${fmt(Math.abs(x.valor))} → ${rotT[x.tratamento] || trEscH(x.tratamento)}`).join('<br>'));
