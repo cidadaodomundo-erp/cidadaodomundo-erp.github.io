@@ -234,6 +234,7 @@
     .home-loja { display:none; }
   }
   @media (prefers-reduced-motion: reduce) { .side, .grp .seta { transition:none; } }
+.rotina-hellen{max-width:56rem;line-height:1.5}.rotina-hellen li,.rotina-hellen dl>div{margin:.65rem 0}.rotina-hellen dt{font-weight:700}.rotina-hellen dd{margin:0}.rotina-link{font:inherit;color:inherit;text-decoration:underline;cursor:pointer;background:transparent;border:0;padding:0}.rotina-hellen h3{margin-bottom:.3rem}.rotina-hellen p{margin:.35rem 0}
 </style>
 </head>
 <body>
@@ -909,10 +910,32 @@ function abrirModulo(id, aba) {
     : null;
   h += porSetor !== null ? porSetor : lista.length ? lista.map(cartao).join('')
     : `<div class="gh" style="text-transform:none; letter-spacing:0;">${semAbas ? 'Nenhuma tela neste módulo.' : ABA_ATUAL === 'lancar' ? 'Nada para lançar neste módulo.' : 'Nada para acompanhar neste módulo.'}</div>`;
-  if (id === 'pessoas' && visivel('phoje')) {
-    h += '<a class="card" href="guia-hellen.html"><span class="t">Guia da Hellen</span><span class="d">Sequência de telas e rotina semanal</span></a>';
-  }
   h += '</div>';
+  if (id === 'pessoas' && visivel('phoje')) {
+    const rotina = aba === 'hellen';
+    const tabs = '<div class="abas" aria-label="Área de Pessoas">' +
+      '<button type="button" class="aba' + (rotina ? '' : ' on') + '" data-aba="lancar">Telas de Pessoas</button>' +
+      '<button type="button" class="aba' + (rotina ? ' on' : '') + '" data-aba="hellen">Rotina da Hellen</button></div>';
+    const pos = h.indexOf('<div class="abas"');
+    h = h.slice(0, pos) + tabs + (rotina ? `<div class="rotina-hellen"><section id="dia"><h2>Sequência do dia</h2><ol>
+<li><h3>${visivel('phoje') ? '<button type="button" class="rotina-link" data-chave="phoje">O que fazer hoje</button>' : 'O que fazer hoje'}</h3><p>Veja os avisos e vencimentos. Comece pelo que vence hoje. Para cada item que depende da loja, da Arissa ou da contabilidade, identifique de quem falta o retorno.</p></li>
+<li><h3>${visivel('caixa') ? '<button type="button" class="rotina-link" data-chave="caixa">Fechamento de Caixas</button>' : 'Fechamento de Caixas'}</h3><p>Escolha a loja e abra o dia pendente mais antigo. Se o caixa estiver aberto no Saipos, peça à loja para clicar em <strong>Fechar</strong>. A contagem é feita no painel.</p>
+<p>Grave o envelope de Salão e Delivery e a contagem do cofre. Leia a diferença, abra <strong>Pendentes</strong> e grave a explicação de cada ocorrência. Quando zerar, clique em <strong>Atualizar este dia</strong>.</p><p><strong>Pronto quando</strong> o painel confirmar a atualização e os lançamentos do robô. Enquanto estiver na fila, aguarde. Se houver erro recorrente, encaminhe a loja, a data e o aviso para o suporte.</p></li>
+<li><h3>${visivel('contaspagar') ? '<button type="button" class="rotina-link" data-chave="contaspagar">Contas a pagar</button>' : 'Contas a pagar'} e ${visivel('reembolsos') ? '<button type="button" class="rotina-link" data-chave="reembolsos">reembolsos</button>' : 'reembolsos'}</h3><p>Confira os vencimentos, os comprovantes e os pedidos que aguardam sua decisão. Antes de repetir um lançamento, confira se já entrou no Saipos. Um pedido aprovado ainda precisa da confirmação de pagamento.</p></li>
+<li><h3>${visivel('pcartao') ? '<button type="button" class="rotina-link" data-chave="pcartao">Consulta de ponto</button>' : 'Consulta de ponto'}</h3><p>Abra as ocorrências sinalizadas pela Arissa. Confira pessoa, loja e dia. Deixe cada caso com a correção confirmada ou com o responsável pela informação que falta.</p></li>
+</ol></section>
+<section id="semana"><h2>Rotina semanal sugerida</h2><p class="note">Use a sequência do dia em cada plantão. A quinta-feira já tem uma tarefa definida. Os demais focos são uma proposta para distribuir o trabalho e podem acompanhar sua escala.</p><dl>
+<div><dt>Segunda</dt><dd>Revise os caixas do fim de semana por loja. Comece pelo mais antigo e encaminhe as diferenças que dependem da equipe.</dd></div>
+<div><dt>Terça</dt><dd>Revise as ocorrências de ponto com a Arissa e as admissões com documentação pendente.</dd></div>
+<div><dt>Quarta</dt><dd>Confira reembolsos, comprovantes e vencimentos até sexta. Separe os itens que precisam de aprovação.</dd></div>
+<div><dt>Quinta</dt><dd><strong>Envie o OFX do Santander.</strong> Confira o período do arquivo e verifique se o extrato apareceu na ${visivel('concbanco') ? '<button type="button" class="rotina-link" data-chave="concbanco">Conciliação bancária</button>' : 'Conciliação bancária'}.</dd></div>
+<div><dt>Sexta</dt><dd>Confira pagamentos e reembolsos previstos. Deixe as pendências do fim de semana com loja, responsável e próxima ação.</dd></div>
+<div><dt>Sábado</dt><dd>Se estiver de plantão, priorize os avisos com vencimento no dia e os caixas que aguardam sua conferência.</dd></div>
+<div><dt>Domingo</dt><dd>Se estiver de plantão, encaminhe urgências. Registre o que a equipe de segunda precisará retomar.</dd></div>
+</dl></section>
+<section id="eventos"><h2>Folha e movimentações</h2><p>Quando houver ${visivel('padm') ? '<button type="button" class="rotina-link" data-chave="padm">admissão</button>' : 'admissão'}, ${visivel('pferias') ? '<button type="button" class="rotina-link" data-chave="pferias">férias</button>' : 'férias'} ou ${visivel('presc') ? '<button type="button" class="rotina-link" data-chave="presc">rescisão</button>' : 'rescisão'}, abra o caso e siga a data indicada na tela. No ciclo da folha, abra a ${visivel('pconf') ? '<button type="button" class="rotina-link" data-chave="pconf">Conferência da folha</button>' : 'Conferência da folha'} e compare a versão da contabilidade com os acertos do período antes de concluir.</p></section>
+</div>` : h.slice(pos));
+  }
   casa.innerHTML = h;
   casa.onclick = (e) => {
     if (e.target.closest('[data-inicio]')) { inicio(); return; }
@@ -1045,7 +1068,8 @@ async function montar() {
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
   const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
   const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));
-  if (pedido && alvoMenu(pedido)) { ABA_PEDIDA = abaPedida || null; abrir(pedido); ABA_PEDIDA = null; }
+  if (pedido === 'pessoas' && abaPedida === 'hellen' && visivel('phoje')) abrirModulo('pessoas', 'hellen');
+  else if (pedido && alvoMenu(pedido)) { ABA_PEDIDA = abaPedida || null; abrir(pedido); ABA_PEDIDA = null; }
   else if (PODE && minhas.length) abrir(minhas[0]);     // acesso restrito abre direto no que é dele, como o painel
   // 07/11/2026 (dono, pelo Organizador: "a tela inicial poderia abrir já na tela da agenda"): por ora só o dono;
   // os outros logins quando a agenda deles for ao ar
