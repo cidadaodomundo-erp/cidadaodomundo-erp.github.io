@@ -1709,7 +1709,11 @@ let CAIXA_DIAS = null, CAIXA_CONTAGENS = null, CAIXA_RESP = null;
 let CAIXA_MODO = new URLSearchParams(location.search).get('modo') || '';
 // a casca não aceita outra URL no quadro: os descontos abrem na própria tela (o mesmo modo, sem trocar de endereço)
 function caixaVerDescontos(on) { CAIXA_MODO = on ? 'descontos' : ''; renderModuloCaixa(); window.scrollTo(0, 0); }
-let CAIXA_HIST_N = 7, CAIXA_HIST_ABERTO = null, CAIXA_VER_FECH = false;   // 02/12 (dono 17:49): os fechados ficam atrás de "Ver os fechados"   // dias à vista no histórico ("ver mais" mostra 30)
+// 02/12/2026 [dono] (Organizador 19:22): link direto para um dia — caixa/?loja=AGUA%20VERDE&dia=AAAA-MM-DD ou sistema.html#caixa/AGUA VERDE:AAAA-MM-DD
+const CAIXA_LINK = (() => { const q = new URLSearchParams(location.search), a = (q.get('aba') || '').split(':');
+  const u = q.get('loja') || (a.length === 2 ? a[0] : ''), d = q.get('dia') || (a.length === 2 ? a[1] : '');
+  return u && /^\d{4}-\d{2}-\d{2}$/.test(d) ? (u.toUpperCase() + d).replace(/[^A-Z0-9]/g, '') : null; })();
+let CAIXA_HIST_N = 7, CAIXA_HIST_ABERTO = CAIXA_LINK, CAIXA_VER_FECH = !!CAIXA_LINK;   // 02/12 (dono 17:49): os fechados ficam atrás de "Ver os fechados"   // dias à vista no histórico ("ver mais" mostra 30)
 let CAIXA_CARTAO = null, CAIXA_PIX = null, CAIXA_TURNOS = null, CAIXA_VALID = null, CAIXA_DIAS_CX = null, CAIXA_CONF = null, CAIXA_CARTAO_CX = null, CAIXA_PIX_CX = null, CAIXA_AVISOS = null;
 
 // FECHAMENTO DE CAIXAS (09/09/2026) — modulo unico, decisao do dono: absorveu
@@ -2295,7 +2299,7 @@ async function cofreDesfazerNaoChegou(id) {
 // precisa tomar alguma ação"; proposta contexto/propostas-telas/2026-10-29-fechamento-caixa-hellen.md). Uma lista das
 // lojas de quem confere, desde o recomeço de cada loja, mais antiga primeiro. O cruzamento é o mesmo do clique no dia
 // (renderDiaConcartao com calc); a troca que o robô faz e o que só espera (madrugada, PIX de fim de semana) não entram.
-let CAIXA_HELLEN = null, CAIXA_HELLEN_CALC = null;
+let CAIXA_HELLEN = null, CAIXA_HELLEN_CALC = null, CAIXA_CTX = {};
 // 25/11/2026 [conserto] (dono: "o filtro por loja não está funcionando no fechamento de caixa"): cada bloco segue o "Vendo:" do topo
 // na hora de desenhar (os dados podem ter sido lidos com outra escolha)
 function caixaLojasVis() {
@@ -2331,7 +2335,7 @@ async function caixaHellenCarregar() {
     CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     // 26/11/2026 [conserto] (dono 18:32: "a tela dos caixas de Ahu e SB estão demorando"): tudo numa leva só — antes eram
     // 8 leituras uma depois da outra depois desta leva (~4 s a mais)
-    const [trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet] = await Promise.all([
+    const [trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet, ctxPend] = await Promise.all([
       consultarTudo('vw_cartao_transacoes?select=*' + faixa(mais(des, -1), hoje) + '&order=dia,hora'),
       consultarTudo('vw_pix_conciliacao?select=dia,dia_turno,unidade,id_sale,numero,numero_pedido,mesa,data_venda,caixa,tipo,valor,entrega,entregador,subgrupo,recebido,aguardando,memo_banco,data_banco,conta_banco,fitid_banco' + faixa(des, ate) + '&order=entrega'),
       consultarTudo('vw_cartao_entrega_cobranca?select=dia,unidade,id_sale,entregador' + faixa(des, ate)),
@@ -2360,7 +2364,10 @@ async function caixaHellenCarregar() {
       consultarTudo('vw_caixa_cancelamentos_dia?select=*&dia=gte.' + CAIXA_DESC_DESDE + '&' + un + '&order=data_hora').catch(() => []),
       // 27/11 (dono: os descontos com mais detalhes da venda, igual ao primeiro quadro; Financeiro 226844d)
       consultarTudo('vw_descontos_venda_detalhe?select=id_sale,data_hora,ref_venda,canal,bruto,total,itens,forma_pagamento,lancado_por_nome,para_quem&dia=gte.' + CAIXA_DESC_DESDE + '&' + un).catch(() => []),
+      // 02/12/2026 [dono] (Financeiro 19:5x): o contexto de cada pendência — garçom, itens, terminal, entregas do Trackeat, extrato do PIX
+      consultarTudo('vw_caixa_pendencia_contexto?select=*&dia=gte.' + des + '&' + un).catch(() => []),
     ]);
+    CAIXA_CTX = {}; (ctxPend || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; });
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
     // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
@@ -2384,6 +2391,7 @@ async function caixaHellenCarregar() {
   } catch (e) { CAIXA_HELLEN = { lojas, erro: e.message }; }
   CAIXA_HELLEN_CALC = null;
   renderModuloCaixa();
+  if (CAIXA_LINK && !caixaHellenCarregar.foi) { caixaHellenCarregar.foi = 1; setTimeout(() => { const t = document.getElementById('cxDiaAberto'); if (t) t.scrollIntoView({ block: 'start' }); }, 50); }
 }
 function caixaHellenItens() {
   const H = CAIXA_HELLEN;
@@ -2654,7 +2662,7 @@ function caixaQuadroHtml(todos, vis) {
   const linTr = L => L.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = !l.antigo && CAIXA_HIST_ABERTO === kk;
     const din = l.antigo ? '<span style="color:var(--tx-4);">—</span>' : l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos);
-    return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (${l.antigo ? 'true' : 'false'} || event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
+    return `<tr${aberto ? ' id="cxDiaAberto"' : ''} style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (${l.antigo ? 'true' : 'false'} || event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</td></tr>` : '');
   }).join('');
@@ -3047,9 +3055,19 @@ function caixaLadosHtml(p) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), L = p.lados || {}, C = p.cands, h = s => trEscH(s || '');
   const cx = 'font-size:12.5px;color:var(--tx-3);';
   const hr = (o, maq) => maq && /^00:00/.test(o.hora || '') ? 'a Rede não mandou a hora' : o.hora;
-  const ladoS = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o))}${o.venda ? '<br>' + h(o.venda) : ''}${caixaHorasTxt(o.ref) ? '<br>' + h(caixaHorasTxt(o.ref)) : ''}` : '<span style="color:var(--farol-perto);">nada desse valor no Saipos</span>';
-  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${o.ref ? '<br>NSU ' + h(o.ref.replace(/^NSU\s*/i, '')) : ''}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
+  // 02/12/2026 [dono] (Financeiro 19:5x, vw_caixa_pendencia_contexto): quem atendeu, o que foi vendido, em que maquininha
+  const X = CAIXA_CTX[p.u + '|' + p.dia + '|' + p.chave] || {};
+  const qS = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : '', X.garcom ? 'garçom ' + X.garcom : ''].filter(Boolean).join(' · ');
+  const xS = (qS ? '<br>' + h(qS) : '') + (X.itens ? `<br><span style="color:var(--tx-4);">${h(X.itens)}</span>` : '');
+  const xR = X.terminal ? '<br>maquininha ' + h(X.terminal) + (X.terminal_setor ? ' · ' + h(X.terminal_setor) : '') : '';
+  const ladoS = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o))}${o.venda ? '<br>' + h(o.venda) : ''}${caixaHorasTxt(o.ref) ? '<br>' + h(caixaHorasTxt(o.ref)) : ''}${xS}` : '<span style="color:var(--farol-perto);">nada desse valor no Saipos</span>';
+  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${o.ref ? '<br>NSU ' + h(o.ref.replace(/^NSU\s*/i, '')) : ''}${xR}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
   let out = '';
+  // sem os dois lados (ex.: PIX), o garçom, os itens e a maquininha numa linha só
+  if (!L.S && !L.R && (xS || xR)) out += `<div style="${cx}margin-top:4px;">${(xS + xR).replace(/^<br>/, '')}</div>`;
+  const ent = String(X.entregas_30min || '').split(' | ').filter(Boolean);
+  if (ent.length) out += `<div style="${cx}margin-top:4px;color:var(--tx-4);">Entregas a ±30 min (Trackeat): ${ent.map(h).join(' · ')}</div>`;
+  if (X.pix_extrato_livre) out += `<div style="${cx}margin-top:4px;color:var(--tx-4);">PIX no extrato sem venda (do mais perto ao mais longe): ${h(X.pix_extrato_livre)}${X.mesa_comandas ? ` · na mesa: ${h(X.mesa_comandas)}${X.mesa_total != null ? ' = ' + R(X.mesa_total) : ''}` : ''}</div>`;
   if (L.S || L.R) {
     const s = L.S ? L.S.valor : 0, r = L.R ? L.R.valor : 0, d = Math.round((s - r) * 100) / 100;
     out += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;margin-top:6px;${cx}">
