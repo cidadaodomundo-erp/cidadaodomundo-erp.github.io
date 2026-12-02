@@ -3036,7 +3036,7 @@ function caixaLadosHtml(p) {
   const cx = 'font-size:12.5px;color:var(--tx-3);';
   const hr = (o, maq) => maq && /^00:00/.test(o.hora || '') ? 'a Rede não mandou a hora' : o.hora;
   const ladoS = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o))}${o.venda ? '<br>' + h(o.venda) : ''}${caixaHorasTxt(o.ref) ? '<br>' + h(caixaHorasTxt(o.ref)) : ''}` : '<span style="color:var(--farol-perto);">nada desse valor no Saipos</span>';
-  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${o.ref ? '<br>NSU ' + h(o.ref) : ''}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
+  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${o.ref ? '<br>NSU ' + h(o.ref.replace(/^NSU\s*/i, '')) : ''}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
   let out = '';
   if (L.S || L.R) {
     const s = L.S ? L.S.valor : 0, r = L.R ? L.R.valor : 0, d = Math.round((s - r) * 100) / 100;
@@ -3044,9 +3044,10 @@ function caixaLadosHtml(p) {
       <div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;"><div style="color:var(--tx-4);">No Saipos</div>${ladoS(L.S)}</div>
       <div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;"><div style="color:var(--tx-4);">Na maquininha</div>${ladoR(L.R)}</div></div>
       <div style="${cx}margin-top:4px;">A conta: Saipos ${R(s)} − maquininha ${R(r)} = <b style="color:${Math.abs(d) < 0.005 ? 'var(--farol-ok)' : 'var(--farol-fora)'};">${Math.abs(d) < 0.005 ? 'bateu' : d > 0 ? 'faltou ' + R(d) + ' na maquininha' : 'passou ' + R(d) + ' a mais na maquininha'}</b></div>`;
-    // maquininha sem venda: valor que é múltiplo de taxa (1,40 · 2,80 · 6,99)
-    if (L.R && !L.S) { const m = [6.99, 2.80, 1.40].find(m => { const n = r / m; return n >= 1 && n <= 10 && Math.abs(n - Math.round(n)) < 0.002; });
-      if (m) out += `<div style="${cx}">${R(r)} = ${Math.round(r / m)} × ${R(m)}: conferir se foi taxa cobrada à parte</div>`; }
+    // maquininha sem venda (o valor) ou par com diferença (a diferença): múltiplo de taxa (1,40 · 2,80 · 6,99)
+    const vt = L.R && !L.S ? r : L.R && L.S ? Math.abs(d) : 0;
+    const m = vt && [6.99, 2.80, 1.40].find(m => { const n = vt / m; return n >= 1 && n <= 10 && Math.abs(n - Math.round(n)) < 0.002; });
+    if (m) out += `<div style="${cx}">${L.S ? 'a diferença ' : ''}${R(vt)} = ${Math.round(vt / m)} × ${R(m)}: conferir se foi taxa cobrada à parte</div>`;
   }
   if (C && (C.L.length || C.somas.length)) {
     const um = o => `${h(hr(o, !L.R))} ${R(o.valor)} ${h(o.forma)}${o.venda ? ' (' + h(o.venda) + ')' : ''}`;
