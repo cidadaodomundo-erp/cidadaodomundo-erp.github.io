@@ -2590,7 +2590,9 @@ function caixaQuadroHtml(todos, vis) {
   const nomeLoja = u => typeof lojaNome === 'function' ? lojaNome(u) : u;
   const hojeSP = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const lojas = caixaLojasVis();
-  const ini = [CAIXA_NOVO_FLUXO, caixaHellenMais(hojeSP, -30)].sort().pop();
+  // 02/12 (dono 17:51: "o botão fechados não ta abrindo os ultimos"): a lista vai a 30 dias; antes do novo fluxo (25/11) o dia entra só
+  // entre os fechados, como "✓ fechado (fluxo antigo)"; as pendências continuam começando em CAIXA_NOVO_FLUXO
+  const ini = caixaHellenMais(hojeSP, -30);
   const dias = []; for (let d = caixaHellenMais(hojeSP, -1); d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
   const soltas = (u, d) => todos.filter(x => x.u === u && x.dia === d && vis.has(x.u) && caixaNaFrente(x.caixa) && !x.pend && !['aguardando', 'contagem', 'aberto'].includes(x.bloco));
   const abertosDe = (u, d) => { const vs = new Set(); return (CAIXA_TURNOS || []).filter(t => t.unidade === u && t.fechado === false && String(t.aberto_em || t.dia || '').slice(0, 10) === d
@@ -2600,6 +2602,7 @@ function caixaQuadroHtml(todos, vis) {
   const linhas = [];
   dias.forEach(d => lojas.forEach(u => {
     if (caixaLojaFechada(u, d)) return;
+    if (d < CAIXA_NOVO_FLUXO) { linhas.push({ u, d, ab: [], n: 0, so: [], semEnv: false, lote: true, antigo: true, ord: 2 }); return; }
     const cf = (CAIXA_CONF || []).filter(c => c.unidade === u && c.dia === d);
     const lote = cf.some(caixaFechouLote);
     const ab = abertosDe(u, d);
@@ -2619,14 +2622,15 @@ function caixaQuadroHtml(todos, vis) {
   // juntos, só pela data crescente; os ✓ depois
   linhas.sort((a, b) => (a.ord < 2 ? 0 : 1) - (b.ord < 2 ? 0 : 1) || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
   const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos · fechar (loja)</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
+    : l.antigo ? '<span style="color:var(--farol-ok);">✓ fechado (fluxo antigo)</span>'
     : l.lote ? '<span style="color:var(--farol-ok);">✓ fechado em lote</span>'
     : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a decidir (Hellen)</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope (loja)</div>' : ''}`
     : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope (loja)</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
   const R = v => 'R$ ' + fmt(Number(v));
   const linTr = L => L.map(l => {
-    const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = CAIXA_HIST_ABERTO === kk;
-    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos);
-    return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
+    const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = !l.antigo && CAIXA_HIST_ABERTO === kk;
+    const din = l.antigo ? '<span style="color:var(--tx-4);">—</span>' : l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos);
+    return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (${l.antigo ? 'true' : 'false'} || event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</td></tr>` : '');
   }).join('');
