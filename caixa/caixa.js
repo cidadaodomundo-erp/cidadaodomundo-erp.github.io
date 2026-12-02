@@ -188,7 +188,10 @@ function caixaFiadoQuadroHtml(u, dia, cx) {
   const horaTx = f => /\d\d\/\d\d/.test(String(f.hora || '')) ? String(f.hora) : caixaDdm(dia) + ' ' + String(f.hora || '').slice(0, 5);
   const naoAc = F.filter(f => caixaFiadoDec(f) === 'NAO_ACEITO'), ab = F.filter(f => !caixaFiadoDec(f));
   const lin = f => { const m = caixaFiadoMarcado(f), d = caixaFiadoDec(f), id = trEscH(f.id_sale);
-    const est = d === 'ACEITO' ? '<span style="color:var(--farol-ok);">✓ aceito</span>' : d === 'NAO_ACEITO' ? `<b style="color:var(--farol-fora);">não aceito · a cobrar ${R(f.valor)}</b>` : '';
+    const v = (CAIXA_VALID || []).filter(y => y.chave === 'fiado:' + f.id_sale).slice(-1)[0] || {};   // 02/12 (Financeiro 15:30): por quem e quando
+    const quem = String(v.quem || '').split('@')[0], qd = f.hellen_em || v.validado_em ? new Date(f.hellen_em || v.validado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
+    const por = (quem ? ' por ' + trEscH(quem) : '') + (qd ? ' em ' + qd : '');
+    const est = d === 'ACEITO' ? `<span style="color:var(--farol-ok);">✓ aceito${por}</span>` : d === 'NAO_ACEITO' ? `<b style="color:var(--farol-fora);">não aceito${por} · a cobrar ${R(f.valor)}</b>` : '';
     const bt = (rot, v, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;" onclick="caixaFiadoDecidir('${id}', ${v}, this)">${rot}</button>`;
     return `<tr${m && !d ? ' style="background:rgba(229,72,77,.06);"' : ''}><td>${trEscH(horaTx(f))}</td>
       <td>${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}${trEscH(f.cliente || 'sem nome')}</td><td>${trEscH(mesaTx(f))}</td><td>${trEscH(usuTx(f))}</td>
@@ -2760,7 +2763,11 @@ const CX_OPC = {
   venda: [['Pago em outra forma (Pix, dinheiro, outro cartão)', 'SEM_EFEITO'], ['Valor digitado diferente na maquininha', 'SEM_EFEITO'],
     ['Venda lançada em dobro', 'SEM_EFEITO'], ['Cortesia', 'FALTA_SALAO_NAO_DESCONTA'], ['Não foi pago: decidir desconto', '#PAGO'], ['Outro (escrever)', '*']] };
 const CX_DEC_TODAS = [...CX_DECISOES, ['SEM_EFEITO', 'Sem efeito (não mexe no caixa)']];
-function caixaOpcoes(p) { return String(p.chave || '').startsWith('rede:') ? CX_OPC.maq : CX_OPC.venda; }
+// 02/12/2026 [dono] (14:58: "os casos de 10% que foram lançados e não cobrados, devem ser descontados do calculo do 10% da gratificação do
+// salão"; Financeiro 15:16): o item taxa: tem dois motivos fixos; o RH lê o motivo (caixa_taxa_nao_cobrada: /10%.*pag/ sem "não" = pago em
+// outra forma; o resto desconta da gorjeta). No caixa, os dois são sem efeito: o desconto sai pela gratificação.
+CX_OPC.taxa = [['10% não cobrado', 'SEM_EFEITO'], ['10% pago em outra forma (dinheiro/PIX)', 'SEM_EFEITO']];
+function caixaOpcoes(p) { const c = String(p.chave || ''); return c.startsWith('rede:') ? CX_OPC.maq : c.startsWith('taxa:') ? CX_OPC.taxa : CX_OPC.venda; }
 // a decisão de uma opção: '*' = a Hellen escolhe entre todas; '#PAGO' = delivery pede confirmação, salão a Hellen escolhe se desconta
 function caixaDecDaOpcao(p, dec) {
   if (dec === '#PAGO') return p.caixa === 'DELIVERY' || p.quem ? 'FALTA_DELIVERY' : '#SALAO';
