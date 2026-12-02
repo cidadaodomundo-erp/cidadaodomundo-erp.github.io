@@ -2623,7 +2623,7 @@ function caixaQuadroHtml(todos, vis) {
   const R = v => 'R$ ' + fmt(Number(v));
   const tr = linhas.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = CAIXA_HIST_ABERTO === kk;
-    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv);
+    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos);
     return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</td></tr>` : '');
@@ -2651,7 +2651,9 @@ function caixaDinDestino(x, u, d) {
   if (/QUEBRA|PERDA|NAO_DESCONTA|EMPRESA|OUTRO/.test(t)) return 'quebra (empresa)';
   return Number(x.diferenca_total) > 0 ? 'sobra de caixa' : 'quebra (empresa)';
 }
-function caixaDinContadoHtml(u, d, fechado) {
+function caixaDinContadoHtml(u, d, fechado, todos) {
+  // "a explicar (Hellen)" só quando a diferença do setor é um item aberto (bloco difsaipos); até R$ 1 o painel absorve
+  const abertoDin = cx => (todos || []).some(t => t.u === u && t.dia === d && t.bloco === 'difsaipos' && (!t.caixa || t.caixa === cx));
   const R = v => 'R$ ' + fmt(Math.abs(Number(v)));
   const S = (COFRE_CDIA || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO'));
   const dois = S.length > 1, V = dois ? S.filter(x => caixaNaFrente(x.caixa)) : S;
@@ -2661,7 +2663,7 @@ function caixaDinContadoHtml(u, d, fechado) {
     if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar (loja)</b></div>`;
     const tot = x.total_contado != null ? Number(x.total_contado) : Number(x.contado), df = x.diferenca_total;
     const res = df == null ? '<span style="color:var(--tx-4);">aguardando o Saipos (robô)</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
-      : fechado ? `<span style="color:var(--tx-3);">${R(df)} → ${caixaDinDestino(x, u, d)}</span>`
+      : fechado || !abertoDin(x.caixa) ? `<span style="color:var(--tx-3);">${R(df)} → ${Math.abs(Number(df)) <= 1.0001 ? (Number(df) > 0 ? 'sobra de caixa' : 'absorvido (até R$ 1)') : caixaDinDestino(x, u, d)}</span>`
       : `<span style="color:var(--farol-fora);">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)} · a explicar (Hellen)</span>`;
     return `<div><span style="color:var(--farol-ok);">✓</span> ${rot}contado ${R(tot)} · ${res}</div>`;
   }).join('');
