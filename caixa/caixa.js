@@ -2616,14 +2616,14 @@ function caixaQuadroHtml(todos, vis) {
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
   // juntos, só pela data crescente; os ✓ depois
   linhas.sort((a, b) => (a.ord < 2 ? 0 : 1) - (b.ord < 2 ? 0 : 1) || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
-  const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
+  const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos · fechar (loja)</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
     : l.lote ? '<span style="color:var(--farol-ok);">✓ fechado em lote</span>'
-    : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a explicar</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope</div>' : ''}`
-    : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
+    : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a decidir (Hellen)</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope (loja)</div>' : ''}`
+    : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope (loja)</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
   const R = v => 'R$ ' + fmt(Number(v));
   const tr = linhas.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = CAIXA_HIST_ABERTO === kk;
-    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d);
+    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv);
     return `<tr style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" style="white-space:normal;">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</td></tr>` : '');
@@ -2637,17 +2637,32 @@ function caixaQuadroHtml(todos, vis) {
 // 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
 // antigo por loja (COFRE_DIA, vazio desde a separação por setor de 26/11) e mostrava "—". Agora lê a contagem de cada setor (COFRE_CDIA,
 // a mesma do detalhe do dia): "✓ contado R$ X · sobrou/faltou/bateu" ou "falta contar", por setor quando a loja tem dois.
-function caixaDinContadoHtml(u, d) {
+// 02/12/2026 [dono] (Organizador 17:40: "em dia fechado a diferença não aparece mais em vermelho; mostre o destino dela"): dia fechado →
+// "R$ X → sobra de caixa / quebra (empresa) / desconto do 10% / desconto do motoboy", em cor neutra; vermelho só no que depende de alguém.
+// O destino vem da coluna da vw_caixa_contagem_dia quando o Financeiro expuser (destino / destino_diferenca); até lá, da decisão gravada
+// no dinheiro do dia/setor (caixa_pendencia_validada.tipo); sobra sem decisão = sobra de caixa.
+function caixaDinDestino(x, u, d) {
+  const t0 = String(x.destino_diferenca || x.destino || '').toUpperCase();
+  const V = (CAIXA_VALID || []).filter(v => v.unidade === u && String(v.dia).slice(0, 10) === d && v.bloco === 'dinheiro' && (!v.caixa || v.caixa === x.caixa)).map(v => String(v.tipo || '').toUpperCase());
+  const t = t0 || V.slice(-1)[0] || '';
+  if (/SOBRA|RECEITA/.test(t)) return 'sobra de caixa';
+  if (/DESCONTO_10|SALAO_DESCONTA|DESCONTA_10/.test(t)) return 'desconto do 10%';
+  if (/DELIVERY|MOTOBOY/.test(t)) return 'desconto do motoboy';
+  if (/QUEBRA|PERDA|NAO_DESCONTA|EMPRESA|OUTRO/.test(t)) return 'quebra (empresa)';
+  return Number(x.diferenca_total) > 0 ? 'sobra de caixa' : 'quebra (empresa)';
+}
+function caixaDinContadoHtml(u, d, fechado) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v)));
   const S = (COFRE_CDIA || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO'));
   const dois = S.length > 1, V = dois ? S.filter(x => caixaNaFrente(x.caixa)) : S;
   if (!V.length) return '<span style="color:var(--tx-4);">—</span>';
   return V.sort((a, b) => String(a.caixa).localeCompare(String(b.caixa))).map(x => {
     const rot = dois ? (x.caixa === 'SALÃO' ? 'Salão: ' : 'Delivery: ') : '';
-    if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar</b></div>`;
+    if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar (loja)</b></div>`;
     const tot = x.total_contado != null ? Number(x.total_contado) : Number(x.contado), df = x.diferenca_total;
-    const res = df == null ? '<span style="color:var(--tx-4);">aguardando o Saipos</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
-      : `<span style="color:var(--farol-fora);">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)}</span>`;
+    const res = df == null ? '<span style="color:var(--tx-4);">aguardando o Saipos (robô)</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
+      : fechado ? `<span style="color:var(--tx-3);">${R(df)} → ${caixaDinDestino(x, u, d)}</span>`
+      : `<span style="color:var(--farol-fora);">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)} · a explicar (Hellen)</span>`;
     return `<div><span style="color:var(--farol-ok);">✓</span> ${rot}contado ${R(tot)} · ${res}</div>`;
   }).join('');
 }
@@ -3100,9 +3115,9 @@ function caixaConfHtml(u, dia) {
   const nFiado = abertosF.length, nTot = nCart + nFiado + nDesc + nCanc;
   const ir = (n, rot, id) => n ? `<a href="javascript:void(0)" onclick="caixaIrQuadro('cxq_${id}')" style="color:var(--farol-perto);">${n} ${rot}</a>` : '';
   const resumo = `<div style="margin:6px 0 10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;">`
-    + (nTot ? `<b style="color:var(--farol-perto);">Faltam ${nTot} ${nTot === 1 ? 'decisão' : 'decisões'}:</b> ` + [ir(nCart, 'cartão', k + 'q1'), ir(nFiado, 'fiado', k + 'fiado'), ir(nDesc, nDesc === 1 ? 'desconto' : 'descontos', k + 'desc'), ir(nCanc, nCanc === 1 ? 'cancelamento' : 'cancelamentos', k + 'canc')].filter(Boolean).join(' · ')
+    + (nTot ? `<b style="color:var(--farol-perto);">Faltam ${nTot} ${nTot === 1 ? 'decisão' : 'decisões'} da Hellen:</b> ` + [ir(nCart, 'cartão', k + 'q1'), ir(nFiado, 'fiado', k + 'fiado'), ir(nDesc, nDesc === 1 ? 'desconto' : 'descontos', k + 'desc'), ir(nCanc, nCanc === 1 ? 'cancelamento' : 'cancelamentos', k + 'canc')].filter(Boolean).join(' · ')
       : faltaCont.length ? '' : '<b style="color:var(--farol-ok);">✓ Dia pronto para fechar</b>')
-    + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')}</b>` : '') + '</div>';
+    + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')} (loja)</b>` : '') + '</div>';
   const res = CAIXA_BATEU[u + '|' + dia], resF = res && CAIXA_VER_CX && doisCx && res.porCx ? res.porCx(CAIXA_VER_CX) : res;
   const fechRes = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'resolvidas') + caixaValeEsperaHtml(u, dia, cx)).join('')
     + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas');
