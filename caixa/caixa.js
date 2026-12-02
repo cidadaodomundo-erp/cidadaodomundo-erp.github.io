@@ -2370,7 +2370,8 @@ function caixaHellenCampos(x) {
   const quem = (sp.match(/motoboy ([^·]+)/i) || [])[1];
   const pix = String(x.chave).startsWith('pix:');
   const espera = x.p === 3 || /aguardando|pode levar até/i.test(x.leitura || '');
-  return { bloco: espera ? 'aguardando' : pix ? 'pix' : 'semcobr', hora: caixaHoraSaipos(caixaIdDaChave(x.chave)) || x.hora, venda,   // 02/12 (dono): hora do Saipos quem: quem ? quem.trim() : '', forma: x.forma || '', maq: String(x.chave || '').startsWith('rede:') };
+  // 02/12 (dono): a hora é a do Saipos
+  return { bloco: espera ? 'aguardando' : pix ? 'pix' : 'semcobr', hora: caixaHoraSaipos(caixaIdDaChave(x.chave)) || x.hora, venda, quem: quem ? quem.trim() : '', forma: x.forma || '', maq: String(x.chave || '').startsWith('rede:') };
 }
 const CAIXA_BLOCOS = [
   ['aberto', 'Falta fechar no Saipos', 'a frente de caixa não foi fechada: quem fecha aquele caixa fecha no Saipos (AV: salão · SB: Diego · Ahú: Edgar)'],
