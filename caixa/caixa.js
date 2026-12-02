@@ -990,7 +990,9 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const usoBanco = {};
   const chaveBanco = x => x.fitid_banco ? 'fitid:' + x.fitid_banco : String(x.data_banco) + '|' + String(x.memo_banco) + '|' + (+x.valor).toFixed(2);
   pix.filter(x => x.recebido).forEach(x => { const k = chaveBanco(x); usoBanco[k] = (usoBanco[k] || 0) + 1; });
-  const pixRepetidos = pix.filter(x => x.recebido && usoBanco[chaveBanco(x)] > 1);
+  // 02/12 (Financeiro fbce6e1): um Pix que paga várias comandas vem com memo "pago junto: Pix R$ X (N comandas)" — não é repetido
+  const pagoJunto = x => /^pago junto/i.test(String(x.memo_banco || ''));
+  const pixRepetidos = pix.filter(x => x.recebido && !pagoJunto(x) && usoBanco[chaveBanco(x)] > 1);
   pixRepetidos.forEach(x => pend.push({ forma: formaPadrao(x.tipo), caixa: x.caixa || null, chave: 'pixdup:' + x.id_sale + ':' + (+x.valor).toFixed(2), bloco: x.subgrupo === 'CHAVE' ? 'pix_chave' : 'maquininha', efeito: 0,
     p: 2, cor: 'var(--farol-perto)', hora: hhmm(String(x.entrega || '').slice(11)), saipos: x.tipo + ' · ' + rotVenda(x) + (x.entregador ? ' · motoboy ' + x.entregador : ''),
     real: 'crédito de ' + reaisCc(x.valor) + ' em ' + String(x.data_banco || '').split('-').reverse().slice(0, 2).join('/') + ' usado por mais de um PIX',
@@ -1174,7 +1176,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const vr = (id) => (id && CAIXA_VREF[String(id)]) || {};
   const setorTx = (c) => c === 'SALÃO' ? 'salão' : c === 'DELIVERY' ? 'delivery' : '';
   const bateuItens = (A, P) => A.map(x => { const r = vr(x.id_sale || x.referencia); return { hora: String(r.hora_aberta_saipos || '').slice(0, 5) || hhmm(x.hora) || String(r.hora || '').slice(0, 5), venda: r.ref_venda || rotVenda(x), setor: setorTx(r.caixa || x.caixa), saipos: limpa(x.detalhe), outro: x.par ? limpa(x.par.detalhe) + ' às ' + hhmm(x.par.hora) : '', valor: +x.valor || 0 }; })
-    .concat(P.map(x => { const r = vr(x.id_sale); return { hora: String(r.hora || x.entrega || '').slice(0, 5) || hhmm(x.hora), venda: r.ref_venda || 'PIX', setor: setorTx(r.caixa || x.caixa), saipos: String(x.tipo || 'PIX'), outro: 'PIX entrou no banco', valor: +x.valor || 0 }; }))
+    .concat(P.map(x => { const r = vr(x.id_sale); return { hora: String(r.hora || x.entrega || '').slice(0, 5) || hhmm(x.hora), venda: r.ref_venda || 'PIX', setor: setorTx(r.caixa || x.caixa), saipos: String(x.tipo || 'PIX'), outro: /^pago junto/i.test(String(x.memo_banco || '')) ? String(x.memo_banco).split(' · ')[0] : 'PIX entrou no banco', valor: +x.valor || 0 }; }))
     .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
   if (calc) return { abertas: abertas.filter(x => grupoDe(x) !== 'auto'), trocas: trocas.filter(t => !trocaBaixa(t)), turnos,
     // 25/11/2026: o "Bateu (N · R$)" da conferência do cartão da loja
