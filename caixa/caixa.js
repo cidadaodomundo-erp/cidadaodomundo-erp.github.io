@@ -1924,6 +1924,8 @@ async function cofreCarregar() {
     COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g;
     // 25/11/2026 [dono] (Financeiro ab947ab): a contagem do DIA (o dinheiro do fechamento, um valor só) × o dinheiro do Saipos
     COFRE_CDIA = await consultarTudo('vw_caixa_contagem_dia?select=*').catch(() => []);
+    // 02/12 (dono 19:01): lançamento que o robô ainda vai mudar de dia (ex. retirada "taxa gabriel" 27/11 → 26/11)
+    COFRE_TDATA = await consultarTudo('vw_caixa_troca_data_aguardando?select=*').catch(() => []);
   } catch (err) { COFRE_DIA = []; COFRE_ENVIOS = []; COFRE_GAVETA_SB = []; console.warn('cofre:', err.message); }
 }
 function cofreHtml() {
@@ -2094,7 +2096,7 @@ async function cofreGravarDia(unidade, dia, k, caixa) {
     if (document.getElementById('cfBox_' + k)) cofreRedesenhar(unidade, dia); else renderModuloCaixa();
   } catch (e) { avisoAcao('erro', '✗ Não consegui gravar: ' + e.message + '. Tente de novo.', () => cofreGravarDia(unidade, dia, k, caixa)); }
 }
-let COFRE_CORRIGINDO = {}, COFRE_CDIA = [], CDIA_CORRIGINDO = {}, COFRE_DATA = {}, COFRE_MOM = {};
+let COFRE_CORRIGINDO = {}, COFRE_CDIA = [], COFRE_TDATA = [], CDIA_CORRIGINDO = {}, COFRE_DATA = {}, COFRE_MOM = {};
 let COFRE_SALDO = {};
 async function cofreSaldoCarregar(unidade, data, k, mom) {
   const r = await trRpcSeguro('caixa_cofre_saldo_saipos', { p_unidade: unidade, p_data: data });
@@ -2660,10 +2662,10 @@ function caixaQuadroHtml(todos, vis) {
   const nPend = LP.length;
   return `<div class="section-label" style="text-align:left;">Caixas${nPend ? ` · <span style="color:var(--farol-perto);">${nPend} ${nPend === 1 ? 'dia por fechar' : 'dias por fechar'}</span>` : ''}</div>
     <div class="caption-label" style="text-align:left;">Primeiro o que falta, o mais antigo em cima. Clique no dia para abrir a conferência.</div>
-    <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>'}</tbody></table></div>
+    <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>'}</tbody></table></div>
     <div style="margin-top:6px;"><button class="preset-btn" onclick="CAIXA_VER_FECH = !CAIXA_VER_FECH; renderModuloCaixa();">${CAIXA_VER_FECH ? 'Esconder os fechados' : `Ver os fechados (${LF.length})`}</button></div>
     ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · últimos 30 dias</div>
-    <div id="tabelaCaixaFechados" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado nos últimos 30 dias.</td></tr>'}</tbody></table></div>` : ''}`;
+    <div id="tabelaCaixaFechados" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado nos últimos 30 dias.</td></tr>'}</tbody></table></div>` : ''}`;
 }
 // 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
 // antigo por loja (COFRE_DIA, vazio desde a separação por setor de 26/11) e mostrava "—". Agora lê a contagem de cada setor (COFRE_CDIA,
@@ -2693,6 +2695,14 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
     const rot = dois ? (x.caixa === 'SALÃO' ? 'Salão: ' : 'Delivery: ') : '';
     if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar (loja)</b></div>`;
     const tot = x.total_contado != null ? Number(x.total_contado) : Number(x.contado), df = x.diferenca_total;
+    // 02/12/2026 [dono] (19:01, via Rotinas: "arrumar o aviso depois da troca da taxa do Gabriel"): enquanto o robô não mudar o dia
+    // de um lançamento da loja (fin_robo_troca_data aberto), não mostra destino — só o "aguardando" e o resultado previsto
+    const TD = df == null || (dois && x.caixa !== 'SALÃO') ? [] : (COFRE_TDATA || []).filter(t => t.unidade === u && (String(t.data_antes).slice(0, 10) === d || String(t.data_nova).slice(0, 10) === d));
+    if (TD.length) {
+      const prev = Math.round((Number(df) + TD.reduce((a, t) => a + (String(t.data_nova).slice(0, 10) === d ? 1 : -1) * Number(t.valor || 0), 0)) * 100) / 100;
+      const mv = TD.map(t => `${trEscH(String(t.descricao || 'lançamento').toLowerCase())} (${R(t.valor)}) de ${caixaDdm(String(t.data_antes).slice(0, 10))} para ${caixaDdm(String(t.data_nova).slice(0, 10))}`).join(' e ');
+      return `<div><span style="color:var(--farol-ok);">✓</span> ${rot}contado ${R(tot)} · <span style="color:var(--tx-4);">aguardando o robô mover ${mv} · depois: ${Math.abs(prev) < 0.005 ? 'bateu' : (prev > 0 ? 'sobra de ' : 'falta de ') + R(prev)}</span></div>`;
+    }
     const res = df == null ? '<span style="color:var(--tx-4);">aguardando o Saipos (robô)</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
       : fechado || !abertoDin(x.caixa) ? `<span style="color:var(--tx-3);">${R(df)} → ${Math.abs(Number(df)) <= 1.0001 ? (Number(df) > 0 ? 'sobra de caixa' : 'absorvido (até R$ 1)') : caixaDinDestino(x, u, d)}</span>`
       : `<span style="color:var(--farol-fora);">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)} · a explicar (Hellen)</span>`;
@@ -2779,7 +2789,7 @@ function caixaHistoricoHtml() {
   })).join('');
   return `<div class="section-label" style="text-align:left;margin-top:16px;">Últimos ${CAIXA_HIST_N} dias</div>
     <div class="caption-label" style="text-align:left;">Até 24/11 fechado em lote pelo dono em 25/11. [Abrir] mostra a conferência do dia.</div>
-    <div id="tabelaCaixaHistorico" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <div id="tabelaCaixaHistorico" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>
     <div style="margin-top:6px;"><button class="preset-btn" onclick="CAIXA_HIST_N = CAIXA_HIST_N > 7 ? 7 : 30; renderModuloCaixa();">${CAIXA_HIST_N > 7 ? 'ver só os últimos 7 dias' : 'ver mais (30 dias)'}</button></div>`;
 }
 // ---------- CONFERÊNCIA DO CAIXA DE ONTEM (25/11/2026 [regra]; dono: "ficou mais simples, mas parece que perdeu o sentido da conferência";
