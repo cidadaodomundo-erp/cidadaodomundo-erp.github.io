@@ -49,7 +49,7 @@ function formaPadrao(t) {
   if (/^credito$/.test(low)) return 'Crédito';
   if (/^debito$/.test(low)) return 'Débito';
   if (/^vouchers?$/.test(low)) return 'Vouchers';   // o dono renomeou no plural; "Voucher iFood" (online) é outra forma
-  if (/^pix$/.test(low)) return 'PIX';
+  if (/^pix( \(sb\))?$/.test(low)) return 'PIX';   // 02/12: no São Braz a forma nova chama "PIX (SB)"
   return s0;
 }
 // 02/12/2026 [dono] (12:47, formas novas do Saipos SEM bandeira: Crédito, Débito, PIX, Voucher; antigas e novas convivem): o casamento
