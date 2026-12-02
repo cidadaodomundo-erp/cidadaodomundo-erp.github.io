@@ -213,9 +213,14 @@ function caixaQDHtml(t, u, dia, modo) {
     const v = (CAIXA_VALID || []).filter(y => y.chave === x.chave).slice(-1)[0] || {};
     const quem = String(v.quem || '').split('@')[0], qd = x.hellen_em ? new Date(x.hellen_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
     const por = (quem ? ' por ' + trEscH(quem) : '') + (qd ? ' em ' + qd : '');
-    const bt = (rot, a, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;" onclick="caixaQDDecidir('${t}', '${k}', ${a}, this)">${rot}</button>`;
+    // 02/12 (dono 16:20, #3356): no salão três botões — Autorizo / Não autorizo · desconta do 10% / Não autorizo · quebra de caixa (empresa); delivery fica com dois
+    const bt = (rot, a, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;margin:1px 0;" onclick="caixaQDDecidir('${t}', '${k}', '${a}', this)">${rot}</button>`;
+    const sal = caixaQDSalao(x), dst = x.nao_autorizado_destino;
     const dec = !x.precisa_decisao ? `<span style="color:var(--tx-4);">não precisa decidir${x.refeicao_equipe ? ' (refeição da equipe)' : Number(Q.val(x) || 0) < 0.005 ? ' (R$ 0)' : ''}</span>`
-      : (d ? `<div style="font-size:12px;">${d === 'AUTORIZADO' ? 'autorizado' : `não autorizado · ${R(x.valor_nao_autorizado || Q.val(x))}`}${por}</div>` : '') + bt('Autorizo', true, d === 'AUTORIZADO') + ' ' + bt('Não autorizo', false, d === 'NAO_AUTORIZADO');
+      : (d ? `<div style="font-size:12px;">${caixaQDDecTxt(x, Q)}${por}</div>` : '')
+        + (bt('Autorizo', 'A', d === 'AUTORIZADO') + ' '
+          + (sal ? bt('Não autorizo · desconta do 10%', 'D', d === 'NAO_AUTORIZADO' && dst === 'DESCONTA_10') + ' ' + bt('Não autorizo · quebra de caixa (empresa)', 'Q', d === 'NAO_AUTORIZADO' && dst !== 'DESCONTA_10')
+            : bt('Não autorizo', 'Q', d === 'NAO_AUTORIZADO')));
     const quemTx = t === 'desc' ? `${trEscH(x.quem_deu || x.atendente || 'não registrado')}${x.atendente && x.quem_deu && x.atendente !== x.quem_deu ? `<div style="font-size:11.5px;color:var(--tx-4);">atendente ${trEscH(x.atendente)}</div>` : ''}`
       : `${trEscH(x.quem_cancelou || 'não registrado')}${x.autorizou_no_saipos ? `<div style="font-size:11.5px;color:var(--tx-4);">autorizou no Saipos ${trEscH(x.autorizou_no_saipos)}</div>` : ''}`;
     const valTx = t === 'desc' ? `<b>${R(x.desconto)}</b><div style="font-size:11.5px;color:var(--tx-4);">de ${R(x.valor_cheio)}${x.pct != null ? ' · ' + fmt(Number(x.pct)) + '%' : ''} · pago ${R(x.valor_pago)}</div>`
@@ -228,15 +233,21 @@ function caixaQDHtml(t, u, dia, modo) {
   if (modo === 'resolvidas') return `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">${Q.tit.replace(/^\d · /, '')} (${rows.length})</div>` + tab;
   return caixaQuadro(Q.tit, `${A.length} a decidir · ${R(A.reduce((a, x) => a + Number(Q.val(x) || 0), 0))}`, A.length, tab, kq);
 }
-async function caixaQDDecidir(t, chave, aut, bt) {
+// salão = tem mesa/comanda ou canal SALÃO (o campo caixa vem SALÃO até no delivery)
+const caixaQDSalao = x => !!(x.mesa || x.comanda) || /SAL/i.test(String(x.canal || ''));
+const caixaQDDecTxt = (x, Q) => x.hellen_decisao === 'AUTORIZADO' ? 'autorizado'
+  : x.hellen_decisao ? `não autorizado · ${'R$ ' + fmt(Math.abs(Number(x.valor_nao_autorizado || Q.val(x) || 0)))}${x.nao_autorizado_destino === 'DESCONTA_10' ? ' · desconta do 10%' : x.nao_autorizado_destino === 'QUEBRA_EMPRESA' ? ' · quebra de caixa (empresa)' : ''}` : '';
+async function caixaQDDecidir(t, chave, a, bt) {
   const Q = caixaQD[t], x = (Q.L() || []).find(y => String(y.chave) === chave); if (!x) return;
-  if (x.hellen_decisao === (aut ? 'AUTORIZADO' : 'NAO_AUTORIZADO')) return;
+  const aut = a === 'A', destino = a === 'D' ? 'DESCONTA_10' : a === 'Q' ? 'QUEBRA_EMPRESA' : null;
+  if (x.hellen_decisao === (aut ? 'AUTORIZADO' : 'NAO_AUTORIZADO') && (aut || x.nao_autorizado_destino === destino)) return;
   bt.disabled = true; const t0 = bt.textContent; bt.textContent = 'gravando…';
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: String(x.dia).slice(0, 10), p_chave: x.chave, p_bloco: Q.bloco, p_valor: Number(Q.val(x)) || 0,
-    p_explicacao: aut ? Q.nome + ' autorizado' : Q.nome + ' não autorizado', p_decisao: Q.pre + (aut ? '_AUTORIZADO' : '_NAO_AUTORIZADO'), p_caixa: x.caixa || null, p_responsavel: null, p_descricao: null });
-  if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaQDDecidir(t, chave, aut, bt)); }
-  x.hellen_decisao = aut ? 'AUTORIZADO' : 'NAO_AUTORIZADO'; x.hellen_em = new Date().toISOString(); if (!aut) x.valor_nao_autorizado = Q.val(x);
-  avisoAcao('ok', `✓ ${aut ? 'Autorizado' : 'Não autorizado'} às ${avisoHora()}.`);
+    p_explicacao: aut ? Q.nome + ' autorizado' : Q.nome + ' não autorizado' + (a === 'D' ? ': desconta do 10%' : caixaQDSalao(x) ? ': quebra de caixa (empresa)' : ''),
+    p_decisao: Q.pre + (aut ? '_AUTORIZADO' : a === 'D' ? '_NAO_AUTORIZADO_DESCONTA' : '_NAO_AUTORIZADO'), p_caixa: x.caixa || null, p_responsavel: null, p_descricao: null });
+  if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaQDDecidir(t, chave, a, bt)); }
+  x.hellen_decisao = aut ? 'AUTORIZADO' : 'NAO_AUTORIZADO'; x.nao_autorizado_destino = destino; x.hellen_em = new Date().toISOString(); if (!aut) x.valor_nao_autorizado = Q.val(x);
+  avisoAcao('ok', `✓ ${aut ? 'Autorizado' : 'Não autorizado' + (a === 'D' ? ' (desconta do 10%)' : caixaQDSalao(x) ? ' (quebra de caixa da empresa)' : '')} às ${avisoHora()}.`);
   await caixaRecarregarValidadas();
 }
 function caixaIrQuadro(id) { const el = document.getElementById(id); if (!el) return; el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
