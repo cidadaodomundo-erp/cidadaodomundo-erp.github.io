@@ -193,7 +193,7 @@ function caixaFiadoQuadroHtml(u, dia, cx) {
       <td style="text-align:right;"><b>${R(f.valor)}</b></td>
       <td style="white-space:nowrap;">${bt('Aceito', true, d === 'ACEITO')} ${bt('Não aceito', false, d === 'NAO_ACEITO')}${est ? '<div style="font-size:12px;margin-top:2px;">' + est + '</div>' : ''}</td></tr>`; };
   const cab = `Fiado (${F.length}${F.length ? ' · ' + R(F.reduce((a, f) => a + Number(f.valor || 0), 0)) : ''})`
-    + (ab.length ? ` · <b style="color:var(--farol-fora);">⚠ ${ab.length} a decidir</b>` : F.length ? ' · <span style="color:var(--farol-ok);">✓ decidido</span>' : '')
+    + (ab.length ? ` · <b style="color:var(--farol-fora);">⚠ ${ab.length} a decidir</b>` : F.length ? ' · <span style="color:var(--farol-ok);">' + (F.every(f => caixaFiadoDec(f)) ? '✓ decidido' : '✓ nenhum fora da lista') + '</span>' : '')
     + (naoAc.length ? ` · <b style="color:var(--farol-fora);">a cobrar ${R(naoAc.reduce((a, f) => a + Number(f.valor || 0), 0))}</b>` : '');
   return `<details style="margin-top:6px;"${ab.length ? ' open' : ''}><summary style="cursor:pointer;">${cab}</summary>`
     + (F.length ? `<div style="font-size:12px;color:var(--tx-3);margin:4px 0;">⚠ = consumidor fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia): decida aceito ou não aceito. Não aceito fica como valor a cobrar.</div>
@@ -2478,6 +2478,7 @@ function caixaQuadroHtml(todos, vis) {
     const lote = cf.some(caixaFechouLote);
     const ab = abertosDe(u, d);
     const pend = todos.filter(x => x.u === u && x.dia === d && x.pend && caixaNaFrente(x.caixa)).length + caixaDescAbertos(u, d).length + caixaCancAbertos(u, d).length
+      + caixaFiadoAbertos(u, d).filter(f => caixaNaFrente(f.caixa || 'DELIVERY')).length   // 02/12 (dono 15:10): fiado fora da lista sem decisão
       + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaNaFrente(x.caixa)).length;
     const so = soltas(u, d);
     const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
