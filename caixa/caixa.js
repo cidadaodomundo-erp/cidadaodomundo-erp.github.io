@@ -185,7 +185,8 @@ function caixaFiadoQuadroHtml(u, dia, cx) {
   const partes = f => String(f.ref_venda || '').split(' · ');
   const mesaTx = f => f.mesa || f.comanda ? [f.mesa ? 'mesa ' + f.mesa : '', f.comanda ? 'comanda ' + f.comanda : ''].filter(Boolean).join(' · ') : (partes(f).filter(p => /^(mesa|comanda|pedido)/.test(p)).join(' · ') || 'venda');
   const usuTx = f => f.garcom || f.usuario || partes(f).filter(p => !/^(mesa|comanda|pedido|salão|sem nº)/.test(p)).pop() || 'não registrado';
-  const horaTx = f => /\d\d\/\d\d/.test(String(f.hora || '')) ? String(f.hora) : caixaDdm(dia) + ' ' + String(f.hora || '').slice(0, 5);
+  const horaTx = f => (/\d\d\/\d\d/.test(String(f.hora || '')) ? String(f.hora) : caixaDdm(dia) + ' ' + String(f.hora || '').slice(0, 5))
+    + (f.hora_real ? ' (real ' + String(f.hora_real).slice(0, 5) + ')' : '') + (f.hora_pago ? ' · paga ' + String(f.hora_pago).slice(-5) : '');
   const naoAc = F.filter(f => caixaFiadoDec(f) === 'NAO_ACEITO'), ab = F.filter(f => !caixaFiadoDec(f));
   const lin = f => { const m = caixaFiadoMarcado(f), d = caixaFiadoDec(f), id = trEscH(f.id_sale);
     const v = (CAIXA_VALID || []).filter(y => y.chave === 'fiado:' + f.id_sale).slice(-1)[0] || {};   // 02/12 (Financeiro 15:30): por quem e quando
@@ -195,7 +196,7 @@ function caixaFiadoQuadroHtml(u, dia, cx) {
     const bt = (rot, v, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;" onclick="caixaFiadoDecidir('${id}', ${v}, this)">${rot}</button>`;
     return `<tr${m && !d ? ' style="background:rgba(229,72,77,.06);"' : ''}><td>${trEscH(horaTx(f))}</td>
       <td>${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}${trEscH(f.cliente || 'sem nome')}</td><td>${trEscH(mesaTx(f))}</td><td>${trEscH(usuTx(f))}</td>
-      <td style="text-align:right;"><b>${R(f.valor)}</b></td>
+      <td style="text-align:right;"><b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? `<div style="font-size:11.5px;color:var(--tx-4);">cheio ${R(f.valor_cheio)}, desc. ${R(f.desconto)}</div>` : ''}</td>
       <td style="white-space:nowrap;">${bt('Aceito', true, d === 'ACEITO')} ${bt('Não aceito', false, d === 'NAO_ACEITO')}${est ? '<div style="font-size:12px;margin-top:2px;">' + est + '</div>' : ''}</td></tr>`; };
   const cab = `Fiado (${F.length}${F.length ? ' · ' + R(F.reduce((a, f) => a + Number(f.valor || 0), 0)) : ''})`
     + (ab.length ? ` · <b style="color:var(--farol-fora);">⚠ ${ab.length} a decidir</b>` : F.length ? ' · <span style="color:var(--farol-ok);">✓ decidido</span>' : '')
@@ -306,7 +307,7 @@ function caixaFormaTabelaHtml(x, V) {
   const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:5px;';
   const ln = V.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {}, partes = String(ref.ref_venda || ('venda ' + v.id_sale)).split(' · ');
     const e = val.get(ck(v)), id = 'cxFv_' + String(v.id_sale) + '_' + String(x.chave).replace(/[^A-Za-z0-9]/g, '');
-    return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}${caixaHorasSub(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
+    return `<tr class="cx-fv"><td>${trEscH(caixaHoraSaipos(v.id_sale) || String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}${caixaHorasSub(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
       <td>${trEscH(ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : String(v.canal || '').toLowerCase())}</td><td style="text-align:right;">${R(v.valor)}</td>
       <td style="white-space:normal;">${e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>'}</td>
       <td>${e || x.situacao === 'DECIDIDA' ? '' : fiadoF ? '<span style="font-size:12px;color:var(--tx-3);">decidir no quadro Fiado ↓</span>' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
@@ -353,7 +354,7 @@ function caixaFormaVendasHtml(u, dia, forma, cx) {
   if (!L.length) return '';
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const lin = L.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {};
-    return `<div style="font-size:12px;color:var(--tx-3);padding-left:10px;">${trEscH(ref.ref_venda || ('venda ' + v.id_sale))} · ${trEscH(String(v.hora_ref || ref.hora || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}${v.canal ? ' · ' + trEscH(String(v.canal).toLowerCase()) : ''} · ${R(v.valor)}${caixaFiadoEtiq(v.id_sale)}</div>`; }).join('');
+    return `<div style="font-size:12px;color:var(--tx-3);padding-left:10px;">${trEscH(ref.ref_venda || ('venda ' + v.id_sale))} · ${trEscH(caixaHoraSaipos(v.id_sale) || String(v.hora_ref || ref.hora || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}${v.canal ? ' · ' + trEscH(String(v.canal).toLowerCase()) : ''} · ${R(v.valor)}${caixaFiadoEtiq(v.id_sale)}</div>`; }).join('');
   // forma com muitas vendas (ex.: iFood online): a diferença não é de uma venda só — a lista fica recolhida
   return L.length <= 8 ? lin : `<details style="padding-left:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--tx-3);">${L.length} vendas nesta forma · ${R(L.reduce((a, v) => a + Number(v.valor || 0), 0))}</summary>${lin}</details>`;
 }
@@ -439,10 +440,15 @@ const caixaIdDaChave = (c) => (String(c || '').match(/^(?:dif|taxa|pdv|pix|quase
 // 30/11 (Financeiro, mesa 70 AV 27/11): a hora daqui é a de ABERTURA da venda; a do começo da linha é a do pagamento
 // 30/11/2026 [dono] (Financeiro 19:05): a venda do salão chega ao Saipos 6 h atrasada (o painel soma 6 h) — a tela mostra as duas horas
 // da abertura e a do pagamento, para a Hellen achar a venda no Saipos: "aberta 20:46 (no Saipos 14:46) · paga 23:30"
+// 02/12/2026 [dono] (15:35/15:37: "pra procurar a venda o ideal é o horário que ela aparece no Saipos"; Financeiro, livro
+// fechamento-hora-do-saipos): em TODA linha a hora mostrada é a do Saipos (hora_aberta_saipos); a real (+6 h Goomer) entre parênteses e o
+// pagamento no sub-texto. O casamento com a maquininha segue pela hora do pagamento: só a exibição muda.
+const caixaHoraSaipos = id => { const v = id && CAIXA_VREF[String(id)]; return v && v.hora_aberta_saipos ? String(v.hora_aberta_saipos).slice(0, 5) : ''; };
 function caixaHorasTxt(id) {
   const v = id && CAIXA_VREF[String(id)]; if (!v) return '';
   const h = t => String(t || '').slice(0, 5), a = h(v.hora_aberta || v.hora), sp = h(v.hora_aberta_saipos), pg = h(v.hora_paga);
-  return [a ? 'aberta ' + a + (sp && sp !== a ? ' (no Saipos ' + sp + ')' : '') : '', pg && pg !== a ? 'paga ' + pg : ''].filter(Boolean).join(' · ');
+  const base = sp || a;
+  return [base ? 'no Saipos ' + base + (sp && a && a !== sp ? ' (real ' + a + ')' : '') : '', pg && pg !== base ? 'paga ' + pg : ''].filter(Boolean).join(' · ');
 }
 function caixaHorasSub(id) { const t = caixaHorasTxt(id); return t ? `<div style="font-size:11.5px;color:var(--tx-4);">${trEscH(t)}</div>` : ''; }
 function caixaRefTxt(id) { const v = id && CAIXA_VREF[String(id)]; if (!v) return ''; return [v.ref_venda, caixaHorasTxt(id), v.caixa ? 'setor ' + (v.caixa === 'SALÃO' ? 'salão' : 'delivery') : ''].filter(Boolean).join(' · '); }
@@ -1078,7 +1084,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const trocaBaixa = t => !!valDe['troca:' + t.ref];
   const vr = (id) => (id && CAIXA_VREF[String(id)]) || {};
   const setorTx = (c) => c === 'SALÃO' ? 'salão' : c === 'DELIVERY' ? 'delivery' : '';
-  const bateuItens = (A, P) => A.map(x => { const r = vr(x.id_sale || x.referencia); return { hora: hhmm(x.hora) || String(r.hora || '').slice(0, 5), venda: r.ref_venda || rotVenda(x), setor: setorTx(r.caixa || x.caixa), saipos: limpa(x.detalhe), outro: x.par ? limpa(x.par.detalhe) + ' às ' + hhmm(x.par.hora) : '', valor: +x.valor || 0 }; })
+  const bateuItens = (A, P) => A.map(x => { const r = vr(x.id_sale || x.referencia); return { hora: String(r.hora_aberta_saipos || '').slice(0, 5) || hhmm(x.hora) || String(r.hora || '').slice(0, 5), venda: r.ref_venda || rotVenda(x), setor: setorTx(r.caixa || x.caixa), saipos: limpa(x.detalhe), outro: x.par ? limpa(x.par.detalhe) + ' às ' + hhmm(x.par.hora) : '', valor: +x.valor || 0 }; })
     .concat(P.map(x => { const r = vr(x.id_sale); return { hora: String(r.hora || x.entrega || '').slice(0, 5) || hhmm(x.hora), venda: r.ref_venda || 'PIX', setor: setorTx(r.caixa || x.caixa), saipos: String(x.tipo || 'PIX'), outro: 'PIX entrou no banco', valor: +x.valor || 0 }; }))
     .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
   if (calc) return { abertas: abertas.filter(x => grupoDe(x) !== 'auto'), trocas: trocas.filter(t => !trocaBaixa(t)), turnos,
@@ -2355,7 +2361,7 @@ function caixaHellenCampos(x) {
   const quem = (sp.match(/motoboy ([^·]+)/i) || [])[1];
   const pix = String(x.chave).startsWith('pix:');
   const espera = x.p === 3 || /aguardando|pode levar até/i.test(x.leitura || '');
-  return { bloco: espera ? 'aguardando' : pix ? 'pix' : 'semcobr', hora: x.hora, venda, quem: quem ? quem.trim() : '', forma: x.forma || '', maq: String(x.chave || '').startsWith('rede:') };
+  return { bloco: espera ? 'aguardando' : pix ? 'pix' : 'semcobr', hora: caixaHoraSaipos(caixaIdDaChave(x.chave)) || x.hora, venda,   // 02/12 (dono): hora do Saipos quem: quem ? quem.trim() : '', forma: x.forma || '', maq: String(x.chave || '').startsWith('rede:') };
 }
 const CAIXA_BLOCOS = [
   ['aberto', 'Falta fechar no Saipos', 'a frente de caixa não foi fechada: quem fecha aquele caixa fecha no Saipos (AV: salão · SB: Diego · Ahú: Edgar)'],
@@ -2864,6 +2870,7 @@ async function caixaTfpReler() {
 function caixaPendRow(p, idx, lote) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   CAIXA_PEND_IDX[idx] = p;
+  p = Object.assign({}, p, { hora: caixaHoraSaipos(caixaIdDaChave(p.chave)) || p.hora });   // 02/12 (dono): hora do Saipos
   const ops = caixaOpcoes(p);
   setTimeout(() => caixaOpcMudou(idx), 0);
   return `<div class="cx-pend" data-idx="${idx}" style="padding:8px 0;border-top:1px dashed var(--line);">
