@@ -909,6 +909,9 @@ function abrirModulo(id, aba) {
     : null;
   h += porSetor !== null ? porSetor : lista.length ? lista.map(cartao).join('')
     : `<div class="gh" style="text-transform:none; letter-spacing:0;">${semAbas ? 'Nenhuma tela neste módulo.' : ABA_ATUAL === 'lancar' ? 'Nada para lançar neste módulo.' : 'Nada para acompanhar neste módulo.'}</div>`;
+  if (id === 'pessoas' && visivel('phoje')) {
+    h += '<a class="card" href="guia-hellen.html"><span class="t">Guia da Hellen</span><span class="d">Sequência de telas e rotina semanal</span></a>';
+  }
   h += '</div>';
   casa.innerHTML = h;
   casa.onclick = (e) => {
