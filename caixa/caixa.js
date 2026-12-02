@@ -267,21 +267,26 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
     const v = (CAIXA_VALID || []).filter(y => y.chave === 'fiado:' + f.id_sale).slice(-1)[0] || {};   // 02/12 (Financeiro 15:30): por quem e quando
     const quem = String(v.quem || '').split('@')[0], qd = f.hellen_em || v.validado_em ? new Date(f.hellen_em || v.validado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
     const por = (quem ? ' por ' + trEscH(quem) : '') + (qd ? ' em ' + qd : '');
-    const est = d === 'ACEITO' ? `<span style="color:var(--farol-ok);">✓ aceito${por}</span>` : d === 'NAO_ACEITO' ? `<b style="color:var(--farol-fora);">não aceito${por} · a cobrar ${R(f.valor)}</b>` : '';
-    const bt = (rot, v, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;" onclick="caixaFiadoDecidir('${id}', ${v}, this)">${rot}</button>`;
+    // 02/12 (dono 16:20, #3356): no SALÃO três botões no lugar de Aceito / Não aceito; o delivery segue Aceito / Não aceito (a cobrar)
+    const sal = caixaFiadoSalao(f), dst = f.nao_autorizado_destino;
+    const est = d === 'ACEITO' ? `<span>${sal ? 'autorizado' : 'aceito'}${por}</span>`
+      : d === 'NAO_ACEITO' ? (sal && dst !== 'COBRAR' ? `<b>não autorizado${por} · ${dst === 'DESCONTA_10' ? 'desconta do 10%' : 'quebra de caixa (empresa)'}</b>` : `<b>não aceito${por} · a cobrar ${R(f.valor)}</b>`) : '';
+    const bt = (rot, v, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;margin:1px 0;" onclick="caixaFiadoDecidir('${id}', '${v}', this)">${rot}</button>`;
+    const bts = sal ? bt('Autorizo', 'A', d === 'ACEITO') + ' ' + bt('Não autorizo · desconta do 10%', 'D', d === 'NAO_ACEITO' && dst === 'DESCONTA_10') + ' ' + bt('Não autorizo · quebra de caixa (empresa)', 'Q', d === 'NAO_ACEITO' && dst === 'QUEBRA_EMPRESA')
+      : bt('Aceito', 'A', d === 'ACEITO') + ' ' + bt('Não aceito', 'C', d === 'NAO_ACEITO');
     return `<tr${m && !d ? ' style="background:rgba(229,72,77,.06);"' : ''}><td>${trEscH(horaTx(f))}</td>
       <td>${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}${trEscH(f.cliente || 'sem nome')}</td><td>${trEscH(mesaTx(f))}</td><td>${trEscH(usuTx(f))}</td>
       <td style="text-align:right;"><b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? `<div style="font-size:11.5px;color:var(--tx-4);">cheio ${R(f.valor_cheio)}, desc. ${R(f.desconto)}</div>` : ''}</td>
-      <td style="white-space:nowrap;">${bt('Aceito', true, d === 'ACEITO')} ${bt('Não aceito', false, d === 'NAO_ACEITO')}${est ? '<div style="font-size:12px;margin-top:2px;">' + est + '</div>' : ''}</td></tr>`; };
+      <td style="white-space:nowrap;">${est ? '<div style="font-size:12px;margin-bottom:2px;">' + est + '</div>' : ''}${bts}</td></tr>`; };
   const tabF = L => `<div style="overflow-x:auto;"><table><thead><tr><th>Hora no Saipos</th><th>Consumidor</th><th>Mesa / comanda</th><th>Lançou</th><th style="text-align:right;">Valor</th><th>Fiado</th></tr></thead><tbody>${L.map(lin).join('')}</tbody></table></div>`;
   const ref0Tx = ref0.length ? `<div style="font-size:12px;color:var(--tx-4);margin-top:4px;">${ref0.length} ${ref0.length === 1 ? 'refeição' : 'refeições'} de R$ 0 (funcionário/motoboy): nada a decidir</div>` : '';
   if (modo === 'resolvidas') { const D = F.filter(f => caixaFiadoDec(f));
     return `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">Fiado (${D.length})${naoAc.length ? ` · a cobrar ${R(naoAc.reduce((a, f) => a + Number(f.valor || 0), 0))}` : ''}</div>` + (D.length ? tabF(D) : '') + ref0Tx; }
   return caixaQuadro('2 · Fiado', `${ab.length} a decidir · ${R(ab.reduce((a, f) => a + Number(f.valor || 0), 0))}`, ab.length,
-    `<div style="font-size:12px;color:var(--tx-3);margin:4px 0;">⚠ = consumidor fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia). Em cada linha, aceito ou não aceito; não aceito fica como valor a cobrar.</div>` + tabF(ab), kq);
+    `<div style="font-size:12px;color:var(--tx-3);margin:4px 0;">⚠ = consumidor fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia). No salão: Autorizo, Não autorizo · desconta do 10% ou Não autorizo · quebra de caixa (empresa). No delivery: aceito ou não aceito (fica a cobrar).</div>` + tabF(ab), kq);
 }
 // a decisão do fiado explica a venda na forma "Fiado" do fechamento do Saipos (chave fechv:, SEM_EFEITO); todas explicadas → a forma fica explicada
-async function caixaFiadoExplicaFech(f, aceito) {
+async function caixaFiadoExplicaFech(f, aceito, tx0) {
   const dia = String(f.dia).slice(0, 10);
   const x = (CAIXA_FECHDIF || []).find(y => y.unidade === f.unidade && String(y.dia).slice(0, 10) === dia && /fiado/i.test(y.forma || '') && (!y.caixa || !f.caixa || y.caixa === f.caixa) && y.situacao !== 'DECIDIDA');
   if (!x) return;
@@ -289,7 +294,7 @@ async function caixaFiadoExplicaFech(f, aceito) {
   if (V && !V.some(v => String(v.id_sale) === String(f.id_sale))) return;
   const ref = (CAIXA_VREF[String(f.id_sale)] || {}).ref_venda || ('venda ' + f.id_sale);
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: 'fechv:' + x.chave + ':' + f.id_sale, p_bloco: 'fechamento', p_valor: Number(f.valor) || 0,
-    p_explicacao: aceito ? 'fiado aceito (quadro Fiado)' : 'fiado não aceito: valor a cobrar (quadro Fiado)', p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null,
+    p_explicacao: (tx0 || (aceito ? 'fiado aceito' : 'fiado não aceito: valor a cobrar')) + ' (quadro Fiado)', p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null,
     p_descricao: 'fechamento do Saipos · ' + x.forma + ' · ' + ref });
   if (!r.ok || !V) return;
   CAIXA_VALID = await consultarTudo('caixa_pendencia_validada?select=*&dia=gte.' + CAIXA_VALID_DESDE()).catch(() => CAIXA_VALID);
@@ -300,17 +305,21 @@ async function caixaFiadoExplicaFech(f, aceito) {
   if (rf.ok) { const novo = await consultarTudo('vw_caixa_fechamento_diferenca?select=*&dia=eq.' + dia + '&unidade=eq.' + encodeURIComponent(x.unidade)).catch(() => null);
     if (novo) CAIXA_FECHDIF = (CAIXA_FECHDIF || []).filter(y => !(y.unidade === x.unidade && String(y.dia).slice(0, 10) === dia)).concat(novo); }
 }
-async function caixaFiadoDecidir(idSale, aceito, bt) {
+// salão = setor SALÃO ou tem mesa/comanda (Financeiro 16:47: FIADO_NAO_ACEITO_DESCONTA / _SEM_DESCONTO no salão; delivery FIADO_NAO_ACEITO = a cobrar)
+const caixaFiadoSalao = f => f.caixa ? f.caixa === 'SALÃO' : !!(f.mesa || f.comanda);
+async function caixaFiadoDecidir(idSale, a, bt) {
   const f = (CAIXA_FIADO || []).find(y => String(y.id_sale) === String(idSale)); if (!f) return;
-  if (caixaFiadoDec(f) === (aceito ? 'ACEITO' : 'NAO_ACEITO')) return;   // já é essa: o outro botão troca
+  const aceito = a === 'A', destino = a === 'D' ? 'DESCONTA_10' : a === 'Q' ? 'QUEBRA_EMPRESA' : a === 'C' ? 'COBRAR' : null;
+  if (caixaFiadoDec(f) === (aceito ? 'ACEITO' : 'NAO_ACEITO') && (aceito || f.nao_autorizado_destino === destino)) return;   // já é essa
+  const dec = aceito ? 'FIADO_ACEITO' : a === 'D' ? 'FIADO_NAO_ACEITO_DESCONTA' : a === 'Q' ? 'FIADO_NAO_ACEITO_SEM_DESCONTO' : 'FIADO_NAO_ACEITO';
+  const tx = aceito ? 'fiado aceito' : a === 'D' ? 'fiado não autorizado: desconta do 10%' : a === 'Q' ? 'fiado não autorizado: quebra de caixa (empresa)' : 'fiado não aceito: valor a cobrar';
   bt.disabled = true; const t0 = bt.textContent; bt.textContent = 'gravando…';
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: f.unidade, p_dia: String(f.dia).slice(0, 10), p_chave: 'fiado:' + idSale, p_bloco: 'fechamento',
-    p_valor: Number(f.valor) || 0, p_explicacao: aceito ? 'fiado aceito' : 'fiado não aceito: valor a cobrar', p_decisao: aceito ? 'FIADO_ACEITO' : 'FIADO_NAO_ACEITO',
-    p_caixa: f.caixa || null, p_responsavel: null, p_descricao: null });
-  if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaFiadoDecidir(idSale, aceito, bt)); }
-  f.hellen_decisao = aceito ? 'ACEITO' : 'NAO_ACEITO';
-  await caixaFiadoExplicaFech(f, aceito);
-  avisoAcao('ok', aceito ? `✓ Fiado aceito às ${avisoHora()}.` : `✓ Não aceito: R$ ${fmt(Number(f.valor || 0))} fica a cobrar (${avisoHora()}).`);
+    p_valor: Number(f.valor) || 0, p_explicacao: tx, p_decisao: dec, p_caixa: f.caixa || null, p_responsavel: null, p_descricao: null });
+  if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaFiadoDecidir(idSale, a, bt)); }
+  f.hellen_decisao = aceito ? 'ACEITO' : 'NAO_ACEITO'; f.nao_autorizado_destino = destino; f.hellen_em = new Date().toISOString();
+  await caixaFiadoExplicaFech(f, aceito, tx);
+  avisoAcao('ok', `✓ ${tx.charAt(0).toUpperCase() + tx.slice(1)}${a === 'C' ? ' (R$ ' + fmt(Number(f.valor || 0)) + ')' : ''} · ${avisoHora()}.`);
   await caixaRecarregarValidadas();
 }
 // 26/11/2026 [dono] (Boletim 16:09: "o que são essa diferenças? porque elas não apareceram pra Hellen justificar no painel";
@@ -2888,13 +2897,14 @@ function caixaOpcMudou(idx, el) {
   const op = caixaPendEl(el, idx, 'cxOp_'), de = caixaPendEl(el, idx, 'cxDe_'), tx = caixaPendEl(el, idx, 'cxEx_'); if (!op || !de || !tx) return;
   const [rot, d0] = caixaOpcoes(P)[Number(op.value)] || [];
   const dec = caixaDecDaOpcao(P, d0);
-  const lista = dec === '*' ? CX_DEC_TODAS : dec === '#SALAO' ? CX_DECISOES.filter(([v]) => /FALTA_SALAO/.test(v)) : null;
+  const tres = caixaPend3(P);   // 02/12: no salão a decisão é pelos três botões; a lista só diz o que aconteceu
+  const lista = tres ? null : dec === '*' ? CX_DEC_TODAS : dec === '#SALAO' ? CX_DECISOES.filter(([v]) => /FALTA_SALAO/.test(v)) : null;
   de.innerHTML = lista ? lista.map(([v, t]) => `<option value="${v}">${t}</option>`).join('') : '';
   de.style.display = lista ? '' : 'none';
-  const precisa = dec === '*' || dec === '#SALAO' || /^FALTA/.test(dec || '');
+  const precisa = !tres && (dec === '*' || dec === '#SALAO' || /^FALTA/.test(dec || ''));
   tx.placeholder = precisa ? 'o que aconteceu (obrigatório)' : 'detalhe (opcional)';
   const info = caixaPendEl(el, idx, 'cxDi_');
-  if (info) info.textContent = lista ? '' : (CX_DEC_TODAS.find(([v]) => v === dec) || [, ''])[1];
+  if (info) info.textContent = tres || lista ? '' : (CX_DEC_TODAS.find(([v]) => v === dec) || [, ''])[1];
 }
 let CAIXA_PEND_IDX = {};
 // 26/11/2026 [conserto] (dono 14:34: "o Explicar não está funcionando pra Hellen"): a diferença no fechamento do Saipos (dinheiro) não é
@@ -2967,7 +2977,8 @@ function caixaPendRow(p, idx, lote) {
         <select id="cxDe_${idx}" ${lote ? 'disabled' : ''} style="display:none;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></select>
         <span id="cxDi_${idx}" style="font-size:12px;color:var(--tx-4);"></span>
         <input id="cxEx_${idx}" placeholder="detalhe (opcional)" ${lote ? 'disabled' : ''} style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
-        ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : `<button class="preset-btn active" onclick="caixaDecidir(${idx}, this)">Gravar</button>`}</div></div></div>`;
+        ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : caixaPend3(p) ? caixaPend3Bts(idx)
+          : `<button class="preset-btn active" onclick="caixaDecidir(${idx}, this)">Gravar</button>`}</div></div></div>`;
 }
 function caixaBateuTabela(it) {
   if (!it || !it.length) return '';
@@ -3107,20 +3118,27 @@ const caixaMesmoNome = (a, b) => { const n = (t) => String(t || '').normalize('N
   return !!(a && b) && (n(a) === n(b) || n(a).startsWith(n(b)) || n(b).startsWith(n(a))); };
 // os blocos que o banco aceita (Financeiro 20:15): dinheiro, maquininha, pix_chave, online, desconto
 const caixaBlocoBanco = (b) => ({ cofre: 'dinheiro', difsaipos: 'dinheiro', semcobr: 'maquininha', troca: 'maquininha', pix: 'maquininha' }[b] || b);
-async function caixaDecidir(i, bt) {
+// 02/12 (dono 16:20, #3356; Financeiro 16:47): pendência de cartão do SALÃO (venda, diferença, 10%) decide-se por três botões —
+// Autorizo = SEM_EFEITO · Não autorizo · desconta do 10% = FALTA_SALAO_DESCONTA · Não autorizo · quebra de caixa (empresa) = FALTA_SALAO_NAO_DESCONTA.
+// O motivo da lista continua dizendo o que aconteceu (o RH lê o do 10%). Maquininha sem venda (sobra) e delivery seguem como estavam.
+const CX_TRES = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · desconta do 10%', 'FALTA_SALAO_DESCONTA'], ['Não autorizo · quebra de caixa (empresa)', 'FALTA_SALAO_NAO_DESCONTA']];
+const caixaPend3 = p => p.caixa === 'SALÃO' && !p.quem && !String(p.chave || '').startsWith('rede:') && p.bloco !== 'difsaipos';
+const caixaPend3Bts = idx => CX_TRES.map(([rot], j) => `<button class="preset-btn${j ? '' : ' active'}" style="margin:1px 0;" onclick="caixaDecidir('${idx}', this, ${j})">${rot}</button>`).join(' ');
+async function caixaDecidir(i, bt, tres) {
   const x = CAIXA_HELLEN_CALC && CAIXA_HELLEN_CALC.itens[i]; if (!x || !x.pend) return;
   const P = (CAIXA_PEND_IDX || {})[i] || {};
   const opI = Number((caixaPendEl(bt, i, 'cxOp_') || {}).value || 0), [rot, d0] = caixaOpcoes(P)[opI] || ['Outro', '*'];
   const d1 = caixaDecDaOpcao(P, d0);
-  const de = d1 === '*' || d1 === '#SALAO' ? (caixaPendEl(bt, i, 'cxDe_') || {}).value : d1;
+  const T3 = tres != null ? CX_TRES[tres] : null;
+  const de = T3 ? T3[1] : d1 === '*' || d1 === '#SALAO' ? (caixaPendEl(bt, i, 'cxDe_') || {}).value : d1;
   const tx = ((caixaPendEl(bt, i, 'cxEx_') || {}).value || '').trim();
-  const precisa = d1 === '*' || d1 === '#SALAO' || /^FALTA/.test(de || '');
+  const precisa = !T3 && (d1 === '*' || d1 === '#SALAO' || /^FALTA/.test(de || ''));
   if (precisa && tx.length < 3) return avisoAcao('atencao', '! Escreva o que aconteceu (obrigatório nesta opção).');
-  const ex = tx ? rot + ' — ' + tx : rot;
-  bt.disabled = true; bt.textContent = 'gravando…';
+  const ex = (T3 ? rot + ' · ' + T3[0] : rot) + (tx ? ' — ' + tx : '');
+  bt.disabled = true; const t0 = bt.textContent; bt.textContent = 'gravando…';
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.u, p_dia: x.dia, p_chave: x.pend.chave, p_bloco: caixaBlocoBanco(x.pend.bloco), p_valor: Number(x.valor) || 0,
     p_explicacao: ex, p_decisao: de, p_caixa: x.caixa || null, p_responsavel: null, p_descricao: [x.hora, x.venda, x.forma].filter(Boolean).join(' · ') });
-  if (!r.ok) { bt.disabled = false; bt.textContent = 'Gravar'; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaDecidir(i, bt)); }
+  if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaDecidir(i, bt, tres)); }
   avisoAcao('ok', `✓ Gravado às ${avisoHora()}.`);
   await caixaRecarregarValidadas(); CAIXA_HELLEN_CALC = null; renderModuloCaixa();
 }
