@@ -678,7 +678,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     if (i < 0) return;
     const r = restoR.splice(i, 1)[0];
     s._explicado = true;
-    pend.push({ forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'par:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: 0,
+    pend.push({ parMaq: [s, r], forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'par:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: 0,
       p: 3, cor: '#9aa4af', hora: hhmm(s.hora), saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' às ' + hhmm(r.hora), valor: +s.valor,
       leitura: 'mesmo valor dos dois lados, horários mais de 3 h distantes — provavelmente a mesma venda',
       acao: 'nada a fazer se a hora explicar (madrugada, comanda fechada depois)' });
@@ -749,7 +749,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const r = restoR.splice(cands[0].i, 1)[0];
     s._explicado = true;
     const dv = Math.round((+s.valor - +r.valor) * 100) / 100;
-    pend.push({ forma: fs, caixa: s.caixa || r.caixa || null, chave: 'dif:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: dv, p: 1, cor: 'var(--farol-fora)', hora: hhmm(s.hora),
+    pend.push({ parMaq: [s, r], forma: fs, caixa: s.caixa || r.caixa || null, chave: 'dif:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: dv, p: 1, cor: 'var(--farol-fora)', hora: hhmm(s.hora),
       saipos: limpa(s.detalhe) + ' ' + reaisCc(s.valor) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' ' + reaisCc(r.valor) + ' às ' + hhmm(r.hora), valor: dv,
       leitura: 'mesma forma, mesmo caixa, ' + distMin(s, r) + ' min de distância: provavelmente a mesma venda com valor diferente',
       acao: dv > 0 ? 'faltam ' + reaisCc(dv) + ': o resto foi pago de outro jeito (dinheiro, PIX, outro cartão)? ou o valor registrado está errado?' : 'passou ' + reaisCc(-dv) + ' a mais na máquina: valor digitado errado na maquininha? gorjeta?' });
@@ -1033,15 +1033,16 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     saipos.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaDe(x)); l.saipos += +x.valor; l.nS++; if (ehPendente(x.detalhe)) l.ordem = 4; });
     const formasS = new Set(saipos.filter(doDia).filter(x => noCxItem(x, cx)).map(formaDe));
     const linhaMaq = f => { const pr = formaPadrao(f), g = CAIXA_GENERICA[caixaModalidade(pr)]; return !formasS.has(pr) && g && formasS.has(g) ? g : pr; };
-    rede.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(linhaMaq(x.detalhe)); l.real += +x.valor; l.nR++; });
-    // venda genérica casada com uma bandeira que tem linha antiga própria no setor: o valor cruza de linha, e a nota fecha a conta
+    // o que casou com uma venda soma na linha dessa venda (antiga com bandeira ou genérica); o que ficou sem venda vai para a linha
+    // antiga da bandeira quando ela existe no setor e, senão, para a genérica — assim a troca de formas não cria diferenças opostas
     const paresCx = casados.filter(s => s.par).map(s => [s, s.par, +s.par.valor]).concat(arredond.map(q => [q.s, q.r, +q.r.valor]), conferir.map(q => [q.s, q.r, +q.r.valor]),
+      pend.filter(x => x.parMaq).map(x => [x.parMaq[0], x.parMaq[1], +x.parMaq[1].valor]),
       ...compostos.map(c => c.itens.map(it => c.alvo.origem === 'REDE' ? [it, c.alvo, +it.valor] : [c.alvo, it, +it.valor])));
-    paresCx.filter(([s, m]) => doDia(s) && doDia(m) && noCxItem(s, cx) && noCxItem(m, cx) && !roboT(s)).forEach(([s, m, v]) => {
-      const ls = formaDe(s), lm = linhaMaq(m.detalhe);
-      if (ls === lm || !formaCasa(s.detalhe, m.detalhe)) return;
-      L(ls).notas.push({ texto: `${rotVenda(s)} ${reaisCc(v)}: passou na maquininha como ${formaPadrao(m.detalhe)} e está somado na linha ${lm}`, contrib: v });
-      L(lm).notas.push({ texto: `inclui ${reaisCc(v)} de ${rotVenda(s)}, registrada no Saipos como ${ls}`, contrib: -v });
+    rede.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => {
+      let resto = +x.valor, ultima = null;
+      paresCx.filter(([s, m]) => m === x && doDia(s) && noCxItem(s, cx) && !roboT(s) && formaCasa(s.detalhe, m.detalhe)).forEach(([s, , v]) => {
+        const q = Math.min(v, resto); if (q <= 0) return; ultima = L(formaDe(s)); ultima.real += q; ultima.nR++; resto = Math.round((resto - q) * 100) / 100; });
+      if (resto >= 0.005) { const l = ultima && resto <= 0.05 ? ultima : L(linhaMaq(x.detalhe)); l.real += resto; if (!ultima) l.nR++; }
     });
     // PIX x banco
     pix.filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaPadrao(x.tipo)); l.ordem = 2; l.pix = true; l.saipos += +x.valor; l.nS++; if (x.recebido) { l.real += +x.valor; l.nR++; } });
