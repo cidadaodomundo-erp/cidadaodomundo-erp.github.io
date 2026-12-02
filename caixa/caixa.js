@@ -233,8 +233,8 @@ function caixaQDHtml(t, u, dia, modo) {
   if (modo === 'resolvidas') return `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">${Q.tit.replace(/^\d · /, '')} (${rows.length})</div>` + tab;
   return caixaQuadro(Q.tit, `${A.length} a decidir · ${R(A.reduce((a, x) => a + Number(Q.val(x) || 0), 0))}`, A.length, tab, kq);
 }
-// salão = tem mesa/comanda ou canal SALÃO (o campo caixa vem SALÃO até no delivery)
-const caixaQDSalao = x => !!(x.mesa || x.comanda) || /SAL/i.test(String(x.canal || ''));
+// salão = o CAIXA onde a venda foi registrada (Financeiro 17:02, caixa_setor()); mesa/comanda/canal só quando o caixa vier vazio
+const caixaQDSalao = x => x.caixa ? x.caixa === 'SALÃO' : !!(x.mesa || x.comanda) || /SAL|BALC/i.test(String(x.canal || ''));
 const caixaQDDecTxt = (x, Q) => x.hellen_decisao === 'AUTORIZADO' ? 'autorizado'
   : x.hellen_decisao ? `não autorizado · ${'R$ ' + fmt(Math.abs(Number(x.valor_nao_autorizado || Q.val(x) || 0)))}${x.nao_autorizado_destino === 'DESCONTA_10' ? ' · desconta do 10%' : x.nao_autorizado_destino === 'QUEBRA_EMPRESA' ? ' · quebra de caixa (empresa)' : ''}` : '';
 async function caixaQDDecidir(t, chave, a, bt) {
