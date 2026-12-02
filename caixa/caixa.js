@@ -71,11 +71,14 @@ function caixaModalidade(f) {
   return '';
 }
 function caixaEhGenerica(f) { const p = formaPadrao(f); return p === 'Crédito' || p === 'Débito' || p === 'Vouchers' || p === 'PIX'; }   // "PIX" (SB) casa com qualquer PIX
+// 02/12/2026 [dono] (14:12, AV 01/12 mesa 100: "independente da bandeira, vc deveria ter cruzado"): casa pela MODALIDADE
+// (vale com vale, crédito com crédito, débito com débito) — a mesma régua forma_casa() do banco; a mesma bandeira só desempata
 function formaCasa(a, b) {
   const x = formaPadrao(a), y = formaPadrao(b);
   if (x === y) return true;
-  return (caixaEhGenerica(x) || caixaEhGenerica(y)) && !!caixaModalidade(x) && caixaModalidade(x) === caixaModalidade(y);
+  return !!caixaModalidade(x) && caixaModalidade(x) === caixaModalidade(y);
 }
+const formaPeso = (a, b) => formaPadrao(a) === formaPadrao(b) ? 0 : formaCasa(a, b) ? 5 : 15;   // desempate: mesma bandeira antes
 // TROCO DE ABERTURA (21/10/2026, erro provado com as contagens da Arissa): a gaveta abre com o
 // troco que ficou na contagem anterior. Conta certa: enviado = abriu + vendido − ficou, ou seja,
 // a venda que chegou = contado (enviado + ficou) − abriu. Sem isso 10, 11 e 12/10 da AV davam
@@ -363,7 +366,7 @@ async function caixaTransitoReceber(id, valor, bt) {
   renderModuloCaixa();
 }
 // id_sale da chave da pendência (dif:/pdv:/pix:/quase:/troca:/divid: o 1º) e a linha de detalhe da venda
-const caixaIdDaChave = (c) => (String(c || '').match(/^(?:dif|pdv|pix|quase|troca|divid):(\d+)/) || [])[1] || null;
+const caixaIdDaChave = (c) => (String(c || '').match(/^(?:dif|taxa|pdv|pix|quase|troca|divid):(\d+)/) || [])[1] || null;
 // 30/11 (Financeiro, mesa 70 AV 27/11): a hora daqui é a de ABERTURA da venda; a do começo da linha é a do pagamento
 // 30/11/2026 [dono] (Financeiro 19:05): a venda do salão chega ao Saipos 6 h atrasada (o painel soma 6 h) — a tela mostra as duas horas
 // da abertura e a do pagamento, para a Hellen achar a venda no Saipos: "aberta 20:46 (no Saipos 14:46) · paga 23:30"
@@ -510,9 +513,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const dt = Math.abs(r.t - s.t);
     if (dt > 180) return;                              // tolerância: 3 h
     if (s.entrega && s.tPago !== null && s.tPago <= s.t && r.t < s.tPago - 5) return;   // cobrou antes de o pedido existir
-    const mesma = formaCasa(r.detalhe, s.detalhe);
     // mesmo valor em dois caixas: prefere a maquininha do caixa da venda (SD = salao — dono, 10/09/2026)
-    pares.push({ s, r, d: dt + (r.caixa && s.caixa && r.caixa !== s.caixa ? 60 : 0), ordem: dt + (mesma ? 0 : 15) + (r.caixa && s.caixa && r.caixa !== s.caixa ? 60 : 0) });
+    pares.push({ s, r, d: dt + (r.caixa && s.caixa && r.caixa !== s.caixa ? 60 : 0), ordem: dt + formaPeso(r.detalhe, s.detalhe) + (r.caixa && s.caixa && r.caixa !== s.caixa ? 60 : 0) });
   }));
   pares.sort((a, b) => a.ordem - b.ordem);
   pares.forEach(({ s, r, d }) => { if (s.par || r.usado) return; r.usado = true; r.parDe = s; s.par = r; s.dist = d; });
@@ -748,10 +750,31 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // venda com valor diferente (dono, 10/09/2026 noite: "tratar a diferenca por bandeira na
   // linha da venda"). Vira UMA linha com a diferenca, em vez de duas soltas que nao se explicam.
   const distMin = (a, b) => Math.abs(min(a.hora) - min(b.hora));
+  // 02/12/2026 [dono] (14:12, AV 01/12 mesa 100: Ticket 42,90 no Saipos × Pluxee 39,00 na maquininha): TAXA DE SERVIÇO — venda =
+  // passada + 10% (±R$ 0,02), mesma modalidade, janela do salão (até 3 h antes / 15 min depois) ou 30 min, ÚNICA dos dois lados:
+  // vira UM item com a diferença (mesma chave do banco, tipo taxa_servico). Vem antes do "mesma forma, valor diferente".
+  {
+    const taxaOk = (s, r) => formaCasa(r.detalhe, s.detalhe) && Math.abs(+s.valor - Math.round(+r.valor * 110) / 100) <= 0.0201 &&
+      (s.caixa === 'SALÃO' ? (r.t >= s.t - 180 && r.t <= s.t + 15) : Math.abs(r.t - s.t) <= 30);
+    const sLivres = semParS.filter(s => !s._explicado && !semForma(s));
+    sLivres.forEach(s => {
+      const cs = restoR.filter(r => taxaOk(s, r));
+      if (cs.length !== 1) return;
+      const r = cs[0];
+      if (sLivres.filter(s2 => !s2._explicado && taxaOk(s2, r)).length !== 1) return;
+      restoR.splice(restoR.indexOf(r), 1);
+      s._explicado = true;
+      const dv = Math.round((+s.valor - +r.valor) * 100) / 100;
+      pend.push({ parMaq: [s, r], forma: formaPadrao(s.detalhe), caixa: s.caixa || r.caixa || null, chave: 'taxa:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: dv, p: 1, cor: 'var(--farol-fora)', hora: hhmm(s.hora),
+        saipos: limpa(s.detalhe) + ' ' + reaisCc(s.valor) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' ' + reaisCc(r.valor) + ' às ' + hhmm(r.hora), valor: dv,
+        leitura: 'passou ' + reaisCc(r.valor) + ', registrado ' + reaisCc(s.valor) + ': ' + reaisCc(dv) + ' de 10% a explicar',
+        acao: 'a taxa de serviço foi paga em outra forma (dinheiro, PIX) ou não foi cobrada?' });
+    });
+  }
   semParS.filter(s => !s._explicado && !semForma(s)).forEach(s => {
     const fs = formaPadrao(s.detalhe);
     const cands = restoR.map((r, i) => ({ r, i })).filter(({ r }) => formaCasa(r.detalhe, s.detalhe) && (!s.caixa || !r.caixa || s.caixa === r.caixa) && distMin(s, r) <= 15)
-      .sort((a, b) => distMin(s, a.r) - distMin(s, b.r));
+      .sort((a, b) => distMin(s, a.r) + formaPeso(a.r.detalhe, s.detalhe) - distMin(s, b.r) - formaPeso(b.r.detalhe, s.detalhe));
     if (!cands.length) return;
     const r = restoR.splice(cands[0].i, 1)[0];
     s._explicado = true;
