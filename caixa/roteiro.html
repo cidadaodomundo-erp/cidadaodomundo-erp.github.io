@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<title>Roteiro do fechamento de caixa · Cidadão do Mundo</title>
+<meta name="theme-color" content="#111110">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261107t">
+<style>
+  .rot { max-width:900px; margin:0 auto; }
+  .rot ol { padding-left:22px; } .rot li { margin-bottom:8px; line-height:1.5; }
+  .rot table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  .rot th, .rot td { text-align:left; vertical-align:top; padding:8px 10px; border:1px solid var(--line); line-height:1.45; }
+  .rot th { background:var(--surface-2); color:var(--tx-3); font-size:11px; text-transform:uppercase; }
+  .rot td:first-child { width:38%; }
+  .regra { background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:10px 14px; line-height:1.5; }
+  @media print { .semimp { display:none; } }
+</style>
+</head>
+<body>
+<div class="main-content"><div class="wrap rot">
+  <div class="semimp" style="display:flex; gap:8px; justify-content:space-between; margin-bottom:12px;">
+    <a class="preset-btn" style="text-decoration:none;" href="index.html">← Fechamento de Caixas</a>
+    <button type="button" class="preset-btn" onclick="print()">🖨️ Imprimir</button>
+  </div>
+  <h1>Roteiro do fechamento de caixa</h1>
+  <p class="regra"><b>Regras da casa:</b> o dinheiro se conta <b>só no painel</b>. No Saipos a loja só clica <b>Fechar</b>, sem digitar nada (fechamento cego). O robô faz o resto: troca forma errada no Saipos, lança o "Em caixa" de cada forma e ajusta o online.</p>
+
+  <div class="section-label">Formas novas, desde 02/12</div>
+  <p class="regra">No salão e no balcão, o cartão e o vale agora se lançam sem bandeira: <b>Crédito</b>, <b>Débito</b> e <b>Vouchers</b>. O PIX segue como <b>Pix CNPJ</b> e <b>Pix QRCode Rede</b> (no São Braz, <b>PIX</b>). A bandeira vem da maquininha: <b>você não precisa mais trocar bandeira</b>. Por alguns dias as formas antigas e as novas aparecem juntas. Só é forma errada quando muda o tipo (por exemplo, Crédito no Saipos e Débito na maquininha). <b>Voucher iFood</b> é do online e não mudou.</p>
+
+  <div class="section-label">O que fazer, nesta ordem</div>
+  <ol>
+    <li>Abra o painel → <b>Fechamento de Caixas</b>. No alto, escolha a loja (ou todas). Se quiser, filtre <b>Ver: Todos / Salão / Delivery</b>.</li>
+    <li>No quadro <b>Caixas</b>, o mais antigo vem em cima. Clique no <b>dia</b> para abrir a <b>Conferência do caixa</b>.</li>
+    <li>Se aparecer <b>✗ aberto no Saipos</b>, peça a quem fecha aquele caixa para clicar <b>Fechar</b> no Saipos. Depois clique <b>Feito, atualizar</b>.</li>
+    <li><b>Conte o dinheiro.</b> Em cada setor (<b>Salão</b> e <b>Delivery</b>), digite o <b>Envelope contado</b> e clique <b>Gravar</b>. O cofre se conta em <b>Contagem do dinheiro</b>, no fim da tela: por cédula (<b>Gravar contagem do cofre</b>) ou <b>digitar só o total</b>.</li>
+    <li>Leia a linha <b>Diferença</b>: <b>bateu</b>, <b>faltou R$ …</b> ou <b>sobrou R$ …</b>.</li>
+    <li>Veja <b>Pendentes</b>. Em cada uma, clique <b>Explicar</b>, escolha o motivo na lista, escreva o que aconteceu quando pedir e clique <b>Gravar</b>. O que já bateu fica em <b>Resolvidos</b>: ali não precisa mexer.</li>
+    <li>Quando não sobrar pendência, clique <b>↻ Atualizar este dia</b>. O painel relê o Saipos em 1 a 2 minutos e manda o robô lançar.</li>
+    <li>Confira o recado ao lado do botão: <b>relendo o Saipos</b> → espere · <b>enviado ao robô</b> → espere · <b>✓ Atualizado às hh:mm</b> → pronto · <b>o robô não lançou</b> → clique de novo. Se repetir, use <b>✉ Avisar o Neto</b>.</li>
+  </ol>
+
+  <div class="section-label">O que cada coluna e linha quer dizer</div>
+<div style="overflow-x:auto;"><table><thead><tr><th>Na tela</th><th>Quer dizer</th></tr></thead><tbody>
+<tr><td><b>Situação</b> (quadro Caixas)</td><td><b>✓ fechado</b> = nada a fazer · <b>⚠ a explicar</b> = há pendências · <b>falta contar o envelope</b> · <b>✗ aberto no Saipos</b></td></tr>
+<tr><td><b>Dinheiro contado</b></td><td>O que você contou. Embaixo aparece <b>faltou</b> ou <b>sobrou</b>.</td></tr>
+<tr><td><b>Gaveta = abertura do Saipos</b></td><td>O troco que ficou na gaveta. O robô lê do Saipos no dia seguinte. <b>sem troco</b> = R$ 0.</td></tr>
+<tr><td><b>Total contado (envelope + gaveta)</b></td><td>O dinheiro do setor no dia.</td></tr>
+<tr><td><b>Esperado no Saipos</b></td><td>Abertura + dinheiro do dia <b>menos as retiradas</b> (o que se pagou com a gaveta).</td></tr>
+<tr><td><b>Saipos: saldo do fechamento</b></td><td>Como o painel explica cada forma do fechamento do Saipos: maquininha, dinheiro, aguardando e a justificar.</td></tr>
+<tr><td><b>No Saipos / Na maquininha / banco</b></td><td>O que foi registrado × o que passou de verdade.</td></tr>
+</tbody></table></div>
+
+  <div class="section-label">Apareceu o aviso → o que fazer</div>
+<div style="overflow-x:auto;"><table><thead><tr><th>Aviso na tela</th><th>O que fazer</th></tr></thead><tbody>
+<tr><td><b>não achamos na maquininha</b> (venda sem maquininha)</td><td><b>Explicar</b> → <i>Pago em outra forma</i>, <i>Valor digitado diferente na maquininha</i>, <i>Venda lançada em dobro</i>, <i>Cortesia</i> ou <i>Não foi pago: decidir desconto</i>.</td></tr>
+<tr><td><b>não achamos a venda no Saipos</b> (maquininha sem venda)</td><td><b>Explicar</b> → <i>Taxa ou item cobrado na entrega sem lançar</i>, <i>Gorjeta</i>, <i>Venda de outro dia ou outra loja</i> ou <i>Cobrança repetida, devolvida ao cliente</i>.</td></tr>
+<tr><td><b>venda ficou Pendente no Saipos</b></td><td>Escolha como foi paga: o robô troca no Saipos. Se não foi paga, marque que não foi paga.</td></tr>
+<tr><td><b>forma errada no Saipos</b></td><td>Escolha a forma certa → <b>Trocar no Saipos (robô)</b>. Acompanhe: <b>⏳ pedido ao robô</b> → <b>✓ o robô trocou</b>.</td></tr>
+<tr><td><b>o robô troca no Saipos</b> / <b>Bandeira trocada</b></td><td>Nada. É do robô.</td></tr>
+<tr><td><b>forma do online errada</b></td><td>Escolha a forma certa. O robô troca no Saipos.</td></tr>
+<tr><td><b>vale em espera</b> / <b>vale aguardando a Rede</b></td><td>Nada. O vale pode levar até 5 dias. No 6º dia, se não aparecer, vira pendência.</td></tr>
+<tr><td><b>PIX não entrou no banco</b></td><td><b>Resolver</b> → confirme com o motoboy (delivery) ou com o caixa. Até 5 dias é normal (fim de semana e feriado empurram).</td></tr>
+<tr><td><b>✓ entrou no banco</b> / <b>✓ casado com vendas</b></td><td>Nada. Já resolvido (o Pix caiu no banco, ou a passada da maquininha explicou o "Pagamento não cadastrado").</td></tr>
+<tr><td><b>faltou R$ …</b> / <b>o dinheiro saiu para pagar algo? explicar</b></td><td><b>Confirmar</b> e escolha: <i>Sobra → receita</i>, <i>Falta Delivery - descontar motoboy</i>, <i>Falta do salão → descontar dos 10%</i> ou <i>Falta do salão → não descontar</i>. Até R$ 1 o painel absorve.</td></tr>
+<tr><td><b>retirada maior que o dinheiro do dia</b></td><td>Veja se a retirada foi lançada em dobro ou em outro dia.</td></tr>
+<tr><td><b>a justificar</b> (forma do fechamento)</td><td><b>Justificar</b> → escolha o efeito, escreva o que aconteceu → <b>Gravar</b>.</td></tr>
+<tr><td><b>⚠ fiado não autorizado</b></td><td>Só quem tem fiado autorizado compra fiado. Confira com a loja.</td></tr>
+<tr><td><b>Envio do São Braz … chegou na Água Verde?</b></td><td>Se não chegou, clique <b>Não chegou</b>.</td></tr>
+<tr><td><b>Ben</b> no fechamento</td><td>Não aceitamos mais. Trate como venda sem maquininha e explique.</td></tr>
+</tbody></table></div>
+</div></div>
+</body>
+</html>

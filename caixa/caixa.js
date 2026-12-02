@@ -48,22 +48,29 @@ function formaPadrao(t) {
   if (/^pendente|nao cadastrado/.test(low)) return 'Pendente';
   if (/^credito$/.test(low)) return 'Crédito';
   if (/^debito$/.test(low)) return 'Débito';
-  if (/^voucher$/.test(low)) return 'Voucher';
+  if (/^vouchers?$/.test(low)) return 'Vouchers';   // o dono renomeou no plural; "Voucher iFood" (online) é outra forma
   if (/^pix$/.test(low)) return 'PIX';
   return s0;
 }
 // 02/12/2026 [dono] (12:47, formas novas do Saipos SEM bandeira: Crédito, Débito, PIX, Voucher; antigas e novas convivem): o casamento
 // venda × maquininha é pela MODALIDADE quando um dos lados é genérico (mesma régua forma_casa() do banco)
-const CAIXA_GENERICA = { C: 'Crédito', D: 'Débito', V: 'Voucher' };
+// 02/12/2026 [conserto] (Organizador 12:58): o prazo do vale é UM só em toda a tela — a regra do dono de 26/11 16:17, a mesma da
+// vw_caixa_fechamento_diferenca: espera a Rede até 5 dias; no 6º vira pendência
+const CAIXA_VALE_DIAS = 5;
+function caixaValeVenceu(dia) {
+  const hoje = new Date().toLocaleDateString('en-CA');
+  return Math.round((new Date(hoje + 'T12:00:00') - new Date(String(dia).slice(0, 10) + 'T12:00:00')) / 864e5) > CAIXA_VALE_DIAS;
+}
+const CAIXA_GENERICA = { C: 'Crédito', D: 'Débito', V: 'Vouchers' };
 function caixaModalidade(f) {
   const p = formaPadrao(f);
   if (/Crédito$/.test(p) || p === 'Amex') return 'C';
   if (/Débito$/.test(p)) return 'D';
-  if (/^(Alelo|Pluxee \(Sodexo\)|Ticket|Vr|Visa|Master|Elo|Voucher)$/.test(p)) return 'V';   // bandeira sozinha só vem de "vale X"
+  if (/^(Alelo|Pluxee \(Sodexo\)|Ticket|Vr|Visa|Master|Elo|Vouchers)$/.test(p)) return 'V';   // bandeira sozinha só vem de "vale X"
   if (/^(PIX|Pix QRCode Rede|Pix CNPJ)$/.test(p)) return 'P';
   return '';
 }
-function caixaEhGenerica(f) { const p = formaPadrao(f); return p === 'Crédito' || p === 'Débito' || p === 'Voucher'; }
+function caixaEhGenerica(f) { const p = formaPadrao(f); return p === 'Crédito' || p === 'Débito' || p === 'Vouchers' || p === 'PIX'; }   // "PIX" (SB) casa com qualquer PIX
 function formaCasa(a, b) {
   const x = formaPadrao(a), y = formaPadrao(b);
   if (x === y) return true;
@@ -150,7 +157,7 @@ function caixaFiadoValeHtml(u, dia, cx) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const doSet = L => (L || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (f.caixa || 'DELIVERY') === cx);
   const nasFormas = caixaIdsNasFormas(u, dia, cx);
-  const F = doSet(CAIXA_FIADO).filter(f => !nasFormas.has(String(f.id_sale))), V = doSet(CAIXA_VALE);
+  const F = doSet(CAIXA_FIADO).filter(f => !nasFormas.has(String(f.id_sale))), V = caixaValeVenceu(dia) ? [] : doSet(CAIXA_VALE);   // vencido sai da espera e aparece nas pendências
   let h = '';
   if (V.length) h += `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">${V.map(x => `vale em espera · ${R(x.valor)}${x.id && CAIXA_VREF[String(x.id)] ? ' · ' + trEscH(CAIXA_VREF[String(x.id)].ref_venda || '') : ''} · atraso da Rede · vira pendência em ${caixaDdm(caixaHellenMais(dia, 6))}`).join('<br>')}</div>`;
   if (!F.length) return h;
@@ -665,7 +672,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const eVale = t => /^vr\b|ticket|alelo|pluxee|sodexo|^vale|\bben\b|voucher/i.test(t.detalhe || '');
   // 25/11/2026 [regra] (Financeiro 21:30, agenda #2406 do dono): vale sem passada na Rede, de 25/11 em diante, espera a confirmação do
   // equipamento (cinza, não vira pendência da Hellen) — até o dono dizer se o vale passa em máquina própria
-  const valeEspera = t => eVale(t) && dia >= CAIXA_NOVO_FLUXO;
+  const valeEspera = t => eVale(t) && dia >= CAIXA_NOVO_FLUXO && !caixaValeVenceu(dia);
   const turnos = (CAIXA_TURNOS || []).filter(t => t.unidade === unidade && t.dia === dia).sort((a, b) => +b.total - +a.total);
   const hhmmTs = ts => ts ? String(ts).slice(11, 16) + (String(ts).slice(0, 10) !== dia ? ' (' + String(ts).slice(8, 10) + '/' + String(ts).slice(5, 7) + ')' : '') : '';
   const rotuloCaixa = t => t.caixa === 'SALÃO' ? 'Caixa Salão' : t.caixa === 'DELIVERY' ? 'Caixa Delivery' : t.caixa + (t.canal_dominante ? ' (' + (['SALÃO', 'BALCÃO'].includes(t.canal_dominante) ? 'salão' : 'delivery') + ')' : '');
@@ -709,7 +716,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       if (!S.length || !R.length || g.length > 6 || g.length < 3) return;   // 1 × 1 é par, quase-par ou diferença: segue como hoje
       const somaS = S.reduce((a, t) => a + +t.valor, 0), somaR = R.reduce((a, t) => a + +t.valor, 0), dif = Math.round((somaS - somaR) * 100) / 100;
       if (Math.abs(dif) > 2.0001) return;
-      const genG = new Set(S.concat(R).filter(t => caixaEhGenerica(t.detalhe)).map(t => caixaModalidade(t.detalhe)));
+      const genG = new Set(S.concat(R).filter(t => caixaEhGenerica(t.detalhe)).map(t => caixaModalidade(t.detalhe)).filter(md => CAIXA_GENERICA[md]));
       const porForma = (L) => { const m = {}; L.forEach(t => { const md = caixaModalidade(t.detalhe), f = genG.has(md) ? CAIXA_GENERICA[md] : formaPadrao(t.detalhe); m[f] = Math.round(((m[f] || 0) + +t.valor) * 100) / 100; }); return m; };
       const fS = porForma(S), fR = porForma(R), formas = [...new Set([...Object.keys(fS), ...Object.keys(fR)])];
       const mesmaForma = formas.every(f => Math.abs((fS[f] || 0) - (fR[f] || 0)) < 0.005);
@@ -759,7 +766,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   semParS.filter(s => !s._explicado).forEach(s => pend.push({ digitado: digitado(s), forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
     saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
-    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'venda ficou Pendente no Saipos: escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? 'vale pode levar até uma semana para aparecer na Rede' : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
+    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'venda ficou Pendente no Saipos: escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? (caixaValeVenceu(dia) ? 'o vale passou de ' + CAIXA_VALE_DIAS + ' dias sem aparecer na Rede' : 'vale pode levar até ' + CAIXA_VALE_DIAS + ' dias para aparecer na Rede') : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
     pendente: semForma(s) && !madrugadaSemRede(s),
     acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, falta a Hellen decidir o desconto' : 'confira se foi pago em outra forma ou junto com outra mesa; se não foi pago, falta a Hellen decidir o desconto' }));
   // 26/11/2026 (Financeiro 12:20, caixa_terminal_rede): a maquininha sem venda leva a frente do terminal; terminal MISTA fica sem frente (aparece nos dois filtros)
@@ -2269,7 +2276,7 @@ const CAIXA_BLOCOS = [
   ['online', 'Online com a forma errada', 'a forma registrada não bate com o canal do pedido'],
   ['quebra', 'Quebra a descontar ou repor', 'quebra registrada esperando desconto ou reposição'],
   ['erro', 'Dia que não consegui conferir', 'abrir o dia para ver o que aconteceu'],
-  ['aguardando', 'Aguardando — não precisa fazer nada', 'o robô troca a bandeira no Saipos; vale leva até 7 dias para aparecer na Rede; a maquininha ainda não mandou o dia'],
+  ['aguardando', 'Aguardando — não precisa fazer nada', 'o robô troca a bandeira no Saipos; vale leva até 5 dias para aparecer na Rede; a maquininha ainda não mandou o dia'],
 ];
 // 5º pedido (dono 06/11/2026, via Financeiro: "muito poluída ... tem que estar de forma clara pra ele o que tem que fazer, o que está
 // pendente e como resolver"): um cartão por loja com o dia da vez e uma tarefa por linha (frase com verbo + um botão); o resto recolhido.
@@ -3053,7 +3060,7 @@ function renderModuloCaixa() {
       const maqResto = Math.abs(maqDif) < 0.01 ? 0 : maqDif - efeito('maquininha');
       const chaveResto = chaveSem <= 0 ? 0 : Math.max(0, chaveSem - efeito('pix_chave'));
       const dinExplicado = vals.some(v => v.bloco === 'dinheiro');
-      const aguardHtml0 = '<span style="color:#9aa4af;" title="vale esperando a Rede (até 7 dias): não precisa fazer nada">aguardando</span>';
+      const aguardHtml0 = '<span style="color:#9aa4af;" title="vale esperando a Rede (até 5 dias): não precisa fazer nada">aguardando</span>';
       // 11/11/2026 (proposta 3.3): o "· N explicada(s)" saiu da lista (confundia "fechou" com "tem coisa"); as explicadas seguem no dia
       const badge = '';
       const expl = v => '<span style="color:#9aa4af; text-decoration:line-through;" title="explicada">R$ ' + fmt(v) + '</span>';
