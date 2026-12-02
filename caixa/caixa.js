@@ -174,8 +174,10 @@ const CAIXA_FIADO_LISTA = /hell?en|f[aá]bio|michiro|jane|lixeir|pol[ií]cia/i;
 const caixaFiadoMarcado = f => Number(f.valor || 0) >= 0.005 && (f.situacao ? f.situacao === 'ALERTA' : !CAIXA_FIADO_LISTA.test(String(f.cliente || '')));
 const caixaFiadoDec = f => f.hellen_decisao || null;
 const caixaFiadoDoDia = (u, dia, cx) => (CAIXA_FIADO || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (!cx || (f.caixa || 'DELIVERY') === cx));
-// marcado e ainda sem decisão: entra no "a fazer" do dia
-const caixaFiadoAbertos = (u, dia, cx) => caixaFiadoDoDia(u, dia, cx).filter(f => Number(f.valor || 0) >= 0.005 && caixaFiadoMarcado(f) && !caixaFiadoDec(f));
+// todo fiado com valor e sem decisão entra no "a fazer" do dia (a marca ⚠ só destaca quem está fora da lista); a linha "Fiado" do
+// fechamento do Saipos não conta à parte (a decisão aqui a explica: caixaFiadoExplicaFech)
+const caixaFiadoAbertos = (u, dia, cx) => caixaFiadoDoDia(u, dia, cx).filter(f => Number(f.valor || 0) >= 0.005 && !caixaFiadoDec(f));
+const caixaFechNaoFiado = x => !/fiado/i.test(x.forma || '');
 function caixaFiadoQuadroHtml(u, dia, cx) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const T = caixaFiadoDoDia(u, dia, cx), F = T.filter(f => Number(f.valor || 0) >= 0.005), ref0 = T.filter(f => Number(f.valor || 0) < 0.005);
@@ -184,7 +186,7 @@ function caixaFiadoQuadroHtml(u, dia, cx) {
   const mesaTx = f => f.mesa || f.comanda ? [f.mesa ? 'mesa ' + f.mesa : '', f.comanda ? 'comanda ' + f.comanda : ''].filter(Boolean).join(' · ') : (partes(f).filter(p => /^(mesa|comanda|pedido)/.test(p)).join(' · ') || 'venda');
   const usuTx = f => f.usuario || partes(f).filter(p => !/^(mesa|comanda|pedido|salão|sem nº)/.test(p)).pop() || 'não registrado';
   const horaTx = f => /\d\d\/\d\d/.test(String(f.hora || '')) ? String(f.hora) : caixaDdm(dia) + ' ' + String(f.hora || '').slice(0, 5);
-  const naoAc = F.filter(f => caixaFiadoDec(f) === 'NAO_ACEITO'), ab = F.filter(f => caixaFiadoMarcado(f) && !caixaFiadoDec(f));
+  const naoAc = F.filter(f => caixaFiadoDec(f) === 'NAO_ACEITO'), ab = F.filter(f => !caixaFiadoDec(f));
   const lin = f => { const m = caixaFiadoMarcado(f), d = caixaFiadoDec(f), id = trEscH(f.id_sale);
     const est = d === 'ACEITO' ? '<span style="color:var(--farol-ok);">✓ aceito</span>' : d === 'NAO_ACEITO' ? `<b style="color:var(--farol-fora);">não aceito · a cobrar ${R(f.valor)}</b>` : '';
     const bt = (rot, v, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;" onclick="caixaFiadoDecidir('${id}', ${v}, this)">${rot}</button>`;
@@ -193,13 +195,33 @@ function caixaFiadoQuadroHtml(u, dia, cx) {
       <td style="text-align:right;"><b>${R(f.valor)}</b></td>
       <td style="white-space:nowrap;">${bt('Aceito', true, d === 'ACEITO')} ${bt('Não aceito', false, d === 'NAO_ACEITO')}${est ? '<div style="font-size:12px;margin-top:2px;">' + est + '</div>' : ''}</td></tr>`; };
   const cab = `Fiado (${F.length}${F.length ? ' · ' + R(F.reduce((a, f) => a + Number(f.valor || 0), 0)) : ''})`
-    + (ab.length ? ` · <b style="color:var(--farol-fora);">⚠ ${ab.length} a decidir</b>` : F.length ? ' · <span style="color:var(--farol-ok);">' + (F.every(f => caixaFiadoDec(f)) ? '✓ decidido' : '✓ nenhum fora da lista') + '</span>' : '')
+    + (ab.length ? ` · <b style="color:var(--farol-fora);">⚠ ${ab.length} a decidir</b>` : F.length ? ' · <span style="color:var(--farol-ok);">✓ decidido</span>' : '')
     + (naoAc.length ? ` · <b style="color:var(--farol-fora);">a cobrar ${R(naoAc.reduce((a, f) => a + Number(f.valor || 0), 0))}</b>` : '');
   return `<details style="margin-top:6px;"${ab.length ? ' open' : ''}><summary style="cursor:pointer;">${cab}</summary>`
-    + (F.length ? `<div style="font-size:12px;color:var(--tx-3);margin:4px 0;">⚠ = consumidor fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia): decida aceito ou não aceito. Não aceito fica como valor a cobrar.</div>
+    + (F.length ? `<div style="font-size:12px;color:var(--tx-3);margin:4px 0;">⚠ = consumidor fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia): em cada linha, aceito ou não aceito. Não aceito fica como valor a cobrar.</div>
       <div style="overflow-x:auto;"><table><thead><tr><th>Hora</th><th>Consumidor</th><th>Mesa / comanda</th><th>Lançou</th><th style="text-align:right;">Valor</th><th>Fiado</th></tr></thead><tbody>${F.map(lin).join('')}</tbody></table></div>` : '')
     + (ref0.length ? `<div style="font-size:12px;color:var(--tx-4);margin-top:4px;">${ref0.length} ${ref0.length === 1 ? 'refeição' : 'refeições'} de R$ 0 (funcionário/motoboy): nada a decidir</div>` : '')
     + '</details>';
+}
+// a decisão do fiado explica a venda na forma "Fiado" do fechamento do Saipos (chave fechv:, SEM_EFEITO); todas explicadas → a forma fica explicada
+async function caixaFiadoExplicaFech(f, aceito) {
+  const dia = String(f.dia).slice(0, 10);
+  const x = (CAIXA_FECHDIF || []).find(y => y.unidade === f.unidade && String(y.dia).slice(0, 10) === dia && /fiado/i.test(y.forma || '') && (!y.caixa || !f.caixa || y.caixa === f.caixa) && y.situacao !== 'DECIDIDA');
+  if (!x) return;
+  const V = caixaFormaVendas(f.unidade, dia, x.forma, x.caixa);
+  if (V && !V.some(v => String(v.id_sale) === String(f.id_sale))) return;
+  const ref = (CAIXA_VREF[String(f.id_sale)] || {}).ref_venda || ('venda ' + f.id_sale);
+  const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: 'fechv:' + x.chave + ':' + f.id_sale, p_bloco: 'fechamento', p_valor: Number(f.valor) || 0,
+    p_explicacao: aceito ? 'fiado aceito (quadro Fiado)' : 'fiado não aceito: valor a cobrar (quadro Fiado)', p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null,
+    p_descricao: 'fechamento do Saipos · ' + x.forma + ' · ' + ref });
+  if (!r.ok || !V) return;
+  CAIXA_VALID = await consultarTudo('caixa_pendencia_validada?select=*&dia=gte.' + CAIXA_VALID_DESDE()).catch(() => CAIXA_VALID);
+  const feitas = (CAIXA_VALID || []).filter(v => String(v.chave).startsWith('fechv:' + x.chave + ':')).length;
+  if (feitas < V.length) return;
+  const rf = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: x.chave, p_bloco: 'fechamento', p_valor: Number(x.saldo) || 0,
+    p_explicacao: `explicada venda a venda (${V.length})`, p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null, p_descricao: 'fechamento do Saipos · ' + x.forma });
+  if (rf.ok) { const novo = await consultarTudo('vw_caixa_fechamento_diferenca?select=*&dia=eq.' + dia + '&unidade=eq.' + encodeURIComponent(x.unidade)).catch(() => null);
+    if (novo) CAIXA_FECHDIF = (CAIXA_FECHDIF || []).filter(y => !(y.unidade === x.unidade && String(y.dia).slice(0, 10) === dia)).concat(novo); }
 }
 async function caixaFiadoDecidir(idSale, aceito, bt) {
   const f = (CAIXA_FIADO || []).find(y => String(y.id_sale) === String(idSale)); if (!f) return;
@@ -210,6 +232,7 @@ async function caixaFiadoDecidir(idSale, aceito, bt) {
     p_caixa: f.caixa || null, p_responsavel: null, p_descricao: null });
   if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaFiadoDecidir(idSale, aceito, bt)); }
   f.hellen_decisao = aceito ? 'ACEITO' : 'NAO_ACEITO';
+  await caixaFiadoExplicaFech(f, aceito);
   avisoAcao('ok', aceito ? `✓ Fiado aceito às ${avisoHora()}.` : `✓ Não aceito: R$ ${fmt(Number(f.valor || 0))} fica a cobrar (${avisoHora()}).`);
   await caixaRecarregarValidadas();
 }
@@ -276,14 +299,15 @@ function caixaFormaTabelaHtml(x, V) {
   const val = new Map((CAIXA_VALID || []).map(v => [v.chave, v]));
   const ck = (v) => 'fechv:' + x.chave + ':' + v.id_sale;
   const feitas = V.filter(v => val.has(ck(v))).length;
+  const fiadoF = /fiado/i.test(x.forma || '');   // 02/12 (quadro Fiado): a venda em Fiado se decide no quadro Fiado, que explica a linha daqui
   const sel = 'background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:5px;';
   const ln = V.map(v => { const ref = CAIXA_VREF[String(v.id_sale)] || {}, partes = String(ref.ref_venda || ('venda ' + v.id_sale)).split(' · ');
     const e = val.get(ck(v)), id = 'cxFv_' + String(v.id_sale) + '_' + String(x.chave).replace(/[^A-Za-z0-9]/g, '');
     return `<tr class="cx-fv"><td>${trEscH(String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}${caixaHorasSub(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
       <td>${trEscH(ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : String(v.canal || '').toLowerCase())}</td><td style="text-align:right;">${R(v.valor)}</td>
       <td style="white-space:normal;">${e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>'}</td>
-      <td>${e || x.situacao === 'DECIDIDA' ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
-      ${e || x.situacao === 'DECIDIDA' ? '' : `<tr id="${id}" style="display:none;"><td colspan="7"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      <td>${e || x.situacao === 'DECIDIDA' ? '' : fiadoF ? '<span style="font-size:12px;color:var(--tx-3);">decidir no quadro Fiado ↓</span>' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+      ${e || x.situacao === 'DECIDIDA' || fiadoF ? '' : `<tr id="${id}" style="display:none;"><td colspan="7"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
         <select class="cx-fv-d" style="${sel}">${CX_DEC_TODAS.slice().reverse().map(([d, t]) => `<option value="${d}">${t}</option>`).join('')}</select>
         <input class="cx-fv-t" placeholder="o que aconteceu (obrigatório)" style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
         <button class="preset-btn active" onclick="caixaFechVendaJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${V.length})">Gravar</button></div></td></tr>`}`; }).join('');
@@ -2479,7 +2503,7 @@ function caixaQuadroHtml(todos, vis) {
     const ab = abertosDe(u, d);
     const pend = todos.filter(x => x.u === u && x.dia === d && x.pend && caixaNaFrente(x.caixa)).length + caixaDescAbertos(u, d).length + caixaCancAbertos(u, d).length
       + caixaFiadoAbertos(u, d).filter(f => caixaNaFrente(f.caixa || 'DELIVERY')).length   // 02/12 (dono 15:10): fiado fora da lista sem decisão
-      + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaNaFrente(x.caixa)).length;
+      + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaNaFrente(x.caixa) && caixaFechNaoFiado(x)).length;
     const so = soltas(u, d);
     const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
     const n = pend + so.length;
@@ -2929,9 +2953,9 @@ function caixaConfHtml(u, dia) {
   const ok = !pendF.length && !abertosD.length && !abertosC.length && !abertosF.length && envGrav;
   // 26/11 (dono: SB "1 a fazer" com "nenhuma pendente"): diz QUAL é a coisa a fazer
   const faltaEnv = setores.filter(cd => cd.contado == null).map(cd => 'contar o envelope do ' + (cd.caixa === 'SALÃO' ? 'Salão' : 'Delivery'));
-  const fechPend = setores.reduce((a, cd) => a + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA')).length, 0);
+  const fechPend = setores.reduce((a, cd) => a + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x)).length, 0);
   if (fechPend) faltaEnv.push(fechPend + (fechPend === 1 ? ' forma do fechamento a justificar' : ' formas do fechamento a justificar'));
-  const fazer = faltaEnv.concat(pendF.length ? [pendF.length + (pendF.length === 1 ? ' pendente' : ' pendentes')] : [], abertosD.length ? [abertosD.length + ' desconto(s) sem explicação'] : [], abertosC.length ? [abertosC.length + ' cancelamento(s) sem explicação'] : [], abertosF.length ? [abertosF.length + ' fiado(s) a decidir'] : []);
+  const fazer = faltaEnv.concat(pendF.length ? [pendF.length + (pendF.length === 1 ? ' pendente' : ' pendentes')] : [], abertosD.length ? [abertosD.length + ' desconto(s) sem explicação'] : [], abertosC.length ? [abertosC.length + ' cancelamento(s) sem explicação'] : [], abertosF.length ? [abertosF.length + ' fiado(s) a decidir (aceito ou não)'] : []);
   return sec(`Conferência do caixa de ${caixaDdm(dia)} · ${ok && !fechPend ? '<span style="color:var(--farol-ok);">✓ fechada</span>' : `<span style="color:var(--farol-perto);">a fazer: ${fazer.join(' · ') || 'contar o envelope'}</span>`}`,
     `<div style="margin-bottom:8px;">${din}</div>` + caixaResPendHtml(CAIXA_BATEU[u + '|' + dia], pend, false, !doisCx)
     + (podeConf ? `<div style="margin-top:8px;">${caixaAtualBotao(u, dia)}</div>` : ''));
