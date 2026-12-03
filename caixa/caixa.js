@@ -2341,13 +2341,12 @@ async function caixaHellenCarregar() {
     // que o turno deixou no fechamento do Saipos (lançamento "Diferença de Frente de Caixa - <nome>", subtipo DIFERENÇA DE CAIXA)
     // 11/11/2026 (dono: "as telas do dono e da Arissa mostram coisas diferentes"): lida pela vw_caixa_diferenca_saipos, que já
     // filtra por quem confere a loja — a fin_lancamentos fica fechada para quem não está em tr_usuarios e voltava vazia
-    const [frentes, difsai] = await Promise.all([
-      consultarTudo('caixa_frente_nome?select=unidade,caixa_usuario,nome&order=unidade,caixa_usuario').catch(() => []),
-      consultarTudo('vw_caixa_diferenca_saipos?select=id,data,unidade,descricao,credito,debito,frente,tipo,tratamento,caixa,id_titulo,hora_fechamento,operador&data=gte.' + des + '&' + un + '&order=data,id').catch(() => [])]);
-    CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     // 26/11/2026 [conserto] (dono 18:32: "a tela dos caixas de Ahu e SB estão demorando"): tudo numa leva só — antes eram
     // 8 leituras uma depois da outra depois desta leva (~4 s a mais)
-    const [trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet] = await Promise.all([
+    const [frentes, difsai, trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet] = await Promise.all([
+      // 02/12 22:1x (dono: velocidade): frentes e diferença do Saipos entram na mesma leva
+      consultarTudo('caixa_frente_nome?select=unidade,caixa_usuario,nome&order=unidade,caixa_usuario').catch(() => []),
+      consultarTudo('vw_caixa_diferenca_saipos?select=id,data,unidade,descricao,credito,debito,frente,tipo,tratamento,caixa,id_titulo,hora_fechamento,operador&data=gte.' + des + '&' + un + '&order=data,id').catch(() => []),
       consultarTudo('vw_cartao_transacoes?select=*' + faixa(mais(des, -1), hoje) + '&order=dia,hora'),
       consultarTudo('vw_pix_conciliacao?select=dia,dia_turno,unidade,id_sale,numero,numero_pedido,mesa,data_venda,caixa,tipo,valor,entrega,entregador,subgrupo,recebido,aguardando,memo_banco,data_banco,conta_banco,fitid_banco' + faixa(des, ate) + '&order=entrega'),
       consultarTudo('vw_cartao_entrega_cobranca?select=dia,unidade,id_sale,entregador' + faixa(des, ate)),
@@ -2381,6 +2380,7 @@ async function caixaHellenCarregar() {
     // 21:5x (dono: "demorando pra carregar"): fora da leva principal, lido depois de a tela abrir, para não somar à carga do banco
     caixaHellenCarregar.ctx = () => consultarTudo('vw_caixa_pendencia_contexto?select=*&dia=gte.' + des + '&' + un).catch(() => [])
       .then((L) => { CAIXA_CTX = {}; (L || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; }); renderModuloCaixa(); });
+    CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
     // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
@@ -2652,6 +2652,7 @@ function caixaQuadroHtml(todos, vis) {
   const linhas = [];
   dias.forEach(d => lojas.forEach(u => {
     if (caixaLojaFechada(u, d)) return;
+    if (!CAIXA_PER && d < caixaHellenMais(hojeSP, -7) && d < CAIXA_NOVO_FLUXO) return;   // 02/12 (dono 22:05): fechados só dos últimos 7 dias
     if (d < CAIXA_NOVO_FLUXO) { linhas.push({ u, d, ab: [], n: 0, so: [], semEnv: false, lote: true, antigo: true, ord: 2 }); return; }
     const cf = (CAIXA_CONF || []).filter(c => c.unidade === u && c.dia === d);
     const lote = cf.some(caixaFechouLote);
