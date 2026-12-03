@@ -13,40 +13,162 @@
   function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
 </script>
 <link rel="stylesheet" href="../nucleo/nucleo.css?v=20261102a">
-<link rel="stylesheet" href="../operacao-construcao/construcao.css?v=20261111a">
+<style>
+  .cz{max-width:980px;margin:0 auto;padding:16px}
+  .cz h1{margin:.2em 0 .1em}
+  .cz .sub{color:var(--muted,#777);margin:0 0 1em}
+  .cz .barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .cz .barra button,.cz .barra input{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#111;cursor:pointer}
+  .cz .barra button.on{background:#e67e22;color:#fff;border-color:#e67e22;font-weight:700}
+  .cz .aviso{background:#fff4d6;border:1px solid #e6c35c;color:#5a4300;border-radius:8px;padding:8px 12px;margin:0 0 12px}
+  .cz .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .cz .num{border:1px solid #ddd;border-radius:10px;padding:10px 12px;background:#fff;color:#111}
+  .cz .num b{display:block;font-size:2em;line-height:1.1}
+  .cz .num.ruim b{color:#c0392b}
+  .cz .num.semleitura b{color:#999;font-size:1.2em}
+  .cz h2{font-size:1.1em;margin:1.2em 0 .5em}
+  .cz .erro{display:grid;grid-template-columns:70px 1fr;gap:10px;border-left:5px solid #c0392b;background:#fff;color:#111;border-radius:8px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .cz .erro .hr{font-size:1.3em;font-weight:700}
+  .cz .erro .tt{font-weight:700}
+  .cz .erro .lj{color:#555;font-size:.92em}
+  .cz .tag{display:inline-block;background:#f1f1f1;border-radius:6px;padding:1px 7px;margin:2px 4px 0 0;font-size:.85em}
+  .cz .tag.din{background:#fde2df;color:#8a1f12}
+  .cz .vazio{padding:14px;border:1px dashed #bbb;border-radius:8px;color:#555;background:#fff}
+  .cz .semana{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cz .dd{border:1px solid #ddd;border-radius:8px;padding:6px;text-align:center;background:#fff;color:#111;cursor:pointer}
+  .cz .dd .n{font-size:1.4em;font-weight:700}
+  .cz .dd.hoje{outline:2px solid #111}
+  .cz .fonte{color:#777;font-size:.85em;margin-top:1.4em}
+  #bloqueio{display:none}
+</style>
 </head>
 <body>
 <div class="main-content">
-  <div class="wrap oc">
-    <h1>Cozinha <span class="oc-obras">Em construção</span></h1>
-    <div id="bloqueio" hidden role="alert"></div>
-    <div id="statusGeral" role="status" aria-live="polite"></div>
-    <div id="app" hidden></div>
+  <div class="cz">
+    <h1>👨‍🍳 Cozinha · erros do dia</h1>
+    <p class="sub">Reclamações que o cliente abriu no iFood depois de receber o pedido. O dia vai das 06h às 06h.</p>
+    <div class="barra" id="barra">
+      <button type="button" data-d="0" class="on">Hoje</button>
+      <button type="button" data-d="1">Ontem</button>
+      <input type="date" id="dia" aria-label="Escolher o dia">
+      <span id="info" style="color:#777"></span>
+    </div>
+    <div id="aviso" class="aviso" hidden></div>
+    <div class="nums" id="nums"></div>
+    <h2 id="tLista">Erros</h2>
+    <div id="lista"></div>
+    <h2>Últimos 7 dias</h2>
+    <div class="semana" id="semana"></div>
+    <h2>Avaliações de 1 e 2 estrelas no dia</h2>
+    <div id="aval"></div>
+    <p class="fonte" id="fonte"></p>
   </div>
 </div>
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
-<script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="../operacao-construcao/construcao.js?v=20261111a"></script>
 <script>
-OperacaoConstrucao.iniciar({
-  titulo: 'Cozinha',
-  aviso: 'A fila da cozinha ainda não está ligada. Esta tela não muda nenhum pedido.',
-  legenda: 'Pedido na cozinha (preparado)',
-  campos: [
-    { r: 'Loja', t: 'loja' },
-    { r: 'Data/Turno', t: 'text' },
-    { r: 'Pedido', t: 'text' },
-    { r: 'Canal', t: 'select' },
-    { r: 'Etapa', t: 'select', o: ['Recebido', 'Preparando', 'Pronto'] },
-    { r: 'Hora de entrada', t: 'time' },
-    { r: 'Hora de saída', t: 'time' }
-  ],
-  atalhos: [
-    { r: 'Ver produção e estoque', chave: 'producao' },
-    { r: 'Ver fichas técnicas', chave: 'fichas' },
-    { r: 'Ver qualidade', chave: 'qualidade' }
-  ]
+function exigirLogin(recado) {
+  localStorage.removeItem('rmbSessao');
+  if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: recado || '' }); return; }
+  location.href = '../sistema.html';
+}
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LOJAS = [['AGUA VERDE', 'Água Verde'], ['SÃO BRAZ', 'São Braz'], ['AHU', 'Ahú']];
+const NOME = Object.fromEntries(LOJAS);
+const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const hm = (s) => { try { return new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }); } catch (e) { return '—'; } };
+function diaUtil(offset) {   // o dia da cozinha vira às 06h
+  const d = new Date(Date.now() - 6 * 3600000 - offset * 86400000);
+  return d.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+}
+const ddmm = (iso) => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+let DIA = diaUtil(0), BUSCANDO = false;
+
+async function carregar() {
+  if (BUSCANDO) return; BUSCANDO = true;
+  try {
+    const r = await trRpcSeguro('cozinha_erros_dia', { p_dia: DIA });
+    if (r.status === 401) { exigirLogin('Entre para ver a Cozinha.'); return; }
+    if (!r.ok) {
+      let msg = ''; try { msg = ((await r.json()) || {}).message || ''; } catch (e) {}
+      document.getElementById('info').textContent = /sem acesso/.test(msg) ? 'Seu usuário não tem acesso à Cozinha.' : 'Sem conexão com o banco. Tento de novo em 1 minuto.';
+      return;
+    }
+    desenhar(await r.json());
+  } catch (e) {
+    document.getElementById('info').textContent = 'Sem conexão. Tento de novo em 1 minuto.';
+  } finally { BUSCANDO = false; }
+}
+
+function desenhar(j) {
+  const erros = j.erros || [];
+  const cob = j.cobertura || {};
+  const ehHoje = j.dia === diaUtil(0);
+  document.getElementById('info').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('dia').value = j.dia;
+  document.getElementById('tLista').textContent = (ehHoje ? 'Erros de hoje' : 'Erros de ' + ddmm(j.dia)) + ' (' + erros.length + ')';
+
+  const sem = LOJAS.filter(([k]) => !cob[k]).map(([, n]) => n);
+  const av = document.getElementById('aviso');
+  av.hidden = !sem.length;
+  av.textContent = sem.length ? 'Sem leitura de reclamações do iFood ainda: ' + sem.join(' e ') + '. Por enquanto só a Água Verde aparece aqui; para essas lojas use a TV da cozinha.' : '';
+
+  document.getElementById('nums').innerHTML = LOJAS.map(([k, n]) => {
+    const q = erros.filter((e) => e.loja === k).length;
+    if (!cob[k]) return '<div class="num semleitura"><b>sem leitura</b>' + esc(n) + '</div>';
+    return '<div class="num' + (q ? ' ruim' : '') + '"><b>' + q + '</b>' + esc(n) + '</div>';
+  }).join('');
+
+  document.getElementById('lista').innerHTML = erros.length ? erros.map((e) =>
+    '<div class="erro"><div class="hr">' + esc(e.hora) + '</div><div>'
+    + '<div class="tt">Reclamação depois da entrega · pedido ' + esc(e.pedido) + '</div>'
+    + '<div class="lj">' + esc(NOME[e.loja] || e.loja) + ' · ' + esc(e.marca) + ' · entregue às ' + esc(e.entregue) + '</div>'
+    + (e.reembolso ? '<span class="tag din">' + esc(e.reembolso) + '</span>' : '')
+    + '</div></div>').join('')
+    : '<div class="vazio">Nenhuma reclamação depois da entrega ' + (ehHoje ? 'até agora.' : 'neste dia.') + '</div>';
+
+  const porDia = {};
+  (j.semana || []).forEach((s) => { porDia[s.dia] = (porDia[s.dia] || 0) + s.n; });
+  const dias = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(j.dia + 'T12:00:00'); d.setDate(d.getDate() - i); dias.push(d.toISOString().slice(0, 10)); }
+  document.getElementById('semana').innerHTML = dias.map((d) =>
+    '<div class="dd' + (d === j.dia ? ' hoje' : '') + '" data-dia="' + d + '" role="button" tabindex="0" title="Ver este dia">'
+    + '<div>' + SEM[new Date(d + 'T12:00:00').getDay()] + ' ' + ddmm(d) + '</div><div class="n">' + (j.leitura_desde && d < j.leitura_desde ? '—' : (porDia[d] || 0)) + '</div></div>').join('');
+
+  const aval = j.avaliacoes || [];
+  document.getElementById('aval').innerHTML = aval.length ? aval.map((a) =>
+    '<div class="erro" style="border-left-color:#e67e22"><div class="hr">' + esc(a.hora) + '</div><div>'
+    + '<div class="tt">' + '★'.repeat(Math.max(0, Math.round(a.nota || 0))) + ' · pedido ' + esc(a.pedido || 's/n') + '</div>'
+    + '<div class="lj">' + esc(NOME[a.loja] || a.loja) + '</div>'
+    + (Array.isArray(a.tags) ? a.tags.map((t) => '<span class="tag">' + esc(t) + '</span>').join('') : '')
+    + (a.comentario ? '<div>“' + esc(a.comentario) + '”</div>' : '')
+    + '</div></div>').join('')
+    : '<div class="vazio">Nenhuma avaliação de 1 ou 2 estrelas neste dia.</div>';
+
+  document.getElementById('fonte').textContent = 'Fonte: leitor de pedidos do iFood do portal novo (última leitura da Água Verde ' + (cob['AGUA VERDE'] ? hm(cob['AGUA VERDE']) : '—') + ')'
+    + ' · avaliações do iFood lidas em ' + (j.avaliacoes_lidas_em ? hm(j.avaliacoes_lidas_em) : '—') + '. O tipo do erro (faltou bebida, veio errado…) ainda não chega: em breve.';
+}
+
+document.getElementById('barra').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-d]'); if (!b) return;
+  document.querySelectorAll('#barra button').forEach((x) => x.classList.toggle('on', x === b));
+  DIA = diaUtil(Number(b.dataset.d)); carregar();
 });
+document.getElementById('dia').addEventListener('change', (ev) => {
+  if (!ev.target.value) return;
+  document.querySelectorAll('#barra button').forEach((x) => x.classList.remove('on'));
+  DIA = ev.target.value; carregar();
+});
+document.getElementById('semana').addEventListener('click', (ev) => {
+  const d = ev.target.closest('[data-dia]'); if (!d) return;
+  document.querySelectorAll('#barra button').forEach((x) => x.classList.remove('on'));
+  DIA = d.dataset.dia; carregar();
+});
+
+if (!rmbSessao()) exigirLogin('Entre para ver a Cozinha.');
+else {
+  carregar();
+  setInterval(() => { if (document.visibilityState !== 'hidden' && DIA === diaUtil(0)) carregar(); }, 60000);
+}
 </script>
 </body>
 </html>
