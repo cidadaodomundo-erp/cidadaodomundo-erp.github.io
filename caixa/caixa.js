@@ -3271,7 +3271,7 @@ function caixaGrade(corpo) {
 // uma linha da grade (c = { hora, mesa, garcom, itens, reg, pas, dif, oque, onde, acao }, já em HTML); extra = a linha escondida que decide
 function caixaGradeLinha(c, extra, attrs) {
   const v = x => x == null || x === '' ? CX_TRACO : x;
-  return `<tbody class="cx-pend"${attrs || ''}><tr${c.trAttrs || ''}><td style="white-space:nowrap;">${v(c.hora)}</td><td>${v(c.mesa)}</td><td style="white-space:nowrap;">${v(c.garcom)}</td>
+  return `<tbody class="cx-pend"${attrs || ''}><tr${c.trAttrs || ''}><td style="white-space:normal;overflow-wrap:anywhere;">${v(c.hora)}</td><td>${v(c.mesa)}</td><td style="white-space:nowrap;">${v(c.garcom)}</td>
     <td style="white-space:normal;">${v(c.itens)}</td><td style="text-align:right;">${v(c.reg)}</td><td style="text-align:right;">${v(c.pas)}</td>
     <td style="text-align:right;white-space:nowrap;">${v(c.dif)}</td><td class="cx-oque" style="white-space:normal;font-size:12.5px;">${v(c.oque)}</td>
     <td class="cx-onde" style="white-space:normal;font-size:12.5px;color:var(--tx-3);">${v(c.onde)}</td><td style="white-space:normal;">${v(c.acao)}</td></tr>${extra || ''}</tbody>`;
