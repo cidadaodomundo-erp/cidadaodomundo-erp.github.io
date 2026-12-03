@@ -247,12 +247,18 @@ function caixaQDHtml(t, u, dia, modo) {
       : `<b>${R(x.valor_cheio)}</b>${caixaGradeSub(x.tipo_cancelamento === 'PARCIAL' ? 'cancelamento parcial' : 'cancelamento total')}`;
     const pas = '';
     const func = t === 'desc' && caixaDescFunc(x), quemF = x.atendente || x.para_quem || '';
+    // r13e (dono 03/12 13:56, AV 02/12 comanda 155: "esse caso da 30%, porque o aviso?"): 30% sem atendente = desconto de funcionário que não
+    // diz QUEM comprou; frase de operador, com o garçom da venda para conferir, e o Autorizo na linha. Segue em destaque (desconto sem dono)
+    const f30 = t === 'desc' && !func && Math.abs(Number(x.pct || 0) - 30) < 0.6;
+    const gNome = String(x.quem_deu || '').trim() && !/^(atendimento|cardápio digital|eduardo)$/i.test(String(x.quem_deu).trim())
+      ? String(x.quem_deu).trim().toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : '';
     const oque = func ? `<b>compra de funcionário 30%${quemF ? ' · ' + trEscH(quemF) : ''}</b>${caixaGradeSub('desconto de ' + R(x.desconto) + (x.quem_deu ? ' dado por ' + trEscH(x.quem_deu) : ''))}`
+      : f30 ? `<b style="color:var(--farol-perto);">⚠ 30% de funcionário sem dizer quem comprou${gNome ? ' — confira se quem comprou foi ' + trEscH(gNome) + ' (garçom)' : ' — confira quem comprou'}</b>${caixaGradeSub('desconto de ' + R(x.desconto) + (x.motivo ? ' · ' + trEscH(x.motivo) : ' · sem motivo no Saipos'))}`
       : (t === 'desc' ? `${'<b style="color:var(--farol-perto);">⚠ fora do padrão de funcionário (30% com atendente)</b><br>'}Desconto de ${R(x.desconto)}${x.pct != null ? ' (' + fmt(Number(x.pct)) + '%)' : ''} — ` : `Cancelamento de ${R(x.valor_cancelado)} — `) + (t === 'desc' ? motTx : x.motivo ? trEscH(x.motivo) : '<span style="color:var(--farol-perto);">sem motivo</span>');
     // r13 C: compra de funcionário decide num clique — o Autorizo fica na linha, em destaque; os outros botões seguem em "Decidir"
     const acao = (d ? `<div style="font-size:12px;">${caixaQDDecTxt(x, Q)}${por}</div>` : '')
-      + (func && !d ? `<button class="preset-btn active" style="padding:3px 10px;margin:1px 0;font-weight:700;" onclick="caixaQDDecidir('${t}', '${k}', 'A', this)">Autorizo</button> ` : '')
-      + (caixaQDPrecisa(t, x) ? caixaGradeBtDecidir(d ? 'Mudar' : func ? 'outra decisão' : 'Decidir') : dec);
+      + ((func || f30) && !d ? `<button class="preset-btn active" style="padding:3px 10px;margin:1px 0;font-weight:700;" onclick="caixaQDDecidir('${t}', '${k}', 'A', this)">Autorizo</button> ` : '')
+      + (caixaQDPrecisa(t, x) ? caixaGradeBtDecidir(d ? 'Mudar' : func || f30 ? 'outra decisão' : 'Decidir') : dec);
     return caixaGradeLinha({ hora: hh(x), mesa, garcom: quemTx, itens, reg, pas, dif: caixaGradeDif(Q.val(x), false), oque,
       onde: trEscH('venda no Saipos (' + String(x.ref_venda || 'venda').split(' · ')[0] + ')' + (t === 'canc' ? ' · cancelamentos do dia' : ' · descontos do dia')), acao },
       caixaQDPrecisa(t, x) ? caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O ${Q.nome} está autorizado?</span> ${dec.replace(/^<div[^>]*>.*?<\/div>/, '')}</div>`) : ''); };
