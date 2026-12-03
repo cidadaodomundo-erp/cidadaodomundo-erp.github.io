@@ -3182,7 +3182,7 @@ function caixaPendOqueOnde(p, X) {
   if (/pix/i.test(f) && !/rede/i.test(f)) return [`Venda de ${R(p.valor)} registrada como ${f} — o Pix não apareceu no ${caixaExtratoDe(p.u)}`, caixaExtratoDe(p.u) + ' · ' + venda];
   return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha`, venda + ' · ' + maq];
 }
-const CX_PEND_COLS = '<colgroup>' + [64, 130, 120, 250, 120, 120, 105, 230, 190, 95].map(w => `<col style="width:${w}px;">`).join('') + '</colgroup>';
+const CX_PEND_COLS = '<colgroup>' + [76, 130, 120, 238, 120, 120, 105, 230, 190, 95].map(w => `<col style="width:${w}px;">`).join('') + '</colgroup>';
 // rodada 6 (dono 03/12 00:01): na coluna Itens, um produto por linha — "1× Pepsi Black lata 350 ml — R$ 6,00"
 function caixaItensLinhas(t) {
   return String(t || '').split(' · ').filter(Boolean).map(i => `<div style="font-size:13px;">${trEscH(i.replace(/ R\$ (-?[\d.]+)$/, (m, v) => ' — R$ ' + fmt(Number(v))))}</div>`).join('');
@@ -3198,7 +3198,7 @@ function caixaPendGrade(L) {
     // rodada 8 (dono 03/12 00:23): mesmos campos, mesmo significado em toda linha — hora do Saipos (sem venda: a da passada, que a
     // Rede manda; 00:00 é meia-noite de verdade, nunca hora vazia), mesa · comanda impressa, garçom e itens da venda
     const F = caixaLinhaCampos(p0, X);
-    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? pq('na maquininha') : '') : nada('—');
+    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : '') : nada('—');
     const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
     const mesa = F.mesaComanda;
     let reg, pas;
