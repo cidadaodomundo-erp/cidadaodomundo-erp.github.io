@@ -537,6 +537,36 @@ const caixaIdDaChave = (c) => (String(c || '').match(/^(?:dif|taxa|pdv|pix|quase
 // fechamento-hora-do-saipos): em TODA linha a hora mostrada é a do Saipos (hora_aberta_saipos); a real (+6 h Goomer) entre parênteses e o
 // pagamento no sub-texto. O casamento com a maquininha segue pela hora do pagamento: só a exibição muda.
 const caixaHoraSaipos = id => { const v = id && CAIXA_VREF[String(id)]; return v && v.hora_aberta_saipos ? String(v.hora_aberta_saipos).slice(0, 5) : ''; };
+// 03/12/2026 [dono] (rodada 8: "cada venda traz informações diferentes nos campos"): os campos de TODA linha do quadro 1 vêm de um lugar
+// só — vw_caixa_venda_campos (mesa, comanda impressa, garçom, itens), por id_sale, lidos sob demanda para as linhas na tela
+const CAIXA_VCAMPOS = {};
+let CAIXA_VCAMPOS_FILA = null;
+function caixaVendaCampos(id) {
+  if (!id) return null;
+  const k = String(id);
+  if (CAIXA_VCAMPOS[k] !== undefined) return CAIXA_VCAMPOS[k];
+  CAIXA_VCAMPOS[k] = null;
+  if (!CAIXA_VCAMPOS_FILA) {
+    CAIXA_VCAMPOS_FILA = [];
+    setTimeout(() => { const ids = CAIXA_VCAMPOS_FILA; CAIXA_VCAMPOS_FILA = null;
+      consultarTudo('vw_caixa_venda_campos?select=id_sale,mesa,comanda,pedido,garcom,itens&id_sale=in.(' + ids.join(',') + ')')
+        .then(L => { (L || []).forEach(x => { CAIXA_VCAMPOS[String(x.id_sale)] = x; }); ids.forEach(i => { if (!CAIXA_VCAMPOS[i]) CAIXA_VCAMPOS[i] = {}; }); renderModuloCaixa(); })
+        .catch(() => { ids.forEach(i => { if (!CAIXA_VCAMPOS[i]) CAIXA_VCAMPOS[i] = {}; }); }); }, 0);
+  }
+  CAIXA_VCAMPOS_FILA.push(k);
+  return null;
+}
+// a linha do quadro 1 com os mesmos campos e o mesmo significado: hora do Saipos (hora_origem; sem venda, a hora da passada),
+// "mesa M · comanda C" (comanda = número impresso), garçom e itens da venda
+function caixaLinhaCampos(p, X) {
+  X = X || {};
+  const id = caixaIdDaChave(p.chave), C = caixaVendaCampos(id) || {}, ref = (id && CAIXA_VREF[String(id)]) || {};
+  const mesa = C.mesa || X.mesa, comanda = C.comanda || X.comanda || ref.comanda_numero;
+  const mc = [mesa ? 'mesa ' + mesa : '', comanda ? 'comanda ' + comanda : ''].filter(Boolean).join(' · ')
+    || (id ? String(ref.ref_venda || p.venda || '').replace(/ sem nº no Saipos \(achar pela hora e valor\)/, '') || 'venda' : '');
+  const hs = id ? caixaHoraSaipos(id) : '';
+  return { id, venda: !!id, hora: hs || String(p.hora || '').slice(0, 5), horaDaPassada: !hs, mesaComanda: mc, garcom: C.garcom || X.garcom || '', itens: C.itens || X.itens || '' };
+}
 function caixaHorasTxt(id) {
   const v = id && CAIXA_VREF[String(id)]; if (!v) return '';
   const h = t => String(t || '').slice(0, 5), a = h(v.hora_aberta || v.hora), sp = h(v.hora_aberta_saipos), pg = h(v.hora_paga);
@@ -827,9 +857,12 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // sem numero e sem mesa (o Saipos nao gravou a referencia da mesa): 'salao' — o id interno nao ajuda ninguem
   // 30/11/2026 [dono] (13:51: "o detalhe da venda do salão pode trazer o número da comanda também? no detalhe do delivery o número do
   // pedido no iFood e no Saipos"; Financeiro): salão = mesa + comanda (numero_pedido); delivery = iFood nº + Saipos nº
-  const numVenda = x => x.mesa ? 'mesa ' + x.mesa + (x.numero_pedido ? ' · comanda ' + x.numero_pedido : '')
+  // 03/12 [dono] (rodada 8: "comanda 151904" × "comanda 5714"): a comanda é SEMPRE o número impresso que a loja vê no Saipos
+  // (caixa_comanda_numero, via vw_caixa_venda_ref.comanda_numero) — nunca o numero_pedido nem o id do cartão
+  const cmdN = x => { const v = CAIXA_VREF[String(x.id_sale || x.referencia)] || {}; return v.comanda_numero ? ' · comanda ' + v.comanda_numero : ''; };
+  const numVenda = x => x.mesa ? 'mesa ' + x.mesa + cmdN(x)
     : x.numero ? (x.numero_pedido ? (/IFOOD/i.test(x.canal || '') ? 'iFood' : x.canal ? String(x.canal).toLowerCase() : 'pedido') + ' nº ' + x.numero_pedido + ' · ' : '') + 'Saipos nº ' + x.numero
-    : (x.caixa === 'SALÃO' || /SAL|BALC/.test(x.canal || '')) ? 'salão' + (x.numero_pedido ? ' · comanda ' + x.numero_pedido : '') : 'sem nº';
+    : (x.caixa === 'SALÃO' || /SAL|BALC/.test(x.canal || '')) ? 'salão' + cmdN(x) : 'sem nº';
   // venda de outro dia (ex.: pagamento residual lancado dias depois): mostra "de DD/MM"
   const deOutroDia = x => x.data_venda && x.data_venda !== dia ? ' · de ' + String(x.data_venda).slice(8, 10) + '/' + String(x.data_venda).slice(5, 7) : '';
   const rotVenda = x => numVenda(x) + deOutroDia(x);
@@ -2365,7 +2398,7 @@ async function caixaHellenCarregar() {
       // 26/11 16:33 (dono): o vale aparece no próprio dia, em espera pela Rede (delivery: cobrança VOUCHER aguardando; salão: vale_aguardando)
       consultarTudo('vw_cartao_entrega_cobranca?select=dia,unidade,id_sale,valor,frente&grupo=eq.VOUCHER&aguardando=is.true&dia=gte.' + des + '&' + un).catch(() => []),
       consultarTudo('vw_caixa_pendencias_dia?select=dia,unidade,caixa,valor,referencia&tipo=eq.vale_aguardando&dia=gte.' + des + '&' + un).catch(() => []),
-      consultarTudo('vw_caixa_venda_ref?select=id_sale,hora,ref_venda,caixa,hora_aberta,hora_aberta_saipos,hora_paga' + faixa(mais(des, -1), hoje)).catch(() => []),
+      consultarTudo('vw_caixa_venda_ref?select=id_sale,hora,ref_venda,caixa,hora_aberta,hora_aberta_saipos,hora_paga,comanda_numero' + faixa(mais(des, -1), hoje)).catch(() => []),
       // 25/11/2026: os descontos do salão e do balcão sem motivo ou sem autorização viram item da conferência (Financeiro 20:05)
       consultarTudo('vw_descontos_venda?select=unidade,dia,id_sale,numero,mesa,hora,desconto,motivo,lancado_por,quem,canal,frente,alerta_sem_motivo,alerta_sem_autorizacao&refeicao_equipe=is.false&desconto=gt.0&dia=gte.' + CAIXA_DESC_DESDE + '&' + un).catch(() => []),
       // FALTA_DELIVERY exige o nome do cadastro (Financeiro 20:15): a lista vem de vw_motoboy_nomes
@@ -3086,7 +3119,7 @@ function caixaPendRow(p, idx, lote) {
   p = Object.assign({}, p, { hora: caixaHoraSaipos(caixaIdDaChave(p.chave)) || p.hora });   // 02/12 (dono): hora do Saipos
   const ops = caixaOpcoes(p);
   setTimeout(() => caixaOpcMudou(idx), 0);
-  const X = CAIXA_CTX[p.u + '|' + p.dia + '|' + p.chave] || {}, hS = h0 => !h0 || /^00:0/.test(h0) ? 'sem hora' : h0;
+  const X = CAIXA_CTX[p.u + '|' + p.dia + '|' + p.chave] || {}, hS = h0 => h0 || '—';
   // 02/12 22:4x [dono] (regra-mãe 22:21): par venda × passada com valor diferente é o BANCO que forma (regra 4d 'dif:', 10% 'taxa:');
   // a tela só mostra o que o banco gravou: quem/mesa e "registrado R$ x · passou R$ y"
   const parB = /^(dif|taxa):/.test(String(p.chave || '')) ? String(p.det || '').replace(/(\d)\.(\d\d)\b/g, '$1,$2') : '';
@@ -3136,13 +3169,14 @@ function caixaFechOqueOnde(x) {
 function caixaPendOqueOnde(p, X) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), ch = String(p.chave || ''), f = String(p.forma || '').trim();
   const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
-  const ref = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : ''].filter(Boolean).join(' · ') || p.venda || '';
+  const ref = caixaLinhaCampos(p, X).mesaComanda;   // rodada 8: a mesma referência da coluna Mesa / comanda
   const venda = 'venda no Saipos' + (ref ? ' (' + ref + ')' : '');
   const maq = 'maquininha ' + (X.terminal ? X.terminal + ' do ' : 'do ') + setor;
   // 03/12 (conferência no Chrome, AV 30/11 pedido 1288): par com valor diferente vem antes — há venda, o valor é que não bate
   if (ch.startsWith('dif:') || /^registrado /.test(String(p.det || ''))) { const [a1, b1] = String(p.det || '').split(' · passou ');
-    const va = (/R\$ ([\d.,]+)/.exec(a1 || '') || [])[1], vb = (/R\$ ([\d.,]+)/.exec(b1 || '') || [])[1];
-    return [va && vb ? `Venda de ${R(parseFloat(va.replace(',', '.')))} no Saipos e passou ${R(parseFloat(vb.replace(',', '.')))} na maquininha: ${p.tipo === 'maquininha_sem_venda' ? 'sobrou' : 'faltou'} ${R(p.valor)}` : `A venda e a passada não batem: diferença de ${R(p.valor)}`, venda + ' · ' + maq]; }
+    const va = (/R\$ ([\d.,]+)/.exec(a1 || '') || [])[1], vb = (/R\$ ([\d.,]+)/.exec(b1 || '') || [])[1], fa = (/\(([^)]*?)(?: às [\d:]+)?\)/.exec(a1 || '') || [])[1];
+    // rodada 8 (dono 03/12 00:23): "Venda de R$ 30,80 (Master crédito) passou R$ 35,00 na maquininha — R$ 4,20 a mais"
+    return [va && vb ? `Venda de ${R(parseFloat(va.replace(',', '.')))}${fa ? ' (' + fa + ')' : ''} passou ${R(parseFloat(vb.replace(',', '.')))} na maquininha — ${R(p.valor)} a ${p.tipo === 'maquininha_sem_venda' ? 'mais' : 'menos'}` : `A venda e a passada não batem: diferença de ${R(p.valor)}`, venda + ' · ' + maq]; }
   if (ch.startsWith('rede:') || p.tipo === 'maquininha_sem_venda') return [`Passou ${R(p.valor)} na maquininha${f ? ' (' + f + ')' : ''} e não há venda desse valor no Saipos`, maq + ' · vendas do Saipos nesse horário'];
   if (p.tipo === 'taxa_servico') return [`Taxa de serviço de ${R(p.valor)} sem passada correspondente`, venda];
   if (/pix/i.test(f) && !/rede/i.test(f)) return [`Venda de ${R(p.valor)} registrada como ${f} — o Pix não apareceu no ${caixaExtratoDe(p.u)}`, caixaExtratoDe(p.u) + ' · ' + venda];
@@ -3161,17 +3195,20 @@ function caixaPendGrade(L) {
     const p = Object.assign({}, p0, { hora: caixaHoraSaipos(caixaIdDaChave(p0.chave)) || p0.hora });
     setTimeout(() => caixaOpcMudou(idx), 0);
     const X = caixaPendCtx(p), ch = String(p.chave || ''), sobra = p.tipo === 'maquininha_sem_venda';
-    const hora = !p.hora || /^00:0/.test(p.hora) ? nada('sem hora') : h(String(p.hora).slice(0, 5));
+    // rodada 8 (dono 03/12 00:23): mesmos campos, mesmo significado em toda linha — hora do Saipos (sem venda: a da passada, que a
+    // Rede manda; 00:00 é meia-noite de verdade, nunca hora vazia), mesa · comanda impressa, garçom e itens da venda
+    const F = caixaLinhaCampos(p0, X);
+    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? pq('na maquininha') : '') : nada('—');
     const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
-    const mesa = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : ''].filter(Boolean).join(' · ') || p.venda || (ch.startsWith('rede:') ? '' : 'venda');
+    const mesa = F.mesaComanda;
     let reg, pas;
     if (ch.startsWith('dif:') || /^registrado /.test(p.det || '')) { const [a, b] = String(p.det || '').split(' · passou '); reg = lado(a); pas = lado('passou ' + (b || '')); }
-    else if (ch.startsWith('rede:')) { reg = nada('nada no Saipos'); pas = `<b>${R(p.valor)}</b>${pq(String(p.det || '').split(' · terminal')[0])}`; }
+    else if (ch.startsWith('rede:')) { reg = nada('nada no Saipos'); pas = `<b>${R(p.valor)}</b>${pq(String(p.det || '').split(' · terminal')[0] + (p0.hora ? ' às ' + String(p0.hora).slice(0, 5) : ''))}`; }
     else if (p.tipo === 'taxa_servico') { reg = h(p.det || ''); pas = ''; }
     else { reg = `<b>${R(p.valor)}</b>${pq(p.forma || p.det)}`; pas = nada('nada na maquininha'); }
     return `<tbody class="cx-pend" data-idx="${idx}"><tr><td style="white-space:nowrap;">${hora}</td>
-      <td>${mesa ? h(mesa) : nada('—')}${pq(setor)}</td><td style="white-space:nowrap;">${X.garcom ? h(X.garcom) : nada('—')}</td>
-      <td style="white-space:normal;">${X.itens ? caixaItensLinhas(X.itens) : nada('—')}</td>
+      <td>${mesa ? h(mesa) : nada('—')}${pq(setor)}</td><td style="white-space:nowrap;">${F.garcom ? h(F.garcom) : nada(F.venda ? '…' : '—')}</td>
+      <td style="white-space:normal;">${F.itens ? caixaItensLinhas(F.itens) : nada(F.venda ? '…' : '—')}</td>
       <td style="text-align:right;">${reg}</td><td style="text-align:right;">${pas}</td>
       <td style="text-align:right;white-space:nowrap;"><b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b></td>
       ${(([oq, on]) => `<td class="cx-oque" style="white-space:normal;min-width:180px;font-size:12.5px;">${h(oq)}</td><td class="cx-onde" style="white-space:normal;min-width:150px;font-size:12.5px;color:var(--tx-3);">${h(on)}</td>`)(caixaPendOqueOnde(p, X))}
