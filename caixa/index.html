@@ -44,6 +44,11 @@
   table.cx-pend-grade { width:100%; font-size:14px; }
   table.cx-pend-grade td { vertical-align:top; }
   table.cx-pend-grade tbody.cx-pend + tbody.cx-pend > tr:first-child > td { border-top:1px solid var(--line); }
+  .cx-ln-v { flex:0 0 auto; text-align:right; }
+  .cx-ln-x { flex:0 0 320px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; }
+  @media (max-width:760px) { .cx-ln { flex-wrap:wrap; } .cx-ln-x { flex-basis:100%; } }
+  table.cx-pend-grade { table-layout:fixed; min-width:1424px; }
+  table.cx-pend-grade th { white-space:nowrap; }
   .cx-ln-pt { flex:1 1 auto; min-width:16px; border-bottom:2px dotted var(--line-2); transform:translateY(-4px); }
 </style>
 </head>
