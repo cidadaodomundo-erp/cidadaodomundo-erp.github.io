@@ -161,14 +161,14 @@ function caixaIdsNasFormas(u, dia, cx) {
 function caixaValeEsperaHtml(u, dia, cx) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const V = caixaValeVenceu(dia) ? [] : (CAIXA_VALE || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (f.caixa || 'DELIVERY') === cx);
-  return V.length ? `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">${V.map(x => `vale em espera · ${R(x.valor)}${x.id && CAIXA_VREF[String(x.id)] ? ' · ' + trEscH(CAIXA_VREF[String(x.id)].ref_venda || '') : ''} · atraso da Rede · vira pendência em ${caixaDdm(caixaHellenMais(dia, 6))}`).join('<br>')}</div>` : '';
+  return V.length ? `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">${V.map(x => `vale em espera · ${R(x.valor)}${x.id && CAIXA_VREF[String(x.id)] ? ' · ' + trEscH(CAIXA_VREF[String(x.id)].ref_venda || '') : ''} · aguardando Rede até ${caixaDdm(caixaHellenMais(dia, CAIXA_VALE_DIAS))}`).join('<br>')}</div>` : '';
 }
 function caixaFiadoValeHtml(u, dia, cx) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const doSet = L => (L || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (f.caixa || 'DELIVERY') === cx);
   const V = caixaValeVenceu(dia) ? [] : doSet(CAIXA_VALE);   // vencido sai da espera e aparece nas pendências
   let h = '';
-  if (V.length) h += `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">${V.map(x => `vale em espera · ${R(x.valor)}${x.id && CAIXA_VREF[String(x.id)] ? ' · ' + trEscH(CAIXA_VREF[String(x.id)].ref_venda || '') : ''} · atraso da Rede · vira pendência em ${caixaDdm(caixaHellenMais(dia, 6))}`).join('<br>')}</div>`;
+  if (V.length) h += `<div style="font-size:12.5px;color:var(--tx-3);margin-top:6px;">${V.map(x => `vale em espera · ${R(x.valor)}${x.id && CAIXA_VREF[String(x.id)] ? ' · ' + trEscH(CAIXA_VREF[String(x.id)].ref_venda || '') : ''} · aguardando Rede até ${caixaDdm(caixaHellenMais(dia, CAIXA_VALE_DIAS))}`).join('<br>')}</div>`;
   return h + caixaFiadoQuadroHtml(u, dia, cx);
 }
 // 02/12/2026 [dono] (15:10, via Organizador: "vamos fechar essa tela do caixa hoje"): QUADRO FIADO — uma linha por venda em Fiado com
@@ -471,11 +471,13 @@ function caixaFormaTabelaHtml(x, V0, modo) {
 function caixaFechBts(x, v, total) {
   const ch = trEscH(String(x.chave)).replace(/'/g, ''), a = `'${ch}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${total}`;
   const b = (rot, dec, cls) => `<button class="preset-btn${cls || ''}" style="margin:1px 0;" onclick="caixaFechVendaJustificar(this, ${a}, '${dec}', '${rot.replace(/'/g, '')}')">${trEscH(rot)}</button>`;
-  const naoPago = x.caixa === 'DELIVERY' ? b('Não foi pago: falta do delivery → Pagar motoboys', 'FALTA_DELIVERY')   // r14: o delivery confirma antes; nunca direto ao motoboy
+  const naoPago = x.caixa === 'DELIVERY' ? b('Autorizo o desconto · Pagar motoboys', 'FALTA_DELIVERY') + b('A empresa assume', 'FALTA_DELIVERY_EMPRESA')   // r16: só os dois
     : b('Não foi pago: desconta do 10%', 'FALTA_SALAO_DESCONTA') + b('Não foi pago: não desconta (perda da casa)', 'FALTA_SALAO_NAO_DESCONTA');
   // 03/12 12:32 (dono; livro caixa-sobrou-sem-autorizo): forma que SOBROU usa os motivos da sobra, sem "Não foi pago" nem desconto
   if (Number(x.saldo) > 0) return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>' + CX_OPC.maq.filter(([, d]) => d !== '*').map(([rot, d]) => b(rot, d)).join('')
     + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
+  // r16 (dono 03/12 16:43): no delivery o que faltou é o motoboy que não cobrou — só os dois botões
+  if (x.caixa === 'DELIVERY') return '<span style="font-size:12.5px;color:var(--tx-3);">Não passou na maquininha nem na Maquininha do dia: o motoboy não cobrou.</span>' + naoPago;
   return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>'
     + b('Pago em outra forma (Pix, dinheiro, outro cartão)', 'SEM_EFEITO') + b('Venda lançada em dobro', 'SEM_EFEITO') + b('Cortesia', 'FALTA_SALAO_NAO_DESCONTA') + naoPago
     + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
@@ -560,7 +562,7 @@ function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
         <button class="preset-btn active" onclick="caixaFechJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}')">Gravar</button></div>`), ' data-fd="1"')) + (so ? '' : '</div>'); }
     if (x.situacao === 'DECIDIDA') return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--farol-ok);">✓ ${base} <span style="font-size:12px;color:var(--tx-3);">— ${trEscH(x.explicacao || '')}${x.decidida_por ? ' (' + trEscH(String(x.decidida_por).split('@')[0]) + ')' : ''}</span>${fiadoTx}</div>`;
     // 26/11 16:17 (dono): o vale espera a Rede até 5 dias; no 6º vira pendência
-    const cinza = x.situacao === 'MAQUININHA' ? 'conferido na maquininha' : x.situacao === 'DINHEIRO' ? 'conferido no envelope' : x.situacao === 'AGUARDANDO' ? 'vale aguardando a Rede · vira pendência em ' + caixaDdm(caixaHellenMais(String(x.dia).slice(0, 10), 6)) : trEscH(x.situacao || '');
+    const cinza = x.situacao === 'MAQUININHA' ? 'conferido na maquininha' : x.situacao === 'DINHEIRO' ? 'conferido no envelope' : x.situacao === 'AGUARDANDO' ? 'aguardando Rede até ' + caixaDdm(caixaHellenMais(String(x.dia).slice(0, 10), CAIXA_VALE_DIAS)) : trEscH(x.situacao || '');
     return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--tx-4);">${base} · ${cinza}</div>`;
   };
   const ordem = { PENDENTE: 0, DECIDIDA: 1, AGUARDANDO: 2, MAQUININHA: 3, DINHEIRO: 4 };
@@ -1079,7 +1081,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   semParS.filter(s => !s._explicado).forEach(s => pend.push({ ladoS: s, digitado: digitado(s), forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
     saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
-    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'venda ficou Pendente no Saipos: escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : valeEspera(s) ? 'vale: aguardando confirmação do equipamento' : eVale(s) ? (caixaValeVenceu(dia) ? 'o vale passou de ' + CAIXA_VALE_DIAS + ' dias sem aparecer na Rede' : 'vale pode levar até ' + CAIXA_VALE_DIAS + ' dias para aparecer na Rede') : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
+    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'venda ficou Pendente no Saipos: escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : valeEspera(s) ? 'aguardando Rede até ' + caixaDdm(caixaHellenMais(dia, CAIXA_VALE_DIAS)) : eVale(s) ? (caixaValeVenceu(dia) ? 'o vale passou de ' + CAIXA_VALE_DIAS + ' dias sem aparecer na Rede' : 'vale pode levar até ' + CAIXA_VALE_DIAS + ' dias para aparecer na Rede') : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
     pendente: semForma(s) && !madrugadaSemRede(s),
     acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, falta a Hellen decidir o desconto' : 'confira se foi pago em outra forma ou junto com outra mesa; se não foi pago, falta a Hellen decidir o desconto' }));
   // 26/11/2026 (Financeiro 12:20, caixa_terminal_rede): a maquininha sem venda leva a frente do terminal; terminal MISTA fica sem frente (aparece nos dois filtros)
@@ -1590,7 +1592,7 @@ const caixaFaltaAConfirmar = v => caixaEhFalta(v) && !v.confirmada_em;
 function caixaEstadoFalta(v) {
   if (!caixaEhFalta(v)) return '';
   // 25/11/2026 (Financeiro 22:20): desfazer deixa rastro — "desfeita em dd/mm por X: motivo"
-  if (!v.confirmada_em) return '<span style="color:var(--farol-perto);">' + (v.tipo === 'PERDA_MOTOBOY' ? 'aguardando o delivery confirmar que não recebeu' : 'a confirmar') + '</span>' + (v.desfeita_em ? ` <span style="color:var(--tx-4);font-size:11.5px;">(desfeita em ${String(v.desfeita_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/')}${v.desfeita_por ? ' por ' + trEscH(String(v.desfeita_por).split('@')[0]) : ''}${v.desfeita_motivo ? ': ' + trEscH(v.desfeita_motivo) : ''})</span>` : '');
+  if (!v.confirmada_em) return '<span style="color:var(--farol-perto);">' + (v.tipo === 'PERDA_MOTOBOY' ? (v.desfeita_em ? 'estornada ao motoboy' : 'falta autorizar o desconto') : 'a confirmar') + '</span>' + (v.desfeita_em ? ` <span style="color:var(--tx-4);font-size:11.5px;">(desfeita em ${String(v.desfeita_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/')}${v.desfeita_por ? ' por ' + trEscH(String(v.desfeita_por).split('@')[0]) : ''}${v.desfeita_motivo ? ': ' + trEscH(v.desfeita_motivo) : ''})</span>` : '');
   const quem = String(v.confirmada_por || '').split('@')[0], dd = String(v.confirmada_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
   return `<span style="color:var(--farol-ok);">confirmada${quem ? ' por ' + trEscH(quem) : ''} em ${dd}</span>`
     + (caixaPodeConfirmar() ? ' ' + caixaBotaoConfirmar(v.chave, true) : '');
@@ -1611,11 +1613,15 @@ function caixaBotaoConfirmar(chave, desfazer, rot) {
 // mas só depois que o DELIVERY (líder ou Atendimento) confirma que não recebeu — nunca direto ao motoboy; a Hellen (ou o Neto) registra a
 // confirmação no botão, e o desconto cai sozinho no Pagar motoboys, no 1º dia em que o motoboy da entrega rodar (caixa_falta_evento)
 function caixaDestinoFalta(q) {
+  const dd = t => String(t).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+  if (q.tipo === 'OUTRO') return 'quebra de caixa (a empresa assume)';
   if (q.tipo !== 'PERDA_MOTOBOY') return 'desconto do 10%';
-  if (!q.confirmada_em) return '<span style="color:var(--farol-perto);">falta do delivery: aguardando o delivery confirmar que não recebeu</span> → depois, Pagar motoboys'
-    + (caixaPodeConfirmar() && q.chave ? ' ' + caixaBotaoConfirmar(q.chave, false, 'o delivery confirmou: não recebeu') : '');
-  const dd = String(q.confirmada_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
-  return `falta do delivery → Pagar motoboys (desconta do motoboy da entrega; o delivery confirmou, registrado em ${dd})`;
+  // r16 (dono 03/12 16:43): o estorno ("o motoboy comprovou que cobrou") é feito no Pagar motoboys, com rastro
+  if (q.desfeita_em) return `estornado ao motoboy em ${dd(q.desfeita_em)}${q.desfeita_por ? ' por ' + trEscH(String(q.desfeita_por).split('@')[0]) : ''}${q.desfeita_motivo ? ': ' + trEscH(q.desfeita_motivo) : ''} — volta no próximo pagamento`;
+  // só as decididas antes de 03/12 16:43 podem estar sem confirmação (regra antiga): um clique autoriza o desconto
+  if (!q.confirmada_em) return '<span style="color:var(--farol-perto);">motoboy não cobrou: falta autorizar o desconto</span>'
+    + (caixaPodeConfirmar() && q.chave ? ' ' + caixaBotaoConfirmar(q.chave, false, 'Autorizo o desconto') : '');
+  return `motoboy não cobrou → desconto no Pagar motoboys (autorizado em ${dd(q.confirmada_em)}; se ele comprovar que cobrou, o estorno é lá)`;
 }
 async function caixaConfirmarFalta(i, desfazer) {
   const chave = CAIXA_CONF_CHAVES[i];
@@ -2689,7 +2695,7 @@ function caixaTarefa(x) {   // { txt, btn } da pendência, em frase
     case 'quebra': return { txt: `Descontar ou repor a quebra de <b>${R(x.valor)}</b> (${trEscH(x.quem || '')}, ${dd})${caixaEstadoFalta(x) ? ' · ' + caixaEstadoFalta(x) : ''}`,
       btn: (caixaFaltaAConfirmar(x) && caixaPodeConfirmar() ? caixaBotaoConfirmar(x.chave) + ' ' : '') + B('Abrir o dia', `caixaHellenAbrir(${x.i})`) };
     case 'aguardando': return x.robo ? { txt: `${trEscH(x.venda || 'venda')} (${dd}, ${trEscH(x.hora || '')}, ${R(x.valor)}): registrada como ${trEscH(x.de || '')}, passou como ${trEscH(x.para || '')} — o robô troca no Saipos`, btn: '' }
-      : { txt: `${trEscH(x.venda || 'venda')} (${dd}, ${trEscH(q)}, ${R(x.valor)}): esperando a Rede`, btn: '' };
+      : { txt: `${trEscH(x.venda || 'venda')} (${dd}, ${trEscH(q)}, ${R(x.valor)}): aguardando Rede até ${caixaDdm(caixaHellenMais(String(x.dia).slice(0, 10), CAIXA_VALE_DIAS))}`, btn: '' };   // r16
     default: return { txt: trEscH(x.oque || ''), btn: B('Abrir o dia', `caixaHellenAbrir(${x.i})`) };
   }
 }
@@ -2873,7 +2879,8 @@ function caixaDinDestino(x, u, d) {
   const t = t0 || V.slice(-1)[0] || '';
   if (/SOBRA|RECEITA/.test(t)) return 'sobra de caixa';
   if (/DESCONTO_10|SALAO_DESCONTA|DESCONTA_10/.test(t)) return 'desconto do 10%';
-  if (/DELIVERY|MOTOBOY/.test(t)) return 'falta do delivery → Pagar motoboys';   // r14: o delivery confirma antes; nunca direto ao motoboy
+  if (/DELIVERY_EMPRESA/.test(t)) return 'quebra (empresa)';   // r16: "A empresa assume"
+  if (/DELIVERY|MOTOBOY/.test(t)) return 'desconto do motoboy (Pagar motoboys)';   // r16: "Autorizo o desconto" vai direto
   if (/QUEBRA|PERDA|NAO_DESCONTA|EMPRESA|OUTRO/.test(t)) return 'quebra (empresa)';
   return Number(x.diferenca_total) > 0 ? 'sobra de caixa' : 'quebra (empresa)';
 }
@@ -3123,7 +3130,7 @@ function caixaDescontosHtml() {
         <button class="preset-btn active" onclick="caixaDescExplicar('${u.replace(/'/g, "\\'")}', '${dia}', '${trEscH(x.id_sale)}', ${Number(x.desconto) || 0}, this)">Gravar</button></div></div>`; }).join('');
   }).join('') + `</div>`;
 }
-const CX_DECISOES = [['SOBRA_RECEITA', 'Sobra → receita'], ['FALTA_DELIVERY', 'Falta do delivery → Pagar motoboys (o delivery confirma antes)'],
+const CX_DECISOES = [['SOBRA_RECEITA', 'Sobra → receita'], ['FALTA_DELIVERY', 'Motoboy não cobrou → Autorizo o desconto (Pagar motoboys)'], ['FALTA_DELIVERY_EMPRESA', 'Motoboy não cobrou → a empresa assume'],
   ['FALTA_SALAO_DESCONTA', 'Falta do salão → descontar dos 10%'], ['FALTA_SALAO_NAO_DESCONTA', 'Falta do salão → não descontar (perda da casa)']];
 // 25/11/2026 [dono] (dono 20:48: "a parte dos detalhes de cada dia, com um bloco do resolvidos e pendentes, e o botão da explicação?"):
 // o detalhe é sempre o mesmo — Resolvidos (N · R$) recolhido, Pendentes (N) aberto, e em cada pendente o botão "Explicar", que abre a
@@ -3250,12 +3257,13 @@ function caixaPendExpHtml(p, idx, lote, ops) {
   ops = ops || caixaOpcoes(p);
   return `
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-        ${lote ? '' : `<div class="cx-opbts" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>${ops.map(([t], j) => `<button class="preset-btn cx-opb" style="margin:1px 0;" onclick="caixaOpcBotao('${idx}', ${j}, this)">${trEscH(/^Outro/.test(t) ? 'Outro motivo (escrever)' : t)}</button>`).join('')}</div>`}
+        ${!lote && caixaDlvNaoCobrou(p) ? `<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">Não passou na maquininha nem na Maquininha do dia: o motoboy não cobrou.</span>${caixaPend3Bts(idx)}</div>` : ''}
+        ${lote || caixaDlvNaoCobrou(p) ? '' : `<div class="cx-opbts" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>${ops.map(([t], j) => `<button class="preset-btn cx-opb" style="margin:1px 0;" onclick="caixaOpcBotao('${idx}', ${j}, this)">${trEscH(/^Outro/.test(t) ? 'Outro motivo (escrever)' : t)}</button>`).join('')}</div>`}
         <select id="cxOp_${idx}" ${lote ? 'disabled' : ''} onchange="caixaOpcMudou('${idx}', this)" style="${lote ? '' : 'display:none;'}background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${ops.map(([t], j) => `<option value="${j}"${p.digitado && /Valor digitado diferente/.test(t) ? ' selected' : ''}>${t}</option>`).join('')}</select>
         <select id="cxDe_${idx}" ${lote ? 'disabled' : ''} style="display:none;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></select>
         <span id="cxDi_${idx}" style="font-size:12px;color:var(--tx-4);"></span>
         <input id="cxEx_${idx}" placeholder="detalhe (opcional)" ${lote ? 'disabled' : ''} style="${lote ? '' : 'display:none;'}flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
-        ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : `<span id="cxPasso_${idx}" style="display:none;">${caixaPend3(p) ? caixaPend3Bts(idx)
+        ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : caixaDlvNaoCobrou(p) ? '' : `<span id="cxPasso_${idx}" style="display:none;">${caixaPend3(p) ? caixaPend3Bts(idx)
           : `<button class="preset-btn active" onclick="caixaDecidir('${idx}', this)">Gravar</button>`}</span>`}</div>`;
 }
 // rodada 12 (dono 03/12 03:12: "vamos padronizar ... com os botões já pré definidos"): o que aconteceu é um BOTÃO; a escolha que já
@@ -3312,7 +3320,8 @@ function caixaPendOqueOnde(p, X) {
   if (/pix/i.test(f) && !/rede/i.test(f)) return [`Venda de ${R(p.valor)} registrada como ${f} — o Pix não apareceu no ${caixaExtratoDe(p.u)}`, caixaExtratoDe(p.u) + ' · ' + venda];
   // r15c: no delivery a venda que não passou é, quase sempre, o motoboy que não cobrou — a frase diz com quem confirmar (se não cobrou → Pagar motoboys, r14)
   const mb = setor === 'delivery' ? caixaMotoboyDe(caixaIdDaChave(p.chave)) : '';
-  if (mb) return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha: confirmar com o motoboy ${mb} se cobrou (não cobrou → Pagar motoboys)`, venda + ' · maquininha do motoboy ' + mb];
+  // r16 (dono 16:43): não passou na maquininha nem na Maquininha do dia = o motoboy não cobrou (certeza); a Hellen decide: desconto ou empresa
+  if (mb) return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — o motoboy ${mb} não cobrou (não passou na maquininha nem na Maquininha do dia)`, venda + ' · Pagar motoboys › Maquininha do dia'];
   return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha`, venda + ' · ' + maq];
 }
 const CX_PEND_COLS = '<colgroup>' + [76, 130, 120, 238, 120, 120, 105, 230, 190, 95].map(w => `<col style="width:${w}px;">`).join('') + '</colgroup>';
@@ -3666,7 +3675,13 @@ const CX_TRES = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · desconta do 10%'
 // fluxo do pagar motoboys"; livros caixa-descontos-dia-falta-delivery-pelo-pagar-motoboys e falta-delivery-unida-ao-pagar-motoboys): o Faltou
 // do DELIVERY decide-se pelos mesmos botões do salão; o "Não autorizo" vai ao Pagar motoboys — primeiro o delivery confirma que não recebeu
 // (a falta fica "aguardando o delivery"), nunca direto ao motoboy; confirmada, desconta do motoboy da entrega (caso c73)
-const CX_DOIS_DLV = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · falta do delivery → Pagar motoboys', 'FALTA_DELIVERY']];
+// r16 (dono 03/12 16:43; livro chat-frente-telas/respostas/caixa-delivery-nao-cobrou-desconta-ou-empresa-assume): o Faltou do delivery que
+// nenhuma regra casou e que a Maquininha do dia também não achou é CERTEZA de não cobrado — só dois botões, sem "O que aconteceu?" nem
+// botão de "outra forma" (as regras de casamento já pegam Pix e dinheiro). "Autorizo o desconto" vai direto ao Pagar motoboys (desconta do
+// motoboy da entrega; o passo "o delivery confirma" ficou SUPERADO); "A empresa assume" = quebra da empresa. Motoboy que comprovar que cobrou:
+// a Hellen estorna no Pagar motoboys › Acertos do dia e o valor volta no próximo pagamento (caso c80)
+const CX_DOIS_DLV = [['Autorizo o desconto · Pagar motoboys', 'FALTA_DELIVERY'], ['A empresa assume', 'FALTA_DELIVERY_EMPRESA']];
+const caixaDlvNaoCobrou = p => !!p && p.caixa === 'DELIVERY' && p.tipo !== 'maquininha_sem_venda' && !String(p.chave || '').startsWith('rede:') && p.bloco !== 'difsaipos';
 const caixaTres = p => p && p.caixa === 'DELIVERY' ? CX_DOIS_DLV : CX_TRES;
 const caixaPend3 = p => (p.caixa === 'SALÃO' ? !p.quem : p.caixa === 'DELIVERY') && !String(p.chave || '').startsWith('rede:') && p.tipo !== 'maquininha_sem_venda' && p.bloco !== 'difsaipos';
 const caixaPend3Bts = idx => caixaTres((CAIXA_PEND_IDX || {})[idx]).map(([rot], j) => `<button class="preset-btn${j ? '' : ' active'}" style="margin:1px 0;" onclick="caixaDecidir('${idx}', this, ${j})">${rot}</button>`).join(' ');
@@ -3680,7 +3695,7 @@ async function caixaDecidir(i, bt, tres) {
   const tx = ((caixaPendEl(bt, i, 'cxEx_') || {}).value || '').trim();
   const precisa = !T3 && (d1 === '*' || d1 === '#SALAO' || /^FALTA/.test(de || ''));
   if (precisa && tx.length < 3) return avisoAcao('atencao', '! Escreva o que aconteceu (obrigatório nesta opção).');
-  const ex = (T3 ? rot + ' · ' + T3[0] : rot) + (tx ? ' — ' + tx : '');
+  const ex = (T3 && caixaDlvNaoCobrou(P.caixa ? P : x) ? 'Motoboy não cobrou · ' + T3[0] : T3 ? rot + ' · ' + T3[0] : rot) + (tx ? ' — ' + tx : '');
   bt.disabled = true; const t0 = bt.textContent; bt.textContent = 'gravando…';
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.u, p_dia: x.dia, p_chave: x.pend.chave, p_bloco: caixaBlocoBanco(x.pend.bloco), p_valor: Number(x.valor) || 0,
     p_explicacao: ex, p_decisao: de, p_caixa: x.caixa || null, p_responsavel: null, p_descricao: [x.hora, x.venda, x.forma].filter(Boolean).join(' · ') });

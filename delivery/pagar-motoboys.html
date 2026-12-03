@@ -528,18 +528,19 @@ function exigirLogin(recado) {
 
   function abaMaquininha() {
     const ls = porLoja(ABAS.maquininha);
-    let h = '<div class="pm-aviso info">Cada venda paga com cartão ou vale na porta, procurada na Rede pelo mesmo valor até 45 min da entrega (vale: até 7 dias). A Rede chega no dia seguinte: hoje ela está carregada até <b>' + esc(dm(ABAS.rede_ate)) + '</b>.</div>';
+    let h = '<div class="pm-aviso info">Cada venda paga com cartão ou vale na porta, procurada na Rede pelo mesmo valor até 45 min da entrega (vale: até 5 dias, o mesmo prazo do Fechamento de caixa). A Rede chega no dia seguinte: hoje ela está carregada até <b>' + esc(dm(ABAS.rede_ate)) + '</b>.</div>';
     if (!ls.length) { $('painelObra').innerHTML = h + '<div class="pm-vazio">Nenhuma venda de cartão na porta neste dia' + (LOJA !== 'todas' ? ' nesta loja' : '') + '.</div>'; return; }
     const ach = ls.filter((x) => x.cobrado).length, esp = ls.filter((x) => !x.cobrado && x.aguardando).length, nao = ls.length - ach - esp;
     h += '<div class="pm-caixa pm-resumo"><span><b>' + ls.length + '</b> vendas</span><span class="pm-ok">' + ach + ' achadas na Rede</span>' +
       (esp ? '<span class="pm-espera">' + esp + ' esperando a Rede</span>' : '') + (nao ? '<span class="pm-ruim">' + nao + ' não achadas</span>' : '') + '</div>';
     h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Motoboy</th><th>Loja</th><th>Hora</th><th>Forma</th><th>Valor</th><th>Rede</th></tr></thead><tbody>';
     ls.forEach((x) => {
-      const st = x.cobrado ? '<span class="pm-ok">✓ achada</span>' : x.aguardando ? '<span class="pm-espera">esperando</span>' : '<span class="pm-ruim">✗ não achada</span>';
+      // r16 (dono 03/12 16:43): vale esperando a Rede = "aguardando Rede até dd/mm" (5 dias), sem botão; a decisão do não achado é no caixa
+      const st = x.cobrado ? '<span class="pm-ok">✓ achada</span>' : x.aguardando ? '<span class="pm-espera">aguardando Rede' + (x.grupo === 'VOUCHER' ? ' até ' + esc(dm(somaDias($('dia').value, 5))) : '') + '</span>' : '<span class="pm-ruim">✗ não achada</span>';
       h += '<tr><td data-rot="Motoboy">' + esc(x.motoboy || '—') + '</td><td data-rot="Loja">' + esc(x.loja) + '</td><td data-rot="Hora">' + esc(x.hora || '—') + '</td><td data-rot="Forma">' + esc(x.tipo || x.grupo) +
         '</td><td data-rot="Valor">' + brl(x.valor) + '</td><td data-rot="Rede">' + st + '</td></tr>';
     });
-    h += '</tbody></table></div><p class="pm-nota">"Não achada" é aviso para conferir com o motoboy e com o comprovante, não é desconto automático. A conferência pelo GPS da casa do cliente segue no portal antigo.</p>';
+    h += '</tbody></table></div><p class="pm-nota">"Não achada" = o motoboy não cobrou (é a mesma conta do Fechamento de caixa). Quem decide é a Hellen, no caixa do delivery › Faltou: <b>Autorizo o desconto</b> (desconta deste motoboy aqui, no próximo pagamento) ou <b>A empresa assume</b>. Se o motoboy comprovar que cobrou, o estorno é na aba Acertos do dia. A conferência pelo GPS da casa do cliente segue no portal antigo.</p>';
     $('painelObra').innerHTML = h;
   }
 
@@ -584,13 +585,17 @@ function exigirLogin(recado) {
       });
       h += '</tbody></table></div>';
     }
-    h += '<h3 style="font-size:14px;margin:14px 0 6px">Falta do caixa descontada neste dia</h3>';
-    if (!fc.length) h += '<div class="pm-vazio">Nenhuma falta do caixa cai neste dia.</div>';
+    // r16 (dono 03/12 16:43; livro caixa-delivery-nao-cobrou-desconta-ou-empresa-assume): desconto (a Hellen autorizou no caixa) e estorno
+    // ("o motoboy comprovou que cobrou": o valor volta no próximo pagamento), lidos dos eventos, com quem, quando e o motivo
+    h += '<h3 style="font-size:14px;margin:14px 0 6px">Motoboy não cobrou: desconto e estorno neste dia</h3>';
+    if (!fc.length) h += '<div class="pm-vazio">Nenhum desconto nem estorno do caixa cai neste dia.</div>';
     else {
-      h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Motoboy</th><th>Loja</th><th>Valor</th><th>Venda</th><th>Caixa de</th><th>Confirmada</th></tr></thead><tbody>';
+      h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Motoboy</th><th>Loja</th><th>Valor</th><th>Venda</th><th>Caixa de</th><th>O que foi</th><th></th></tr></thead><tbody>';
       fc.forEach((x) => {
+        const oq = x.evento === 'DESFEITA' ? 'estorno: ' + (x.motivo || 'motoboy comprovou que cobrou') : 'desconto autorizado';
         h += '<tr><td data-rot="Motoboy">' + esc(x.motoboy || '—') + '</td><td data-rot="Loja">' + esc(x.loja) + '</td><td data-rot="Valor">' + brl(x.valor) + '</td><td data-rot="Venda">' + esc(x.numero_venda || '—') +
-          '</td><td data-rot="Caixa de">' + esc(x.dia_caixa || '—') + '</td><td data-rot="Confirmada">' + esc(x.confirmada_em || '—') + '</td></tr>';
+          '</td><td data-rot="Caixa de">' + esc(x.dia_caixa || '—') + '</td><td data-rot="O que foi" style="white-space:normal;text-align:left">' + esc(oq) + '<br><small>' + esc((x.em || '') + (x.quem ? ' · ' + x.quem : '')) + '</small></td><td>' +
+          (x.pode_estornar ? '<button type="button" class="pm-btn" data-estornar="' + esc(x.chave) + '">Motoboy comprovou que cobrou</button>' : '') + '</td></tr>';
       });
       h += '</tbody></table></div>';
     }
@@ -612,6 +617,17 @@ function exigirLogin(recado) {
     await carregar();
   }
 
+  // r16: estorno da falta do caixa — só o Neto e a Hellen (o banco confere); motivo obrigatório, fica no rastro (caixa_falta_evento)
+  $('painelObra').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-estornar]'); if (!b) return;
+    const tr = b.closest('tr'); let inp = tr.querySelector('input.pm-mc');
+    if (!inp) { b.insertAdjacentHTML('beforebegin', '<input class="pm-mc" type="text" placeholder="Como ele comprovou? (ex.: comprovante do Pix)" style="font:inherit;font-size:12px;padding:4px 6px;margin-right:6px">'); b.textContent = 'Estornar'; return; }
+    const m = inp.value.trim(); if (m.length < 3) { inp.focus(); return; }
+    b.disabled = true;
+    let r; try { r = await trRpc('caixa_confirmar_falta', { p_chave: b.dataset.estornar, p_desfazer: true, p_motivo: 'motoboy comprovou que cobrou: ' + m }); } catch (e) { b.disabled = false; return; }
+    if (!r.ok) { b.disabled = false; b.textContent = 'Não estornou'; b.title = await trErroDe(r); return; }
+    await carregar();
+  });
   $('painelObra').addEventListener('click', async (ev) => {
     const b = ev.target.closest('button[data-cancelar]'); if (!b) return;
     const tr = b.closest('tr'); let inp = tr.querySelector('input.pm-mc');
