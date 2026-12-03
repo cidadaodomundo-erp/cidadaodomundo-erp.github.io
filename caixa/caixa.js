@@ -1716,13 +1716,13 @@ const CAIXA_LINK = (() => { const q = new URLSearchParams(location.search), a = 
 // 02/12/2026 [dono] (22:05, velocidade: "se colocar nos fechados apenas os ultimos 7 dias, e um filtro para consultar outras datas"):
 // a tela pede ao banco só o período mostrado — os abertos (até 30 dias) e os fechados dos últimos 7; outras datas pelo filtro
 function caixaHojeMenos(k) { const x = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) + 'T12:00:00'); x.setDate(x.getDate() - k); return x.toLocaleDateString('en-CA'); }
-let CAIXA_FILTRO = (() => { const d = new URLSearchParams(location.search).get('dia');
+let CAIXA_PER = (() => { const d = new URLSearchParams(location.search).get('dia');
   return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < caixaHojeMenos(7) ? { de: d, ate: d } : null; })();   // link para dia antigo: o filtro já vem nele
-function caixaPerDe() { return CAIXA_FILTRO ? CAIXA_FILTRO.de : caixaHojeMenos(31); }
-function caixaFiltrar(limpar) {
+function caixaPerDe() { return CAIXA_PER ? CAIXA_PER.de : caixaHojeMenos(31); }
+function caixaPeriodo(limpar) {
   const de = (document.getElementById('cxFiltroDe') || {}).value, ate = (document.getElementById('cxFiltroAte') || {}).value;
   if (!limpar && !(de && ate && de <= ate)) { avisoAcao('atencao', '! Escolha a data inicial e a final.'); return; }
-  CAIXA_FILTRO = limpar ? null : { de, ate }; CAIXA_VER_FECH = !limpar;
+  CAIXA_PER = limpar ? null : { de, ate }; CAIXA_VER_FECH = !limpar;
   CAIXA_DIAS = null; CAIXA_HELLEN = null; entrarCaixa();
 }
 let CAIXA_HIST_N = 7, CAIXA_HIST_ABERTO = CAIXA_LINK, CAIXA_VER_FECH = !!CAIXA_LINK;   // 02/12 (dono 17:49): os fechados ficam atrás de "Ver os fechados"   // dias à vista no histórico ("ver mais" mostra 30)
@@ -2333,7 +2333,7 @@ async function caixaHellenCarregar() {
   if (!lojas.length) { CAIXA_HELLEN = { lojas: [] }; caixaGuia(); return; }
   const mais = caixaHellenMais;
   const hoje = new Date().toLocaleDateString('en-CA');
-  const ate = mais(hoje, -1), des = [lojas.map(caixaHellenCorte).sort()[0], CAIXA_FILTRO ? CAIXA_FILTRO.de : ''].sort()[1];   // 02/12 (dono 22:05): só o período mostrado
+  const ate = mais(hoje, -1), des = [lojas.map(caixaHellenCorte).sort()[0], CAIXA_PER ? CAIXA_PER.de : ''].sort()[1];   // 02/12 (dono 22:05): só o período mostrado
   const un = 'unidade=in.(' + lojas.map(u => '"' + encodeURIComponent(u) + '"').join(',') + ')';
   const faixa = (a, b) => '&dia=gte.' + a + '&dia=lte.' + b + '&' + un;
   try {
@@ -2641,8 +2641,8 @@ function caixaQuadroHtml(todos, vis) {
   const lojas = caixaLojasVis();
   // 02/12 (dono 17:51: "o botão fechados não ta abrindo os ultimos"): a lista vai a 30 dias; antes do novo fluxo (25/11) o dia entra só
   // entre os fechados, como "✓ fechado (fluxo antigo)"; as pendências continuam começando em CAIXA_NOVO_FLUXO
-  const ini = CAIXA_FILTRO ? CAIXA_FILTRO.de : caixaHellenMais(hojeSP, -30);
-  const dias = []; for (let d = CAIXA_FILTRO ? CAIXA_FILTRO.ate : caixaHellenMais(hojeSP, -1); d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
+  const ini = CAIXA_PER ? CAIXA_PER.de : caixaHellenMais(hojeSP, -30);
+  const dias = []; for (let d = CAIXA_PER ? CAIXA_PER.ate : caixaHellenMais(hojeSP, -1); d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
   const soltas = (u, d) => todos.filter(x => x.u === u && x.dia === d && vis.has(x.u) && caixaNaFrente(x.caixa) && !x.pend && !['aguardando', 'contagem', 'aberto'].includes(x.bloco)
     && !(x.bloco === 'quebra' && x.validado_em && !x.desfeita_em));   // 02/12 (dono 22:05): diferença decidida vai para Resolvidas, nada solto em cima
   const abertosDe = (u, d) => { const vs = new Set(); return (CAIXA_TURNOS || []).filter(t => t.unidade === u && t.fechado === false && String(t.aberto_em || t.dia || '').slice(0, 10) === d
@@ -2665,7 +2665,7 @@ function caixaQuadroHtml(todos, vis) {
     const ord = ab.length ? 0 : (n || semEnv) ? 1 : 2;
     // 02/12/2026 [dono] (17:49, chat Rotinas: "quando um caixa fecha, ele sai da tela de pendencias e vai pro botão 'Ver os fechados'
     // que fica abaixo"): a tabela mostra só o que falta; os ✓ (inclusive lote) dos últimos 30 dias ficam numa tabela à parte, sob o botão
-    if (ord === 2 && !CAIXA_FILTRO && d < caixaHellenMais(hojeSP, -7)) return;   // 02/12 (dono 22:05): fechados só dos últimos 7 dias; o resto pelo filtro
+    if (ord === 2 && !CAIXA_PER && d < caixaHellenMais(hojeSP, -7)) return;   // 02/12 (dono 22:05): fechados só dos últimos 7 dias; o resto pelo filtro
     linhas.push({ u, d, ab, n, so, semEnv, lote, ord });
   }));
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
@@ -2690,10 +2690,10 @@ function caixaQuadroHtml(todos, vis) {
     <div class="caption-label" style="text-align:left;">Primeiro o que falta, o mais antigo em cima. Clique no dia para abrir a conferência.</div>
     <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>'}</tbody></table></div>
     <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><button class="preset-btn" onclick="CAIXA_VER_FECH = !CAIXA_VER_FECH; renderModuloCaixa();">${CAIXA_VER_FECH ? 'Esconder os fechados' : `Ver os fechados (${LF.length})`}</button>
-      <span style="font-size:12.5px;color:var(--tx-3);margin-left:8px;">outras datas: de</span><input type="date" id="cxFiltroDe" value="${CAIXA_FILTRO ? CAIXA_FILTRO.de : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
-      <span style="font-size:12.5px;color:var(--tx-3);">até</span><input type="date" id="cxFiltroAte" value="${CAIXA_FILTRO ? CAIXA_FILTRO.ate : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
-      <button class="preset-btn" onclick="caixaFiltrar(false)">Consultar</button>${CAIXA_FILTRO ? '<button class="preset-btn" onclick="caixaFiltrar(true)">Voltar aos últimos 7 dias</button>' : ''}</div>
-    ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · ${CAIXA_FILTRO ? 'de ' + caixaDdm(CAIXA_FILTRO.de) + ' a ' + caixaDdm(CAIXA_FILTRO.ate) : 'últimos 7 dias'}</div>
+      <span style="font-size:12.5px;color:var(--tx-3);margin-left:8px;">outras datas: de</span><input type="date" id="cxFiltroDe" value="${CAIXA_PER ? CAIXA_PER.de : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
+      <span style="font-size:12.5px;color:var(--tx-3);">até</span><input type="date" id="cxFiltroAte" value="${CAIXA_PER ? CAIXA_PER.ate : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
+      <button class="preset-btn" onclick="caixaPeriodo(false)">Consultar</button>${CAIXA_PER ? '<button class="preset-btn" onclick="caixaPeriodo(true)">Voltar aos últimos 7 dias</button>' : ''}</div>
+    ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · ${CAIXA_PER ? 'de ' + caixaDdm(CAIXA_PER.de) + ' a ' + caixaDdm(CAIXA_PER.ate) : 'últimos 7 dias'}</div>
     <div id="tabelaCaixaFechados" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado nos últimos 30 dias.</td></tr>'}</tbody></table></div>` : ''}`;
 }
 // 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
