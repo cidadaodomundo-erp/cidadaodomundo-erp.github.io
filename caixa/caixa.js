@@ -395,25 +395,38 @@ function caixaFormaTabelaHtml(x, V0, modo) {
     return `<tr class="cx-fv"><td>${trEscH(caixaHoraPaga(v.id_sale) || caixaHoraSaipos(v.id_sale) || String(v.hora_ref || '').slice(11, 16) || String(ref.hora || '').slice(0, 5))}</td><td>${trEscH(partes[0])}${caixaFiadoEtiq(v.id_sale)}${caixaHorasSub(v.id_sale)}</td><td>${trEscH(partes.slice(1).join(' · '))}</td>
       <td>${trEscH(ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : String(v.canal || '').toLowerCase())}</td><td style="text-align:right;">${R(v.valor)}</td>
       <td style="white-space:normal;">${e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>'}</td>
-      <td>${e || x.situacao === 'DECIDIDA' ? '' : fiadoF ? '<span style="font-size:12px;color:var(--tx-3);">decidir no quadro Fiado ↓</span>' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+      <td>${e || x.situacao === 'DECIDIDA' ? '' : fiadoF ? '<span style="font-size:12px;color:var(--tx-3);">decidir no quadro Fiado ↓</span>' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button>`}</td></tr>
       ${e || x.situacao === 'DECIDIDA' || fiadoF ? '' : `<tr id="${id}" style="display:none;"><td colspan="7"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        ${caixaFechBts(x, v, V.length)}
+        <span class="cx-fv-outro" style="display:none;flex:1 1 100%;gap:6px;flex-wrap:wrap;align-items:center;">
         <select class="cx-fv-d" style="${sel}">${CX_DEC_TODAS.slice().reverse().map(([d, t]) => `<option value="${d}">${t}</option>`).join('')}</select>
         <input class="cx-fv-t" placeholder="o que aconteceu (obrigatório)" style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
-        <button class="preset-btn active" onclick="caixaFechVendaJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${V.length})">Gravar</button></div></td></tr>`}`; }).join('');
+        <button class="preset-btn active" onclick="caixaFechVendaJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${V.length})">Gravar</button></span></div></td></tr>`}`; }).join('');
   return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
     <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><span><b>${trEscH(x.forma)}</b> · ${Number(x.saldo) < 0 ? '− ' : ''}${R(x.saldo)}</span>
       ${modo === 'decidir' ? `<span style="font-size:12.5px;color:var(--farol-perto);">${V.length} a explicar</span>` : `<span style="font-size:12.5px;color:${x.situacao === 'DECIDIDA' || feitas === V.length ? 'var(--farol-ok)' : 'var(--farol-perto)'};">${x.situacao === 'DECIDIDA' ? '✓ explicada' + (x.explicacao ? ' — ' + trEscH(x.explicacao) : '') : `${feitas} de ${V.length} explicadas`}</span>`}</div>
     <div style="overflow-x:auto;margin-top:4px;"><table style="font-size:12.5px;"><thead><tr><th>Hora</th><th>Venda</th><th>Atendente</th><th>Setor</th><th style="text-align:right;">Valor</th><th>Explicação</th><th></th></tr></thead><tbody>${ln}</tbody></table></div></div>`;
 }
-async function caixaFechVendaJustificar(bt, chave, idSale, valor, total) {
+// rodada 12 (dono 03/12 03:12): na forma do fechamento, os mesmos botões das pendências — o que aconteceu e, se não foi pago, o destino;
+// "Outro motivo" é o único com texto
+function caixaFechBts(x, v, total) {
+  const ch = trEscH(String(x.chave)).replace(/'/g, ''), a = `'${ch}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${total}`;
+  const b = (rot, dec, cls) => `<button class="preset-btn${cls || ''}" style="margin:1px 0;" onclick="caixaFechVendaJustificar(this, ${a}, '${dec}', '${rot.replace(/'/g, '')}')">${trEscH(rot)}</button>`;
+  const naoPago = x.caixa === 'DELIVERY' ? b('Não foi pago: descontar do motoboy', 'FALTA_DELIVERY')
+    : b('Não foi pago: desconta do 10%', 'FALTA_SALAO_DESCONTA') + b('Não foi pago: não desconta (perda da casa)', 'FALTA_SALAO_NAO_DESCONTA');
+  return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>'
+    + b('Pago em outra forma (Pix, dinheiro, outro cartão)', 'SEM_EFEITO') + b('Venda lançada em dobro', 'SEM_EFEITO') + b('Cortesia', 'FALTA_SALAO_NAO_DESCONTA') + naoPago
+    + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
+}
+async function caixaFechVendaJustificar(bt, chave, idSale, valor, total, dec0, tx0) {
   const x = (CAIXA_FECHDIF || []).find(y => String(y.chave) === chave); if (!x) return;
-  const tr = bt.closest('tr'), dec = tr.querySelector('.cx-fv-d').value, tx = (tr.querySelector('.cx-fv-t').value || '').trim();
+  const tr = bt.closest('tr'), dec = dec0 || tr.querySelector('.cx-fv-d').value, tx = (tx0 || tr.querySelector('.cx-fv-t').value || '').trim();
   if (tx.length < 3) return avisoAcao('atencao', '! Escreva o que aconteceu.');
   bt.disabled = true; bt.textContent = 'gravando…';
   const dia = String(x.dia).slice(0, 10), ref = (CAIXA_VREF[String(idSale)] || {}).ref_venda || ('venda ' + idSale);
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: 'fechv:' + x.chave + ':' + idSale, p_bloco: 'fechamento',
     p_valor: valor, p_explicacao: tx, p_decisao: dec, p_caixa: x.caixa, p_responsavel: null, p_descricao: 'fechamento do Saipos · ' + x.forma + ' · ' + ref });
-  if (!r.ok) { bt.disabled = false; bt.textContent = 'Gravar'; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaFechVendaJustificar(bt, chave, idSale, valor, total)); }
+  if (!r.ok) { bt.disabled = false; bt.textContent = 'Gravar'; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaFechVendaJustificar(bt, chave, idSale, valor, total, dec0, tx0)); }
   await caixaRecarregarValidadas();
   // todas as vendas explicadas → a forma fica explicada (sem efeito na forma: o efeito já está em cada venda)
   const feitas = (CAIXA_VALID || []).filter(v => String(v.chave).startsWith('fechv:' + x.chave + ':')).length;
@@ -2671,7 +2684,7 @@ function caixaDescCancDiaHtml(u, dia) {
       const venda = d.ref_venda || (x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'venda');
       const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : !precisa(x) ? `<span style="color:var(--tx-3);">${trEscH(x.motivo || 'com motivo no Saipos')}</span>` : '<span style="color:var(--farol-perto);">falta explicar (sem motivo no Saipos)</span>';
       return `<tr><td>${trEscH(hora)}</td><td>${trEscH(venda)}${caixaHorasSub(x.id_sale)}</td><td>${trEscH(d.lancado_por_nome || x.lancado_por || x.quem || '')}</td><td style="text-align:right;">${R(x.desconto)}</td><td style="white-space:normal;">${expl}</td>
-        <td>${e || !precisa(x) ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+        <td>${e || !precisa(x) ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button>`}</td></tr>
         ${e || !precisa(x) ? '' : `<tr id="${id}" style="display:none;"><td colspan="6"><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxDx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
           <button class="preset-btn active" onclick="caixaDescExplicar('${u.replace(/'/g, "\\'")}', '${dia}', '${trEscH(x.id_sale)}', ${Number(x.desconto) || 0}, this)">Gravar</button></div></td></tr>`}`; }).join('');
     h += tabela(`3 · Descontos · ${D.length} · ${R(D.reduce((a, x) => a + Number(x.desconto || 0), 0))}`, ln,
@@ -2688,7 +2701,7 @@ function caixaDescCancDiaHtml(u, dia) {
         <td>${trEscH(x.quem_cancelou || '')}${x.autorizou && x.autorizou !== x.quem_cancelou ? `<div style="font-size:11.5px;color:var(--tx-4);">autorizou ${trEscH(x.autorizou)}</div>` : ''}</td>
         <td style="text-align:right;">${x.tipo_cancelamento === 'PARCIAL' ? '<span style="font-size:11px;color:var(--tx-4);">parcial</span> ' : ''}${R(x.valor)}</td>
         <td style="white-space:normal;">${expl}<div style="font-size:11.5px;color:var(--tx-4);">motivo: ${trEscH(x.motivo || 'não informado')}</div></td>
-        <td>${e ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</td></tr>
+        <td>${e ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button>`}</td></tr>
         ${e ? '' : `<tr id="${id}" style="display:none;"><td colspan="6"><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxCx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
           <button class="preset-btn active" onclick="caixaCancExplicar('${trEscH(x.id_sale)}', this)">Gravar</button></div></td></tr>`}`; }).join('');
     h += tabela(`4 · Cancelamentos · ${C.length} · ${R(C.reduce((a, x) => a + Number(x.valor || 0), 0))}`, ln,
@@ -3066,6 +3079,7 @@ function caixaOpcMudou(idx, el) {
   de.style.display = lista ? '' : 'none';
   const precisa = !tres && (dec === '*' || dec === '#SALAO' || /^FALTA/.test(dec || ''));
   tx.placeholder = precisa ? 'o que aconteceu (obrigatório)' : 'detalhe (opcional)';
+  tx.style.display = precisa || tx.disabled ? '' : 'none';   // rodada 12: texto só quando a escolha pede (Outro motivo / falta)
   const info = caixaPendEl(el, idx, 'cxDi_');
   if (info) info.textContent = tres || lista ? '' : (CX_DEC_TODAS.find(([v]) => v === dec) || [, ''])[1];
 }
@@ -3151,12 +3165,26 @@ function caixaPendExpHtml(p, idx, lote, ops) {
   ops = ops || caixaOpcoes(p);
   return `
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-        <select id="cxOp_${idx}" ${lote ? 'disabled' : ''} onchange="caixaOpcMudou('${idx}', this)" style="background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${ops.map(([t], j) => `<option value="${j}"${p.digitado && /Valor digitado diferente/.test(t) ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        ${lote ? '' : `<div class="cx-opbts" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>${ops.map(([t], j) => `<button class="preset-btn cx-opb" style="margin:1px 0;" onclick="caixaOpcBotao('${idx}', ${j}, this)">${trEscH(/^Outro/.test(t) ? 'Outro motivo (escrever)' : t)}</button>`).join('')}</div>`}
+        <select id="cxOp_${idx}" ${lote ? 'disabled' : ''} onchange="caixaOpcMudou('${idx}', this)" style="${lote ? '' : 'display:none;'}background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${ops.map(([t], j) => `<option value="${j}"${p.digitado && /Valor digitado diferente/.test(t) ? ' selected' : ''}>${t}</option>`).join('')}</select>
         <select id="cxDe_${idx}" ${lote ? 'disabled' : ''} style="display:none;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></select>
         <span id="cxDi_${idx}" style="font-size:12px;color:var(--tx-4);"></span>
-        <input id="cxEx_${idx}" placeholder="detalhe (opcional)" ${lote ? 'disabled' : ''} style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
-        ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : caixaPend3(p) ? caixaPend3Bts(idx)
-          : `<button class="preset-btn active" onclick="caixaDecidir(${idx}, this)">Gravar</button>`}</div>`;
+        <input id="cxEx_${idx}" placeholder="detalhe (opcional)" ${lote ? 'disabled' : ''} style="${lote ? '' : 'display:none;'}flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
+        ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : `<span id="cxPasso_${idx}" style="display:none;">${caixaPend3(p) ? caixaPend3Bts(idx)
+          : `<button class="preset-btn active" onclick="caixaDecidir('${idx}', this)">Gravar</button>`}</span>`}</div>`;
+}
+// rodada 12 (dono 03/12 03:12: "vamos padronizar ... com os botões já pré definidos"): o que aconteceu é um BOTÃO; a escolha que já
+// diz o destino grava num clique; a que pede decisão abre o passo seguinte (os três botões do salão ou a decisão); texto só em "Outro motivo"
+function caixaOpcBotao(idx, j, b) {
+  const c = b.closest('.cx-pend') || b.closest('div').parentElement, op = caixaPendEl(b, idx, 'cxOp_'), P = (CAIXA_PEND_IDX || {})[idx];
+  if (!op || !P) return;
+  op.value = String(j);
+  (b.parentElement.querySelectorAll('.cx-opb') || []).forEach(x => x.classList.toggle('active', x === b));
+  caixaOpcMudou(idx, c);
+  const [, d0] = caixaOpcoes(P)[j] || [], dec = caixaDecDaOpcao(P, d0), tres = caixaPend3(P);
+  const passo = caixaPendEl(b, idx, 'cxPasso_');
+  if (!tres && dec && dec !== '*' && dec !== '#SALAO' && !/^FALTA/.test(dec)) { if (passo) passo.style.display = 'none'; return caixaDecidir(idx, b); }   // um clique
+  if (passo) passo.style.display = '';
 }
 // 02/12/2026 [dono] (23:17, rodada 1 de contexto/ajustes/caixa.md: "os detalhes do pendências pode ser no mesmo formato que está trazendo
 // no fiado, com campos que detalhem a venda"): as pendências do BANCO viram grade — uma linha por item, colunas, o botão na última.
@@ -3229,7 +3257,7 @@ function caixaPendGrade(L) {
       <td style="text-align:right;">${reg}</td><td style="text-align:right;">${pas}</td>
       <td style="text-align:right;white-space:nowrap;"><b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b></td>
       ${(([oq, on]) => `<td class="cx-oque" style="white-space:normal;min-width:180px;font-size:12.5px;">${h(oq)}</td><td class="cx-onde" style="white-space:normal;min-width:150px;font-size:12.5px;color:var(--tx-3);">${h(on)}</td>`)(caixaPendOqueOnde(p, X))}
-      <td style="white-space:nowrap;"><button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button></td></tr>
+      <td style="white-space:nowrap;"><button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button></td></tr>
       <tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr></tbody>`; };
   // rodada 6 (dono 03/12 00:01): Sobrou e Faltou com a mesma grade e as mesmas larguras (colgroup + table-layout fixo)
   return `<div style="overflow-x:auto;"><table class="cx-pend-grade">${CX_PEND_COLS}<thead><tr><th>Hora</th><th>Mesa / comanda</th><th>Garçom</th><th>Itens</th><th style="text-align:right;">Registrado no Saipos</th><th style="text-align:right;">Passou na maquininha</th><th style="text-align:right;">Diferença</th><th>O que é</th><th>Onde conferir</th><th>Ação</th></tr></thead>${L.map(lin).join('')}</table></div>`;
