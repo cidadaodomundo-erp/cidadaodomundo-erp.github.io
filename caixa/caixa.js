@@ -1713,6 +1713,18 @@ function caixaVerDescontos(on) { CAIXA_MODO = on ? 'descontos' : ''; renderModul
 const CAIXA_LINK = (() => { const q = new URLSearchParams(location.search), a = (q.get('aba') || '').split(':');
   const u = q.get('loja') || (a.length === 2 ? a[0] : ''), d = q.get('dia') || (a.length === 2 ? a[1] : '');
   return u && /^\d{4}-\d{2}-\d{2}$/.test(d) ? (u.toUpperCase() + d).replace(/[^A-Z0-9]/g, '') : null; })();
+// 02/12/2026 [dono] (22:05, velocidade: "se colocar nos fechados apenas os ultimos 7 dias, e um filtro para consultar outras datas"):
+// a tela pede ao banco só o período mostrado — os abertos (até 30 dias) e os fechados dos últimos 7; outras datas pelo filtro
+function caixaHojeMenos(k) { const x = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) + 'T12:00:00'); x.setDate(x.getDate() - k); return x.toLocaleDateString('en-CA'); }
+let CAIXA_FILTRO = (() => { const d = new URLSearchParams(location.search).get('dia');
+  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < caixaHojeMenos(7) ? { de: d, ate: d } : null; })();   // link para dia antigo: o filtro já vem nele
+function caixaPerDe() { return CAIXA_FILTRO ? CAIXA_FILTRO.de : caixaHojeMenos(31); }
+function caixaFiltrar(limpar) {
+  const de = (document.getElementById('cxFiltroDe') || {}).value, ate = (document.getElementById('cxFiltroAte') || {}).value;
+  if (!limpar && !(de && ate && de <= ate)) { avisoAcao('atencao', '! Escolha a data inicial e a final.'); return; }
+  CAIXA_FILTRO = limpar ? null : { de, ate }; CAIXA_VER_FECH = !limpar;
+  CAIXA_DIAS = null; CAIXA_HELLEN = null; entrarCaixa();
+}
 let CAIXA_HIST_N = 7, CAIXA_HIST_ABERTO = CAIXA_LINK, CAIXA_VER_FECH = !!CAIXA_LINK;   // 02/12 (dono 17:49): os fechados ficam atrás de "Ver os fechados"   // dias à vista no histórico ("ver mais" mostra 30)
 let CAIXA_CARTAO = null, CAIXA_PIX = null, CAIXA_TURNOS = null, CAIXA_VALID = null, CAIXA_DIAS_CX = null, CAIXA_CONF = null, CAIXA_CARTAO_CX = null, CAIXA_PIX_CX = null, CAIXA_AVISOS = null;
 
@@ -1749,25 +1761,25 @@ async function entrarCaixa() {
     alvo.innerHTML = '<div class="contexto">Carregando fechamento de caixas (PDV × gaveta × maquininhas × banco)...</div>';
     await carregarEmailDono();   // o dono tambem pode explicar pendencias
     [CAIXA_DIAS, CAIXA_CONTAGENS, CAIXA_RESP, CAIXA_CARTAO, CAIXA_PIX, CAIXA_TURNOS, CAIXA_VALID, CAIXA_DIAS_CX, CAIXA_CONF, CAIXA_CARTAO_CX, CAIXA_PIX_CX, CAIXA_AVISOS] = await Promise.all([
-      consultarTudo('vw_caixa_fechamento_dia?select=*&order=data.desc'),
+      consultarTudo('vw_caixa_fechamento_dia?select=*&data=gte.' + caixaPerDe() + '&order=data.desc'),
       consultarTudo('caixa_contagem?select=*&order=data.desc'),
       consultarTudo('caixa_responsaveis?select=email,unidade'),
       // o saldo acumulado da view vem desde 19/02 mesmo filtrando o dia (a janela
       // e por loja+grupo, o filtro nao entra nela) — e o que se quer: a deriva inteira
-      consultarTudo('vw_cartao_conciliacao_dia?select=*&dia=gte.2026-08-01&order=dia'),
-      consultarTudo('vw_pix_conciliacao_dia?select=*&dia=gte.2026-08-01&order=dia'),
-      consultarTudo('vw_fechamento_caixa_turno?select=*&dia=gte.2026-08-01&order=dia'),
+      consultarTudo('vw_cartao_conciliacao_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
+      consultarTudo('vw_pix_conciliacao_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
+      consultarTudo('vw_fechamento_caixa_turno?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
       // memoria de validacao (09/09/2026): pendencias explicadas por quem confere
       consultarTudo('caixa_pendencia_validada?select=*&dia=gte.' + CAIXA_VALID_DESDE()),
       // dinheiro por CAIXA do Saipos (Salao / Delivery) e dia: alimenta o esperado de cada gaveta (10/09/2026)
-      consultarTudo('vw_caixa_fechamento_caixa_dia?select=*&order=data.desc'),
+      consultarTudo('vw_caixa_fechamento_caixa_dia?select=*&data=gte.' + caixaPerDe() + '&order=data.desc'),
       // carimbo "conferido" por caixa e turno (10/09/2026): quem olhou e quando
       consultarTudo('caixa_conferencia?select=*&dia=gte.' + CAIXA_VALID_DESDE()),
       // filtro por CAIXA no modulo inteiro (dono, 10/09/2026 noite): as mesmas reguas de
       // cartao e PIX, quebradas por caixa (Saipos pelo cashier, Rede pela maquininha SD)
-      consultarTudo('vw_cartao_conciliacao_caixa_dia?select=*&dia=gte.2026-08-01&order=dia'),
+      consultarTudo('vw_cartao_conciliacao_caixa_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
       // 05/11/2026: esta view estourou os 8 s depois da vw_pix_conciliacao um-para-um; sem ela a tela abre sem o PIX por caixa
-      consultarTudo('vw_pix_conciliacao_caixa_dia?select=*&dia=gte.2026-08-01&order=dia').catch((e) => { console.warn('pix por caixa:', e.message); return []; }),
+      consultarTudo('vw_pix_conciliacao_caixa_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia').catch((e) => { console.warn('pix por caixa:', e.message); return []; }),
       // recados da equipe para o dono (15/09/2026): o botao "Avisar o Neto"
       consultarTudo('painel_aviso?select=*&order=criado_em.desc&limit=40'),
     ]);
@@ -2321,7 +2333,7 @@ async function caixaHellenCarregar() {
   if (!lojas.length) { CAIXA_HELLEN = { lojas: [] }; caixaGuia(); return; }
   const mais = caixaHellenMais;
   const hoje = new Date().toLocaleDateString('en-CA');
-  const ate = mais(hoje, -1), des = lojas.map(caixaHellenCorte).sort()[0];
+  const ate = mais(hoje, -1), des = [lojas.map(caixaHellenCorte).sort()[0], CAIXA_FILTRO ? CAIXA_FILTRO.de : ''].sort()[1];   // 02/12 (dono 22:05): só o período mostrado
   const un = 'unidade=in.(' + lojas.map(u => '"' + encodeURIComponent(u) + '"').join(',') + ')';
   const faixa = (a, b) => '&dia=gte.' + a + '&dia=lte.' + b + '&' + un;
   try {
@@ -2629,9 +2641,10 @@ function caixaQuadroHtml(todos, vis) {
   const lojas = caixaLojasVis();
   // 02/12 (dono 17:51: "o botão fechados não ta abrindo os ultimos"): a lista vai a 30 dias; antes do novo fluxo (25/11) o dia entra só
   // entre os fechados, como "✓ fechado (fluxo antigo)"; as pendências continuam começando em CAIXA_NOVO_FLUXO
-  const ini = caixaHellenMais(hojeSP, -30);
-  const dias = []; for (let d = caixaHellenMais(hojeSP, -1); d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
-  const soltas = (u, d) => todos.filter(x => x.u === u && x.dia === d && vis.has(x.u) && caixaNaFrente(x.caixa) && !x.pend && !['aguardando', 'contagem', 'aberto'].includes(x.bloco));
+  const ini = CAIXA_FILTRO ? CAIXA_FILTRO.de : caixaHellenMais(hojeSP, -30);
+  const dias = []; for (let d = CAIXA_FILTRO ? CAIXA_FILTRO.ate : caixaHellenMais(hojeSP, -1); d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
+  const soltas = (u, d) => todos.filter(x => x.u === u && x.dia === d && vis.has(x.u) && caixaNaFrente(x.caixa) && !x.pend && !['aguardando', 'contagem', 'aberto'].includes(x.bloco)
+    && !(x.bloco === 'quebra' && x.validado_em && !x.desfeita_em));   // 02/12 (dono 22:05): diferença decidida vai para Resolvidas, nada solto em cima
   const abertosDe = (u, d) => { const vs = new Set(); return (CAIXA_TURNOS || []).filter(t => t.unidade === u && t.fechado === false && String(t.aberto_em || t.dia || '').slice(0, 10) === d
     && caixaNaFrente(t.caixa === 'SALÃO' || t.caixa === 'DELIVERY' ? t.caixa : caixaFrenteDoCanal(t.canal_dominante)) && !vs.has(t.caixa + '|' + t.aberto_em) && vs.add(t.caixa + '|' + t.aberto_em))
     .map(t => trEscH(caixaFrenteNome(u, t.caixa) || 'caixa') + ' aberto desde ' + String(t.aberto_em || '').slice(11, 16)); };
@@ -2652,7 +2665,7 @@ function caixaQuadroHtml(todos, vis) {
     const ord = ab.length ? 0 : (n || semEnv) ? 1 : 2;
     // 02/12/2026 [dono] (17:49, chat Rotinas: "quando um caixa fecha, ele sai da tela de pendencias e vai pro botão 'Ver os fechados'
     // que fica abaixo"): a tabela mostra só o que falta; os ✓ (inclusive lote) dos últimos 30 dias ficam numa tabela à parte, sob o botão
-    if (ord === 2 && d < caixaHellenMais(hojeSP, -30)) return;
+    if (ord === 2 && !CAIXA_FILTRO && d < caixaHellenMais(hojeSP, -7)) return;   // 02/12 (dono 22:05): fechados só dos últimos 7 dias; o resto pelo filtro
     linhas.push({ u, d, ab, n, so, semEnv, lote, ord });
   }));
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
@@ -2676,8 +2689,11 @@ function caixaQuadroHtml(todos, vis) {
   return `<div class="section-label" style="text-align:left;">Caixas${nPend ? ` · <span style="color:var(--farol-perto);">${nPend} ${nPend === 1 ? 'dia por fechar' : 'dias por fechar'}</span>` : ''}</div>
     <div class="caption-label" style="text-align:left;">Primeiro o que falta, o mais antigo em cima. Clique no dia para abrir a conferência.</div>
     <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>'}</tbody></table></div>
-    <div style="margin-top:6px;"><button class="preset-btn" onclick="CAIXA_VER_FECH = !CAIXA_VER_FECH; renderModuloCaixa();">${CAIXA_VER_FECH ? 'Esconder os fechados' : `Ver os fechados (${LF.length})`}</button></div>
-    ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · últimos 30 dias</div>
+    <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><button class="preset-btn" onclick="CAIXA_VER_FECH = !CAIXA_VER_FECH; renderModuloCaixa();">${CAIXA_VER_FECH ? 'Esconder os fechados' : `Ver os fechados (${LF.length})`}</button>
+      <span style="font-size:12.5px;color:var(--tx-3);margin-left:8px;">outras datas: de</span><input type="date" id="cxFiltroDe" value="${CAIXA_FILTRO ? CAIXA_FILTRO.de : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
+      <span style="font-size:12.5px;color:var(--tx-3);">até</span><input type="date" id="cxFiltroAte" value="${CAIXA_FILTRO ? CAIXA_FILTRO.ate : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
+      <button class="preset-btn" onclick="caixaFiltrar(false)">Consultar</button>${CAIXA_FILTRO ? '<button class="preset-btn" onclick="caixaFiltrar(true)">Voltar aos últimos 7 dias</button>' : ''}</div>
+    ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · ${CAIXA_FILTRO ? 'de ' + caixaDdm(CAIXA_FILTRO.de) + ' a ' + caixaDdm(CAIXA_FILTRO.ate) : 'últimos 7 dias'}</div>
     <div id="tabelaCaixaFechados" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado nos últimos 30 dias.</td></tr>'}</tbody></table></div>` : ''}`;
 }
 // 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
@@ -3233,13 +3249,22 @@ function caixaConfHtml(u, dia) {
     + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')} (loja)</b>` : '') + '</div>';
   const res = CAIXA_BATEU[u + '|' + dia], resF = res && CAIXA_VER_CX && doisCx && res.porCx ? res.porCx(CAIXA_VER_CX) : res;
   const fechRes = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'resolvidas') + caixaValeEsperaHtml(u, dia, cx)).join('')
-    + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas');
+    + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas')
+    + caixaQuebrasResolvidasHtml(u, dia);
   const q5 = `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:700;color:var(--farol-ok);">5 · Resolvidas${resF && resF.n ? ` (${resF.n} · ${R(resF.v)})` : ''}</summary>
     ${resF && resF.n ? '<div class="caption-label" style="text-align:left;">a maquininha e o banco mostram o mesmo que o Saipos</div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">sem vendas de cartão lidas para este dia</div>'}
     ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}</details>`;
   return sec(`Conferência do caixa de ${caixaDdm(dia)}`,
     resumo + `<div style="margin-bottom:8px;">${din}</div>` + q1 + q2 + q34 + q5
     + (podeConf ? `<div style="margin-top:8px;">${caixaAtualBotao(u, dia)}</div>` : ''));
+}
+// 02/12/2026 [dono] (22:05: "essa diferença dos dois reais não deve aparecer ali em cima, confunde"): a diferença de dinheiro que a
+// Hellen já decidiu fica em 5 · Resolvidas, com o destino (vw_caixa_quebras: validado_em, motivo, tipo)
+function caixaQuebrasResolvidasHtml(u, dia) {
+  const Q = ((CAIXA_HELLEN || {}).quebras || []).filter(q => q.unidade === u && String(q.dia).slice(0, 10) === dia && q.validado_em && !q.desfeita_em && caixaNaFrente(q.caixa || ''));
+  if (!Q.length) return '';
+  const dd = t => String(t).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+  return `<div style="margin-top:8px;"><b>Diferenças de dinheiro decididas</b>${Q.map(q => `<div style="font-size:12.5px;color:var(--tx-3);padding:3px 0;border-top:1px solid var(--line);">✓ ${trEscH(q.caixa || '')} · falta de R$ ${fmt(Math.abs(+q.quebra))} (${trEscH(q.responsavel || 'sem responsável')}) → ${q.tipo === 'PERDA_MOTOBOY' ? 'desconto do motoboy' : 'desconto do 10%'} (Hellen, ${dd(q.validado_em)})${q.motivo ? ': ' + trEscH(q.motivo) : ''}</div>`).join('')}</div>`;
 }
 // o nome do TrackEat ("Leonardo Borges") e o do cadastro podem diferir em acento e caixa: casa pelo começo
 const caixaMesmoNome = (a, b) => { const n = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
