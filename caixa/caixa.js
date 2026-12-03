@@ -2335,7 +2335,7 @@ async function caixaHellenCarregar() {
     CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     // 26/11/2026 [conserto] (dono 18:32: "a tela dos caixas de Ahu e SB estão demorando"): tudo numa leva só — antes eram
     // 8 leituras uma depois da outra depois desta leva (~4 s a mais)
-    const [trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet, ctxPend] = await Promise.all([
+    const [trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet] = await Promise.all([
       consultarTudo('vw_cartao_transacoes?select=*' + faixa(mais(des, -1), hoje) + '&order=dia,hora'),
       consultarTudo('vw_pix_conciliacao?select=dia,dia_turno,unidade,id_sale,numero,numero_pedido,mesa,data_venda,caixa,tipo,valor,entrega,entregador,subgrupo,recebido,aguardando,memo_banco,data_banco,conta_banco,fitid_banco' + faixa(des, ate) + '&order=entrega'),
       consultarTudo('vw_cartao_entrega_cobranca?select=dia,unidade,id_sale,entregador' + faixa(des, ate)),
@@ -2364,10 +2364,11 @@ async function caixaHellenCarregar() {
       consultarTudo('vw_caixa_cancelamentos_dia?select=*&dia=gte.' + CAIXA_DESC_DESDE + '&' + un + '&order=data_hora').catch(() => []),
       // 27/11 (dono: os descontos com mais detalhes da venda, igual ao primeiro quadro; Financeiro 226844d)
       consultarTudo('vw_descontos_venda_detalhe?select=id_sale,data_hora,ref_venda,canal,bruto,total,itens,forma_pagamento,lancado_por_nome,para_quem&dia=gte.' + CAIXA_DESC_DESDE + '&' + un).catch(() => []),
-      // 02/12/2026 [dono] (Financeiro 19:5x): o contexto de cada pendência — garçom, itens, terminal, entregas do Trackeat, extrato do PIX
-      consultarTudo('vw_caixa_pendencia_contexto?select=*&dia=gte.' + des + '&' + un).catch(() => []),
     ]);
-    CAIXA_CTX = {}; (ctxPend || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; });
+    // 02/12/2026 [dono] (Financeiro 19:5x): o contexto de cada pendência — garçom, itens, terminal, entregas do Trackeat, extrato do PIX.
+    // 21:5x (dono: "demorando pra carregar"): fora da leva principal, lido depois de a tela abrir, para não somar à carga do banco
+    caixaHellenCarregar.ctx = () => consultarTudo('vw_caixa_pendencia_contexto?select=*&dia=gte.' + des + '&' + un).catch(() => [])
+      .then((L) => { CAIXA_CTX = {}; (L || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; }); renderModuloCaixa(); });
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
     // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
@@ -2391,6 +2392,7 @@ async function caixaHellenCarregar() {
   } catch (e) { CAIXA_HELLEN = { lojas, erro: e.message }; }
   CAIXA_HELLEN_CALC = null;
   renderModuloCaixa();
+  if (caixaHellenCarregar.ctx) { const f = caixaHellenCarregar.ctx; caixaHellenCarregar.ctx = null; setTimeout(f, 0); }
   if (CAIXA_LINK && !caixaHellenCarregar.foi) { caixaHellenCarregar.foi = 1; setTimeout(() => { const t = document.getElementById('cxDiaAberto'); if (t) t.scrollIntoView({ block: 'start' }); }, 50); }
 }
 function caixaHellenItens() {
