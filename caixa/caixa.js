@@ -458,6 +458,9 @@ function caixaFormaTabelaHtml(x, V0, modo) {
         <select class="cx-fv-d" style="${sel}">${CX_DEC_TODAS.slice().reverse().map(([d, t]) => `<option value="${d}">${t}</option>`).join('')}</select>
         <input class="cx-fv-t" placeholder="o que aconteceu (obrigatório)" style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
         <button class="preset-btn active" onclick="caixaFechVendaJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${V.length})">Gravar</button></span></div>`, id)); }).join('');
+  // r15c (dono 03/12 16:31: "ficou fora do padrão combinado, era pra ser faltou e sobrou", AV 27/11 pedido 284 Pendente R$ 36,99):
+  // no quadro 1 a forma do fechamento é LINHA da grade de Sobrou/Faltou, sem bloco nem título próprio (caso c78)
+  if (modo === 'decidir') return ln;
   return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">
     <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><span><b>${trEscH(x.forma)}</b> · ${Number(x.saldo) < 0 ? '− ' : ''}${R(x.saldo)}</span>
       ${modo === 'decidir' ? `<span style="font-size:12.5px;color:var(--farol-perto);">${V.length} a explicar</span>` : `<span style="font-size:12.5px;color:${x.situacao === 'DECIDIDA' || feitas === V.length ? 'var(--farol-ok)' : 'var(--farol-perto)'};">${x.situacao === 'DECIDIDA' ? '✓ explicada' + (x.explicacao ? ' — ' + trEscH(x.explicacao) : '') : `${feitas} de ${V.length} explicadas`}</span>`}</div>
@@ -547,13 +550,14 @@ function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
     // rodada 12 (dono 03/12 03:18): a forma sem venda a venda (mais de 8 vendas, ex.: iFood online, ou lendo) é UMA linha da grade única;
     // as vendas vão na coluna Itens e a explicação da forma inteira na linha escondida
     if (x.situacao === 'PENDENTE') { const [oq, on] = caixaFechOqueOnde(x);
-      return `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">` + caixaGrade(caixaGradeLinha({ hora: '', mesa: '', garcom: '',
+      const so = modo === 'decidir';   // r15c: no quadro 1 só a linha (a grade é a de Sobrou/Faltou)
+      return (so ? '' : `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">`) + (so ? (t => t) : caixaGrade)(caixaGradeLinha({ hora: '', mesa: '', garcom: '',
         itens: vendasTx ? `<div style="font-size:12px;">${vendasTx}</div>` : '', reg: `<b>${R(Math.abs(Number(x.saldo || 0)))}</b>${caixaGradeSub(trEscH(x.forma))}`.replace('<b>− ', '<b>'), pas: '',
         dif: caixaGradeDif(x.saldo, Number(x.saldo) > 0), oque: trEscH(oq), onde: trEscH(on), acao: caixaGradeBtDecidir() },
         caixaGradeExp(`<div class="cx-fd-f" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu com a forma inteira?</span>
         <select class="cx-fd-d" style="background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${CX_DEC_TODAS.slice().reverse().map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
         <input class="cx-fd-t" placeholder="o que aconteceu (obrigatório)" style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
-        <button class="preset-btn active" onclick="caixaFechJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}')">Gravar</button></div>`))) + '</div>'; }
+        <button class="preset-btn active" onclick="caixaFechJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}')">Gravar</button></div>`), ' data-fd="1"')) + (so ? '' : '</div>'); }
     if (x.situacao === 'DECIDIDA') return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--farol-ok);">✓ ${base} <span style="font-size:12px;color:var(--tx-3);">— ${trEscH(x.explicacao || '')}${x.decidida_por ? ' (' + trEscH(String(x.decidida_por).split('@')[0]) + ')' : ''}</span>${fiadoTx}</div>`;
     // 26/11 16:17 (dono): o vale espera a Rede até 5 dias; no 6º vira pendência
     const cinza = x.situacao === 'MAQUININHA' ? 'conferido na maquininha' : x.situacao === 'DINHEIRO' ? 'conferido no envelope' : x.situacao === 'AGUARDANDO' ? 'vale aguardando a Rede · vira pendência em ' + caixaDdm(caixaHellenMais(String(x.dia).slice(0, 10), 6)) : trEscH(x.situacao || '');
@@ -566,7 +570,7 @@ function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
 }
 async function caixaFechJustificar(bt, chave) {
   const x = (CAIXA_FECHDIF || []).find(y => String(y.chave) === chave); if (!x) return;
-  const box = bt.closest('.cx-fd'), dec = box.querySelector('.cx-fd-d').value, tx = (box.querySelector('.cx-fd-t').value || '').trim();
+  const box = bt.closest('.cx-fd') || bt.closest('tbody'), dec = box.querySelector('.cx-fd-d').value, tx = (box.querySelector('.cx-fd-t').value || '').trim();
   if (tx.length < 3) return avisoAcao('atencao', '! Escreva o que aconteceu.');
   bt.disabled = true; bt.textContent = 'gravando…';
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: String(x.dia).slice(0, 10), p_chave: x.chave, p_bloco: 'fechamento',
@@ -645,8 +649,11 @@ function caixaLinhaCampos(p, X) {
   const mc = [mesa ? 'mesa ' + mesa : '', comanda ? 'comanda ' + comanda : ''].filter(Boolean).join(' · ')
     || (id ? String(ref.ref_venda || p.venda || '').replace(/ sem nº no Saipos \(achar pela hora e valor\)/, '') || 'venda' : '');
   const hs = id ? caixaHoraPaga(id) || caixaHoraSaipos(id) : '';
-  return { id, venda: !!id, hora: hs || String(p.hora || '').slice(0, 5), horaDaPassada: !hs, mesaComanda: mc, garcom: C.garcom || X.garcom || '', itens: C.itens || X.itens || '' };
+  // r15c (dono 03/12 16:31: "no delivery o principal problema é motoboys que não cobram na entrega"): no delivery a coluna mostra o motoboy da entrega
+  const moto = !C.garcom && !X.garcom ? caixaMotoboyDe(id) : '';
+  return { id, venda: !!id, hora: hs || String(p.hora || '').slice(0, 5), horaDaPassada: !hs, mesaComanda: mc, garcom: C.garcom || X.garcom || (moto ? '🛵 ' + trEscH(moto) : ''), itens: C.itens || X.itens || '', motoboy: moto };
 }
+function caixaMotoboyDe(id) { if (!id) return ''; const H = CAIXA_HELLEN, c = H && (H.cobr || []).find(x => String(x.id_sale) === String(id)); return c && c.entregador ? String(c.entregador).trim() : ''; }
 // 03/12 12:34 (dono: "na falta é importante sabermos o horário certo da venda, pra procurarmos o valor perto desse horário"): a 1ª coluna
 // é a hora REAL do pagamento (saipos_pagamentos.criado_em, a que bate com a maquininha); embaixo, sempre identificadas, "aberta" (real,
 // hora_venda) e "no Saipos" (hora_origem, a da tela do Saipos; na Goomer 6 h antes). semPaga = a coluna já mostra o pagamento.
@@ -3303,6 +3310,9 @@ function caixaPendOqueOnde(p, X) {
     return [`Passou ${R(p.valor)} na maquininha ${(t => t ? t + ' ' : '')(X.terminal || (/ · terminal (\S+)/.exec(String(p.det || '')) || [])[1])}do ${setor}${dt}${f ? ' (' + f + ')' : ''}, sem venda no Saipos`, maq + ' · vendas do Saipos nesse horário']; }
   if (p.tipo === 'taxa_servico') return [`Taxa de serviço de ${R(p.valor)} sem passada correspondente`, venda];
   if (/pix/i.test(f) && !/rede/i.test(f)) return [`Venda de ${R(p.valor)} registrada como ${f} — o Pix não apareceu no ${caixaExtratoDe(p.u)}`, caixaExtratoDe(p.u) + ' · ' + venda];
+  // r15c: no delivery a venda que não passou é, quase sempre, o motoboy que não cobrou — a frase diz com quem confirmar (se não cobrou → Pagar motoboys, r14)
+  const mb = setor === 'delivery' ? caixaMotoboyDe(caixaIdDaChave(p.chave)) : '';
+  if (mb) return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha: confirmar com o motoboy ${mb} se cobrou (não cobrou → Pagar motoboys)`, venda + ' · maquininha do motoboy ' + mb];
   return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha`, venda + ' · ' + maq];
 }
 const CX_PEND_COLS = '<colgroup>' + [76, 130, 120, 238, 120, 120, 105, 230, 190, 95].map(w => `<col style="width:${w}px;">`).join('') + '</colgroup>';
@@ -3371,6 +3381,8 @@ function caixaPendGrade(L) {
   // rodada 6 (dono 03/12 00:01): Sobrou e Faltou com a mesma grade e as mesmas larguras (colgroup + table-layout fixo)
   return caixaGrade(L.map(lin).join(''));
 }
+// r15c: as linhas de Sobrou/Faltou e as formas do fechamento numa grade só
+function caixaPendLinhas(L) { const g = caixaPendGrade(L), a = g.indexOf('</thead>'), b = g.lastIndexOf('</table>'); return a < 0 || b < 0 ? g : g.slice(a + 8, b); }
 // 02/12/2026 [dono] (18:15, via Rotinas: "pensa se vc fosse um usuário, quais informações vc precisaria ter nessa tela de pendências
 // pra poder verificar o ocorrido"): os dois lados lado a lado, a conta, o que pode ser o par e o que já se decidiu em caso igual
 function caixaLadosHtml(p) {
@@ -3587,7 +3599,7 @@ function caixaConfHtml(u, dia) {
   const q1 = caixaQuadro('1 · Pendências de pagamento (cartão e Pix)', nCart ? `${nCart} a decidir${vCart ? ' · ' + R(vCart) : ''}` : 'nada a decidir', nCart,
     (nCart ? (() => { const S = pendF.filter(p => p.tipo === 'maquininha_sem_venda'), F = pendF.filter(p => p.tipo !== 'maquininha_sem_venda');
       const fS = fechN('S'), fF = fechN('F');
-      const tit = (t, L, fx, fh, d) => (L.length || fx.length) ? `<div class="cx-sub">${t} <span>${L.length + fx.length} · ${R(L.reduce((a, p) => a + Math.abs(+p.valor || 0), 0) + fx.reduce((a, x) => a + Math.abs(+x.saldo || 0), 0))} — ${d}</span></div>` + (L.length ? caixaPendGrade(L) : '') + fh : '';
+      const tit = (t, L, fx, fh, d) => (L.length || fx.length) ? `<div class="cx-sub">${t} <span>${L.length + fx.length} · ${R(L.reduce((a, p) => a + Math.abs(+p.valor || 0), 0) + fx.reduce((a, x) => a + Math.abs(+x.saldo || 0), 0))} — ${d}</span></div>` + caixaGrade((L.length ? caixaPendLinhas(L) : '') + fh) : '';
       return tit('Sobrou', S, fS, fechS, 'entrou dinheiro sem venda ou a mais') + tit('Faltou', F, fF, fechF, 'venda registrada e o dinheiro não apareceu'); })() : '')
     || '<div style="color:var(--tx-4);">nada a decidir</div>', k + 'q1');
   const q2 = caixaFiadoQuadroHtml(u, dia, null);
