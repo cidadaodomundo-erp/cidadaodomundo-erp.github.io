@@ -4107,8 +4107,10 @@ async function entrarRh() {
       consultarTudo('rh_descontos?select=emprestimo,parcela,parcelas_no_plano,valor,data_desconto&status=eq.PAGO&order=data_desconto').catch(() => []),
       consultarTudo('vw_rh_emprestimo_novo?select=*&situacao=eq.A_PARCELAR&order=data').catch((e) => ({ erro: e.message })),
       consultarTudo('rh_pessoa?select=id,nome&ativo=is.true&order=nome').catch(() => [])]);
+    // 03/12 [dono] (rodada 1b, Organizador 16:09): diferença já aceita pelo dono em 06/11 ("passado fechado") não leva ⚠
+    const aceitas = await consultarTudo('rh_desconto_divergencia_aceita?select=chave,diferenca,aceito_em').catch(() => []);
     RH = { colab, aberto, credor, credorDet, diverg, conf, hist, dep, lidaEm: (lida[0] || {}).atualizado_em || null, totPes, porFolha,
-      emp: new Map(emp.map((e) => [e.chave, e])), pagos, novos, pesAtivas };
+      emp: new Map(emp.map((e) => [e.chave, e])), pagos, novos, pesAtivas, aceitas: new Map((aceitas || []).map((x) => [x.chave, x])) };
   } catch (e) {
     alvo.innerHTML = `<div class="contexto">Não consegui carregar os descontos em folha: ${cgEsc(e.message)}</div>`;
     return;
@@ -4222,7 +4224,11 @@ function rhParcelasHtml(e, L, pg) {
   const soma = Math.round(linhas.reduce((a, x) => a + x.v, 0) * 100) / 100, emp = e && e.valor_total != null ? n(e.valor_total) : null;
   const st = (x) => x.pago ? `<span style="color:var(--farol-ok);">✓ descontada na folha de ${folha(x.d)}</span>`
     : String(x.d).slice(0, 10) < hoje ? '<span style="color:var(--farol-fora);font-weight:700;">atrasada: não foi descontada</span>' : 'a vencer';
+  // rodada 1b (Organizador 03/12 16:09): a diferença aceita pelo dono em 06/11 (rh_desconto_divergencia_aceita, mesmo valor) = passado fechado
+  const ac = e && e.chave && RH && RH.aceitas ? RH.aceitas.get(e.chave) : null;
+  const aceita = ac && emp != null && Math.abs((emp - soma) - n(ac.diferenca)) < 0.005;
   const bate = emp == null ? '' : Math.abs(soma - emp) < 0.005 ? `<span style="color:var(--farol-ok);">✓ soma ${R(soma)} = emprestado</span>`
+    : aceita ? `<span style="color:var(--tx-3);">passado fechado (aceito em ${cgData(ac.aceito_em)}) · soma ${R(soma)}, emprestado ${R(emp)}</span>`
     : `<span style="color:var(--farol-perto);font-weight:700;">⚠ soma das parcelas ${R(soma)} ≠ emprestado ${R(emp)}</span>`;
   return `<details style="margin-top:4px;" open><summary style="cursor:pointer;color:var(--tx-3);">parcela por parcela (${linhas.length}) · ${bate}</summary>
     <table style="font-size:12.5px;margin-top:4px;"><thead><tr><th>Parcela</th><th>Valor</th><th>Data</th><th>Status</th></tr></thead><tbody>
