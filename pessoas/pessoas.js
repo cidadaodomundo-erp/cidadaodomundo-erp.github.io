@@ -4210,11 +4210,30 @@ async function rhNovoDescartar(id) {
   await rhNovosReler(); renderModuloRh();
   avisoAcao('ok', `✓ Marcado como "não é empréstimo" às ${avisoHora()}.`);
 }
+// 03/12/2026 [dono] (13:24, rodada 1 de contexto/ajustes/pessoas-descontos.md): parcela por parcela — nº/total, valor, data, status e a
+// folha em que foi descontada; a soma das parcelas tem de dar o emprestado (teste script/testes/pessoas_casos.py)
+function rhParcelasHtml(e, L, pg) {
+  const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v)), hoje = cgHojeIso();
+  const folha = (d) => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '').replace(' de ', '/') : '';
+  const linhas = [...(pg || []).map((x) => ({ n: n(x.parcela), d: x.data_desconto, v: n(x.valor), pago: true })),
+    ...(L || []).map((r) => ({ n: n(r.parcela_n), d: r.data_desconto, v: n(r.valor), pago: false }))].sort((a, b) => String(a.d).localeCompare(String(b.d)) || a.n - b.n);
+  if (!linhas.length) return '';
+  const tot = Math.max(linhas.length, ...(L || []).map((r) => n(r.parcelas_total)));
+  const soma = Math.round(linhas.reduce((a, x) => a + x.v, 0) * 100) / 100, emp = e && e.valor_total != null ? n(e.valor_total) : null;
+  const st = (x) => x.pago ? `<span style="color:var(--farol-ok);">✓ descontada na folha de ${folha(x.d)}</span>`
+    : String(x.d).slice(0, 10) < hoje ? '<span style="color:var(--farol-fora);font-weight:700;">atrasada: não foi descontada</span>' : 'a vencer';
+  const bate = emp == null ? '' : Math.abs(soma - emp) < 0.005 ? `<span style="color:var(--farol-ok);">✓ soma ${R(soma)} = emprestado</span>`
+    : `<span style="color:var(--farol-perto);font-weight:700;">⚠ soma das parcelas ${R(soma)} ≠ emprestado ${R(emp)}</span>`;
+  return `<details style="margin-top:4px;" open><summary style="cursor:pointer;color:var(--tx-3);">parcela por parcela (${linhas.length}) · ${bate}</summary>
+    <table style="font-size:12.5px;margin-top:4px;"><thead><tr><th>Parcela</th><th>Valor</th><th>Data</th><th>Status</th></tr></thead><tbody>
+    ${linhas.map((x, i) => `<tr><td>${x.n || i + 1}/${tot}</td><td>${R(x.v)}</td><td>${cgData(x.d)}</td><td>${st(x)}</td></tr>`).join('')}</tbody></table></details>`;
+}
 function rhIr(campo, v) {
   if (campo === 'aba') { RH_ABA = v; RH_PESSOA = null; }
   else if (campo === 'dia') RH_DIA = RH_DIA === v ? null : v;
   else if (campo === 'credor') RH_CREDOR = RH_CREDOR === v ? null : v;
   else if (campo === 'pessoa') RH_PESSOA = RH_PESSOA === v ? null : v;
+  else if (campo === 'pessoaSel') RH_PESSOA = v || null;   // 03/12 [dono]: o seletor do alto escolhe (não alterna)
   renderModuloRh();
 }
 function renderModuloRh() {
@@ -4240,7 +4259,11 @@ function renderModuloRh() {
   // 27/11/2026 [dono] (17:44: "já tínhamos definido que os antigos ficariam apenas para consulta"): a tela mostra só 3 coisas —
   // o desconto de cada folha, o parcelado por pessoa (ativos) e o Histórico (só consulta), recolhido no fim. Sem abas.
   RH_ABA = 'ativos';
-  const abas = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;"><span style="margin-left:auto;font-size:12px;">${lida}</span></div>
+  // 03/12/2026 [dono] (13:24, fila pessoas-descontos rodada 1: "uma opção de escolher a pessoa e aparecer o detalhes das parcelas delas,
+  // com valor data e status, parcela por parcela"): seletor de pessoa no alto; escolhida, cada empréstimo abre parcela por parcela
+  const pesSel = [...ativos.filter((c) => n(c.a_descontar) > 0), ...histC].sort((a, b) => cgNome(a.nome_completo || a.colaborador).localeCompare(cgNome(b.nome_completo || b.colaborador)));
+  const abas = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;"><label style="font-size:13px;">Pessoa <select id="rhPessoaSel" onchange="rhIr('pessoaSel', this.value)" style="padding:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);font:inherit;">
+      <option value="">todas</option>${pesSel.map((c) => `<option value="${cgEsc(c.colaborador)}"${P === c.colaborador ? ' selected' : ''}>${NC(c)}</option>`).join('')}</select></label><span style="margin-left:auto;font-size:12px;">${lida}</span></div>
     ${P ? `<div style="margin:0 0 10px;"><button type="button" class="preset-btn active" onclick="rhIr('pessoa',null)">${cgEsc(cgNome(cP.nome_completo || P))} ✕</button></div>` : ''}`;
   const titulo = '<h2 style="margin-top:0;">Descontos em folha</h2>';
 
@@ -4311,7 +4334,7 @@ function renderModuloRh() {
             <td>${e.valor_total != null ? R(e.valor_total) : '—'}${e.data_concessao ? `<div style="font-size:11px;color:var(--tx-4);">em ${cgData(e.data_concessao)}</div>` : ''}</td>
             <td>${R(pg.reduce((a, x) => a + n(x.valor), 0))}<div style="font-size:11px;color:var(--tx-4);">${pg.length} ${pg.length === 1 ? 'parcela' : 'parcelas'}</div></td>
             <td>${L.length}${L[0].parcelas_total ? ` (de ${L[0].parcelas_total})` : ''}</td><td>${R(L.reduce((a, r) => a + n(r.valor), 0))}</td><td>${cgData(L[0].data_desconto)}</td><td>${cgData(L[L.length - 1].data_desconto)}</td></tr>
-            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${pg.length ? `<details style="margin-top:2px;"><summary style="cursor:pointer;color:var(--tx-3);">parcelas já pagas (${pg.length})</summary>${pg.map((x) => `${x.parcela ? x.parcela + (x.parcelas_no_plano ? '/' + x.parcelas_no_plano : '') + ' · ' : ''}${cgData(x.data_desconto)} · ${R(x.valor)}`).join('<br>')}</details>` : ''}</td></tr>`; }).join('')}</tbody></table></td></tr>`; }
+            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${rhParcelasHtml(e, L, pg)}</td></tr>`; }).join('')}</tbody></table></td></tr>`; }
       return t; }).join('')}
     </tbody><tfoot><tr class="liq"><td>Total · ${quem.length} ${quem.length === 1 ? 'pessoa' : 'pessoas'}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).valor_total), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).ja_descontado), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).saldo_devedor != null ? TP.get(c.colaborador).saldo_devedor : c.a_descontar), 0))}</td><td></td><td></td><td></td></tr></tfoot></table></div>`;
 
