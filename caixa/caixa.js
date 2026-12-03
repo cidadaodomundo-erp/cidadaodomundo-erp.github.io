@@ -518,8 +518,11 @@ function caixaFormaVendasHtml(u, dia, forma, cx) {
 // 02/12/2026 [dono] (16:06, nova ordem do detalhe): modo 'decidir' = só as formas a justificar (quadro 1); modo 'resolvidas' = o resto e a
 // conta do fechamento, dentro de Resolvidas. A forma Fiado sai daqui (vive no quadro Fiado; Financeiro 26f93d0).
 // 02/12/2026 [dono] (rodada 4, 23:48): não há bloco próprio "formas a justificar" — cada forma vai para Sobrou (saldo > 0) ou Faltou (saldo < 0)
+const caixaCentavoDelivery = x => x.caixa === 'DELIVERY' && /^dinheiro$/i.test(String(x.forma || '')) && Math.abs(Number(x.saldo || 0)) < 0.015;
 function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
-  const L0 = (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx);
+  // r15b (dono 03/12 16:23; livro chat-frente-financeiro/respostas/abertura-um-centavo-e-zero, 26/11): a abertura de R$ 0,01 do delivery é
+  // zero — o Saipos não abre zerado; o "Dinheiro − R$ 0,01" que ela deixa no fechamento não aparece em conta nem tela (caso c77)
+  const L0 = (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx && !caixaCentavoDelivery(x));
   const aDecidir = x => (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x);
   const L = modo === 'decidir' ? L0.filter(x => aDecidir(x) && !(pula && pula(x)) && (!sinal || (sinal === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))) : modo === 'resolvidas' ? L0.filter(x => !aDecidir(x) && caixaFechNaoFiado(x)) : L0;
   if (!L.length) return '';
