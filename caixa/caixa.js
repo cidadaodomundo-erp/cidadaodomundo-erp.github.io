@@ -442,6 +442,9 @@ function caixaFechBts(x, v, total) {
   const b = (rot, dec, cls) => `<button class="preset-btn${cls || ''}" style="margin:1px 0;" onclick="caixaFechVendaJustificar(this, ${a}, '${dec}', '${rot.replace(/'/g, '')}')">${trEscH(rot)}</button>`;
   const naoPago = x.caixa === 'DELIVERY' ? b('Não foi pago: descontar do motoboy', 'FALTA_DELIVERY')
     : b('Não foi pago: desconta do 10%', 'FALTA_SALAO_DESCONTA') + b('Não foi pago: não desconta (perda da casa)', 'FALTA_SALAO_NAO_DESCONTA');
+  // 03/12 12:32 (dono; livro caixa-sobrou-sem-autorizo): forma que SOBROU usa os motivos da sobra, sem "Não foi pago" nem desconto
+  if (Number(x.saldo) > 0) return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>' + CX_OPC.maq.filter(([, d]) => d !== '*').map(([rot, d]) => b(rot, d)).join('')
+    + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
   return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>'
     + b('Pago em outra forma (Pix, dinheiro, outro cartão)', 'SEM_EFEITO') + b('Venda lançada em dobro', 'SEM_EFEITO') + b('Cortesia', 'FALTA_SALAO_NAO_DESCONTA') + naoPago
     + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
@@ -2779,11 +2782,11 @@ function caixaQuadroHtml(todos, vis) {
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
   // juntos, só pela data crescente; os ✓ depois
   linhas.sort((a, b) => (a.ord < 2 ? 0 : 1) - (b.ord < 2 ? 0 : 1) || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
-  const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos · fechar (loja)</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
+  const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos · falta fechar</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
     : l.antigo ? '<span style="color:var(--farol-ok);">✓ fechado (fluxo antigo)</span>'
     : l.lote ? '<span style="color:var(--farol-ok);">✓ fechado em lote</span>'
-    : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a decidir (Hellen)</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope (loja)</div>' : ''}`
-    : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope (loja)</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
+    : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a decidir</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope</div>' : ''}`
+    : l.semEnv ? '<b style="color:var(--farol-perto);">falta contar o envelope</b>' : '<span style="color:var(--farol-ok);">✓ fechado</span>';
   const R = v => 'R$ ' + fmt(Number(v));
   const linTr = L => L.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = !l.antigo && CAIXA_HIST_ABERTO === kk;
@@ -2834,7 +2837,7 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
   if (!V.length) return '<span style="color:var(--tx-4);">—</span>';
   return V.sort((a, b) => String(a.caixa).localeCompare(String(b.caixa))).map(x => {
     const rot = dois ? (x.caixa === 'SALÃO' ? 'Salão: ' : 'Delivery: ') : '';
-    if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar (loja)</b></div>`;
+    if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}falta contar</b></div>`;
     const tot = x.total_contado != null ? Number(x.total_contado) : Number(x.contado), df = x.diferenca_total;
     // 02/12/2026 [dono] (19:01, via Rotinas: "arrumar o aviso depois da troca da taxa do Gabriel"): enquanto o robô não mudar o dia
     // de um lançamento da loja (fin_robo_troca_data aberto), não mostra destino — só o "aguardando" e o resultado previsto
@@ -2846,7 +2849,7 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
     }
     const res = df == null ? '<span style="color:var(--tx-4);">aguardando o Saipos (robô)</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
       : fechado || !abertoDin(x.caixa) ? `<span style="color:var(--tx-3);">${R(df)} → ${Math.abs(Number(df)) <= 1.0001 ? (Number(df) > 0 ? 'sobra de caixa' : 'absorvido (até R$ 1)') : caixaDinDestino(x, u, d)}</span>`
-      : `<span style="color:${Number(df) < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)} · a explicar (Hellen)</span>`;
+      : `<span style="color:${Number(df) < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${Number(df) < 0 ? 'faltou' : 'sobrou'} ${R(df)} · a explicar</span>`;
     return `<div><span style="color:var(--farol-ok);">✓</span> ${rot}contado ${R(tot)} · ${res}</div>`;
   }).join('');
 }
@@ -3459,7 +3462,7 @@ function caixaConfHtml(u, dia) {
     const gravTxt = cd.atualizado_em ? new Date(cd.atualizado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
     const gravPor = grav ? `<span style="font-size:12px;color:var(--farol-ok);margin-right:6px;">✓ gravado${cd.quem ? ' por ' + trEscH(String(cd.quem).split('@')[0]) : ''}${gravTxt ? ' em ' + gravTxt : ''}</span>` : '';
     const envCampo = grav ? `<b>${R(cd.contado)}</b>`
-      : `${cd.contado == null ? '<span style="font-size:12px;color:var(--farol-perto);margin-right:6px;">falta contar (loja)</span>' : ''}<input type="number" step="0.01" min="0" inputmode="decimal" id="cdV_${kc}" value="${cd.contado != null ? cd.contado : ''}" style="width:120px;text-align:right;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">
+      : `${cd.contado == null ? '<span style="font-size:12px;color:var(--farol-perto);margin-right:6px;">falta contar</span>' : ''}<input type="number" step="0.01" min="0" inputmode="decimal" id="cdV_${kc}" value="${cd.contado != null ? cd.contado : ''}" style="width:120px;text-align:right;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">
        <button class="preset-btn active" onclick="cofreGravarDia('${u.replace(/'/g, "\'")}', '${dia}', '${kc}', '${cx}')">Gravar</button>`;
     const envExt = grav ? `<button class="preset-btn" onclick="CDIA_CORRIGINDO['${kc}']=true; renderModuloCaixa();">corrigir</button>${gravPor}` : '';
     const tot = num(cd.total_contado), esp = num(cd.esperado_saipos), df = num(cd.diferenca_total);
@@ -3527,7 +3530,7 @@ function caixaConfHtml(u, dia) {
   const resumo = `<div style="margin:6px 0 10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;">`
     + (nTot ? `<b style="color:var(--farol-perto);">Faltam ${nTot} ${nTot === 1 ? 'decisão' : 'decisões'} da Hellen:</b> ` + [ir(nCart, 'cartão', k + 'q1'), ir(nFiado, 'fiado', k + 'fiado'), ir(nDesc, nDesc === 1 ? 'desconto' : 'descontos', k + 'desc'), ir(nCanc, nCanc === 1 ? 'cancelamento' : 'cancelamentos', k + 'canc')].filter(Boolean).join(' · ')
       : faltaCont.length ? '' : '<b style="color:var(--farol-ok);">✓ Dia pronto para fechar</b>')
-    + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')} (loja)</b>` : '') + '</div>';
+    + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')}</b>` : '') + '</div>';
   const res = CAIXA_BATEU[u + '|' + dia], resF = res && CAIXA_VER_CX && doisCx && res.porCx ? res.porCx(CAIXA_VER_CX) : res;
   const fechRes = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'resolvidas') + caixaValeEsperaHtml(u, dia, cx)).join('')
     + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas')
@@ -3564,7 +3567,9 @@ const caixaBlocoBanco = (b) => ({ cofre: 'dinheiro', difsaipos: 'dinheiro', semc
 // Autorizo = SEM_EFEITO · Não autorizo · desconta do 10% = FALTA_SALAO_DESCONTA · Não autorizo · quebra de caixa (empresa) = FALTA_SALAO_NAO_DESCONTA.
 // O motivo da lista continua dizendo o que aconteceu (o RH lê o do 10%). Maquininha sem venda (sobra) e delivery seguem como estavam.
 const CX_TRES = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · desconta do 10%', 'FALTA_SALAO_DESCONTA'], ['Não autorizo · quebra de caixa (empresa)', 'FALTA_SALAO_NAO_DESCONTA']];
-const caixaPend3 = p => p.caixa === 'SALÃO' && !p.quem && !String(p.chave || '').startsWith('rede:') && p.bloco !== 'difsaipos';
+// 03/12 12:32 (dono: "na sobra tem necessidade dos botões autorizo, etc?"; livro chat-frente-telas/respostas/caixa-sobrou-sem-autorizo):
+// sobra não tira dinheiro da empresa — em Sobrou (maquininha_sem_venda, inclusive a venda que passou a mais) só "O que aconteceu?"
+const caixaPend3 = p => p.caixa === 'SALÃO' && !p.quem && !String(p.chave || '').startsWith('rede:') && p.tipo !== 'maquininha_sem_venda' && p.bloco !== 'difsaipos';
 const caixaPend3Bts = idx => CX_TRES.map(([rot], j) => `<button class="preset-btn${j ? '' : ' active'}" style="margin:1px 0;" onclick="caixaDecidir('${idx}', this, ${j})">${rot}</button>`).join(' ');
 async function caixaDecidir(i, bt, tres) {
   const x = (CAIXA_HELLEN_CALC && CAIXA_HELLEN_CALC.itens[i]) || (CAIXA_PEND_IDX || {})[i]; if (!x || !x.pend) return;   // 'B…' = item do banco (02/12)
