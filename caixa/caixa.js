@@ -262,7 +262,7 @@ function caixaQDHtml(t, u, dia, modo) {
       + (caixaQDPrecisa(t, x) ? caixaGradeBtDecidir(d ? 'Mudar' : func || f30 ? 'outra decisão' : 'Decidir') : dec);
     // r13f (dono 03/12, Organizador 14:00): o "Consumidor" do Saipos embaixo do garçom, como no Fiado (grade de 10 colunas intacta)
     const garcomC = t === 'desc' ? quemTx + caixaGradeSub('consumidor: ' + trEscH(String(x.consumidor || 'não identificado').replace(/^Consumidor não identificado$/, 'não identificado'))) : quemTx;
-    return caixaGradeLinha({ hora: hh(x), mesa, garcom: garcomC, itens, reg, pas, dif: caixaGradeDif(Q.val(x), false), oque,
+    return caixaGradeLinha({ id: x.id_sale, dlv: !sal, hora: hh(x), mesa, garcom: garcomC, itens, reg, pas, dif: caixaGradeDif(Q.val(x), false), oque,
       onde: trEscH('venda no Saipos (' + String(x.ref_venda || 'venda').split(' · ')[0] + ')' + (t === 'canc' ? ' · cancelamentos do dia' : ' · descontos do dia')), acao },
       caixaQDPrecisa(t, x) ? caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O ${Q.nome} está autorizado?</span> ${dec.replace(/^<div[^>]*>.*?<\/div>/, '')}</div>`) : ''); };
   const tab = caixaGrade(rows.map(lin).join(''));
@@ -317,7 +317,7 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
     // r13f (dono 03/12, Organizador 14:00: "trazer aqui e nos descontos o campo consumidor, e o aviso deveria ser, sem identificação"):
     // consumidor embaixo do garçom; consumidor não identificado = "⚠ sem identificação" (o ⚠ vermelho segue = fora da lista)
     const semIdF = !String(f.cliente || '').trim() || /n[aã]o identificado|^sem nome$/i.test(String(f.cliente));
-    return caixaGradeLinha({ hora: trEscH(horaTx(f)) + caixaHorasSub(f.id_sale), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)) + caixaGradeSub('consumidor: ' + (semIdF ? 'não identificado' : trEscH(f.cliente))), itens: caixaItensCel(f.id_sale),
+    return caixaGradeLinha({ id: f.id_sale, dlv: !sal, hora: trEscH(horaTx(f)) + caixaHorasSub(f.id_sale), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)) + caixaGradeSub('consumidor: ' + (semIdF ? 'não identificado' : trEscH(f.cliente))), itens: caixaItensCel(f.id_sale),
       reg: `<b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? caixaGradeSub(`cheio ${R(f.valor_cheio)} · desc. ${R(f.desconto)}`) : caixaGradeSub('Fiado')}`, pas: '',
       dif: caixaGradeDif(f.valor, false),
       oque: semIdF ? `<b style="color:${m ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ sem identificação</b>`
@@ -403,7 +403,7 @@ function caixaSugFormaHtml(x, base) {
   // rodada 12 (dono 03/12 03:18): a troca de forma também na GRADE ÚNICA; a ação (trocar no Saipos) fica na linha escondida
   const [oqF, onF] = caixaFechOqueOnde(x);
   const ln = P.map(y => { const ref = CAIXA_VREF[String(y.id_sale)] || {}, G = caixaGradeVenda(y.id_sale, ref.ref_venda);
-    return caixaGradeLinha({ hora: trEscH(caixaHoraPaga(y.id_sale) || String(ref.hora || '').slice(0, 5)) + caixaHorasSub(y.id_sale), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
+    return caixaGradeLinha({ id: y.id_sale, dlv: x.caixa === 'DELIVERY', hora: trEscH(caixaHoraPaga(y.id_sale) || String(ref.hora || '').slice(0, 5)) + caixaHorasSub(y.id_sale), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
       reg: `<b>${R(y.valor)}</b>${caixaGradeSub(trEscH(x.forma))}`, pas: x.explicacao ? caixaGradeSub(trEscH(x.explicacao)) : '', dif: P.length === 1 ? caixaGradeDif(x.saldo, Number(x.saldo) > 0) : '',
       oque: 'forma errada no Saipos — ' + trEscH(oqF), onde: trEscH(onF), acao: `<div style="font-size:12px;">${st(y)}</div>` }); }).join('');
   const sug = (P.find(y => y.forma_sugerida) || {}).forma_sugerida || '', k = 'cxSf_' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
@@ -449,7 +449,7 @@ function caixaFormaTabelaHtml(x, V0, modo) {
     const est = e ? `<div style="font-size:12px;color:var(--farol-ok);">✓ ${trEscH(CX_TIPO_ROT[e.tipo] || '')}${e.motivo ? ' — ' + trEscH(e.motivo) : ''}</div>` : '';
     const acao = e || x.situacao === 'DECIDIDA' ? est : fiadoF ? '<span style="font-size:12px;color:var(--tx-3);">decidir no quadro Fiado ↓</span>' : caixaGradeBtDecidir();
     const oq = V.length === 1 ? oqF : `Venda de ${R(v.valor)} registrada como ${x.forma} — a forma ficou ${R(x.saldo)} ${falta ? 'a menos' : 'a mais'} em ${V.length} vendas`;
-    return caixaGradeLinha({ hora, mesa: G.mesa + caixaFiadoEtiq(v.id_sale), garcom: G.garcom, itens: G.itens,
+    return caixaGradeLinha({ id: v.id_sale, dlv: x.caixa === 'DELIVERY', hora, mesa: G.mesa + caixaFiadoEtiq(v.id_sale), garcom: G.garcom, itens: G.itens,
       reg: `<b>${R(v.valor)}</b>${caixaGradeSub(trEscH(x.forma))}`, pas: '', dif: V.length === 1 ? caixaGradeDif(x.saldo, !falta) : '',
       oque: trEscH(oq), onde: trEscH(onF), acao },
       e || x.situacao === 'DECIDIDA' || fiadoF ? '' : caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -554,7 +554,7 @@ function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
     // as vendas vão na coluna Itens e a explicação da forma inteira na linha escondida
     if (x.situacao === 'PENDENTE') { const [oq, on] = caixaFechOqueOnde(x);
       const so = modo === 'decidir';   // r15c: no quadro 1 só a linha (a grade é a de Sobrou/Faltou)
-      return (so ? '' : `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">`) + (so ? (t => t) : caixaGrade)(caixaGradeLinha({ hora: '', mesa: '', garcom: '',
+      return (so ? '' : `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">`) + (so ? (t => t) : caixaGrade)(caixaGradeLinha({ dlv: x.caixa === 'DELIVERY', hora: '', mesa: '', garcom: x.caixa === 'DELIVERY' ? '<span style="color:var(--tx-4);">várias vendas</span>' : '',
         itens: vendasTx ? `<div style="font-size:12px;">${vendasTx}</div>` : '', reg: `<b>${R(Math.abs(Number(x.saldo || 0)))}</b>${caixaGradeSub(trEscH(x.forma))}`.replace('<b>− ', '<b>'), pas: '',
         dif: caixaGradeDif(x.saldo, Number(x.saldo) > 0), oque: trEscH(oq), onde: trEscH(on), acao: caixaGradeBtDecidir() },
         caixaGradeExp(`<div class="cx-fd-f" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu com a forma inteira?</span>
@@ -636,7 +636,7 @@ function caixaVendaCampos(id) {
   if (!CAIXA_VCAMPOS_FILA) {
     CAIXA_VCAMPOS_FILA = [];
     setTimeout(() => { const ids = CAIXA_VCAMPOS_FILA; CAIXA_VCAMPOS_FILA = null;
-      consultarTudo('vw_caixa_venda_campos?select=id_sale,mesa,comanda,pedido,garcom,itens&id_sale=in.(' + ids.join(',') + ')')
+      consultarTudo('vw_caixa_venda_campos?select=id_sale,mesa,comanda,pedido,garcom,itens,setor,motoboy&id_sale=in.(' + ids.join(',') + ')')
         .then(L => { (L || []).forEach(x => { CAIXA_VCAMPOS[String(x.id_sale)] = x; }); ids.forEach(i => { if (!CAIXA_VCAMPOS[i]) CAIXA_VCAMPOS[i] = {}; }); renderModuloCaixa(); })
         .catch(() => { ids.forEach(i => { if (!CAIXA_VCAMPOS[i]) CAIXA_VCAMPOS[i] = {}; }); }); }, 0);
   }
@@ -655,8 +655,21 @@ function caixaLinhaCampos(p, X) {
     || (id ? String(ref.ref_venda || p.venda || '').replace(/ sem nº no Saipos \(achar pela hora e valor\)/, '') || 'venda' : '');
   const hs = id ? caixaHoraPaga(id) || caixaHoraSaipos(id) : '';
   // r15c (dono 03/12 16:31: "no delivery o principal problema é motoboys que não cobram na entrega"): no delivery a coluna mostra o motoboy da entrega
-  const moto = !C.garcom && !X.garcom ? caixaMotoboyDe(id) : '';
-  return { id, venda: !!id, hora: hs || String(p.hora || '').slice(0, 5), horaDaPassada: !hs, mesaComanda: mc, garcom: C.garcom || X.garcom || (moto ? '🛵 ' + trEscH(moto) : ''), itens: C.itens || X.itens || '', motoboy: moto };
+  // r17 (dono 03/12 17:33): no delivery a coluna é MOTOBOY e toda linha traz o motoboy da entrega (caixaGradeLinha com dlv)
+  const moto = caixaMotoboyDe(id);
+  const dlv = (ref.caixa || p.caixa || X.terminal_setor) === 'DELIVERY' || C.setor === 'DELIVERY';
+  return { id, venda: !!id, hora: hs || String(p.hora || '').slice(0, 5), horaDaPassada: !hs, mesaComanda: mc, garcom: C.garcom || X.garcom || '', itens: C.itens || X.itens || '', motoboy: moto, dlv };
+}
+// r17 (dono 03/12 17:33: "No delivery muda o garçom pra motoboy no título, e garante que toda a linha traga a informação"): o motoboy da
+// entrega vem de vw_caixa_venda_campos.motoboy (Foody/TrackEat); logística do iFood = "entregador do iFood"; venda do delivery sem entrega
+// = "retirada no balcão"; passada sem venda = "sem venda no Saipos" (não há entrega a quem ligar) — caso c93
+function caixaMotoboyCel(id) {
+  if (!id) return '<span style="color:var(--tx-4);">sem venda no Saipos</span>';
+  const C = caixaVendaCampos(id);
+  if (C === null) return '<span style="color:var(--tx-4);">…</span>';
+  const m = String((C && C.motoboy) || caixaMotoboyDe(id) || '').trim();
+  if (!m) return '<span style="color:var(--tx-4);">retirada no balcão</span>';
+  return /^(retirada no balcão|entregador do iFood|motoboy não registrado)$/.test(m) ? `<span style="color:var(--tx-3);">${trEscH(m)}</span>` : '🛵 ' + trEscH(m);
 }
 function caixaMotoboyDe(id) { if (!id) return ''; const H = CAIXA_HELLEN, c = H && (H.cobr || []).find(x => String(x.id_sale) === String(id)); return c && c.entregador ? String(c.entregador).trim() : ''; }
 // 03/12 12:34 (dono: "na falta é importante sabermos o horário certo da venda, pra procurarmos o valor perto desse horário"): a 1ª coluna
@@ -2544,6 +2557,8 @@ async function caixaHellenCarregar() {
     CAIXA_SUGF = await consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []);
     // 30/11/2026 [dono] (16:27/16:37; Financeiro 45e7ab6): passada da maquininha casada pelo banco com venda(s) sem forma
     CAIXA_CASAUTO = await consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []);
+    // r17 (03/12): pedido cancelado e cobrado na entrega; pedido da logística do iFood cobrado pelo iFood — resolvidos pelo banco
+    CAIXA_CASREGRA = await consultarTudo('caixa_casado_regra?select=unidade,dia,caixa,regra,chave,id_sale,valor,hora,texto&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []);
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
     CAIXA_VREF = {};
@@ -2776,7 +2791,7 @@ function caixaDescCancDiaHtml(u, dia) {
       const venda = d.ref_venda || (x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'venda');
       const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : !precisa(x) ? `<span style="color:var(--tx-3);">${trEscH(x.motivo || 'com motivo no Saipos')}</span>` : '<span style="color:var(--farol-perto);">falta explicar (sem motivo no Saipos)</span>';
       const G = caixaGradeVenda(x.id_sale, venda);
-      return caixaGradeLinha({ hora: trEscH(hora) + caixaHorasSub(x.id_sale), mesa: G.mesa, garcom: trEscH(d.lancado_por_nome || x.lancado_por || x.quem || ''), itens: G.itens,
+      return caixaGradeLinha({ id: x.id_sale, dlv: G.setor === 'delivery', hora: trEscH(hora) + caixaHorasSub(x.id_sale), mesa: G.mesa, garcom: trEscH(d.lancado_por_nome || x.lancado_por || x.quem || ''), itens: G.itens,
         reg: '', pas: '', dif: caixaGradeDif(x.desconto, false), oque: 'Desconto de ' + R(x.desconto) + ' — ' + expl, onde: trEscH('venda no Saipos (' + venda + ') · descontos do dia'),
         acao: e || !precisa(x) ? '' : caixaGradeBtDecidir() },
         e || !precisa(x) ? '' : caixaGradeExp(`<div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxDx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
@@ -2792,7 +2807,7 @@ function caixaDescCancDiaHtml(u, dia) {
     const ln = C.map(x => { const e = val.get(x.chave), id = 'cxCxl_' + x.id_sale;
       const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : '<span style="color:var(--farol-perto);">falta explicar</span>';
       const G = caixaGradeVenda(x.id_sale, x.ref_venda);
-      return caixaGradeLinha({ hora: trEscH(String(x.data_hora || '').slice(11, 16)) + caixaHorasSub(x.id_sale), mesa: G.mesa,
+      return caixaGradeLinha({ id: x.id_sale, dlv: G.setor === 'delivery', hora: trEscH(String(x.data_hora || '').slice(11, 16)) + caixaHorasSub(x.id_sale), mesa: G.mesa,
         garcom: trEscH(x.quem_cancelou || '') + (x.autorizou && x.autorizou !== x.quem_cancelou ? caixaGradeSub('autorizou ' + trEscH(x.autorizou)) : ''),
         itens: x.itens ? `<div style="font-size:13px;">${trEscH(x.itens)}</div>` : G.itens, reg: `<b>${R(x.valor)}</b>${caixaGradeSub(x.tipo_cancelamento === 'PARCIAL' ? 'cancelamento parcial' : 'cancelamento')}`, pas: '',
         dif: caixaGradeDif(x.valor, false), oque: expl + caixaGradeSub('motivo: ' + trEscH(x.motivo || 'não informado')), onde: trEscH('venda no Saipos (' + (x.ref_venda || 'venda') + ') · cancelamentos do dia'),
@@ -3183,7 +3198,7 @@ let CAIXA_PEND_IDX = {};
 // venda — as opções de venda não serviam. Ela abre a janela de quebra/sobra (caixaHellenExplicar), a mesma do "Para você resolver".
 // TROCA DE FORMA PELO ROBÔ (30/11/2026 [dono], Financeiro 577fc06): pedido em caixa_troca_forma_pedido; o robô troca no Saipos
 // (passo R2h-b). TROCADO/JA_ESTAVA somem na releitura; DUVIDA/NAO_DEU mostram o texto e a escolha volta.
-let CAIXA_TFP = [], CAIXA_FORMAS = {}, CAIXA_SUGF = [], CAIXA_CASAUTO = [];
+let CAIXA_TFP = [], CAIXA_FORMAS = {}, CAIXA_SUGF = [], CAIXA_CASAUTO = [], CAIXA_CASREGRA = [];
 function caixaFormasDoDia(u, dia) {
   if ((CAIXA_FORMAS[u] || []).length) return CAIXA_FORMAS[u].slice().sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const H = CAIXA_HELLEN || {};
@@ -3334,8 +3349,11 @@ const CX_PEND_COLS = '<colgroup>' + [76, 130, 120, 238, 120, 120, 105, 230, 190,
 // as mesmas 10 colunas, na mesma ordem e largura; coluna que não se aplica = "—", no lugar. O teste c59 barra qualquer outro cabeçalho.
 const CX_PEND_TH = ['Hora', 'Mesa / comanda', 'Garçom', 'Itens', 'Registrado no Saipos', 'Passou na maquininha', 'Diferença', 'O que é', 'Onde conferir', 'Ação'];
 const CX_TRACO = '<span style="color:var(--tx-4);">—</span>';
+// r17 (dono 03/12 17:33): a 3ª coluna se chama MOTOBOY na grade do delivery (as linhas marcam o setor; grade com os dois = "Garçom / Motoboy")
+const caixaGradeTh3 = corpo => { const d = /data-setor="DELIVERY"/.test(corpo), sl = /data-setor="SALAO"/.test(corpo); return d && !sl ? 'Motoboy' : d ? 'Garçom / Motoboy' : 'Garçom'; };
 function caixaGrade(corpo) {
-  return `<div style="overflow-x:auto;"><table class="cx-pend-grade">${CX_PEND_COLS}<thead><tr>${CX_PEND_TH.map((t, i) => `<th${i >= 4 && i <= 6 ? ' style="text-align:right;"' : ''}>${t}</th>`).join('')}</tr></thead>${corpo}</table></div>`;
+  const th = CX_PEND_TH.map(t => t === 'Garçom' ? caixaGradeTh3(corpo) : t);
+  return `<div style="overflow-x:auto;"><table class="cx-pend-grade">${CX_PEND_COLS}<thead><tr>${th.map((t, i) => `<th${i >= 4 && i <= 6 ? ' style="text-align:right;"' : ''}>${t}</th>`).join('')}</tr></thead>${corpo}</table></div>`;
 }
 // r16 (dono 03/12 16:40: "tem que padronizar as informações que vem nas grades, mesmo padrão para todas as linhas"): toda linha de toda
 // grade passa por aqui — GARÇOM sem dado = "—" (nunca "…"); ITENS idem; REGISTRADO e PASSOU com o nome da forma do mesmo jeito
@@ -3351,6 +3369,11 @@ function caixaGradeNorm(c) {
 }
 // uma linha da grade (c = { hora, mesa, garcom, itens, reg, pas, dif, oque, onde, acao }, já em HTML); extra = a linha escondida que decide
 function caixaGradeLinha(c, extra, attrs) {
+  // r17: linha do delivery (c.dlv) = o motoboy da entrega na 3ª coluna; o que estava ali (quem lançou/deu/cancelou, consumidor) desce para baixo
+  if (c.dlv != null) {
+    attrs = (attrs || '') + (c.dlv ? ' data-setor="DELIVERY"' : ' data-setor="SALAO"');
+    if (c.dlv) c = Object.assign({}, c, { garcom: caixaMotoboyCel(c.id) + (caixaGradeVazio(c.garcom) ? '' : caixaGradeSub(c.garcom)) });
+  }
   c = caixaGradeNorm(c);
   const v = x => x == null || x === '' ? CX_TRACO : x;
   return `<tbody class="cx-pend"${attrs || ''}><tr${c.trAttrs || ''}><td style="white-space:normal;overflow-wrap:anywhere;">${v(c.hora)}</td><td>${v(c.mesa)}</td><td style="white-space:nowrap;">${v(c.garcom)}</td>
@@ -3397,7 +3420,7 @@ function caixaPendGrade(L) {
     else if (p.tipo === 'taxa_servico') { reg = h(p.det || ''); pas = ''; }
     else { reg = `<b>${R(p.valor)}</b>${pq(p.forma || p.det)}`; pas = nada('nada na maquininha'); }
     const [oq, on] = caixaPendOqueOnde(p, X);
-    return caixaGradeLinha({ hora, mesa: (mesa ? h(mesa) : '') + pq(setor), garcom: F.garcom ? h(F.garcom) : '', itens: F.itens ? caixaItensLinhas(F.itens) : '',
+    return caixaGradeLinha({ id: F.id, dlv: setor === 'delivery', hora, mesa: (mesa ? h(mesa) : '') + pq(setor), garcom: F.garcom ? h(F.garcom) : '', itens: F.itens ? caixaItensLinhas(F.itens) : '',
       reg, pas, dif: `<b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b>`, oque: h(oq), onde: h(on),
       acao: `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button>` },
       `<tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr>`, ` data-idx="${idx}"`); };
@@ -3642,7 +3665,7 @@ function caixaConfHtml(u, dia) {
     + caixaQuebrasResolvidasHtml(u, dia);
   const q5 = `<details class="cx-quadro"><summary><b style="color:var(--farol-ok);">5 · Resolvidas</b>${resF && resF.n ? ` <span style="color:var(--tx-3);">· ${resF.n} · ${R(resF.v)}</span>` : ''}</summary><div class="cx-quadro-corpo">
     ${resF && resF.n ? '<div class="cx-sub">Cartão que bateu <span>maquininha e banco iguais ao Saipos</span></div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">sem vendas de cartão lidas para este dia</div>'}
-    ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}${caixaFormaTrocadaHtml(u, dia)}</div></details>`;
+    ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}${caixaFormaTrocadaHtml(u, dia)}${caixaCasadoRegraHtml(u, dia)}</div></details>`;
   return sec(`Conferência do caixa de ${caixaDdm(dia)}`,
     resumo + `<div style="margin-bottom:8px;">${din}</div>` + q1 + q2 + q34 + q5
     + (podeConf ? `<div style="margin-top:8px;">${caixaAtualBotao(u, dia)}</div>` : ''));
@@ -3656,6 +3679,16 @@ function caixaFormaTrocadaHtml(u, dia) {
     + L.map(t => `<div style="padding:4px 0;border-top:1px dashed var(--line);font-size:13px;">${trEscH(caixaRefTxt(t.id_sale) || 'venda ' + t.id_sale)} · forma trocada: registrou ${trEscH(t.forma_antes || '')} ${reaisCc(t.valor)}, entrou como ${trEscH(t.forma_nova || '')} — ${caixaTfpNaoFeito(t)
       ? `<b style="color:var(--farol-fora);">✗ a troca não foi feita no Saipos</b>${caixaGradeSub(trEscH(caixaTfpNaoFeitoTxt(t)))}`
       : `<span style="color:var(--tx-3);">${t.feito_em ? '✓ ' + trEscH(String(t.resultado || 'trocado no Saipos').split(':')[0].toLowerCase().replace('_', ' ')) : 'o robô troca no Saipos'}</span>`}</div>`).join('');
+}
+// r17 (dono 03/12 17:33, AV 02/12: "esse 72,75 sem venda está estranho"): o que o banco resolveu sozinho por regra fora do par venda × passada
+// — pedido CANCELADO e cobrado na entrega (o dinheiro entrou; a venda segue cancelada) e pedido da logística do iFood cobrado pelo iFood (vem no
+// repasse). Uma linha em Resolvidas, sem decisão (caso c94)
+function caixaCasadoRegraHtml(u, dia) {
+  const L = (CAIXA_CASREGRA || []).filter(c => c.unidade === u && String(c.dia).slice(0, 10) === dia);
+  if (!L.length) return '';
+  const tit = { CANCELADO_COBRADO: 'cancelado e cobrado na entrega', PAGO_PELO_IFOOD: 'cobrado pelo iFood' };
+  return '<div class="cx-sub" style="margin-top:8px;">Resolvido pelo banco <span>sem decisão: o dinheiro está explicado</span></div>'
+    + L.map(c => `<div style="padding:4px 0;border-top:1px dashed var(--line);font-size:13px;">${trEscH(caixaRefTxt(c.id_sale) || (c.id_sale ? 'venda ' + c.id_sale : 'venda'))} · R$ ${fmt(Number(c.valor))} · <b style="color:var(--farol-ok);">✓ ${tit[c.regra] || trEscH(c.regra)}</b>${caixaGradeSub(trEscH(c.texto || ''))}</div>`).join('');
 }
 // r14b (Organizador 03/12 14:59, pedido 24: AV 27/11 venda 955593078 Débito → Dinheiro R$ 20,00, o robô cancelou porque o Saipos mexeu na
 // Diferença): resultado NAO_DEU/DUVIDA do robô = a troca NÃO foi feita no Saipos. Nunca aparece como ✓; fica em vermelho em Resolvidas e no
