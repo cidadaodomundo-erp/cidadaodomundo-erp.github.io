@@ -3296,7 +3296,7 @@ function caixaConfHtml(u, dia) {
     const db = CAIXA_PABERTA.filter(r => r.unidade === u && String(r.dia).slice(0, 10) === dia && !val.has(r.chave)
       && ((CAIXA_CTX[u + '|' + dia + '|' + r.chave] || {}).situacao || 'aberta') === 'aberta')
       .map((r, j) => ({ u, dia, chave: r.chave, tipo: r.tipo, valor: +r.valor, hora: String(r.hora || '').slice(0, 5), caixa: r.caixa,
-        forma: String(r.detalhe || '').split(' · terminal')[0], venda: r.tipo === 'venda_sem_maquininha' ? ((CAIXA_VREF || {})[String(r.referencia)] || {}).ref_venda || '' : '',
+        forma: String(r.detalhe || '').split(' · terminal')[0], venda: r.tipo === 'venda_sem_maquininha' || /^dif:/.test(r.chave) ? ((CAIXA_VREF || {})[String(r.referencia)] || {}).ref_venda || '' : '',
         det: r.detalhe, bloco: 'semcobr', idx: 'B' + k + j, pend: { chave: r.chave, bloco: 'semcobr' } }));
     pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))), ...db);
   } else {   // 02/12 22:4x [dono]: enquanto o banco não respondeu, nenhum par feito pela tela aparece
