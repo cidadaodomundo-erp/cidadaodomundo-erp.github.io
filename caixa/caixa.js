@@ -317,7 +317,7 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
     // r13f (dono 03/12, Organizador 14:00: "trazer aqui e nos descontos o campo consumidor, e o aviso deveria ser, sem identificação"):
     // consumidor embaixo do garçom; consumidor não identificado = "⚠ sem identificação" (o ⚠ vermelho segue = fora da lista)
     const semIdF = !String(f.cliente || '').trim() || /n[aã]o identificado|^sem nome$/i.test(String(f.cliente));
-    return caixaGradeLinha({ hora: trEscH(horaTx(f)), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)) + caixaGradeSub('consumidor: ' + (semIdF ? 'não identificado' : trEscH(f.cliente))), itens: caixaItensCel(f.id_sale),
+    return caixaGradeLinha({ hora: trEscH(horaTx(f)) + caixaHorasSub(f.id_sale), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)) + caixaGradeSub('consumidor: ' + (semIdF ? 'não identificado' : trEscH(f.cliente))), itens: caixaItensCel(f.id_sale),
       reg: `<b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? caixaGradeSub(`cheio ${R(f.valor_cheio)} · desc. ${R(f.desconto)}`) : caixaGradeSub('Fiado')}`, pas: '',
       dif: caixaGradeDif(f.valor, false),
       oque: semIdF ? `<b style="color:${m ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ sem identificação</b>`
@@ -403,7 +403,7 @@ function caixaSugFormaHtml(x, base) {
   // rodada 12 (dono 03/12 03:18): a troca de forma também na GRADE ÚNICA; a ação (trocar no Saipos) fica na linha escondida
   const [oqF, onF] = caixaFechOqueOnde(x);
   const ln = P.map(y => { const ref = CAIXA_VREF[String(y.id_sale)] || {}, G = caixaGradeVenda(y.id_sale, ref.ref_venda);
-    return caixaGradeLinha({ hora: trEscH(caixaHoraPaga(y.id_sale) || String(ref.hora || '').slice(0, 5)) + caixaHorasSub(y.id_sale, !!caixaHoraPaga(y.id_sale)), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
+    return caixaGradeLinha({ hora: trEscH(caixaHoraPaga(y.id_sale) || String(ref.hora || '').slice(0, 5)) + caixaHorasSub(y.id_sale), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
       reg: `<b>${R(y.valor)}</b>${caixaGradeSub(trEscH(x.forma))}`, pas: x.explicacao ? caixaGradeSub(trEscH(x.explicacao)) : '', dif: P.length === 1 ? caixaGradeDif(x.saldo, Number(x.saldo) > 0) : '',
       oque: 'forma errada no Saipos — ' + trEscH(oqF), onde: trEscH(onF), acao: `<div style="font-size:12px;">${st(y)}</div>` }); }).join('');
   const sug = (P.find(y => y.forma_sugerida) || {}).forma_sugerida || '', k = 'cxSf_' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
@@ -649,7 +649,9 @@ function caixaLinhaCampos(p, X) {
   X = X || {};
   const id = caixaIdDaChave(p.chave), C = caixaVendaCampos(id) || {}, ref = (id && CAIXA_VREF[String(id)]) || {};
   const mesa = C.mesa || X.mesa, comanda = C.comanda || X.comanda || ref.comanda_numero;
-  const mc = [mesa ? 'mesa ' + mesa : '', comanda ? 'comanda ' + comanda : ''].filter(Boolean).join(' · ')
+  // r16: no delivery a referência é sempre "pedido nº N (iFood X)"; no salão "mesa N · comanda N"
+  const dlvRef = ref.caixa === 'DELIVERY' && /^pedido nº/.test(String(ref.ref_venda || '')) ? String(ref.ref_venda) : '';
+  const mc = dlvRef || [mesa ? 'mesa ' + mesa : '', comanda ? 'comanda ' + comanda : ''].filter(Boolean).join(' · ')
     || (id ? String(ref.ref_venda || p.venda || '').replace(/ sem nº no Saipos \(achar pela hora e valor\)/, '') || 'venda' : '');
   const hs = id ? caixaHoraPaga(id) || caixaHoraSaipos(id) : '';
   // r15c (dono 03/12 16:31: "no delivery o principal problema é motoboys que não cobram na entrega"): no delivery a coluna mostra o motoboy da entrega
@@ -3335,8 +3337,21 @@ const CX_TRACO = '<span style="color:var(--tx-4);">—</span>';
 function caixaGrade(corpo) {
   return `<div style="overflow-x:auto;"><table class="cx-pend-grade">${CX_PEND_COLS}<thead><tr>${CX_PEND_TH.map((t, i) => `<th${i >= 4 && i <= 6 ? ' style="text-align:right;"' : ''}>${t}</th>`).join('')}</tr></thead>${corpo}</table></div>`;
 }
+// r16 (dono 03/12 16:40: "tem que padronizar as informações que vem nas grades, mesmo padrão para todas as linhas"): toda linha de toda
+// grade passa por aqui — GARÇOM sem dado = "—" (nunca "…"); ITENS idem; REGISTRADO e PASSOU com o nome da forma do mesmo jeito
+// ("Vr (hora da entrega)" = "Vale (VR)", sem "(hora da entrega)"); PASSOU NA MAQUININHA vazio = "nada na maquininha" (nunca "—") (caso c81)
+const CX_NADA_MAQ = '<span style="color:var(--tx-4);">nada na maquininha</span>';
+const caixaGradeTxt = x => String(x == null ? '' : x).replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+const caixaGradeVazio = x => /^(|—|-|…|\.\.\.)$/.test(caixaGradeTxt(x));
+const caixaGradeForma = x => x == null ? x : String(x).replace(/\bV[Rr] \(hora da entrega\)/g, 'Vale (VR)').replace(/ \(hora da entrega\)/g, '')
+  .replace(/(^|>|· |\()(?<!Vale \()V[Rr](?=$|<| ·|\)| às)/g, '$1Vale (VR)');
+function caixaGradeNorm(c) {
+  return Object.assign({}, c, { garcom: caixaGradeVazio(c.garcom) ? '' : c.garcom, itens: caixaGradeVazio(c.itens) ? '' : c.itens,
+    reg: caixaGradeForma(c.reg), pas: caixaGradeVazio(c.pas) ? CX_NADA_MAQ : caixaGradeForma(c.pas) });
+}
 // uma linha da grade (c = { hora, mesa, garcom, itens, reg, pas, dif, oque, onde, acao }, já em HTML); extra = a linha escondida que decide
 function caixaGradeLinha(c, extra, attrs) {
+  c = caixaGradeNorm(c);
   const v = x => x == null || x === '' ? CX_TRACO : x;
   return `<tbody class="cx-pend"${attrs || ''}><tr${c.trAttrs || ''}><td style="white-space:normal;overflow-wrap:anywhere;">${v(c.hora)}</td><td>${v(c.mesa)}</td><td style="white-space:nowrap;">${v(c.garcom)}</td>
     <td style="white-space:normal;">${v(c.itens)}</td><td style="text-align:right;">${v(c.reg)}</td><td style="text-align:right;">${v(c.pas)}</td>
@@ -3350,7 +3365,8 @@ const caixaGradeExp = (html, id) => `<tr${id ? ' id="' + id + '"' : ''} class="c
 // mesa · comanda, garçom e itens de uma venda (vw_caixa_venda_campos), os mesmos das pendências
 function caixaGradeVenda(id, ref0) {
   const C = caixaVendaCampos(id), ref = CAIXA_VREF[String(id)] || {}, c = C || {};
-  const mesa = [c.mesa ? 'mesa ' + c.mesa : '', c.comanda || ref.comanda_numero ? 'comanda ' + (c.comanda || ref.comanda_numero) : ''].filter(Boolean).join(' · ')
+  const dlvRef = ref.caixa === 'DELIVERY' && /^pedido nº/.test(String(ref.ref_venda || '')) ? String(ref.ref_venda) : '';   // r16
+  const mesa = dlvRef || [c.mesa ? 'mesa ' + c.mesa : '', c.comanda || ref.comanda_numero ? 'comanda ' + (c.comanda || ref.comanda_numero) : ''].filter(Boolean).join(' · ')
     || String(ref0 || ref.ref_venda || '').split(' · ')[0].replace(/ sem nº no Saipos \(achar pela hora e valor\)/, '');
   const setor = ref.caixa ? (ref.caixa === 'SALÃO' ? 'salão' : 'delivery') : '';
   return { mesa: (mesa ? trEscH(mesa) : CX_TRACO) + caixaGradeSub(setor), garcom: c.garcom ? trEscH(c.garcom) : C === null ? '<span style="color:var(--tx-4);">…</span>' : '', itens: caixaItensCel(id), setor };
@@ -3372,7 +3388,7 @@ function caixaPendGrade(L) {
     // rodada 8 (dono 03/12 00:23): mesmos campos, mesmo significado em toda linha — hora do Saipos (sem venda: a da passada, que a
     // Rede manda; 00:00 é meia-noite de verdade, nunca hora vazia), mesa · comanda impressa, garçom e itens da venda
     const F = caixaLinhaCampos(p0, X);
-    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : caixaHorasSub(F.id, true)) : nada('—');
+    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : caixaHorasSub(F.id)) : nada('—');
     const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
     const mesa = F.mesaComanda;
     let reg, pas;
@@ -3380,14 +3396,11 @@ function caixaPendGrade(L) {
     else if (ch.startsWith('rede:')) { reg = nada('nada no Saipos'); pas = `<b>${R(p.valor)}</b>${pq(String(p.det || '').split(' · terminal')[0] + (p0.hora ? ' às ' + String(p0.hora).slice(0, 5) : ''))}`; }
     else if (p.tipo === 'taxa_servico') { reg = h(p.det || ''); pas = ''; }
     else { reg = `<b>${R(p.valor)}</b>${pq(p.forma || p.det)}`; pas = nada('nada na maquininha'); }
-    return `<tbody class="cx-pend" data-idx="${idx}"><tr><td style="white-space:nowrap;">${hora}</td>
-      <td>${mesa ? h(mesa) : nada('—')}${pq(setor)}</td><td style="white-space:nowrap;">${F.garcom ? h(F.garcom) : nada(F.venda ? '…' : '—')}</td>
-      <td style="white-space:normal;">${F.itens ? caixaItensLinhas(F.itens) : nada(F.venda ? '…' : '—')}</td>
-      <td style="text-align:right;">${reg}</td><td style="text-align:right;">${pas}</td>
-      <td style="text-align:right;white-space:nowrap;"><b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b></td>
-      ${(([oq, on]) => `<td class="cx-oque" style="white-space:normal;min-width:180px;font-size:12.5px;">${h(oq)}</td><td class="cx-onde" style="white-space:normal;min-width:150px;font-size:12.5px;color:var(--tx-3);">${h(on)}</td>`)(caixaPendOqueOnde(p, X))}
-      <td style="white-space:nowrap;"><button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button></td></tr>
-      <tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr></tbody>`; };
+    const [oq, on] = caixaPendOqueOnde(p, X);
+    return caixaGradeLinha({ hora, mesa: (mesa ? h(mesa) : '') + pq(setor), garcom: F.garcom ? h(F.garcom) : '', itens: F.itens ? caixaItensLinhas(F.itens) : '',
+      reg, pas, dif: `<b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b>`, oque: h(oq), onde: h(on),
+      acao: `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button>` },
+      `<tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr>`, ` data-idx="${idx}"`); };
   // rodada 6 (dono 03/12 00:01): Sobrou e Faltou com a mesma grade e as mesmas larguras (colgroup + table-layout fixo)
   return caixaGrade(L.map(lin).join(''));
 }
