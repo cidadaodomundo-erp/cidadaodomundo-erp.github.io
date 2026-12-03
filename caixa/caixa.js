@@ -276,9 +276,10 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
       : bt('Aceito', 'A', d === 'ACEITO') + ' ' + bt('Não aceito', 'C', d === 'NAO_ACEITO');
     return `<tr${m && !d ? ' style="background:rgba(229,72,77,.06);"' : ''}><td>${trEscH(horaTx(f))}</td>
       <td>${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}${trEscH(f.cliente || 'sem nome')}</td><td>${trEscH(mesaTx(f))}</td><td>${trEscH(usuTx(f))}</td>
+      <td style="white-space:normal;min-width:180px;">${caixaItensCel(f.id_sale)}</td>
       <td style="text-align:right;"><b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? `<div style="font-size:11.5px;color:var(--tx-4);">cheio ${R(f.valor_cheio)}, desc. ${R(f.desconto)}</div>` : ''}</td>
       <td style="white-space:nowrap;">${est ? '<div style="font-size:12px;margin-bottom:2px;">' + est + '</div>' : ''}${bts}</td></tr>`; };
-  const tabF = L => `<div style="overflow-x:auto;"><table><thead><tr><th>Hora no Saipos</th><th>Consumidor</th><th>Mesa / comanda</th><th>Lançou</th><th style="text-align:right;">Valor</th><th>Fiado</th></tr></thead><tbody>${L.map(lin).join('')}</tbody></table></div>`;
+  const tabF = L => `<div style="overflow-x:auto;"><table><thead><tr><th>Hora no Saipos</th><th>Consumidor</th><th>Mesa / comanda</th><th>Lançou</th><th>Itens</th><th style="text-align:right;">Valor</th><th>Fiado</th></tr></thead><tbody>${L.map(lin).join('')}</tbody></table></div>`;
   const ref0Tx = ref0.length ? `<div style="font-size:12px;color:var(--tx-4);margin-top:4px;">${ref0.length} ${ref0.length === 1 ? 'refeição' : 'refeições'} de R$ 0 (funcionário/motoboy): nada a decidir</div>` : '';
   if (modo === 'resolvidas') { const D = F.filter(f => caixaFiadoDec(f));
     return `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">Fiado (${D.length})${naoAc.length ? ` · a cobrar ${R(naoAc.reduce((a, f) => a + Number(f.valor || 0), 0))}` : ''}</div>` + (D.length ? tabF(D) : '') + ref0Tx; }
@@ -2683,7 +2684,7 @@ function caixaDescCancDiaHtml(u, dia) {
       const hora = String(d.data_hora || '').slice(11, 16) || String(x.hora || '').slice(0, 5);
       const venda = d.ref_venda || (x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'venda');
       const expl = e ? `<span style="color:var(--farol-ok);">✓ ${trEscH(e.motivo || '')}</span>` : !precisa(x) ? `<span style="color:var(--tx-3);">${trEscH(x.motivo || 'com motivo no Saipos')}</span>` : '<span style="color:var(--farol-perto);">falta explicar (sem motivo no Saipos)</span>';
-      return `<tr><td>${trEscH(hora)}</td><td>${trEscH(venda)}${caixaHorasSub(x.id_sale)}</td><td>${trEscH(d.lancado_por_nome || x.lancado_por || x.quem || '')}</td><td style="text-align:right;">${R(x.desconto)}</td><td style="white-space:normal;">${expl}</td>
+      return `<tr><td>${trEscH(hora)}</td><td style="white-space:normal;min-width:180px;">${trEscH(venda)}${caixaHorasSub(x.id_sale)}${caixaItensCel(x.id_sale)}</td><td>${trEscH(d.lancado_por_nome || x.lancado_por || x.quem || '')}</td><td style="text-align:right;">${R(x.desconto)}</td><td style="white-space:normal;">${expl}</td>
         <td>${e || !precisa(x) ? '' : `<button class="preset-btn" onclick="const d=document.getElementById('${id}'); d.style.display = d.style.display === 'none' ? '' : 'none';">Decidir</button>`}</td></tr>
         ${e || !precisa(x) ? '' : `<tr id="${id}" style="display:none;"><td colspan="6"><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="cxDx_${trEscH(x.id_sale)}" placeholder="explicação (obrigatória)" style="${inp}">
           <button class="preset-btn active" onclick="caixaDescExplicar('${u.replace(/'/g, "\\'")}', '${dia}', '${trEscH(x.id_sale)}', ${Number(x.desconto) || 0}, this)">Gravar</button></div></td></tr>`}`; }).join('');
@@ -3229,6 +3230,8 @@ function caixaPendOqueOnde(p, X) {
 }
 const CX_PEND_COLS = '<colgroup>' + [76, 130, 120, 238, 120, 120, 105, 230, 190, 95].map(w => `<col style="width:${w}px;">`).join('') + '</colgroup>';
 // rodada 6 (dono 03/12 00:01): na coluna Itens, um produto por linha — "1× Pepsi Black lata 350 ml — R$ 6,00"
+// rodada 12 (dono 03/12 03:16: "tem como incluir a linha de itens no fiado e descontos?"): a mesma célula de itens em todo bloco
+function caixaItensCel(id) { const c = caixaVendaCampos(id); return c === null ? '<span style="color:var(--tx-4);">…</span>' : c && c.itens ? caixaItensLinhas(c.itens) : '<span style="color:var(--tx-4);">—</span>'; }
 function caixaItensLinhas(t) {
   return String(t || '').split(' · ').filter(Boolean).map(i => `<div style="font-size:13px;">${trEscH(i.replace(/ R\$ (-?[\d.]+)$/, (m, v) => ' — R$ ' + fmt(Number(v))))}</div>`).join('');
 }
