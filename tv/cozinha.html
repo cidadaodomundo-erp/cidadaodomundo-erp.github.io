@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>TV da cozinha · Cidadão do Mundo</title>
+<!-- TV da cozinha (03/12/2026, pedido do Fábio): lê o ERP novo pela função tv_cozinha_ler, que usa a mesma regra
+     da tela Cozinha do portal (reclamações abertas depois da entrega + avaliações de 1 e 2 estrelas do iFood).
+     Abre como fonte "pagina" dentro de tela.html (tv=av) ou sozinha: cozinha.html?loja=AGUA%20VERDE
+     Na TV não aparece a mensagem escrita do cliente na reclamação (só o tipo) e o comentário da avaliação só
+     aparece quando é público no iFood. Dado parado se declara no rodapé e no aviso amarelo. -->
+<style>
+  :root { --bg:#111110; --card:#1b1a18; --tx:#f7edd8; --tx2:#c9c6bb; --mudo:#7d858c; --brand:#c8102e; --amarelo:#f6c63e; --laranja:#ee8a3c; --verde:#4caf6a; --linha:#34332f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--bg); color:var(--tx); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; cursor:none; }
+  .grade { position:absolute; inset:0 0 6vh 0; display:grid; grid-template-columns:58fr 42fr; gap:2vw; padding:3vh 2.5vw; }
+  .col { display:flex; flex-direction:column; gap:2.5vh; min-height:0; }
+  h2 { font-size:4.4vh; font-weight:800; color:var(--amarelo); }
+  h2 small { font-size:2.4vh; color:var(--mudo); font-weight:500; margin-left:1vw; }
+  .total { font-size:13vh; font-weight:800; line-height:1; }
+  .total.zero { color:var(--verde); }
+  .total.tem { color:var(--brand); }
+  .lista { display:flex; flex-direction:column; gap:1.4vh; overflow:hidden; min-height:0; }
+  .item { background:var(--card); border-left:.8vh solid var(--brand); border-radius:1.2vh; padding:1.6vh 1.4vw; }
+  .item .l1 { font-size:3.6vh; font-weight:700; }
+  .item .l2 { font-size:2.6vh; color:var(--tx2); margin-top:.6vh; }
+  .vazio { font-size:3.4vh; color:var(--tx2); }
+  .semana { display:grid; grid-template-columns:repeat(7,1fr); gap:.8vw; align-items:end; height:18vh; }
+  .dia { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; }
+  .barra { width:100%; background:var(--laranja); border-radius:.8vh .8vh 0 0; min-height:.4vh; }
+  .dia.hoje .barra { background:var(--brand); }
+  .dia .n { font-size:2.8vh; font-weight:700; margin-bottom:.4vh; }
+  .dia .d { font-size:2.2vh; color:var(--mudo); margin-top:.6vh; }
+  .dia.sem .n { color:var(--mudo); }
+  .aval { background:var(--card); border-left:.8vh solid var(--laranja); border-radius:1.2vh; padding:1.4vh 1.2vw; }
+  .aval .l1 { font-size:3vh; font-weight:700; }
+  .aval .l2 { font-size:2.5vh; color:var(--tx2); margin-top:.5vh; font-style:italic; }
+  .alerta { background:#3a2f0b; border:.3vh solid var(--amarelo); color:var(--amarelo); border-radius:1.2vh; padding:1.4vh 1.2vw; font-size:2.8vh; font-weight:600; }
+  .rodape { position:absolute; left:2.5vw; right:2.5vw; bottom:1.6vh; font-size:2.1vh; color:var(--mudo); display:flex; justify-content:space-between; }
+  .faixa { position:absolute; left:0; right:0; bottom:0; height:.8vh; background:linear-gradient(90deg,var(--brand),var(--laranja),var(--amarelo)); }
+</style>
+</head>
+<body>
+<div class="grade">
+  <div class="col">
+    <h2>Reclamações depois da entrega · hoje <small>iFood</small></h2>
+    <div class="total" id="total">—</div>
+    <div class="lista" id="erros"></div>
+  </div>
+  <div class="col">
+    <h2>Últimos 7 dias</h2>
+    <div class="semana" id="semana"></div>
+    <h2>Avaliações de 1 e 2 estrelas <small>últimos 3 dias</small></h2>
+    <div id="avalerta"></div>
+    <div class="lista" id="aval"></div>
+  </div>
+</div>
+<div class="rodape"><span id="lojanome"></span><span id="fonte">carregando…</span></div>
+<div class="faixa"></div>
+<script>
+const ERP = 'https://rtmgzsikwglsvpopbfbw.supabase.co', ERP_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const LOJA = (new URLSearchParams(location.search).get('loja') || 'AGUA VERDE').toUpperCase();
+const NOMES = {'AGUA VERDE':'Água Verde', 'SÃO BRAZ':'São Braz', 'AHU':'Ahú', 'BOQUEIRAO':'Boqueirão'};
+// Desde quando a leitura dos pedidos pega a loja (mesma data da tela Cozinha): antes disso o dia fica "sem leitura", não zero.
+const LEITURA_DESDE = {'AGUA VERDE':'2026-11-30'};
+const DIAS = ['dom','seg','ter','qua','qui','sex','sáb'];
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function hm(t){ return t ? new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit', timeZone:'America/Sao_Paulo'}) : '—'; }
+function dm(t){ return t ? new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit', timeZone:'America/Sao_Paulo'}) : '—'; }
+function marca(m){ return String(m || '').replace(/\s*-?\s*[ÁA]GUA VERDE\s*$/i,'').replace(/\s+AV$/i,''); }
+
+function desenhar(j){
+  const erros = j.erros || [];
+  $('total').textContent = erros.length;
+  $('total').className = 'total ' + (erros.length ? 'tem' : 'zero');
+  $('erros').innerHTML = erros.length ? erros.slice(0, 6).map(e =>
+      '<div class="item"><div class="l1">' + esc(e.hora) + ' · ' + esc(e.tipo || 'Reclamação depois da entrega') + '</div>'
+    + '<div class="l2">' + esc(marca(e.marca)) + ' · pedido ' + esc(e.pedido) + ' · entregue ' + esc(e.entregue)
+    + (e.reembolso ? ' · ' + esc(e.reembolso) : '') + '</div></div>').join('')
+    + (erros.length > 6 ? '<div class="vazio">e mais ' + (erros.length - 6) + '…</div>' : '')
+    : '<div class="vazio">Nenhuma reclamação depois da entrega até agora. 👏</div>';
+
+  const sem = j.semana || [], desde = LEITURA_DESDE[LOJA] || '', max = Math.max(1, ...sem.map(s => s.n));
+  $('semana').innerHTML = sem.map((s, k) => {
+    const semLeitura = desde && s.dia < desde, d = new Date(s.dia + 'T12:00:00');
+    return '<div class="dia' + (k === sem.length - 1 ? ' hoje' : '') + (semLeitura ? ' sem' : '') + '">'
+      + '<div class="n">' + (semLeitura ? '—' : s.n) + '</div>'
+      + '<div class="barra" style="height:' + (semLeitura ? 0 : Math.round(s.n / max * 70)) + '%"></div>'
+      + '<div class="d">' + DIAS[d.getDay()] + ' ' + s.dia.slice(8, 10) + '</div></div>';
+  }).join('');
+
+  const av = j.avaliacoes || [];
+  // Dado parado se declara: o iFood libera a avaliação ~1 dia depois; sem nenhuma ruim há mais de 3 dias, a TV avisa em vez de comemorar.
+  const ultRuim = j.ultima_ruim, ultAval = j.ultima_avaliacao;
+  const velha = ultAval && (Date.now() - new Date(ultAval).getTime()) > 2 * 864e5;
+  $('avalerta').innerHTML = velha
+    ? '<div class="alerta">⚠️ Nenhuma avaliação nova do iFood desde ' + dm(ultAval) + '. O robô pode estar parado.</div>'
+    : (!av.length && ultRuim ? '<div class="alerta">⚠️ O iFood não entrega avaliação de 1 a 3 estrelas desde ' + esc(ultRuim) + '. Estamos conferindo, não é sinal de que está tudo certo.</div>' : '');
+  $('aval').innerHTML = av.slice(0, 4).map(a =>
+      '<div class="aval"><div class="l1">' + '★'.repeat(Math.round(a.nota)) + ' · ' + esc(marca(a.marca)) + ' · ' + esc(a.data) + '</div>'
+    + ((a.tags && a.tags.length) ? '<div class="l2" style="font-style:normal">' + esc([].concat(a.tags).join(', ')) + '</div>' : '')
+    + (a.comentario ? '<div class="l2">“' + esc(a.comentario) + '”</div>' : '') + '</div>').join('');
+
+  $('lojanome').textContent = 'Cozinha ' + (NOMES[LOJA] || LOJA);
+  $('fonte').textContent = 'ERP · atualizado ' + hm(j.agora) + ' · pedidos lidos ' + hm(j.pedidos_lidos_em)
+    + ' · avaliações lidas ' + dm(j.avaliacoes_lidas_em) + ' ' + hm(j.avaliacoes_lidas_em);
+}
+
+async function carregar(){
+  try {
+    const r = await fetch(ERP + '/rest/v1/rpc/tv_cozinha_ler', {method:'POST', cache:'no-store',
+      headers:{apikey:ERP_ANON, Authorization:'Bearer ' + ERP_ANON, 'Content-Type':'application/json'}, body: JSON.stringify({p_loja: LOJA})});
+    if (!r.ok) throw 0;
+    const j = await r.json();
+    if (!j) throw 0;
+    desenhar(j);
+  } catch(e) { $('fonte').textContent = 'sem resposta do ERP às ' + hm(new Date()) + ' · mostrando a última leitura'; }
+}
+carregar();
+setInterval(carregar, 60000);
+setTimeout(() => location.reload(), 6 * 3600 * 1000);
+</script>
+</body>
+</html>
