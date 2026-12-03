@@ -383,7 +383,7 @@ function caixaFormaVendas(u, dia, forma, cx) {
 // sua explicação"): uma tabela por forma — Hora · Venda · Atendente · Setor · Valor · Explicação · ação — e a explicação por VENDA
 // (caixa_pendencia_decidir, chave 'fechv:<chave da forma>:<id_sale>', bloco 'fechamento'). Com todas explicadas, a forma é dada como
 // explicada sozinha (SEM_EFEITO na forma: o efeito fica em cada venda). Forma com muitas vendas (ex.: iFood) segue com a explicação da forma.
-const CX_TIPO_ROT = { SOBRA: 'sobra → receita', PERDA_MOTOBOY: 'falta delivery (motoboy)', PERDA_SALAO: 'falta salão (desconta)', OUTRO: 'falta salão (perda da casa)', REGISTRO: 'sem efeito' };
+const CX_TIPO_ROT = { SOBRA: 'sobra → receita', PERDA_MOTOBOY: 'falta do delivery → Pagar motoboys', PERDA_SALAO: 'falta salão (desconta)', OUTRO: 'falta salão (perda da casa)', REGISTRO: 'sem efeito' };
 // 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): "Pagamento não cadastrado"/"Pendente" que bate com uma passada da maquininha:
 // a tela mostra a passada, os pagamentos e UM botão que pede ao robô a troca de todos (caixa_troca_forma_pedido, motivo FECHAMENTO)
 function caixaSugFormaDoX(x) {
@@ -467,7 +467,7 @@ function caixaFormaTabelaHtml(x, V0, modo) {
 function caixaFechBts(x, v, total) {
   const ch = trEscH(String(x.chave)).replace(/'/g, ''), a = `'${ch}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${total}`;
   const b = (rot, dec, cls) => `<button class="preset-btn${cls || ''}" style="margin:1px 0;" onclick="caixaFechVendaJustificar(this, ${a}, '${dec}', '${rot.replace(/'/g, '')}')">${trEscH(rot)}</button>`;
-  const naoPago = x.caixa === 'DELIVERY' ? b('Não foi pago: descontar do motoboy', 'FALTA_DELIVERY')
+  const naoPago = x.caixa === 'DELIVERY' ? b('Não foi pago: falta do delivery → Pagar motoboys', 'FALTA_DELIVERY')   // r14: o delivery confirma antes; nunca direto ao motoboy
     : b('Não foi pago: desconta do 10%', 'FALTA_SALAO_DESCONTA') + b('Não foi pago: não desconta (perda da casa)', 'FALTA_SALAO_NAO_DESCONTA');
   // 03/12 12:32 (dono; livro caixa-sobrou-sem-autorizo): forma que SOBROU usa os motivos da sobra, sem "Não foi pago" nem desconto
   if (Number(x.saldo) > 0) return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>' + CX_OPC.maq.filter(([, d]) => d !== '*').map(([rot, d]) => b(rot, d)).join('')
@@ -1579,7 +1579,7 @@ const caixaFaltaAConfirmar = v => caixaEhFalta(v) && !v.confirmada_em;
 function caixaEstadoFalta(v) {
   if (!caixaEhFalta(v)) return '';
   // 25/11/2026 (Financeiro 22:20): desfazer deixa rastro — "desfeita em dd/mm por X: motivo"
-  if (!v.confirmada_em) return '<span style="color:var(--farol-perto);">a confirmar</span>' + (v.desfeita_em ? ` <span style="color:var(--tx-4);font-size:11.5px;">(desfeita em ${String(v.desfeita_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/')}${v.desfeita_por ? ' por ' + trEscH(String(v.desfeita_por).split('@')[0]) : ''}${v.desfeita_motivo ? ': ' + trEscH(v.desfeita_motivo) : ''})</span>` : '');
+  if (!v.confirmada_em) return '<span style="color:var(--farol-perto);">' + (v.tipo === 'PERDA_MOTOBOY' ? 'aguardando o delivery confirmar que não recebeu' : 'a confirmar') + '</span>' + (v.desfeita_em ? ` <span style="color:var(--tx-4);font-size:11.5px;">(desfeita em ${String(v.desfeita_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/')}${v.desfeita_por ? ' por ' + trEscH(String(v.desfeita_por).split('@')[0]) : ''}${v.desfeita_motivo ? ': ' + trEscH(v.desfeita_motivo) : ''})</span>` : '');
   const quem = String(v.confirmada_por || '').split('@')[0], dd = String(v.confirmada_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
   return `<span style="color:var(--farol-ok);">confirmada${quem ? ' por ' + trEscH(quem) : ''} em ${dd}</span>`
     + (caixaPodeConfirmar() ? ' ' + caixaBotaoConfirmar(v.chave, true) : '');
@@ -1590,11 +1590,21 @@ function caixaPodeConfirmar() {
 }
 // a chave vai por índice (pode ter aspas e dois-pontos); o banco decide de novo quem pode
 const CAIXA_CONF_CHAVES = [];
-function caixaBotaoConfirmar(chave, desfazer) {
+function caixaBotaoConfirmar(chave, desfazer, rot) {
   let i = CAIXA_CONF_CHAVES.indexOf(chave); if (i < 0) { CAIXA_CONF_CHAVES.push(chave); i = CAIXA_CONF_CHAVES.length - 1; }
   return desfazer
     ? `<a href="javascript:void(0)" onclick="event.stopPropagation(); caixaConfirmarFalta(${i}, true)" style="font-size:11px; color:var(--tx-4);">desfazer</a>`
-    : `<button class="preset-btn" style="font-size:11px; padding:1px 8px; border-color:var(--farol-perto);" onclick="event.stopPropagation(); caixaConfirmarFalta(${i}, false)">confirmar a falta</button>`;
+    : `<button class="preset-btn" style="font-size:11px; padding:1px 8px; border-color:var(--farol-perto);" onclick="event.stopPropagation(); caixaConfirmarFalta(${i}, false)">${rot || 'confirmar a falta'}</button>`;
+}
+// r14 (dono 03/12 14:39; livro caixa-descontos-dia-falta-delivery-pelo-pagar-motoboys): o destino da falta decidida. Delivery = Pagar motoboys,
+// mas só depois que o DELIVERY (líder ou Atendimento) confirma que não recebeu — nunca direto ao motoboy; a Hellen (ou o Neto) registra a
+// confirmação no botão, e o desconto cai sozinho no Pagar motoboys, no 1º dia em que o motoboy da entrega rodar (caixa_falta_evento)
+function caixaDestinoFalta(q) {
+  if (q.tipo !== 'PERDA_MOTOBOY') return 'desconto do 10%';
+  if (!q.confirmada_em) return '<span style="color:var(--farol-perto);">falta do delivery: aguardando o delivery confirmar que não recebeu</span> → depois, Pagar motoboys'
+    + (caixaPodeConfirmar() && q.chave ? ' ' + caixaBotaoConfirmar(q.chave, false, 'o delivery confirmou: não recebeu') : '');
+  const dd = String(q.confirmada_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+  return `falta do delivery → Pagar motoboys (desconta do motoboy da entrega; o delivery confirmou, registrado em ${dd})`;
 }
 async function caixaConfirmarFalta(i, desfazer) {
   const chave = CAIXA_CONF_CHAVES[i];
@@ -1615,7 +1625,7 @@ async function caixaConfirmarFalta(i, desfazer) {
       method: 'POST', headers: rmbHeaders(), body: JSON.stringify(desfazer ? { p_chave: chave, p_desfazer: true, p_motivo: motivo } : { p_chave: chave, p_desfazer: false }) });
     const txt = await r.text();
     if (!r.ok) { let m = txt; try { m = JSON.parse(txt).message || txt; } catch (e) { /* texto cru */ } throw new Error(String(m).slice(0, 200)); }
-    avisoAcao('ok', (desfazer ? '✓ Confirmação desfeita' : '✓ Falta confirmada — agora entra no desconto') + ` — às ${avisoHora()}.`);
+    avisoAcao('ok', (desfazer ? '✓ Confirmação desfeita' : '✓ Falta confirmada — entra no Pagar motoboys (delivery) ou no desconto') + ` — às ${avisoHora()}.`);
   } catch (e) { avisoAcao('erro', (desfazer ? '✗ A confirmação NÃO foi desfeita: ' : '✗ A falta NÃO foi confirmada: ') + e.message); return; }
   await caixaRecarregarValidadas();
   if (CAIXA_HELLEN !== null) { CAIXA_HELLEN = null; caixaHellenCarregar(); }
@@ -2702,7 +2712,7 @@ function caixaHellenHtml() {
       case 'difsaipos': return [`${loja}${+x.valor < 0 ? 'Falta' : 'Sobra'} de ${R(x.valor)} no fechamento ${trEscH(x.frente || '')} (${dd})`, B('Confirmar', `caixaHellenExplicar(${x.i})`)];
       // 02/12/2026 [dono] (21:57: "o 2 a mais do dia 26 vai ficar ali em cima mesmo?"): diferença já decidida pela Hellen fica só como ✓ com o destino
       case 'quebra': if (x.validado_em && !x.desfeita_em) { const qd = String(x.validado_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
-        return [`<span style="color:var(--tx-3);">✓ ${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd}) → ${x.tipo === 'PERDA_MOTOBOY' ? 'desconto do motoboy' : 'desconto do 10%'} (Hellen, ${qd})${x.motivo ? ': ' + trEscH(x.motivo) : ''}</span>`, '']; }
+        return [`<span style="color:var(--tx-3);">✓ ${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd}) → ${caixaDestinoFalta(x)} (Hellen, ${qd})${x.motivo ? ': ' + trEscH(x.motivo) : ''}</span>`, '']; }
         return [`${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd})${caixaEstadoFalta(x) ? ' · ' + caixaEstadoFalta(x) : ''}`,
         caixaFaltaAConfirmar(x) && caixaPodeConfirmar() ? caixaBotaoConfirmar(x.chave) : B('Abrir', `caixaHellenAbrir(${x.i})`)];
       case 'online': return x.canal_ok === false && x.id_sale
@@ -2852,7 +2862,7 @@ function caixaDinDestino(x, u, d) {
   const t = t0 || V.slice(-1)[0] || '';
   if (/SOBRA|RECEITA/.test(t)) return 'sobra de caixa';
   if (/DESCONTO_10|SALAO_DESCONTA|DESCONTA_10/.test(t)) return 'desconto do 10%';
-  if (/DELIVERY|MOTOBOY/.test(t)) return 'desconto do motoboy';
+  if (/DELIVERY|MOTOBOY/.test(t)) return 'falta do delivery → Pagar motoboys';   // r14: o delivery confirma antes; nunca direto ao motoboy
   if (/QUEBRA|PERDA|NAO_DESCONTA|EMPRESA|OUTRO/.test(t)) return 'quebra (empresa)';
   return Number(x.diferenca_total) > 0 ? 'sobra de caixa' : 'quebra (empresa)';
 }
@@ -3102,7 +3112,7 @@ function caixaDescontosHtml() {
         <button class="preset-btn active" onclick="caixaDescExplicar('${u.replace(/'/g, "\\'")}', '${dia}', '${trEscH(x.id_sale)}', ${Number(x.desconto) || 0}, this)">Gravar</button></div></div>`; }).join('');
   }).join('') + `</div>`;
 }
-const CX_DECISOES = [['SOBRA_RECEITA', 'Sobra → receita'], ['FALTA_DELIVERY', 'Falta Delivery - descontar motoboy'],
+const CX_DECISOES = [['SOBRA_RECEITA', 'Sobra → receita'], ['FALTA_DELIVERY', 'Falta do delivery → Pagar motoboys (o delivery confirma antes)'],
   ['FALTA_SALAO_DESCONTA', 'Falta do salão → descontar dos 10%'], ['FALTA_SALAO_NAO_DESCONTA', 'Falta do salão → não descontar (perda da casa)']];
 // 25/11/2026 [dono] (dono 20:48: "a parte dos detalhes de cada dia, com um bloco do resolvidos e pendentes, e o botão da explicação?"):
 // o detalhe é sempre o mesmo — Resolvidos (N · R$) recolhido, Pendentes (N) aberto, e em cada pendente o botão "Explicar", que abre a
@@ -3598,7 +3608,7 @@ function caixaQuebrasResolvidasHtml(u, dia) {
   const Q = ((CAIXA_HELLEN || {}).quebras || []).filter(q => q.unidade === u && String(q.dia).slice(0, 10) === dia && q.validado_em && !q.desfeita_em && caixaNaFrente(q.caixa || ''));
   if (!Q.length) return '';
   const dd = t => String(t).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
-  return `<div style="margin-top:8px;"><b>Diferenças de dinheiro decididas</b>${Q.map(q => `<div style="font-size:12.5px;color:var(--tx-3);padding:3px 0;border-top:1px solid var(--line);">✓ ${trEscH(q.caixa || '')} · falta de R$ ${fmt(Math.abs(+q.quebra))} (${trEscH(q.responsavel || 'sem responsável')}) → ${q.tipo === 'PERDA_MOTOBOY' ? 'desconto do motoboy' : 'desconto do 10%'} (Hellen, ${dd(q.validado_em)})${q.motivo ? ': ' + trEscH(q.motivo) : ''}</div>`).join('')}</div>`;
+  return `<div style="margin-top:8px;"><b>Diferenças de dinheiro decididas</b>${Q.map(q => `<div style="font-size:12.5px;color:var(--tx-3);padding:3px 0;border-top:1px solid var(--line);">✓ ${trEscH(q.caixa || '')} · falta de R$ ${fmt(Math.abs(+q.quebra))} (${trEscH(q.responsavel || 'sem responsável')}) → ${caixaDestinoFalta(q)} (Hellen, ${dd(q.validado_em)})${q.motivo ? ': ' + trEscH(q.motivo) : ''}</div>`).join('')}</div>`;
 }
 // o nome do TrackEat ("Leonardo Borges") e o do cadastro podem diferir em acento e caixa: casa pelo começo
 const caixaMesmoNome = (a, b) => { const n = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -3611,14 +3621,20 @@ const caixaBlocoBanco = (b) => ({ cofre: 'dinheiro', difsaipos: 'dinheiro', semc
 const CX_TRES = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · desconta do 10%', 'FALTA_SALAO_DESCONTA'], ['Não autorizo · quebra de caixa (empresa)', 'FALTA_SALAO_NAO_DESCONTA']];
 // 03/12 12:32 (dono: "na sobra tem necessidade dos botões autorizo, etc?"; livro chat-frente-telas/respostas/caixa-sobrou-sem-autorizo):
 // sobra não tira dinheiro da empresa — em Sobrou (maquininha_sem_venda, inclusive a venda que passou a mais) só "O que aconteceu?"
-const caixaPend3 = p => p.caixa === 'SALÃO' && !p.quem && !String(p.chave || '').startsWith('rede:') && p.tipo !== 'maquininha_sem_venda' && p.bloco !== 'difsaipos';
-const caixaPend3Bts = idx => CX_TRES.map(([rot], j) => `<button class="preset-btn${j ? '' : ' active'}" style="margin:1px 0;" onclick="caixaDecidir('${idx}', this, ${j})">${rot}</button>`).join(' ');
+// r14 (dono 03/12 14:39: "todas as regras foram aplicadas no caixa delivery também? ali o que muda é o destino do desconto da falta, ele vai pro
+// fluxo do pagar motoboys"; livros caixa-descontos-dia-falta-delivery-pelo-pagar-motoboys e falta-delivery-unida-ao-pagar-motoboys): o Faltou
+// do DELIVERY decide-se pelos mesmos botões do salão; o "Não autorizo" vai ao Pagar motoboys — primeiro o delivery confirma que não recebeu
+// (a falta fica "aguardando o delivery"), nunca direto ao motoboy; confirmada, desconta do motoboy da entrega (caso c73)
+const CX_DOIS_DLV = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · falta do delivery → Pagar motoboys', 'FALTA_DELIVERY']];
+const caixaTres = p => p && p.caixa === 'DELIVERY' ? CX_DOIS_DLV : CX_TRES;
+const caixaPend3 = p => (p.caixa === 'SALÃO' ? !p.quem : p.caixa === 'DELIVERY') && !String(p.chave || '').startsWith('rede:') && p.tipo !== 'maquininha_sem_venda' && p.bloco !== 'difsaipos';
+const caixaPend3Bts = idx => caixaTres((CAIXA_PEND_IDX || {})[idx]).map(([rot], j) => `<button class="preset-btn${j ? '' : ' active'}" style="margin:1px 0;" onclick="caixaDecidir('${idx}', this, ${j})">${rot}</button>`).join(' ');
 async function caixaDecidir(i, bt, tres) {
   const x = (CAIXA_HELLEN_CALC && CAIXA_HELLEN_CALC.itens[i]) || (CAIXA_PEND_IDX || {})[i]; if (!x || !x.pend) return;   // 'B…' = item do banco (02/12)
   const P = (CAIXA_PEND_IDX || {})[i] || {};
   const opI = Number((caixaPendEl(bt, i, 'cxOp_') || {}).value || 0), [rot, d0] = caixaOpcoes(P)[opI] || ['Outro', '*'];
   const d1 = caixaDecDaOpcao(P, d0);
-  const T3 = tres != null ? CX_TRES[tres] : null;
+  const T3 = tres != null ? caixaTres(P.caixa ? P : x)[tres] : null;
   const de = T3 ? T3[1] : d1 === '*' || d1 === '#SALAO' ? (caixaPendEl(bt, i, 'cxDe_') || {}).value : d1;
   const tx = ((caixaPendEl(bt, i, 'cxEx_') || {}).value || '').trim();
   const precisa = !T3 && (d1 === '*' || d1 === '#SALAO' || /^FALTA/.test(de || ''));
