@@ -271,7 +271,9 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
   if (modo !== 'resolvidas' && !F.some(f => !caixaFiadoDec(f))) return caixaQuadro('2 · Fiado', T.length ? 'nada a decidir' : 'nenhum', 0, `<div style="color:var(--tx-4);">${T.length ? 'nada a decidir: ' + T.length + ' em Resolvidas' : 'nenhuma venda em Fiado neste dia'}</div>`, kq);
   const partes = f => String(f.ref_venda || '').split(' · ');
   const mesaTx = f => f.mesa || f.comanda ? [f.mesa ? 'mesa ' + f.mesa : '', f.comanda ? 'comanda ' + f.comanda : ''].filter(Boolean).join(' · ') : (partes(f).filter(p => /^(mesa|comanda|pedido)/.test(p)).join(' · ') || 'venda');
-  const usuTx = f => f.garcom || f.usuario || partes(f).filter(p => !/^(mesa|comanda|pedido|salão|sem nº)/.test(p)).pop() || 'não registrado';
+  // r12 (livro hellen-nao-autorizo-com-desconto-sai-da-gorjeta; Organizador 03/12 03:45): o garçom vem de vw_caixa_venda_campos, que diz
+  // "tablet (Goomer)" na venda do tablet — nunca o Eduardo / Cardápio Digital de fachada
+  const usuTx = f => (caixaVendaCampos(f.id_sale) || {}).garcom || (/^(eduardo|cardápio digital)$/i.test(String(f.garcom || '')) ? '' : f.garcom) || f.usuario || partes(f).filter(p => !/^(mesa|comanda|pedido|salão|sem nº)/.test(p)).pop() || 'não registrado';
   const horaTx = f => (/\d\d\/\d\d/.test(String(f.hora || '')) ? String(f.hora) : caixaDdm(dia) + ' ' + String(f.hora || '').slice(0, 5))
     + (f.hora_real ? ' (real ' + String(f.hora_real).slice(0, 5) + ')' : '') + (f.hora_pago ? ' · paga ' + String(f.hora_pago).slice(-5) : '');
   const naoAc = F.filter(f => caixaFiadoDec(f) === 'NAO_ACEITO'), ab = F.filter(f => !caixaFiadoDec(f));
