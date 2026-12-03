@@ -3582,7 +3582,9 @@ function caixaConfHtml(u, dia) {
   const resumo = `<div style="margin:6px 0 10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;">`
     + (nTot ? `<b style="color:var(--farol-perto);">Faltam ${nTot} ${nTot === 1 ? 'decisão' : 'decisões'} da Hellen:</b> ` + [ir(nCart, 'cartão', k + 'q1'), ir(nFiado, 'fiado', k + 'fiado'), ir(nDesc, nDesc === 1 ? 'desconto' : 'descontos', k + 'desc'), ir(nCanc, nCanc === 1 ? 'cancelamento' : 'cancelamentos', k + 'canc')].filter(Boolean).join(' · ')
       : faltaCont.length ? '' : '<b style="color:var(--farol-ok);">✓ Dia pronto para fechar</b>')
-    + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')}</b>` : '') + '</div>';
+    + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')}</b>` : '')
+    + (CAIXA_TFP || []).filter(t => t.unidade === u && String(t.dia).slice(0, 10) === dia && caixaTfpNaoFeito(t))
+      .map(t => `<br><b style="color:var(--farol-fora);">✗ A troca de forma não foi feita no Saipos</b> <span style="font-size:12.5px;color:var(--tx-3);">— ${trEscH(caixaTfpNaoFeitoTxt(t))}</span>`).join('') + '</div>';
   const res = CAIXA_BATEU[u + '|' + dia], resF = res && CAIXA_VER_CX && doisCx && res.porCx ? res.porCx(CAIXA_VER_CX) : res;
   const fechRes = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'resolvidas') + caixaValeEsperaHtml(u, dia, cx)).join('')
     + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas')
@@ -3600,7 +3602,18 @@ function caixaFormaTrocadaHtml(u, dia) {
   if (!L.length) return '';
   const reaisCc = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return '<div class="cx-sub" style="margin-top:8px;">Forma trocada <span>o atendente escolheu a forma errada; o dinheiro entrou em outra</span></div>'
-    + L.map(t => `<div style="padding:4px 0;border-top:1px dashed var(--line);font-size:13px;">${trEscH(caixaRefTxt(t.id_sale) || 'venda ' + t.id_sale)} · forma trocada: registrou ${trEscH(t.forma_antes || '')} ${reaisCc(t.valor)}, entrou como ${trEscH(t.forma_nova || '')} — <span style="color:var(--tx-3);">${t.feito_em ? '✓ ' + trEscH(String(t.resultado || 'trocado no Saipos').split(':')[0].toLowerCase().replace('_', ' ')) : 'o robô troca no Saipos'}</span></div>`).join('');
+    + L.map(t => `<div style="padding:4px 0;border-top:1px dashed var(--line);font-size:13px;">${trEscH(caixaRefTxt(t.id_sale) || 'venda ' + t.id_sale)} · forma trocada: registrou ${trEscH(t.forma_antes || '')} ${reaisCc(t.valor)}, entrou como ${trEscH(t.forma_nova || '')} — ${caixaTfpNaoFeito(t)
+      ? `<b style="color:var(--farol-fora);">✗ a troca não foi feita no Saipos</b>${caixaGradeSub(trEscH(caixaTfpNaoFeitoTxt(t)))}`
+      : `<span style="color:var(--tx-3);">${t.feito_em ? '✓ ' + trEscH(String(t.resultado || 'trocado no Saipos').split(':')[0].toLowerCase().replace('_', ' ')) : 'o robô troca no Saipos'}</span>`}</div>`).join('');
+}
+// r14b (Organizador 03/12 14:59, pedido 24: AV 27/11 venda 955593078 Débito → Dinheiro R$ 20,00, o robô cancelou porque o Saipos mexeu na
+// Diferença): resultado NAO_DEU/DUVIDA do robô = a troca NÃO foi feita no Saipos. Nunca aparece como ✓; fica em vermelho em Resolvidas e no
+// resumo do dia, com o que fazer à mão. Se o robô tentar de novo (a causa do pedido 24 ficou com a Transição), o pedido volta a "o robô troca
+// no Saipos" e, trocado, vira ✓; a releitura do dia confirma (caso c74)
+const caixaTfpNaoFeito = t => !!t && !t.cancelado && /^(NAO_DEU|DUVIDA)/.test(String(t.resultado || ''));
+function caixaTfpNaoFeitoTxt(t) {
+  const mot = String(t.resultado || '').replace(/^(NAO_DEU|DUVIDA):?\s*/, '');
+  return `troque à mão no Saipos: ${caixaRefTxt(t.id_sale) || 'venda ' + t.id_sale}, pagamento de R$ ${fmt(Number(t.valor))} de ${t.forma_antes || '?'} para ${t.forma_nova || '?'}${mot ? ' (o robô: ' + mot.slice(0, 120) + ')' : ''}`;
 }
 // 02/12/2026 [dono] (22:05: "essa diferença dos dois reais não deve aparecer ali em cima, confunde"): a diferença de dinheiro que a
 // Hellen já decidiu fica em 5 · Resolvidas, com o destino (vw_caixa_quebras: validado_em, motivo, tipo)
