@@ -1538,6 +1538,63 @@ function cgAbaSetor() {
     </table></div>`;
 }
 
+// 30/11/2026 [dono] (14:16, todas as abas de Cálculos da folha: "caibam botões de correções e validação final quando estiver ok"; RH:
+// rh_calculo_pedido_gravar + vw_rh_calculo_pedido / vw_rh_calculo_etapa). O mesmo bloco nas abas Adiantamento, Gratificações,
+// Bonificação e Por fora: "Conferido / validação final" (a RPC recusa com correção aberta), "Pedir correção" geral ou por pessoa e a
+// lista das correções com a resposta. O VT/VA tem o seu (rh_vt_va_pedido).
+function cgCalc(aba, comp) {
+  const k = aba + '|' + comp; CARGOS.calc = CARGOS.calc || {};
+  if (!CARGOS.calc[k]) { CARGOS.calc[k] = { L: null, E: null }; cgCalcCarregar(aba, comp); }
+  return CARGOS.calc[k];
+}
+async function cgCalcCarregar(aba, comp) {
+  const k = aba + '|' + comp;
+  try { const [L, E] = await Promise.all([consultarTudo(`vw_rh_calculo_pedido?select=*&aba=eq.${aba}&competencia=eq.${comp}&order=criado_em.desc,id.desc`),
+      consultarTudo(`vw_rh_calculo_etapa?select=*&aba=eq.${aba}&competencia=eq.${comp}`).catch(() => [])]);
+    CARGOS.calc[k] = { L, E: E[0] || null }; }
+  catch (e) { CARGOS.calc[k] = { L: [], E: null, erro: e.message }; }
+  renderModuloCargos();
+  clearTimeout(CARGOS['calcT' + k]);
+  if (CARGOS.calc[k].L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS['calcT' + k] = setTimeout(() => cgCalcCarregar(aba, comp), 20000);
+}
+// "validado pela Hellen dd/mm" para entrar nas etapas da aba
+function cgCalcValidado(aba, comp) { const C = comp ? cgCalc(aba, comp) : null, E = C && C.E; return ['validado pela Hellen', !!(E && E.validado_em), E && E.validado_em ? cgDiaMes(E.validado_em) : '']; }
+async function cgCalcPedido(aba, comp, tipo, pid, idCampo) {
+  let texto = null;
+  if (tipo === 'CORRECAO') {
+    texto = ((document.getElementById(idCampo) || {}).value || '').trim();
+    const sel = document.getElementById(idCampo + '_p'); if (sel && sel.value) pid = Number(sel.value);
+    if (texto.length < 3) return avisoAcao('atencao', '! Escreva o que está errado.');
+  }
+  avisoAcao('enviando', '… enviando');
+  const r = await trRpcSeguro('rh_calculo_pedido_gravar', { p_aba: aba, p_tipo: tipo, p_competencia: comp, p_pessoa_id: pid || null, p_texto: texto });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgCalcPedido(aba, comp, tipo, pid, idCampo)); }
+  CARGOS_F.calcCorr = null;
+  avisoAcao('ok', tipo === 'CONFERIDO' ? `✓ Validado às ${avisoHora()}.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece na lista abaixo.`);
+  await cgCalcCarregar(aba, comp);
+}
+function cgCalcHtml(aba, comp) {
+  if (!comp) return '';
+  const C = cgCalc(aba, comp), L = C.L || [], E = C.E, k = aba + '|' + comp;
+  const valid = E && E.validado_em, ab = L.filter((x) => x.tipo === 'CORRECAO' && (x.status === 'ABERTO' || x.status === 'FAZENDO')).length;
+  const inp = 'padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;';
+  const idc = 'cgCalcCorr_' + aba;
+  const pes = (CARGOS.pessoas || []).filter((p) => !p.desligamento).sort((a, b) => cgNome(a.nome).localeCompare(cgNome(b.nome), 'pt-BR'));
+  let h = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px;">
+    ${valid ? `<span style="font-size:12.5px;color:var(--farol-ok);font-weight:700;">✓ validado por ${cgEsc(cgEnvQuem(E.validado_por))} em ${cgEnvQuando(E.validado_em)}</span>` : cgBotaoPasso('Conferido, validação final', `cgCalcPedido('${aba}','${comp}','CONFERIDO')`)}
+    ${CARGOS_F.calcCorr === k ? '' : cgBotaoPasso('Pedir correção', `CARGOS_F.calcCorr='${k}';renderModuloCargos()`, true)}
+    ${ab ? `<span style="font-size:12.5px;color:var(--farol-perto);">${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}</span>` : ''}
+    ${E && E.passo_seguinte ? `<span style="font-size:12.5px;color:var(--tx-3);">próximo: ${cgEsc(E.passo_seguinte)}${E.passo_seguinte_em ? ' ' + cgEnvQuando(E.passo_seguinte_em) : ''}</span>` : ''}</div>`;
+  if (CARGOS_F.calcCorr === k) h += `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;">
+    <select id="${idc}_p" style="${inp}"><option value="">geral (toda a aba)</option>${pes.map((p) => `<option value="${p.id}">${cgEsc(cgNome(p.nome))}</option>`).join('')}</select>
+    <input id="${idc}" placeholder="o que está errado" style="flex:1 1 240px;${inp}">
+    <button type="button" class="preset-btn active" onclick="cgCalcPedido('${aba}','${comp}','CORRECAO',null,'${idc}')">Enviar a correção</button>
+    <button type="button" class="preset-btn" onclick="CARGOS_F.calcCorr=null;renderModuloCargos()">Cancelar</button></div>`;
+  if (L.length) h += `<details${ab ? ' open' : ''} style="margin:0 0 12px;"><summary style="cursor:pointer;font-size:12.5px;color:var(--tx-3);">correções e validação · ${L.length}</summary>
+    <div style="overflow-x:auto;"><table style="font-size:12.5px;"><thead><tr><th>Quando</th><th>O quê</th><th>Pessoa</th><th>Texto</th><th>Situação</th></tr></thead><tbody>
+    ${L.map((x) => `<tr><td>${cgEnvQuando(x.criado_em)}</td><td>${x.tipo === 'CONFERIDO' ? 'Validação' : 'Correção'}</td><td>${cgEsc(cgNome(x.nome || (x.pessoa_id ? '' : 'geral')))}</td><td style="white-space:normal;">${cgEsc(x.texto || '')}</td><td style="white-space:normal;">${cgPedSt(x)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  return h;
+}
 // ---------- VT E VA DO MÊS ----------
 // 29/10/2026 (dono): o esqueleto dos cálculos — situação em etiquetas e UM botão do próximo passo
 function cgPassos(lista) {
@@ -1549,6 +1606,38 @@ function cgBotaoPasso(rot, onclick, secundario) {
 }
 function cgHojeIso() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()); }
 function cgDiaMes(s) { return s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : ''; }
+// 30/11/2026 [dono] (13:40: "na tela de cálculo do VT falta o botão pra Hellen dizer que está ok e outro de correção, temos que pensar
+// na rotina sem eu corrigindo as falhas direto por aqui"; RH: rh_vt_va_pedido_gravar + vw_rh_vt_va_pedido): etapas calculado → conferido
+// pela Hellen → pedido gerado na Flash → enviado; "Conferido, pode gerar o pedido" e "Pedir correção" por pessoa ou geral
+function cgVtPed(mes) {
+  if (!CARGOS.vtped || CARGOS.vtped.mes !== mes) { CARGOS.vtped = { mes, L: null }; cgVtPedCarregar(mes); }
+  return CARGOS.vtped.L || [];
+}
+async function cgVtPedCarregar(mes) {
+  try { const [L, sit] = await Promise.all([consultarTudo(`vw_rh_vt_va_pedido?select=*&mes=eq.${mes}&order=criado_em.desc,id.desc`),
+      consultarTudo(`vw_rh_vt_va_situacao?select=*&mes=eq.${mes}&order=destino`).catch(() => [])]);   // 30/11 (RH): por destino (empresa ou PIX)
+    CARGOS.vtped = { mes, L, sit }; }
+  catch (e) { CARGOS.vtped = { mes, L: [], sit: [] }; }
+  if (CARGOS_F.aba === 'vtva') renderModuloCargos();
+  clearTimeout(CARGOS.vtpedT);
+  if (CARGOS.vtped.L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS.vtpedT = setTimeout(() => cgVtPedCarregar(mes), 20000);
+}
+async function cgVtPedido(tipo, mes, pid, idCampo) {
+  let texto = null;
+  if (tipo === 'CORRECAO') { texto = ((document.getElementById(idCampo) || {}).value || '').trim(); if (texto.length < 3) return avisoAcao('atencao', '! Escreva o que está errado.'); }
+  avisoAcao('enviando', '… enviando');
+  const r = await trRpcSeguro('rh_vt_va_pedido_gravar', { p_tipo: tipo, p_mes: mes, p_pessoa_id: pid || null, p_texto: texto });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgVtPedido(tipo, mes, pid, idCampo)); }
+  CARGOS_F.vtCorr = null;
+  avisoAcao('ok', tipo === 'CONFERIDO' ? `✓ Conferido às ${avisoHora()}: o robô gera os pedidos na Flash em até 5 min.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece em "Correções e OK".`);
+  await cgVtPedCarregar(mes);
+}
+function cgVtCorrForm(mes, pid) {
+  const id = `cgVtCorr_${pid || 'geral'}`, inp = 'padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;';
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0;"><input id="${id}" placeholder="o que está errado" style="flex:1 1 240px;${inp}">
+    <button type="button" class="preset-btn active" onclick="cgVtPedido('CORRECAO','${mes}',${pid || 'null'},'${id}')">Enviar a correção</button>
+    <button type="button" class="preset-btn" onclick="CARGOS_F.vtCorr=null;renderModuloCargos()">Cancelar</button></div>`;
+}
 function cgAbaVtVa() {
   const F = CARGOS_F;
   const meses = [...new Set(CARGOS.vtva.map((v) => String(v.mes).slice(0, 10)))].sort().reverse();
@@ -1564,28 +1653,59 @@ function cgAbaVtVa() {
   const totFlash = soma(pelaFlash), totFora = soma(fora), nFlash = pelaFlash.filter((v) => cgN(v.vt_valor) + cgN(v.va_valor) > 0).length;
   const dt = (k) => linhas.map((v) => v[k]).filter(Boolean).sort().pop();
   const ca = dt('calculado_em'), fe = dt('fechado_em'), en = dt('enviado_em');
+  const VP = cgVtPed(mes), ok = VP.find((x) => x.tipo === 'CONFERIDO' && x.status !== 'RECUSADO'), okFeito = ok && ok.status === 'FEITO';
+  const corrAb = VP.filter((x) => x.tipo === 'CORRECAO' && (x.status === 'ABERTO' || x.status === 'FAZENDO')).length;
   let h = `${cgSelPeriodo('Mês', [...meses].sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.mes = v; renderModuloCargos(); }")}
     <h3 style="margin:8px 0 0;">VT e VA de ${cgMesRot(mes)} · fecha no último dia útil de ${cgMesRot((() => { const d = new Date(mes + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })()).split(' ')[0]}</h3>
-    ${cgPassos([['calculado', !!ca, cgDiaMes(ca)], ['fechado', !!fe, cgDiaMes(fe)], ['enviado', !!en, cgDiaMes(en)]])}
+    ${(() => { const S = (CARGOS.vtped && CARGOS.vtped.mes === mes && CARGOS.vtped.sit) || [], mx = (k) => S.map((x) => x[k]).filter(Boolean).sort().pop(), todos = (k) => S.length && S.filter((x) => x.destino !== 'PIX').every((x) => x[k]);
+      const co = mx('conferido_em') || (ok && ok.criado_em), pg = todos('pedido_gerado_em') ? mx('pedido_gerado_em') : (okFeito ? ok.atendido_em : null), pa = todos('pago_em') ? mx('pago_em') : en;
+      return cgPassos([['calculado', !!ca, cgDiaMes(ca)], ['conferido pela Hellen', !!co, cgDiaMes(co)], ['pedido gerado na Flash', !!pg, cgDiaMes(pg)], ['pago', !!pa, cgDiaMes(pa)]]); })()}
+    ${linhas.length ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">
+      ${ok ? `<span style="font-size:12.5px;">${okFeito ? '<span style="color:var(--farol-ok);font-weight:700;">✓ pedidos gerados na Flash</span>' : '<span style="color:var(--farol-perto);font-weight:700;">⏳ o robô está gerando os pedidos na Flash</span>'}</span>`
+        : cgBotaoPasso('Conferido, pode gerar o pedido', `cgVtPedido('CONFERIDO','${mes}')`)}
+      ${CARGOS_F.vtCorr === 'geral' ? '' : cgBotaoPasso('Pedir correção', "CARGOS_F.vtCorr='geral';renderModuloCargos()", true)}
+      ${corrAb ? `<span style="font-size:12.5px;color:var(--farol-perto);">${corrAb} ${corrAb === 1 ? 'correção aberta' : 'correções abertas'}</span>` : ''}</div>
+      ${CARGOS_F.vtCorr === 'geral' ? cgVtCorrForm(mes, null) : ''}` : ''}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
       ${fechado ? cgBotaoPasso('reabrir', `cgVtFechar('${mes}', true)`, true)
         : `${cgBotaoPasso(linhas.length ? 'Recalcular' : 'Calcular', `cgVtCalcular('${mes}')`, linhas.length > 0)}${linhas.length ? cgBotaoPasso('Fechar o mês', `cgVtFechar('${mes}', false)`) : ''}`}
     </div>
-    <div class="cards" style="max-width:520px;">
-      <div class="card neutral"><div class="card-lbl">VT + VA</div><div class="card-val">${cgR(totVt + totVa)}</div><div class="card-pct">VT ${cgR(totVt)} · VA ${cgR(totVa)} · ${linhas.length} ${linhas.length === 1 ? 'pessoa' : 'pessoas'}</div></div>
-      <div class="card neutral"><div class="card-lbl">Por fora da Flash</div><div class="card-val">${cgR(totFora)}</div><div class="card-pct">${fora.map((v) => cgEsc(cgNome(v.nome || v.apelido).replace(/\s*\(.*$/, ''))).join(', ') || 'ninguém'}</div></div>
-    </div>`;
-  if (!linhas.length) return h + cgFaltasFFHtml(mes, fechado, linhas);
+    ${(() => {   // 30/11 (dono, Organizador 13:40): o "VT + VA" somava o de fora; separa o pedido na Flash por empresa e o pago por fora (PIX)
+      const S = (CARGOS.vtped && CARGOS.vtped.mes === mes && CARGOS.vtped.sit) || [];
+      if (S.length) return `<div class="cards">${S.map((x) => `<div class="card neutral" style="text-align:left;"><div class="card-lbl">${x.destino === 'PIX' ? 'Por fora da Flash (PIX)' : 'Pedido na Flash · ' + cgEsc(x.destino)}</div>
+        <div class="card-val" style="font-size:18px;">${cgR(x.total)}</div>
+        <div class="card-pct" style="line-height:1.6;">VT ${cgR(x.vt)} · VA ${cgR(x.va)} · ${Number(x.pessoas) || 0} ${Number(x.pessoas) === 1 ? 'pessoa' : 'pessoas'}${Number(x.correcoes_abertas) ? `<br><span style="color:var(--farol-perto);">${x.correcoes_abertas} correção aberta</span>` : ''}
+        ${x.destino === 'PIX' ? '' : `<br>${x.pago_em ? `<span style="color:var(--farol-ok);">✓ pago ${cgDiaMes(x.pago_em)}</span>` : x.pedido_gerado_em ? `pedido gerado ${cgDiaMes(x.pedido_gerado_em)}${x.vencimento ? ' · vence ' + cgDiaMes(x.vencimento) : ''}` : 'pedido ainda não gerado'}`}
+        ${x.linha_digitavel && !x.pago_em ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);">   <!-- 30/11/2026 [dono] (RH): o pedido na Flash é sempre PIX; a coluna linha_digitavel guarda o PIX copia e cola -->
+          <b>PIX copia e cola</b>${x.vencimento ? ` · vence ${cgDiaMes(x.vencimento)}` : ''}
+          <div style="font-size:11px;word-break:break-all;color:var(--tx-3);margin:4px 0;">${cgEsc(x.linha_digitavel)}</div>
+          <button type="button" class="preset-btn active" onclick="navigator.clipboard.writeText(${cgEsc(JSON.stringify(x.linha_digitavel))}).then(() => avisoAcao('ok', '✓ PIX copiado às ' + avisoHora() + ': cole no app do banco.'), () => avisoAcao('erro', '✗ Não copiou: selecione o código e copie à mão.'))">📋 Copiar PIX</button></div>` : ''}</div></div>`).join('')}</div>`;
+      const emps = [...new Set(pelaFlash.map((v) => v.empresa || 'sem empresa'))].sort();
+      const tv = (L, k) => L.reduce((a, v) => a + cgN(v[k]), 0);
+      return `<div class="cards">
+      <div class="card neutral" style="text-align:left;"><div class="card-lbl">Pedido na Flash</div><div class="card-val">${cgR(totFlash)}</div>
+        <div class="card-pct" style="line-height:1.7;">${emps.map((e) => { const L = pelaFlash.filter((v) => (v.empresa || 'sem empresa') === e); return `${cgEsc(e)}: VT ${cgR(tv(L, 'vt_valor'))} · VA ${cgR(tv(L, 'va_valor'))}`; }).join('<br>')}</div></div>
+      <div class="card neutral" style="text-align:left;"><div class="card-lbl">Por fora da Flash (PIX)</div><div class="card-val">${cgR(totFora)}</div><div class="card-pct">${fora.filter((v) => cgN(v.vt_valor) + cgN(v.va_valor) > 0).map((v) => cgEsc(cgNome(v.nome || v.apelido).replace(/\s*\(.*$/, ''))).join(', ') || 'ninguém'}</div></div>
+    </div>`; })()}`;
+  // 30/11/2026 [dono] (13:43: "esse quadro não precisa, ele só confunde o usuário, todas as pendências devem ser fechadas no quadro acima"):
+  // o quadro "Faltas: Flash × folha" saiu da tela; diferença que importe vira pedido de correção no fluxo (livro chat-frente-telas/respostas/vtva-sem-quadro-faltas)
+  if (!linhas.length) return h;
   h += `<div id="tabelaCgVtVa"><table>
-    <thead><tr><th>Loja</th><th>Nome</th><th>Dias</th><th>Faltas</th><th>VT por dia</th><th>VT</th><th>VA</th><th>Total</th></tr></thead>
+    <thead><tr><th>Loja</th><th>Nome</th><th>Dias</th><th>Faltas</th><th>VT por dia</th><th>VT</th><th>VA</th><th>Total</th><th></th></tr></thead>
     <tbody>${linhas.map((v) => `<tr>
       <td>${cgEsc(v.unidade)}</td><td>${cgEsc(cgNome(v.nome))}${v.pago_fora_flash ? ` <div style="font-size:11px;color:var(--tx-2);white-space:normal;">por fora da Flash</div>` : ''}${v.editado ? ` <div style="font-size:11px;color:var(--farol-perto);white-space:normal;">ajustado${v.motivo ? ': ' + cgEsc(v.motivo) : ''}</div>` : ''}</td>
       <td>${v.vt_dias}</td><td>${v.faltas}</td><td>${v.vt_por_dia}</td>
       <td>${cgR(v.vt_valor)}</td><td>${cgR(v.va_valor)}</td>
-      <td style="font-weight:600;">${cgR(cgN(v.vt_valor) + cgN(v.va_valor))}</td></tr>`).join('')}</tbody>
-    <tfoot><tr class="sub"><td colspan="5">Total</td><td>${cgR(totVt)}</td><td>${cgR(totVa)}</td><td>${cgR(totVt + totVa)}</td></tr></tfoot>
+      <td style="font-weight:600;">${cgR(cgN(v.vt_valor) + cgN(v.va_valor))}</td>
+      <td>${CARGOS_F.vtCorr === v.pessoa_id ? '' : `<button type="button" class="preset-btn" onclick="CARGOS_F.vtCorr=${Number(v.pessoa_id)};renderModuloCargos()">Pedir correção</button>`}</td></tr>
+      ${CARGOS_F.vtCorr === v.pessoa_id ? `<tr><td colspan="9">${cgVtCorrForm(mes, v.pessoa_id)}</td></tr>` : ''}`).join('')}</tbody>
+    <tfoot><tr class="sub"><td colspan="5">Total</td><td>${cgR(totVt)}</td><td>${cgR(totVa)}</td><td>${cgR(totVt + totVa)}</td><td></td></tr></tfoot>
   </table></div>`;
-  h += cgFaltasFFHtml(mes, fechado, linhas);
+  if (VP.length) h += `<div class="section-label" style="margin-top:14px;">Correções e OK · ${VP.length}</div>
+    <div id="tabelaCgVtPedidos" style="overflow-x:auto;"><table><thead><tr><th>Quando</th><th>O quê</th><th>Pessoa</th><th>Texto</th><th>Situação</th></tr></thead><tbody>
+    ${VP.map((x) => `<tr><td>${cgEnvQuando(x.criado_em)}</td><td>${x.tipo === 'CONFERIDO' ? 'Conferido' : 'Correção'}</td><td>${cgEsc(cgNome(x.nome || (x.pessoa_id ? '' : 'geral')))}</td>
+      <td style="white-space:normal;">${cgEsc(x.texto || '')}</td><td style="white-space:normal;">${cgPedSt(x)}</td></tr>`).join('')}</tbody></table></div>`;
+
   return h;
 }
 // 29/10/2026 (chat RH): a falta que a contabilidade descontou na folha e a Flash não passou ao VT (vw_rh_faltas_flash_folha)
@@ -1650,6 +1770,8 @@ function cgAbaFolha() {
   if (CARGOS.folha.erro) return `<div class="contexto">Não consegui ler a folha: ${cgEsc(CARGOS.folha.erro)}</div>`;
   const { emp, pes } = CARGOS.folha;
   const comps = [...new Set(emp.map((x) => String(x.competencia).slice(0, 10)))].sort().reverse();
+  try { const v = sessionStorage.getItem('cg13'); if (v) { sessionStorage.removeItem('cg13'); F.folhaComp = v; } } catch (e) {}   // atalho do Envio (30/11)
+  if (F.folhaComp === '13_1' || F.folhaComp === '13_2') return cgEnvio13Html(comps, F.folhaComp, 'folhaComp');
   if (!comps.length) return '<div class="contexto">Nenhuma folha fechada da contabilidade no banco ainda.</div>';
   const comp = comps.includes(F.folhaComp) ? F.folhaComp : comps[0];
   const E = emp.filter((x) => String(x.competencia).slice(0, 10) === comp);
@@ -1663,7 +1785,7 @@ function cgAbaFolha() {
   };
   const guiasTit = (x) => `proventos ${cgR0(x.proventos)} · FGTS folha ${cgR(x.fgts_folha)} × guia ${x.fgts_guia == null ? '—' : cgR(x.fgts_guia)} · consignado ${cgR(x.consignado_folha)} × ${x.consignado_guia == null ? '—' : cgR(x.consignado_guia)} · INSS da guia ${x.inss_guia == null ? '—' : cgR(x.inss_guia)}`;
   const tp = cgFolhaTotalPagar(comp);
-  let h = `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c) + ((CARGOS.folha.previa || new Set()).has(c) ? ' (prévia)' : '')]), comp,
+  let h = `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c) + ((CARGOS.folha.previa || new Set()).has(c) ? ' (prévia)' : '')]).concat(CG_13_OPS), comp,
       "(v) => { CARGOS_F.folhaComp = v; CARGOS_F.folhaCol = null; CARGOS_F.folhaAberta = null; renderModuloCargos(); }")}
       ${cgBotaoPasso('🖨 Imprimir / PDF do pagamento', `cgImprimirFolha('${comp}')`, true)}</div>
     ${cgFolhaImportarHtml()}
@@ -1808,6 +1930,54 @@ async function cgFolhaImportar(inp) {
     CARGOS.folhaImpLendo = true;
     await cgFolhaImpCarregar();
   } catch (e) { avisoAcao('erro', '✗ Não consegui enviar a folha: ' + e.message + '. Tente de novo.'); }
+}
+// 27/11/2026 [dono] (17:52/17:59: "só precisamos do botão lá pra ela subir os arquivos"; RH): o txt da Flash (Domínio), um por empresa,
+// vai pelo MESMO caminho do Importar folha (rh_folha_arquivo, base64); o robô do RH (5 em 5 min) responde em vw_rh_folha_importacao
+function cgFlashTxtHtml() {
+  if (CARGOS.flashImp === undefined) { CARGOS.flashImp = null; cgFlashTxtCarregar(); }
+  const L = (CARGOS.flashImp || []).slice(0, 6);
+  const em = (x) => x.enviado_em ? new Date(x.enviado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+  const st = (x) => x.situacao === 'LENDO' ? `<span style="color:var(--farol-perto);font-weight:700;">⏳ ${x.resultado ? cgEsc(x.resultado) : 'lendo (até 5 min)'}</span>`
+    : x.situacao === 'LIDA' ? `<span style="color:var(--farol-ok);font-weight:700;">✓ ${cgEsc(x.resultado || 'recebido e gravado')}</span>`
+    : `<span style="color:var(--farol-fora);font-weight:700;">✗ ${cgEsc(x.resultado || 'não lido')}</span>`;
+  return `<div class="contexto" style="text-align:left;margin-bottom:10px;">
+    <div style="font-size:12.5px;color:var(--tx-3);margin-bottom:6px;">Na Flash: <b>Controle de jornada › Integrações › Domínio › Exportar arquivo</b> (uma vez por empresa: 413 Ahú, 944 FF São Braz, 945 FF Água Verde; Período fechado = o mês; verbas "Exportação para contabilidade"). Depois de "Arquivos para baixar", suba os 3 aqui.</div>
+    <label class="preset-btn active" style="cursor:pointer;display:inline-block;" title="o robô lê em até 5 min">📄 Enviar o arquivo da Flash (.txt)
+      <input type="file" accept=".txt,text/plain" multiple style="display:none;" onchange="cgFlashTxtEnviar(this)"></label>
+    ${L.map((x) => `<div style="font-size:12.5px;margin-top:4px;">${cgEsc(x.nome || '')} <span style="color:var(--tx-4);">· ${cgEsc(String(x.quem || '').split('@')[0])} ${em(x)}</span> — ${st(x)}</div>`).join('')}</div>`;
+}
+async function cgFlashTxtCarregar() {
+  try { const r = await trFetch('vw_rh_folha_importacao?select=id,nome,quem,enviado_em,atendido_em,ok,resultado,situacao&nome=ilike.*.txt&order=enviado_em.desc,id.desc&limit=6');
+    CARGOS.flashImp = r.ok ? await r.json() : []; }
+  catch (e) { CARGOS.flashImp = []; }
+  const lendo = CARGOS.flashImp.some((x) => x.situacao === 'LENDO');
+  if (CARGOS.flashLendo && !lendo) { CARGOS.flashLendo = false; CARGOS.envio = undefined; }   // leu: relê o fechamento do mês
+  CARGOS.flashLendo = lendo;
+  if (CARGOS_F.aba === 'envio') renderModuloCargos();
+  clearTimeout(CARGOS.flashT);
+  if (lendo) CARGOS.flashT = setTimeout(cgFlashTxtCarregar, 20000);
+}
+async function cgFlashTxtEnviar(inp) {
+  const arqs = [...inp.files]; inp.value = '';
+  if (!arqs.length) return;
+  const b64 = (f) => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => erro(new Error('não consegui ler ' + f.name)); r.readAsDataURL(f); });
+  try {
+    await rmbGarantirTokenValido();
+    for (let i = 0; i < arqs.length; i++) {
+      if (!/\.txt$/i.test(arqs[i].name)) throw new Error(arqs[i].name + ' não é o .txt da Flash');
+      if (arqs[i].size > 15000000) throw new Error(arqs[i].name + ' é grande demais para ser o arquivo da Flash');
+      avisoAcao('enviando', `Enviando ${arqs.length > 1 ? (i + 1) + ' de ' + arqs.length + ' ' : ''}(${arqs[i].name})…`);
+      const conteudo = await b64(arqs[i]);
+      const envia = () => fetch(`${SUPABASE_URL}/rest/v1/rh_folha_arquivo`, { method: 'POST', headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+        body: JSON.stringify({ nome: arqs[i].name, conteudo }) });
+      let r = await envia();
+      if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await envia(); }
+      if (!r.ok) throw new Error((await r.text()).slice(0, 160));
+    }
+    avisoAcao('ok', `✓ ${arqs.length === 1 ? 'Arquivo enviado' : arqs.length + ' arquivos enviados'} às ${avisoHora()} — o robô lê em até 5 min; a resposta aparece embaixo do botão.`);
+    CARGOS.flashLendo = true;
+    await cgFlashTxtCarregar();
+  } catch (e) { avisoAcao('erro', '✗ Não consegui enviar: ' + e.message + '. Tente de novo.'); }
 }
 function cgFolhaValidacaoHtml(comp) {
   const v = (CARGOS.folha.valid || []).find((x) => String(x.competencia).slice(0, 10) === comp);
@@ -1991,6 +2161,7 @@ function cgAbaFfCalc() {
   const Ls = M.filter((x) => d10(x.mes) === mes).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''))).map(comV);
   const aberta = F.ffPessoa != null && Ls.find((l) => String(l.ff.pessoa_id) === String(F.ffPessoa));
   let h = `${cgFiltroUnidade(CARGOS.pessoas)}${cgSelPeriodo('Mês', meses.slice().sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.ffMes = v; CARGOS_F.ffPessoa = null; renderModuloCargos(); }")}
+    ${mes ? cgPassos([['calculado', true], cgCalcValidado('POR_FORA', mes)]) + cgCalcHtml('POR_FORA', mes) : ''}
     <div id="tabelaCgFfCalc" style="overflow-x:auto;"><table><thead><tr><th>Nome</th>${CG_FF_COLS.map(([, r]) => `<th>${r}</th>`).join('')}<th>Pago</th><th>Recibo</th></tr></thead><tbody>
     ${Ls.map(({ ff, mes: m, V }) => { const ab = aberta && aberta.ff === ff;
       return `<tr><td style="cursor:pointer;" onclick="CARGOS_F.ffPessoa=${ab ? 'null' : `'${cgEsc(String(ff.pessoa_id))}'`};renderModuloCargos()"><b>${ab ? '▾' : '▸'} ${cgEsc(cgNome(ff.nome))}</b><div style="font-size:11px;color:var(--tx-4);">${cgEsc(ff.unidade || '')} · conta ${cgEsc(ff.conta || '–')}</div></td>${cgFfCelulas(ff, V)}${pago(ff)}${recibo(ff, m)}</tr>`; }).join('')}
@@ -2119,6 +2290,7 @@ function cgAbaDez() {
   const P = pes.filter((x) => d10(x.competencia) === comp && (!F.unidade || x.unidade === F.unidade));
   const parcial = R.length && R.every((x) => !x.periodo_fechado);
   let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c) + (res.some((x) => d10(x.competencia) === c && x.periodo_fechado) ? '' : ' (parcial)')]), comp, "(v) => { CARGOS_F.dezComp = v; renderModuloCargos(); }")}
+    ${cgPassos([['calculado', true], cgCalcValidado('GRATIFICACAO', comp)])}${cgCalcHtml('GRATIFICACAO', comp)}
     ${R[0] ? `<div class="caption-label" style="text-align:left;">Período ${cgData(R[0].periodo_inicio)} a ${cgData(R[0].periodo_fim)}${parcial ? ' — <b>parcial até hoje</b>: a conta muda até o dia 25' : ''}.</div>` : ''}`;
   if (!R.length) return h + '<div class="contexto">Nenhuma unidade com gratificação nesta competência.</div>';
   const linhaEsc = (rot, v, forte, neg) => `<div style="display:flex;justify-content:space-between;gap:12px;${forte ? 'font-weight:700;border-top:1px solid var(--line);padding-top:3px;margin-top:3px;' : ''}"><span>${rot}</span><span>${neg ? '− ' : ''}${cgR(v)}</span></div>`;
@@ -2222,7 +2394,313 @@ function cgEnvVal(k, v, pct) {
   return ['grat', 'vt', 'adt'].includes(k) ? cgR(v) : cgEnvHM(v);
 }
 function cgAbaEnvio() {
+  const corpo = cgAbaEnvioCorpo(), E = CARGOS.etapas;
+  // 30/11 (dono: "reserva também gera dúvidas"): o upload à mão só aparece quando o robô não baixou a Flash, com o motivo
+  return corpo + (E && E.flash.st === 'erro' ? `<div class="contexto" style="text-align:left;margin-top:14px;border-color:var(--farol-fora);"><b style="color:var(--farol-fora);">O robô não baixou a Flash: ${cgEsc(E.flash.txt)}.</b> Suba os 3 arquivos à mão:${cgFlashTxtHtml()}</div>` : '');
+}
+// 30/11/2026 [dono] (10:58: "os botões deixem claro ao usuário o que foi feito e o que está pendente"): uma linha de etapas —
+// fechou o ponto → Flash baixada → conferido → enviado à contabilidade — cada uma com ✓ e data, ⏳ (aguardando) ou ✗ com o motivo.
+// Pedido do robô ABERTO há mais de 30 min sem resposta vira ✗ "o robô não respondeu" (em 27/11 ficou parado e a tela não disse nada).
+const CG_PARADO_MIN = 30;
+function cgEtapas(comp, empsFlash) {
+  const P = cgPedidos(comp), ff = P.find((y) => y.tipo === 'FOLHA_FECHADA'), cf = P.find((y) => y.tipo === 'CONFERIDO');
+  const parado = (x) => (x.status === 'ABERTO' || x.status === 'FAZENDO') && (Date.now() - new Date(x.criado_em).getTime()) > CG_PARADO_MIN * 60000;
+  const quem = (x) => cgEsc(cgEnvQuem(x.quem));
+  const est = (x, feitoTxt, esperaTxt) => !x ? { st: 'falta' }
+    : x.status === 'FEITO' ? { st: 'ok', txt: feitoTxt(x) }
+    : x.status === 'RECUSADO' ? { st: 'erro', txt: 'recusado' + (x.resposta ? ': ' + x.resposta : '') }
+    : x.status === 'FOI_AO_DONO' ? { st: 'espera', txt: 'foi ao Neto decidir' + (x.resposta ? ': ' + x.resposta : '') }
+    : parado(x) ? { st: 'erro', txt: `o robô não respondeu desde ${cgEnvQuando(x.criado_em)}` }
+    : { st: 'espera', txt: esperaTxt };
+  let fech = ff ? { st: 'ok', txt: `${cgEnvQuando(ff.criado_em)} por ${quem(ff)}` } : { st: 'falta' };
+  let flash;
+  if (empsFlash.size) flash = { st: 'ok', txt: `${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'}${ff && ff.status === 'FEITO' && ff.atendido_em ? ' em ' + cgEnvQuando(ff.atendido_em) : ''}` };
+  else if (!ff) flash = { st: 'falta' };
+  else { const e = est(ff, () => 'feito, mas sem as horas no banco', 'o robô está baixando'); flash = e.st === 'ok' ? { st: 'erro', txt: 'o robô disse que baixou, mas as horas não chegaram' } : e; }
+  let conf = cf ? { st: 'ok', txt: `${cgEnvQuando(cf.criado_em)} por ${quem(cf)}` } : { st: 'falta' };
+  let envio = cf ? est(cf, (x) => `${cgEnvQuando(x.atendido_em)}${x.resposta ? ' — ' + x.resposta : ''}`, 'o robô vai juntar os arquivos e mandar') : { st: 'falta' };
+  // 30/11 (RH, vw_rh_folha_situacao): Flash com data e empresas, correções abertas, envio e a última volta do robô (>15 min = parado)
+  const S = (CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.sit) || null;
+  if (S) {
+    if (fech.st === 'falta' && (S.flash_baixada_em || S.enviado_em)) fech = { st: 'ok', txt: 'feito' };
+    if (S.flash_baixada_em) flash = { st: 'ok', txt: `${cgEnvQuando(S.flash_baixada_em)}${S.flash_empresas ? ' · ' + S.flash_empresas.split(',').length + ' empresas' : ''}` };
+    const ab = Number(S.correcoes_abertas) || 0;
+    if (S.conferido_em) conf = { st: 'ok', txt: `${cgEnvQuando(S.conferido_em)}${cf ? ' por ' + quem(cf) : ''}${ab ? ` · ${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` : ''}` };
+    else if (ab) conf = { st: 'falta', txt: `${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}` };
+    const volta = (() => { const m = /^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})/.exec(String(S.robo_ultima_volta || '')); if (!m) return null;
+      const y = new Date().getFullYear(); return new Date(`${y}-${m[2]}-${m[1]}T${m[3]}:${m[4]}:00-03:00`); })();
+    const robo = !volta ? { st: 'erro', txt: 'o robô não deu sinal de vida — avise o RH' }
+      : (Date.now() - volta.getTime()) > 15 * 60000 ? { st: 'erro', txt: `robô parado desde ${S.robo_ultima_volta} — avise o RH` } : null;
+    if (S.enviado_em || S.envio_status === 'FEITO') envio = { st: 'ok', txt: cgEnvQuando(S.enviado_em) };
+    else if (S.envio_status === 'RECUSADO' || (S.envio_resposta && !/^(ABERTO|FAZENDO)$/.test(S.envio_status || ''))) envio = { st: 'erro', txt: S.envio_resposta || 'recusado' };
+    else if (S.envio_status === 'ABERTO' || S.envio_status === 'FAZENDO') envio = robo || { st: 'espera', txt: `aguardando o robô (última volta ${S.robo_ultima_volta})` };
+  }
+  return CARGOS.etapas = { ff, cf, fech, flash, conf, envio };
+}
+// 30/11/2026 [dono] (11:24, regra nova): o ciclo da folha com a contabilidade em 5 etapas, uma linha por folha do mês
+// (mensal, 13º 1ª e 2ª parcela), de vw_rh_folha_ciclo: com data = ✓; a próxima sem data = ⏳; ⚠ se parada há mais de 3 dias
+function cgCicloHtml(comp, soTipo) {
+  const C = ((CARGOS.ped && CARGOS.ped.comp === comp && CARGOS.ped.ciclo) || []).filter((x) => !soTipo || x.tipo === soTipo);
+  if (!C.length) return '';
+  const tipoRot = { MENSAL: 'Folha do mês', '13_1': '13º · 1ª parcela', '13_2': '13º · 2ª parcela' };
+  // 30/11 (RH): o texto de cada passo — feito, esperando (o que se espera) — e ⚠ "parado há N dias, avise o RH" depois de 3 dias
+  const D = cgEnvQuando;
+  const passo = (x, i) => {
+    const P = [
+      x.previa_em ? ['ok', D(x.previa_em)] : ['espera', 'prévia em conferência'],
+      x.conferida_em ? ['ok', `${x.fechada_recebida_em ? 'recebida ' + D(x.fechada_recebida_em) + ', ' : ''}conferida ${D(x.conferida_em)}`]
+        : x.fechada_recebida_em ? ['espera', 'o robô está conferindo contra a prévia'] : x.previa_em ? ['espera', 'aguardando a folha fechada da contabilidade'] : ['falta', ''],
+      x.duvidas_em ? ['ok', D(x.duvidas_em) + (x.obs ? ' — ' + x.obs : '')] : x.ok_em ? ['ok', 'sem dúvidas'] : ['falta', ''],
+      x.ok_em ? ['ok', D(x.ok_em)] : x.duvidas_em ? ['espera', 'aguardando a resposta das dúvidas'] : ['falta', ''],
+      x.fechada_em ? ['ok', D(x.fechada_em)] : x.final_lancada_em ? ['espera', 'folha final lançada, falta marcar fechada'] : x.ok_em ? ['espera', 'aguardando a folha final'] : ['falta', '']][i];
+    return P;
+  };
+  const ROT = ['Prévia', 'Folha fechada da contabilidade', 'Dúvidas', 'OK à contabilidade', 'Final e fechada'];
+  return `<div class="section-label" style="margin-top:12px;">Ciclo da folha com a contabilidade</div>` + C.map((x) => {
+    const velha = x.ultima_etapa_em && (Date.now() - new Date(x.ultima_etapa_em).getTime()) > 3 * 86400000;
+    const dias = x.ultima_etapa_em ? Math.floor((Date.now() - new Date(x.ultima_etapa_em).getTime()) / 86400000) : 0;
+    let marcou = false;
+    const passos = ROT.map((rot, i) => {
+      let [st, txt] = passo(x, i);
+      if (st === 'espera' && !marcou) { marcou = true; if (velha) { st = 'alerta'; txt = `${txt} · parado há ${dias} dias, avise o RH`; } }
+      const [ic, cor] = { ok: ['✓', 'var(--farol-ok)'], espera: ['⏳', 'var(--farol-perto)'], alerta: ['⚠', 'var(--farol-fora)'], falta: ['○', 'var(--tx-5)'] }[st];
+      return `<div style="flex:1 1 150px;border:1px solid ${st === 'alerta' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:8px 10px;">
+        <div style="font-weight:700;font-size:13px;"><span style="color:${cor};">${ic}</span> ${i + 1} · ${rot}</div><div style="font-size:12px;color:var(--tx-3);">${cgEsc(txt)}</div></div>`; }).join('');
+    return `<div style="margin:6px 0 10px;"><div style="font-size:13px;margin-bottom:4px;"><b>${cgEsc(tipoRot[x.tipo] || x.tipo)}</b> · <span style="color:var(--tx-3);">${cgEsc(x.etapa || '')}</span>${x.obs ? ` <span style="color:var(--tx-4);">· ${cgEsc(x.obs)}</span>` : ''}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">${passos}</div></div>`; }).join('');
+}
+// 30/11/2026 11:43 [dono] ("no quadro de fluxo aparece somente o que estiver no filtro, menos campos, informação mais objetiva"):
+// UM quadro com as 5 etapas da folha do filtro (mês OU 13º 1ª OU 2ª). Cada cartão: ✓/⏳/✗/○ + nome + UMA data curta (o texto longo
+// fica no "title"). A etapa 1 (prévia) junta ponto, Flash, conferido e envio: o detalhe abre ao clicar. Etapa feita implica as de
+// antes feitas (sem contradição). Botão só na etapa pendente que é da Hellen.
+const cgDCurta = (t) => { if (!t) return ''; const d = new Date(t); return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }); };
+function cgQuadroHtml(comp, tipo, E) {
+  const C = ((CARGOS.ped && CARGOS.ped.ciclo) || []).find((x) => x.tipo === tipo) || {};
+  const ROT = ['Prévia', 'Folha fechada da contabilidade', 'Dúvidas', 'OK à contabilidade', 'Final e fechada'];
+  // a data de cada etapa (null = não feita); "sem dúvidas" quando o OK veio sem dúvidas
+  const D = [C.previa_em || (tipo === 'MENSAL' && E && E.envio.st === 'ok' ? (CARGOS.ped.sit || {}).enviado_em || true : null),
+    C.conferida_em || null, C.duvidas_em || (C.ok_em ? 'sem dúvidas' : null), C.ok_em || null, C.fechada_em || null];
+  for (let i = D.length - 2; i >= 0; i--) if (!D[i] && D.slice(i + 1).some(Boolean)) D[i] = true;   // a de depois feita = esta feita
+  const prox = D.findIndex((d) => !d);
+  const velha = C.ultima_etapa_em && (Date.now() - new Date(C.ultima_etapa_em).getTime()) > 3 * 86400000;
+  // a etapa 1 do mês, enquanto pendente, mostra o estado das suas partes (o pior delas)
+  const e1 = tipo === 'MENSAL' && E && prox === 0 ? [E.fech, E.flash, E.conf, E.envio].find((x) => x.st === 'erro') || [E.envio, E.conf, E.flash, E.fech].find((x) => x.st === 'espera') || null : null;
+  const cards = ROT.map((rot, i) => {
+    let ic = '○', cor = 'var(--tx-5)', txt = '', tit = '';
+    if (D[i]) { ic = '✓'; cor = 'var(--farol-ok)'; txt = D[i] === true ? 'feito' : typeof D[i] === 'string' && !/^\d{4}-/.test(D[i]) ? D[i] : cgDCurta(D[i]); }
+    else if (i === prox) {
+      if (e1 && e1.st === 'erro') { ic = '✗'; cor = 'var(--farol-fora)'; txt = 'parado'; tit = e1.txt; }
+      else if (velha) { ic = '⚠'; cor = 'var(--farol-fora)'; txt = 'parado ' + Math.floor((Date.now() - new Date(C.ultima_etapa_em).getTime()) / 86400000) + ' dias'; tit = 'avise o RH'; }
+      else { ic = '⏳'; cor = 'var(--farol-perto)'; txt = 'aguardando'; tit = (e1 && e1.txt) || C.etapa || ''; }
+    }
+    const clic = i === 0 && tipo === 'MENSAL' ? ` style="cursor:pointer;" onclick="CARGOS_F.envioDet=!CARGOS_F.envioDet;renderModuloCargos()" title="ver o detalhe da prévia"` : tit ? ` title="${cgEsc(tit)}"` : '';
+    return `<div${clic}><div style="flex:1 1 130px;min-width:130px;border:1px solid ${ic === '✗' || ic === '⚠' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:8px 10px;height:100%;">
+      <div style="font-weight:700;font-size:13px;"><span style="color:${cor};">${ic}</span> ${i + 1} · ${rot}${i === 0 && tipo === 'MENSAL' ? ` <span style="color:var(--tx-4);font-weight:400;">${CARGOS_F.envioDet ? '▾' : '▸'}</span>` : ''}</div>
+      <div style="font-size:12px;color:${ic === '✗' || ic === '⚠' ? 'var(--farol-fora)' : 'var(--tx-3)'};">${cgEsc(txt)}</div></div></div>`; }).join('');
+  // o botão da Hellen: só na etapa 1 do mês, e só o que é dela
+  let bt = '';
+  if (tipo === 'MENSAL' && prox === 0 && E) {
+    if (E.fech.st === 'falta') bt = cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`);
+    else if (E.conf.st === 'falta' && E.flash.st === 'ok') bt = cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`);
+  }
+  // 30/11 (RH: rh_folha_ciclo_marcar): o botão da etapa só quando a anterior tem data; a 2 (recebida/conferida) é do robô
+  const mk = (et, rot, sec) => cgBotaoPasso(rot, `cgCicloMarcar('${comp}','${tipo}','${et}')`, sec);
+  if (prox === 2) bt = `${mk('ok', 'OK enviado à contabilidade')} ${CARGOS_F.cicloDuv ? '' : mk('duvidas', 'Dúvidas enviadas', true)}`
+    + (CARGOS_F.cicloDuv ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><input id="cgCicloDuv" placeholder="quais dúvidas foram enviadas" style="flex:1 1 260px;padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;">
+      <button type="button" class="preset-btn active" onclick="cgCicloMarcar('${comp}','${tipo}','duvidas',document.getElementById('cgCicloDuv').value)">Gravar as dúvidas</button>
+      <button type="button" class="preset-btn" onclick="CARGOS_F.cicloDuv=false;renderModuloCargos()">Cancelar</button></div>` : '');
+  else if (prox === 3) bt = mk('ok', 'OK enviado à contabilidade');
+  else if (prox === 4) bt = C.final_lancada_em ? mk('fechada', 'Marcar como fechada') : mk('final', 'Folha final lançada');
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:10px 0;">${cards}</div>${bt ? `<div style="margin:0 0 8px;">${bt}</div>` : ''}
+    ${tipo === 'MENSAL' && CARGOS_F.envioDet && E ? cgEtapasHtml(comp, E, true) : ''}`;
+}
+function cgEtapasHtml(comp, E, soLeitura) {
+  const ic = { ok: ['✓', 'var(--farol-ok)'], espera: ['⏳', 'var(--farol-perto)'], erro: ['✗', 'var(--farol-fora)'], falta: ['○', 'var(--tx-5)'] };
+  const passo = (rot, e, botao) => { const [i, c] = ic[e.st];
+    return `<div style="flex:1 1 200px;border:1px solid ${e.st === 'erro' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:10px;padding:10px 12px;">
+      <div style="font-weight:700;"><span style="color:${c};">${i}</span> ${rot}</div>
+      <div style="font-size:12.5px;color:${e.st === 'erro' ? 'var(--farol-fora)' : 'var(--tx-3)'};margin-top:2px;">${e.txt ? cgEsc(e.txt) : e.st === 'falta' ? 'falta fazer' : ''}</div>
+      ${botao && e.st === 'falta' ? `<div style="margin-top:8px;">${botao}</div>` : ''}</div>`; };
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;">
+    ${passo('Ponto fechado', E.fech, soLeitura ? '' : cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`))}
+    ${passo('Flash baixada', E.flash)}
+    ${passo('Conferido', E.conf, !soLeitura && E.flash.st === 'ok' ? cgBotaoPasso('Conferido, pode enviar', `cgPedido('CONFERIDO','${comp}')`) : '')}
+    ${passo('Enviado à contabilidade', E.envio)}</div>`;
+}
+// 27/11/2026 [dono] (18:53: "um botão na conferência com o dizer, folha fechada, a Hellen clica nele... se tiver erros, tem que ter um
+// lugar pra ela te passar as correções, quando estiver ok, um botão que diz, conferido, pode enviar pra contabilidade"; RH, banco pronto):
+// rh_folha_pedido_gravar(p_tipo, p_competencia, p_pessoa_id, p_linha, p_texto, p_motivo) e vw_rh_folha_pedido (o robô do RH atende)
+const RH_PED_ST = { ABERTO: ['⏳ pedido feito, o robô pega em até 5 min', 'var(--farol-perto)'], FAZENDO: ['⏳ o robô está fazendo', 'var(--farol-perto)'],
+  FEITO: ['✓ feito', 'var(--farol-ok)'], FOI_AO_DONO: ['→ foi ao Neto decidir', 'var(--info)'], RECUSADO: ['✗ recusado', 'var(--farol-fora)'] };
+function cgPedidos(comp) {
+  if (!CARGOS.ped || CARGOS.ped.comp !== comp) { CARGOS.ped = { comp, L: null }; cgPedidosCarregar(comp); }
+  return CARGOS.ped.L || [];
+}
+async function cgPedidosCarregar(comp) {
+  try { const [r, rs] = await Promise.all([trFetch(`vw_rh_folha_pedido?select=*&competencia=eq.${comp}&order=criado_em.desc,id.desc`),
+      trFetch(`vw_rh_folha_situacao?select=*&competencia=eq.${comp}`).catch(() => null)]);   // 30/11 (RH): a situação do mês numa linha
+    const rc = await trFetch(`vw_rh_folha_ciclo?select=*&competencia=eq.${comp}&order=tipo`).catch(() => null);   // 30/11 11:24 (dono): as 5 etapas
+    CARGOS.ped = { comp, L: r.ok ? await r.json() : [], sit: rs && rs.ok ? ((await rs.json()) || [])[0] || null : null, ciclo: rc && rc.ok ? await rc.json() : [] }; }
+  catch (e) { CARGOS.ped = { comp, L: [] }; }
+  if (CARGOS_F.aba === 'envio') renderModuloCargos();
+  clearTimeout(CARGOS.pedT);
+  if (CARGOS.ped.L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS.pedT = setTimeout(() => cgPedidosCarregar(comp), 20000);
+}
+const cgPedSt = (x) => { const [t, c] = RH_PED_ST[x.status] || [String(x.status || '').toLowerCase(), 'var(--tx-3)'];
+  return `<span style="color:${c};font-weight:700;">${t}</span>${x.resposta ? ` — ${cgEsc(x.resposta)}` : ''}${x.atendido_em && x.status === 'FEITO' ? ` <span style="color:var(--tx-4);">(${cgEnvQuando(x.atendido_em)})</span>` : ''}`; };
+function cgFolhaFechadaHtml(comp) {
+  const x = cgPedidos(comp).find((y) => y.tipo === 'FOLHA_FECHADA');
+  return `<div class="contexto" style="text-align:left;margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+    ${x && x.status !== 'RECUSADO' ? `<span><b>Folha ponto fechada</b> · pedido por ${cgEsc(cgEnvQuem(x.quem))} em ${cgEnvQuando(x.criado_em)} · ${x.status === 'ABERTO' || x.status === 'FAZENDO' ? '<span style="color:var(--farol-perto);font-weight:700;">⏳ o robô está baixando a Flash…</span>' : cgPedSt(x)}</span>`
+      : `${cgBotaoPasso('Folha ponto fechada', `cgPedido('FOLHA_FECHADA','${comp}')`)} <span class="caption-label" style="margin:0;">clique quando a folha de ponto do mês fechar: o robô baixa a Flash e monta a conferência</span>${x ? ' · último: ' + cgPedSt(x) : ''}`}</div>`;
+}
+function cgFolhaCorrecoesHtml(comp) {
+  const L = cgPedidos(comp).filter((x) => x.tipo !== 'FOLHA_FECHADA' && x.tipo !== 'CONFERIDO');
+  if (!L.length) return '';
+  return `<div class="section-label" style="margin-top:16px;">Correções pedidas · ${L.length}</div>
+    <div id="tabelaCgCorrecoes" style="overflow-x:auto;"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>Linha</th><th>O que está errado</th><th>Situação</th></tr></thead><tbody>
+    ${L.map((x) => `<tr><td>${cgEnvQuando(x.criado_em)}</td><td>${cgEsc(cgNome(x.nome || ''))}</td><td>${cgEsc(x.linha || '')}</td><td style="white-space:normal;">${cgEsc(x.texto || '')}${x.motivo ? `<div style="font-size:11.5px;color:var(--tx-4);">motivo: ${cgEsc(x.motivo)}</div>` : ''}</td><td style="white-space:normal;">${cgPedSt(x)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+function cgFolhaConferidoHtml(comp) {
+  const P = cgPedidos(comp), x = P.find((y) => y.tipo === 'CONFERIDO');
+  const abertas = P.filter((y) => y.tipo !== 'FOLHA_FECHADA' && y.tipo !== 'CONFERIDO' && (y.status === 'ABERTO' || y.status === 'FAZENDO')).length;
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 12px;">${x && x.status !== 'RECUSADO'
+      ? `<span><b>Conferido, pode enviar para a contabilidade</b> · ${cgEsc(cgEnvQuem(x.quem))} em ${cgEnvQuando(x.criado_em)} · ${x.status === 'FEITO' ? `<span style="color:var(--farol-ok);font-weight:700;">✓ enviado em ${cgEnvQuando(x.atendido_em)}</span>${x.resposta ? ' — ' + cgEsc(x.resposta) : ''}` : cgPedSt(x)}</span>`
+      : `${cgBotaoPasso('Conferido, pode enviar para a contabilidade', `cgPedido('CONFERIDO','${comp}')`)}${abertas ? ` <span style="font-size:12.5px;color:var(--farol-perto);">${abertas} ${abertas === 1 ? 'correção ainda aberta' : 'correções ainda abertas'}</span>` : ''}${x ? ' · último: ' + cgPedSt(x) : ''}`}</div>`;
+}
+// 27/11 19:3x (dono: "faltou o botão pra Hellen informar as correções na tela"): "Pedir correção" e "Conferido…" no topo do mês,
+// lado a lado; o formulário escolhe a pessoa e a linha; "Correções pedidas" logo abaixo, à vista
+function cgFolhaTopoHtml(comp, PT) {
+  const inp = 'padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;';
+  const pes = (PT || []).filter((p) => p.pid).sort((a, b) => cgNome(a.nome).localeCompare(cgNome(b.nome), 'pt-BR'));
+  const aberto = CARGOS_F.envioCorr === 'topo', pid = Number(CARGOS_F.corrPid) || null, pp = pes.find((p) => p.pid === pid);
+  const form = !aberto ? '' : `<div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px;">
+    <select style="${inp}" onchange="CARGOS_F.corrPid=this.value;renderModuloCargos()"><option value="">pessoa…</option>${pes.map((p) => `<option value="${p.pid}"${p.pid === pid ? ' selected' : ''}>${cgEsc(cgNome(p.nome))}</option>`).join('')}</select>
+    <select id="cgCorrTopo_l" style="${inp}max-width:260px;"><option value="">linha (opcional)</option>${pp ? pp.lin.map((x) => { const l = `${x.rubrica} · ${x.descricao}`; return `<option value="${cgEsc(l)}">${cgEsc(l)}</option>`; }).join('') : ''}</select>
+    <input id="cgCorrTopo_t" placeholder="o que está errado" style="flex:1 1 220px;${inp}"><input id="cgCorrTopo_m" placeholder="motivo (opcional)" style="flex:1 1 160px;${inp}">
+    <button type="button" class="preset-btn active" onclick="cgPedidoTopo('${comp}')">Enviar a correção</button>
+    <button type="button" class="preset-btn" onclick="CARGOS_F.envioCorr=null;renderModuloCargos()">Cancelar</button></div>`;
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;">
+      ${aberto ? '' : cgBotaoPasso('Pedir correção', "CARGOS_F.envioCorr='topo';renderModuloCargos()", true)}
+      ${(() => { const ab = cgPedidos(comp).filter((y) => y.tipo === 'CORRECAO' && (y.status === 'ABERTO' || y.status === 'FAZENDO')).length; return ab ? `<span style="font-size:12.5px;color:var(--farol-perto);">${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}</span>` : ''; })()}
+      ${form}</div>
+    ${cgFolhaCorrecoesHtml(comp)}`;
+}
+function cgPedidoTopo(comp) {
+  const pid = Number(CARGOS_F.corrPid) || null;
+  if (!pid) return avisoAcao('atencao', '! Escolha a pessoa.');
+  const l = (document.getElementById('cgCorrTopo_l') || {}).value || null;
+  return cgPedido('CORRECAO', comp, pid, l, 'cgCorrTopo');
+}
+async function cgCicloMarcar(comp, tipo, etapa, obs) {
+  if (etapa === 'duvidas' && obs === undefined) { CARGOS_F.cicloDuv = true; return renderModuloCargos(); }
+  if (etapa === 'duvidas' && String(obs || '').trim().length < 3) return avisoAcao('atencao', '! Escreva quais dúvidas foram enviadas.');
+  avisoAcao('enviando', '… gravando');
+  const r = await trRpcSeguro('rh_folha_ciclo_marcar', { p_competencia: comp, p_tipo: tipo, p_etapa: etapa, p_obs: obs ? String(obs).trim() : null, p_desfazer: false });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não gravou: ${/permiss|denied/i.test(e) ? 'este login não pode marcar a etapa — fale com o Neto' : e}`, () => cgCicloMarcar(comp, tipo, etapa, obs)); }
+  CARGOS_F.cicloDuv = false;
+  avisoAcao('ok', `✓ ${{ duvidas: 'Dúvidas registradas', ok: 'OK à contabilidade registrado', final: 'Folha final lançada', fechada: 'Folha marcada como fechada' }[etapa] || 'Gravado'} às ${avisoHora()}.`);
+  CARGOS.ped = null; cgPedidos(comp);
+}
+async function cgPedido(tipo, comp, pid, linha, idCampo) {
+  let texto = null, motivo = null;
+  if (tipo === 'CORRECAO') {
+    texto = ((document.getElementById(idCampo + '_t') || {}).value || '').trim(); motivo = ((document.getElementById(idCampo + '_m') || {}).value || '').trim();
+    if (texto.length < 3) return avisoAcao('atencao', '! Escreva o que está errado nesta linha.');
+  }
+  if (tipo === 'CONFERIDO') { const ab = cgPedidos(comp).filter((y) => y.tipo === 'CORRECAO' && (y.status === 'ABERTO' || y.status === 'FAZENDO')).length;
+    if (ab && !confirm(`Ainda há ${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}. Marcar como conferido mesmo assim?`)) return; }
+  avisoAcao('enviando', '… enviando');
+  const r = await trRpcSeguro('rh_folha_pedido_gravar', { p_tipo: tipo, p_competencia: comp, p_pessoa_id: pid || null, p_linha: linha || null, p_texto: texto || null, p_motivo: motivo || null });
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgPedido(tipo, comp, pid, linha, idCampo)); }
+  CARGOS_F.envioCorr = null; CARGOS_F.corrPid = null;
+  avisoAcao('ok', tipo === 'FOLHA_FECHADA' ? `✓ Pedido feito às ${avisoHora()}: o robô baixa a Flash em até 5 min.` : tipo === 'CONFERIDO' ? `✓ Conferido às ${avisoHora()}: o robô envia à contabilidade.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece em "Correções pedidas".`);
+  await cgPedidosCarregar(comp);
+}
+// 30/11/2026 [dono] (Organizador 11:41: "coloca as parcelas do décimo no filtro, vai ficar melhor"): o seletor de mês ganha
+// "13º 2026 – 1ª parcela" e "– 2ª parcela"; escolhida uma delas, a tela mostra o cálculo por pessoa (vw_rh_13_pessoa, mesma conta
+// da vw_rh_13_previsto), a lista para imprimir e as 5 etapas do ciclo (vw_rh_folha_ciclo, tipo 13_1 / 13_2)
+const CG_13_OPS = [['13_1', '13º 2026 – 1ª parcela'], ['13_2', '13º 2026 – 2ª parcela']];
+// 30/11/2026 [dono] (RH c62b43c/a2ea607): holerite = parcela + adiantado; o adiantado sai como desconto; "a pagar" = parcela (soma dos
+// títulos do Saipos). Quem tem CLT só no papel (Neto, Hellen) vem "no holerite, não soma"
+function cg13Campos(x, um) {
+  const n = (v) => Number(v) || 0, nulo = (um ? x.parcela1 : x.parcela2) == null;
+  const pag = n(um ? x.parcela1 : x.parcela2), adt = n(um ? x.adiantado_p1 : x.adiantado_p2), pf = n(um ? x.por_fora_p1 : x.por_fora_p2);
+  return { nulo, so: /^SÓ POR FORA/.test(String(x.tipo || '')), hol: pag + adt, adt, pag, pf, tot: n(um ? x.total_p1 : x.total_p2) };
+}
+function cgEnvio13Html(comps, tipo, campo) {
+  campo = campo || 'envioComp';   // 30/11 11:45 (dono): o 13º também no filtro da Conferência da folha (folhaComp)
+  if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_lista?select=*&order=empresa,tipo,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
+  const sel = cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), tipo,
+    `(v) => { CARGOS_F.${campo} = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; CARGOS_F.folhaCol = null; CARGOS_F.folhaAberta = null; renderModuloCargos(); }`);
+  const um = tipo === '13_1', L = CARGOS.t13;
+  // as etapas do ciclo: a linha do tipo, em qualquer competência
+  cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
+  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: a folha é o holerite aprovado (27/11); o por fora vem dos títulos "13 SALARIO POR FORA". Vence em 30/11.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento), mais o por fora. Pagamento em 18/12.'}</div>`;
+  h += cgQuadroHtml('2026-11-01', tipo, null);
+  // 30/11/2026 [dono] (18:08: "pra esse o envio à contabilidade e conferência ficou igual"): o 13º mora na Conferência da folha (lista,
+  // imprimir, etapas); o Envio mostra só as etapas do ciclo e o atalho para a lista
+  if (campo === 'envioComp') return h + `<div class="contexto" style="text-align:left;">A lista do 13º (folha, por fora e total, por empresa) e o botão de imprimir ficam na <b>Conferência da folha</b>.
+    <div style="margin-top:8px;"><button type="button" class="preset-btn active" onclick="try { sessionStorage.setItem('cg13', '${tipo}'); } catch (e) {} mostrarModulo('pconf')">Ver a lista na Conferência da folha →</button></div></div>`;
+  if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
+  if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
+  // 30/11/2026 [dono] (15:16: "não está considerando e mostrando os por fora que combinamos, meu, Hellen, Rita..."; RH): vw_rh_13_lista —
+  // a folha (1ª = holerite aprovado) + o por fora dos títulos "13 SALARIO POR FORA" do Saipos; quem só tem por fora vem como "SÓ POR FORA"
+  const P = (L || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), n = (v) => Number(v) || 0;
+  const C = (x) => cg13Campos(x, um), fol = (x) => C(x).pag, pf = (x) => C(x).pf, tot = (x) => C(x).tot, adt = (x) => C(x).adt, hol = (x) => C(x).nulo ? 0 : C(x).hol;
+  const S = (Q, f) => Q.reduce((a, x) => a + f(x), 0);
+  const emps = [...new Set(P.map((x) => x.empresa))];
+  const venc = (P.find((x) => um ? x.venc_p1 : x.venc_p2) || {});
+  h += `<div class="cards">${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
+    return `<div class="card neutral" style="text-align:left;"><div class="card-lbl">${cgEsc(e)}</div><div class="card-val" style="font-size:18px;">${cgR(S(Q, tot))}</div>
+      <div class="card-pct">folha ${cgR(S(Q, fol))} · por fora ${cgR(S(Q, pf))}</div></div>`; }).join('')}
+    <div class="card neutral" style="text-align:left;"><div class="card-lbl">Total geral${(um ? venc.venc_p1 : venc.venc_p2) ? ' · vence ' + cgEsc(String(um ? venc.venc_p1 : venc.venc_p2).slice(8, 10) + '/' + String(um ? venc.venc_p1 : venc.venc_p2).slice(5, 7)) : ''}</div><div class="card-val" style="font-size:18px;">${cgR(S(P, tot))}</div>
+      <div class="card-pct">folha ${cgR(S(P, fol))} · por fora ${cgR(S(P, pf))}</div></div></div>`;
+  const linha = (x) => { const c = C(x);
+    return `<tr><td>${cgEsc(cgNome(x.nome))}${c.so ? ' <span style="font-size:11px;color:var(--tx-4);">só por fora</span>' : ''}</td><td style="font-size:12px;">${cgEsc(x.empresa)}</td>
+      <td>${c.nulo ? '<span style="font-size:12px;color:var(--tx-4);">no holerite, não soma</span>' : c.hol ? cgR(c.hol) : '–'}</td>
+      <td>${c.adt ? `<span style="color:var(--farol-perto);">− ${cgR(c.adt)}</span><div style="font-size:11px;color:var(--tx-4);">adiantado, desconto por fora</div>` : '–'}</td>
+      <td>${c.nulo ? '–' : cgR(c.pag)}</td><td>${c.pf ? cgR(c.pf) : '–'}</td><td><b>${cgR(c.tot)}</b></td></tr>`; };
+  const cab = '<th>Nome</th><th>Empresa</th><th>Holerite</th><th>Adiantado</th><th>Folha a pagar</th><th>Por fora</th><th>Total</th>';
+  const tot5 = (Q) => `<td>${cgR(S(Q, hol))}</td><td>${S(Q, adt) ? '− ' + cgR(S(Q, adt)) : '–'}</td><td>${cgR(S(Q, fol))}</td><td>${cgR(S(Q, pf))}</td><td>${cgR(S(Q, tot))}</td>`;
+  h += `<div style="margin:6px 0;"><button type="button" class="preset-btn" onclick="cgEnvio13Imprimir('${tipo}')">🖨️ Imprimir a lista</button></div>
+    <div id="tabelaCg13" style="overflow-x:auto;"><table><thead><tr>${cab}</tr></thead><tbody>
+    ${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
+      return Q.map(linha).join('') + `<tr style="font-weight:700;background:var(--surface-2);"><td>Total ${cgEsc(e)} · ${Q.length}</td><td></td>${tot5(Q)}</tr>`; }).join('')}
+    </tbody><tfoot><tr class="liq"><td>Total geral · ${P.length}</td><td></td>${tot5(P)}</tr></tfoot></table></div>`;
+  return h;
+}
+function cgEnvio13Imprimir(tipo) {
+  const L = (CARGOS.t13 || []).filter((x) => !CARGOS_F.unidade || x.unidade === CARGOS_F.unidade), um = tipo === '13_1', n = (v) => Number(v) || 0;
+  const w = window.open('', '_blank');
+  if (!w) return avisoAcao('erro', '✗ O navegador bloqueou a janela de impressão: libere as janelas (pop-ups) e clique de novo.');
+  const e = (t) => cgEsc(String(t == null ? '' : t));
+  const emps = [...new Set(L.map((x) => x.empresa))];
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>13º 2026 — ${um ? '1ª' : '2ª'} parcela</title><style>
+    body{font-family:Arial,sans-serif;margin:18px 24px;color:#000}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 4px}
+    table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #bbb;padding:5px 6px;font-size:12.5px;text-align:left}th{font-size:10px;text-transform:uppercase;color:#45443f}
+    .v{text-align:right;white-space:nowrap}.t td{font-weight:bold;border-top:2px solid #000}</style></head><body>
+    <h1>13º salário 2026 — ${um ? '1ª parcela' : '2ª parcela (pagamento 18/12)'}</h1><div style="font-size:12px;color:#45443f;">impresso em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
+    ${emps.map((em) => { const Q = L.filter((x) => x.empresa === em);
+      const C = (x) => cg13Campos(x, um), S = (R, f) => R.reduce((a, x) => a + f(x), 0);
+      const fo = (x) => C(x).pag, pf = (x) => C(x).pf, to = (x) => C(x).tot, ad = (x) => C(x).adt, ho = (x) => C(x).nulo ? 0 : C(x).hol;
+      return `<h2>${e(em)}</h2><table><thead><tr><th>Nome</th><th class="v">Holerite</th><th class="v">Adiantado</th><th class="v">Folha a pagar</th><th class="v">Por fora</th><th class="v">Total</th></tr></thead><tbody>
+      ${Q.map((x) => { const c = C(x); return `<tr><td>${e(cgNome(x.nome))}${c.so ? ' (só por fora)' : ''}</td><td class="v">${c.nulo ? 'no holerite, não soma' : c.hol ? cgR(c.hol) : '–'}</td><td class="v">${c.adt ? '− ' + cgR(c.adt) : '–'}</td>
+        <td class="v">${c.nulo ? '–' : cgR(c.pag)}</td><td class="v">${c.pf ? cgR(c.pf) : '–'}</td><td class="v">${cgR(c.tot)}</td></tr>`; }).join('')}
+      <tr class="t"><td>Total · ${Q.length}</td><td class="v">${cgR(S(Q, ho))}</td><td class="v">${S(Q, ad) ? '− ' + cgR(S(Q, ad)) : '–'}</td><td class="v">${cgR(S(Q, fo))}</td><td class="v">${cgR(S(Q, pf))}</td><td class="v">${cgR(S(Q, to))}</td></tr></tbody></table>`; }).join('')}
+    <h2>Total geral: ${cgR(L.reduce((a, x) => a + cg13Campos(x, um).tot, 0))} (folha ${cgR(L.reduce((a, x) => a + cg13Campos(x, um).pag, 0))} + por fora ${cgR(L.reduce((a, x) => a + cg13Campos(x, um).pf, 0))})</h2>
+    <div style="font-size:11px;color:#45443f;margin-top:8px;">Holerite = folha a pagar + adiantado (o adiantado é descontado por fora). "No holerite, não soma": CLT só no papel; o valor é o por fora.</div>
+    </body></html>`);
+  w.document.close(); setTimeout(() => w.print(), 300);
+}
+function cgAbaEnvioCorpo() {
   const F = CARGOS_F;
+  if (F.envioComp === '13_1' || F.envioComp === '13_2') {
+    if (CARGOS.envio === undefined) { cgEnvioCarregar(); return '<div class="contexto">Lendo…</div>'; }
+    const comps = CARGOS.envio && CARGOS.envio.lin ? [...new Set(CARGOS.envio.lin.map((x) => String(x.competencia).slice(0, 10)))] : [];
+    return cgEnvio13Html(comps, F.envioComp);
+  }
   if (CARGOS.envio === undefined) { cgEnvioCarregar(); return '<div class="contexto">Lendo o fechamento da folha…</div>'; }
   if (CARGOS.envio === null) return '<div class="contexto">Lendo o fechamento da folha…</div>';
   // 05/11/2026: a prévia ainda não abre para o login do painel (o RH está liberando a leitura do adiantamento)
@@ -2244,12 +2722,11 @@ function cgAbaEnvio() {
   const empNome = new Map();
   (CARGOS.envio.prev || []).concat(CARGOS.pessoas || []).forEach((x) => { const m = /^(\d+)\s*-\s*(.+)$/.exec(String(x.empresa || '')); if (m && !empNome.has(m[1])) empNome.set(m[1], m[2]); });
   const empRot = (e) => empNome.has(String(e)) ? `${cgEsc(empNome.get(String(e)))} (${cgEsc(e)})` : `Empresa ${cgEsc(e)}`;
-  let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]), comp,
+  let h = `${cgSelPeriodo('Mês', [...comps].sort().map((c) => [c, cgMesRot(c)]).concat(CG_13_OPS), comp,
       "(v) => { CARGOS_F.envioComp = v; CARGOS_F.envioEmp = null; CARGOS_F.envioAberta = null; renderModuloCargos(); }")}
     <div class="caption-label" style="text-align:left;">Período ${de.toLocaleDateString('pt-BR')} a ${ate.toLocaleDateString('pt-BR')}.</div>
-    ${cgPassos([[`Horas da Flash${empsFlash.size ? ` (${empsFlash.size} ${empsFlash.size === 1 ? 'empresa' : 'empresas'})` : ''}`, empsFlash.size > 0],
-                ['Gratificações salão', tem((x) => CG_ENV_COLS[5][2](x))], ['VT', tem((x) => x.rubrica === '0048')], ['Adiantamento', tem((x) => x.rubrica === '0981')],
-                [`Dias das faltas${fPend ? ` (faltam ${fPend})` : ''}`, !fPend && (fComF > 0 || empsFlash.size > 0)], [conf ? `Conferido por ${cgEnvQuem(conf.conferido_por)}` : 'Conferido', !!conf, conf ? cgEnvQuando(conf.conferido_em) : '']])}`;
+    ${cgQuadroHtml(comp, 'MENSAL', cgEtapas(comp, empsFlash))}
+    ${cgFolhaTopoHtml(comp, PT)}`;
   const botaoConferido = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 12px;">${conf
       ? `<span style="font-size:12.5px;color:var(--farol-ok);">✓ Conferido — pode enviar à contabilidade.</span> ${cgBotaoPasso('Desfazer a conferência', `cgEnvioConferir('${comp}',false)`, true)}`
       : cgBotaoPasso('Marcar como conferido', `cgEnvioConferir('${comp}',true)`)}</div>`;
@@ -2299,26 +2776,34 @@ function cgAbaEnvio() {
       ${C.map(([k]) => { const pct = k === 'vt' && Q.some((p) => p.vtPct), n = Q.filter((p) => p[k]).length;
         return `<td>${pct ? `${n} ${n === 1 ? 'pessoa' : 'pessoas'}` : cgEnvVal(k, Q.reduce((a, p) => a + (p[k] || 0), 0))}</td>`; }).join('')}<td></td></tr></tfoot></table></div>`;
   };
-  h += avisos + `<div class="section-label" style="margin-top:14px;">1 · Arquivo da Flash — baixar na Flash</div>
-    <details class="caption-label" style="text-align:left;line-height:1.7;"><summary style="cursor:pointer;">Baixe na Flash: Controle de jornada › Integrações › Domínio › Exportar arquivo <span style="color:var(--tx-4);">(passo a passo)</span></summary>
+  const E = CARGOS.etapas || { flash: { st: 'falta' }, envio: { st: 'falta' } };
+  const stTit = (e, ok) => e.st === 'ok' ? `<span style="color:var(--farol-ok);">✓ ${ok}</span>` : e.st === 'erro' ? `<span style="color:var(--farol-fora);">✗ ${cgEsc(e.txt)}</span>` : e.st === 'espera' ? `<span style="color:var(--farol-perto);">⏳ ${cgEsc(e.txt)}</span>` : '<span style="color:var(--tx-4);">ainda não</span>';
+  h += avisos + `<div class="section-label" style="margin-top:14px;">Horas da Flash · ${stTit(E.flash, 'baixadas pelo robô' + (E.flash.txt ? ' · ' + cgEsc(E.flash.txt) : ''))}</div>
+    <${E.flash.st === 'ok' ? 'details style="display:none;"' : 'details class="caption-label" style="text-align:left;line-height:1.7;"'}><summary style="cursor:pointer;">Se precisar baixar à mão na Flash <span style="color:var(--tx-4);">(passo a passo)</span></summary>
       Flash › Controle de jornada › Integrações › Domínio › <b>Exportar arquivo</b> › código da empresa (945 / 944 / 413) › Período fechado (mês/ano) ›
       conjunto "Exportação para contabilidade" › Selecionar pessoas: <b>só os registrados da empresa que batem ponto</b>${comp >= '2026-11-01' ? ' › "Exportar apenas funcionários com espelho de ponto FECHADO" = <b>Sim</b>' : ''}.
       Cidadão AV (350) não tem arquivo. O txt baixado é o que vale: a Conferência da folha compara com ele.</details>
     ${tabela('tabelaCgEnvioFlash', CG_ENV_FLASH)}
-    <div class="section-label" style="margin-top:18px;">2 · Arquivo do painel — enviar à contabilidade</div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px;">
-      ${cgBotaoPasso('Gerar arquivo para a contabilidade (.xlsx)', 'cgEnvioXlsx()')}
-      <span class="caption-label" style="margin:0;">uma aba por empresa, com o total por rubrica</span></div>
-    ${tabela('tabelaCgEnvioPainel', CG_ENV_PAINEL)}
-    ${botaoConferido}`;
+    <div class="section-label" style="margin-top:18px;">O que vai à contabilidade · ${E.envio.st === 'ok' ? `<span style="color:var(--farol-ok);">✓ enviado ${cgEsc(E.envio.txt)}</span>` : E.envio.st === 'falta' ? '<span style="color:var(--tx-4);">o robô envia depois do "Conferido"</span>' : stTit(E.envio)}</div>
+    <div class="caption-label" style="text-align:left;margin:2px 0 8px;">O robô junta este arquivo com o da Flash e manda para a contabilidade. <a href="javascript:void(0)" onclick="cgEnvioXlsx()">baixar uma cópia (.xlsx)</a></div>
+    ${tabela('tabelaCgEnvioPainel', CG_ENV_PAINEL)}`;
+  CARGOS.envComp = comp;   // a linha de cada pessoa usa no "Pedir correção"
+  void botaoConferido;   // 27/11: o "Marcar como conferido" antigo deu lugar ao pedido CONFERIDO
   return h;
 }
 function cgEnvioLinhasHtml(p) {
-  return `<div id="tabelaCgEnvioLin" style="overflow-x:auto;max-width:760px;"><table><thead><tr><th>Rubrica</th><th>Valor</th><th>Na Flash</th><th>De onde vem</th></tr></thead><tbody>
-    ${p.lin.map((x) => `<tr><td>${cgEsc(x.rubrica)} · ${cgEsc(x.descricao)}</td>
+  const comp = CARGOS.envComp, inp = 'padding:5px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:6px;font:inherit;';
+  return `<div id="tabelaCgEnvioLin" onclick="event.stopPropagation()" style="overflow-x:auto;max-width:860px;"><table><thead><tr><th>Rubrica</th><th>Valor</th><th>Na Flash</th><th>De onde vem</th><th></th></tr></thead><tbody>
+    ${p.lin.map((x, i) => { const lin = `${x.rubrica} · ${x.descricao}`, id = `cgCorr_${p.pid || 0}_${i}`, ab = CARGOS_F.envioCorr === id;
+      return `<tr><td>${cgEsc(x.rubrica)} · ${cgEsc(x.descricao)}</td>
       <td>${x.medida === 'horas' ? cgEnvHM(cgEnvMin(x.valor)) : cgR(x.valor)}</td>
       <td style="color:var(--tx-4);">${x.medida === 'horas' ? cgEsc(cgN(x.valor).toFixed(2)) : ''}</td>
-      <td style="color:var(--tx-4);">${cgEsc(x.origem)}</td></tr>`).join('')}</tbody></table></div>`;
+      <td style="color:var(--tx-4);">${cgEsc(x.origem)}</td>
+      <td>${comp && p.pid && !ab ? `<button type="button" class="preset-btn" onclick="CARGOS_F.envioCorr='${id}';renderModuloCargos()">Pedir correção</button>` : ''}</td></tr>
+      ${ab ? `<tr><td colspan="5"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <input id="${id}_t" placeholder="o que está errado" style="flex:1 1 220px;${inp}"><input id="${id}_m" placeholder="motivo (opcional)" style="flex:1 1 160px;${inp}">
+        <button type="button" class="preset-btn active" onclick='cgPedido("CORRECAO","${comp}",${Number(p.pid)},${cgEsc(JSON.stringify(lin))},"${id}")'>Enviar a correção</button>
+        <button type="button" class="preset-btn" onclick="CARGOS_F.envioCorr=null;renderModuloCargos()">Cancelar</button></div></td></tr>` : ''}`; }).join('')}</tbody></table></div>`;
 }
 // ---- dia de cada falta (rh_falta_data) e "conferido" (rh_fechamento_conferido), do RH em 05/11/2026 ----
 function cgEnvDias(comp, pid) { return (CARGOS.envio.fdias || []).filter((x) => String(x.competencia).slice(0, 10) === comp && x.pessoa_id === pid).map((x) => String(x.data).slice(0, 10)).sort(); }
@@ -3288,7 +3773,8 @@ function cgAbaAdt() {
   const travado = !!enviado || pago;
   let h = `${cgSelPeriodo('Mês', [...meses].sort().map((m) => [m, cgMesRot(m)]), mes, "(v) => { CARGOS_F.mesAdt = v; renderModuloCargos(); }")}
     <h3 style="margin:8px 0 0;">Adiantamento de ${cgMesRot(mes)} · paga ${cgData(dia)}</h3>
-    ${cgPassos([['calculado', linhas.length > 0], ['enviado ao RH', !!enviado, enviado ? cgDiaMes(enviado.enviado_em) : ''], ['pago', pago, cgDiaMes(dia)]])}
+    ${cgPassos([['calculado', linhas.length > 0], cgCalcValidado('ADIANTAMENTO', mes), ['enviado ao RH', !!enviado, enviado ? cgDiaMes(enviado.enviado_em) : ''], ['pago', pago, cgDiaMes(dia)]])}
+    ${linhas.length ? cgCalcHtml('ADIANTAMENTO', mes) : ''}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
       ${travado ? '' : cgBotaoPasso(linhas.length ? 'Recalcular' : 'Calcular', `cgAdtGerar('${mes}')`, linhas.length > 0)}
       ${linhas.length || fora.length ? cgBotaoPasso('🖨 Imprimir / PDF da lista', `cgImprimirAdt('${mes}')`, true) : ''}
@@ -3402,6 +3888,7 @@ function cgAbaBonif() {
   const triRot = (p) => { const M = [1, 2, 3].map((n) => L.find((x) => d10(x.pagamento) === p && Number(x.n) === n)).filter(Boolean);
     return `paga ${cgData(p)}${M.length ? ` · ${M.map((m) => mesRot(m)).join(', ')}` : ''}`; };
   let h = `${cgSelPeriodo('Trimestre', pags.map((p) => [p, triRot(p)]), pag, "(v) => { CARGOS_F.bonifPag = v; CARGOS_F.bonifCel = null; renderModuloCargos(); }")}
+    ${pag ? cgPassos([['calculado', true], cgCalcValidado('BONIFICACAO', String(pag).slice(0, 10))]) + cgCalcHtml('BONIFICACAO', String(pag).slice(0, 10)) : ''}
     <div class="cards">${emps.map((e) => { const l = doPag.filter((x) => x.empresa === e); const np = new Set(l.map(pk)).size;
       return `<div class="card neutral"><div class="card-lbl">${cgEsc(cgEmpresaCurta(e))}</div><div class="card-val">${cgR0(soma(l))}</div><div class="card-pct">${np} ${np === 1 ? 'pessoa' : 'pessoas'}</div></div>`; }).join('')}
       <div class="card blue"><div class="card-lbl">Total geral</div><div class="card-val">${cgR0(soma(doPag))}</div><div class="card-pct">paga ${cgData(pag)}</div></div></div>
@@ -3609,20 +4096,53 @@ async function entrarRh() {
     const lida = await consultarTudo('rh_descontos?select=atualizado_em&order=atualizado_em.desc.nullslast&limit=1').catch(() => []);
     // 12/11/2026 (dono 10:25, agenda #14): o detalhe do Quem deve mostra o emprestado, as parcelas já pagas e a saída do dinheiro;
     // (dono 10:27, proposta 2026-11-12-rh-quem-deve-vales-novos.md): vale novo do Saipos que a Hellen parcela aqui
+    // 27/11/2026 [dono] (17:16, repetido: "aparecer o total parcelado de cada um, a Hellen tem que enxergar o total de descontos em cada
+    // folha de pagamento"; RH, proposta 2026-11-27-descontos-folha-total-e-por-folha): total por pessoa e visão por folha
+    const [totPes, porFolha] = await Promise.all([
+      consultarTudo('vw_rh_desconto_total_pessoa?select=*').catch(() => []),
+      consultarTudo('vw_rh_desconto_por_folha?select=*&order=data_desconto,nome_completo').catch(() => []),
+    ]);
     const [emp, pagos, novos, pesAtivas] = await Promise.all([
       consultarTudo('vw_rh_emprestimos?select=chave,valor_total,descontado,data_concessao,credor').catch(() => []),
       consultarTudo('rh_descontos?select=emprestimo,parcela,parcelas_no_plano,valor,data_desconto&status=eq.PAGO&order=data_desconto').catch(() => []),
       consultarTudo('vw_rh_emprestimo_novo?select=*&situacao=eq.A_PARCELAR&order=data').catch((e) => ({ erro: e.message })),
       consultarTudo('rh_pessoa?select=id,nome&ativo=is.true&order=nome').catch(() => [])]);
-    RH = { colab, aberto, credor, credorDet, diverg, conf, hist, dep, lidaEm: (lida[0] || {}).atualizado_em || null,
-      emp: new Map(emp.map((e) => [e.chave, e])), pagos, novos, pesAtivas };
+    // 03/12 [dono] (rodada 1b, Organizador 16:09): diferença já aceita pelo dono em 06/11 ("passado fechado") não leva ⚠
+    const aceitas = await consultarTudo('rh_desconto_divergencia_aceita?select=chave,diferenca,aceito_em').catch(() => []);
+    RH = { colab, aberto, credor, credorDet, diverg, conf, hist, dep, lidaEm: (lida[0] || {}).atualizado_em || null, totPes, porFolha,
+      emp: new Map(emp.map((e) => [e.chave, e])), pagos, novos, pesAtivas, aceitas: new Map((aceitas || []).map((x) => [x.chave, x])) };
   } catch (e) {
     alvo.innerHTML = `<div class="contexto">Não consegui carregar os descontos em folha: ${cgEsc(e.message)}</div>`;
     return;
   }
   renderModuloRh();
 }
-let RH_ABA = 'ativos', RH_DIA = null, RH_CREDOR = null;
+let RH_ABA = 'ativos', RH_DIA = null, RH_CREDOR = null, RH_FOLHA = null;
+// POR FOLHA DE PAGAMENTO (dono 27/11 17:16): seletor da folha (padrão: a próxima a pagar), o total da folha e a lista por pessoa.
+// Prova na própria tela: o card é a soma das linhas daquela folha; se não bater, avisa.
+function rhPorFolhaHtml(P) {
+  const L = RH.porFolha || [];
+  if (!L.length) return '';
+  const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v)), hoje = cgHojeIso();
+  const chave = (x) => String(x.data_desconto).slice(0, 10) + '|' + x.folha;
+  const folhas = [...new Map(L.map((x) => [chave(x), x])).values()].sort((a, b) => chave(a).localeCompare(chave(b)));
+  const prox = folhas.find((x) => String(x.data_desconto).slice(0, 10) >= hoje) || folhas[folhas.length - 1];
+  const k = RH_FOLHA && folhas.some((x) => chave(x) === RH_FOLHA) ? RH_FOLHA : chave(prox);
+  const sel = L.filter((x) => chave(x) === k && (!P || x.colaborador === P));
+  const f = folhas.find((x) => chave(x) === k) || {};
+  const soma = L.filter((x) => chave(x) === k).reduce((a, x) => a + n(x.valor), 0), total = n(f.total_da_folha);
+  const nome = (x) => cgEsc(cgNome(x.nome_completo || x.colaborador || ''));
+  const rot = (x) => `${cgData(x.data_desconto)} · ${String(x.folha || '').toLowerCase()}`;
+  return `<div class="section-label">Por folha de pagamento</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 8px;">
+      <select onchange="RH_FOLHA=this.value;renderModuloRh()" style="padding:6px 8px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);border-radius:8px;font:inherit;">
+        ${folhas.map((x) => `<option value="${cgEsc(chave(x))}"${chave(x) === k ? ' selected' : ''}>${rot(x)}${chave(x) === chave(prox) ? ' (a próxima)' : ''}</option>`).join('')}</select></div>
+    <div class="cards"><div class="card blue"><div class="card-lbl">Total de descontos desta folha</div><div class="card-val">${R(total)}</div>
+      <div class="card-pct">${rot(f)} · ${new Set(L.filter((x) => chave(x) === k).map((x) => x.colaborador)).size} pessoas${Math.abs(soma - total) > 0.005 ? ` · <span style="color:var(--farol-fora);font-weight:700;">✗ a soma das linhas dá ${R(soma)}</span>` : ''}</div></div></div>
+    <div id="tabelaRhPorFolha" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Parcelas</th><th>Valor</th><th>Situação</th><th>O quê</th></tr></thead><tbody>
+      ${sel.map((x) => `<tr><td>${nome(x)}</td><td>${x.parcela_n_total ? `<b>${cgEsc(x.parcela_n_total)}</b>` : cgEsc(String(x.parcelas == null ? '' : x.parcelas))}${x.faltam_depois != null ? ` <span style="font-size:12px;color:var(--tx-4);">${Number(x.faltam_depois) ? `faltam ${Number(x.faltam_depois)} (${R(x.saldo_depois)})` : 'última'}</span>` : ''}</td><td>${R(x.valor)}</td><td>${cgEsc(String(x.situacao || '').toLowerCase())}</td><td style="white-space:normal;">${cgEsc(x.descricoes || '')}</td></tr>`).join('') || '<tr><td colspan="5">Nada nesta folha.</td></tr>'}
+    </tbody><tfoot><tr class="liq"><td>Total${P ? ' desta pessoa' : ''}</td><td></td><td>${R(sel.reduce((a, x) => a + n(x.valor), 0))}</td><td></td><td></td></tr></tfoot></table></div>`;
+}
 // SAÍDA DO DINHEIRO (dono 12/11/2026 10:25): procura no extrato um débito do mesmo valor até 5 dias da concessão. É busca, não prova:
 // a tela diz o que achou e diz quando não achou. Dinheiro de terceiro (credor ≠ EMPRESA) não passa pelas contas da empresa.
 const RH_SAIDA = {};
@@ -3692,11 +4212,34 @@ async function rhNovoDescartar(id) {
   await rhNovosReler(); renderModuloRh();
   avisoAcao('ok', `✓ Marcado como "não é empréstimo" às ${avisoHora()}.`);
 }
+// 03/12/2026 [dono] (13:24, rodada 1 de contexto/ajustes/pessoas-descontos.md): parcela por parcela — nº/total, valor, data, status e a
+// folha em que foi descontada; a soma das parcelas tem de dar o emprestado (teste script/testes/pessoas_casos.py)
+function rhParcelasHtml(e, L, pg) {
+  const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v)), hoje = cgHojeIso();
+  const folha = (d) => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '').replace(' de ', '/') : '';
+  const linhas = [...(pg || []).map((x) => ({ n: n(x.parcela), d: x.data_desconto, v: n(x.valor), pago: true })),
+    ...(L || []).map((r) => ({ n: n(r.parcela_n), d: r.data_desconto, v: n(r.valor), pago: false }))].sort((a, b) => String(a.d).localeCompare(String(b.d)) || a.n - b.n);
+  if (!linhas.length) return '';
+  const tot = Math.max(linhas.length, ...(L || []).map((r) => n(r.parcelas_total)));
+  const soma = Math.round(linhas.reduce((a, x) => a + x.v, 0) * 100) / 100, emp = e && e.valor_total != null ? n(e.valor_total) : null;
+  const st = (x) => x.pago ? `<span style="color:var(--farol-ok);">✓ descontada na folha de ${folha(x.d)}</span>`
+    : String(x.d).slice(0, 10) < hoje ? '<span style="color:var(--farol-fora);font-weight:700;">atrasada: não foi descontada</span>' : 'a vencer';
+  // rodada 1b (Organizador 03/12 16:09): a diferença aceita pelo dono em 06/11 (rh_desconto_divergencia_aceita, mesmo valor) = passado fechado
+  const ac = e && e.chave && RH && RH.aceitas ? RH.aceitas.get(e.chave) : null;
+  const aceita = ac && emp != null && Math.abs((emp - soma) - n(ac.diferenca)) < 0.005;
+  const bate = emp == null ? '' : Math.abs(soma - emp) < 0.005 ? `<span style="color:var(--farol-ok);">✓ soma ${R(soma)} = emprestado</span>`
+    : aceita ? `<span style="color:var(--tx-3);">passado fechado (aceito em ${cgData(ac.aceito_em)}) · soma ${R(soma)}, emprestado ${R(emp)}</span>`
+    : `<span style="color:var(--farol-perto);font-weight:700;">⚠ soma das parcelas ${R(soma)} ≠ emprestado ${R(emp)}</span>`;
+  return `<details style="margin-top:4px;" open><summary style="cursor:pointer;color:var(--tx-3);">parcela por parcela (${linhas.length}) · ${bate}</summary>
+    <table style="font-size:12.5px;margin-top:4px;"><thead><tr><th>Parcela</th><th>Valor</th><th>Data</th><th>Status</th></tr></thead><tbody>
+    ${linhas.map((x, i) => `<tr><td>${x.n || i + 1}/${tot}</td><td>${R(x.v)}</td><td>${cgData(x.d)}</td><td>${st(x)}</td></tr>`).join('')}</tbody></table></details>`;
+}
 function rhIr(campo, v) {
   if (campo === 'aba') { RH_ABA = v; RH_PESSOA = null; }
   else if (campo === 'dia') RH_DIA = RH_DIA === v ? null : v;
   else if (campo === 'credor') RH_CREDOR = RH_CREDOR === v ? null : v;
   else if (campo === 'pessoa') RH_PESSOA = RH_PESSOA === v ? null : v;
+  else if (campo === 'pessoaSel') RH_PESSOA = v || null;   // 03/12 [dono]: o seletor do alto escolhe (não alterna)
   renderModuloRh();
 }
 function renderModuloRh() {
@@ -3719,18 +4262,22 @@ function renderModuloRh() {
   const P = RH_PESSOA && RH.colab.some((c) => c.colaborador === RH_PESSOA) ? RH_PESSOA : null;
   const cP = P ? RH.colab.find((c) => c.colaborador === P) : null;
   const soP = (arr) => P ? arr.filter((r) => r.colaborador === P) : arr;
-  const abas = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;">
-    <button type="button" class="preset-btn ${RH_ABA === 'ativos' ? 'active' : ''}" onclick="rhIr('aba','ativos')">Em dia (ativos)</button>
-    <button type="button" class="preset-btn ${RH_ABA === 'hist' ? 'active' : ''}" onclick="rhIr('aba','hist')">Histórico (saíram) · ${histC.length}</button>
-    <span style="margin-left:auto;font-size:12px;">${lida}</span></div>
+  // 27/11/2026 [dono] (17:44: "já tínhamos definido que os antigos ficariam apenas para consulta"): a tela mostra só 3 coisas —
+  // o desconto de cada folha, o parcelado por pessoa (ativos) e o Histórico (só consulta), recolhido no fim. Sem abas.
+  RH_ABA = 'ativos';
+  // 03/12/2026 [dono] (13:24, fila pessoas-descontos rodada 1: "uma opção de escolher a pessoa e aparecer o detalhes das parcelas delas,
+  // com valor data e status, parcela por parcela"): seletor de pessoa no alto; escolhida, cada empréstimo abre parcela por parcela
+  const pesSel = [...ativos.filter((c) => n(c.a_descontar) > 0), ...histC].sort((a, b) => cgNome(a.nome_completo || a.colaborador).localeCompare(cgNome(b.nome_completo || b.colaborador)));
+  const abas = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;"><label style="font-size:13px;">Pessoa <select id="rhPessoaSel" onchange="rhIr('pessoaSel', this.value)" style="padding:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);font:inherit;">
+      <option value="">todas</option>${pesSel.map((c) => `<option value="${cgEsc(c.colaborador)}"${P === c.colaborador ? ' selected' : ''}>${NC(c)}</option>`).join('')}</select></label><span style="margin-left:auto;font-size:12px;">${lida}</span></div>
     ${P ? `<div style="margin:0 0 10px;"><button type="button" class="preset-btn active" onclick="rhIr('pessoa',null)">${cgEsc(cgNome(cP.nome_completo || P))} ✕</button></div>` : ''}`;
   const titulo = '<h2 style="margin-top:0;">Descontos em folha</h2>';
 
-  if (RH_ABA === 'hist') {
+  const histHtml = () => {
+    if (!histC.length) return '';
     const H = RH.hist, tot = histC.reduce((a, c) => a + n(c.a_descontar_historico), 0);
     const pessoa = (c) => H.filter((h) => h.colaborador === c.colaborador);
-    let h = `${titulo}${abas}<div class="cards"><div class="card neutral"><div class="card-lbl">Ficou em aberto</div><div class="card-val">${R(tot)}</div>
-      <div class="card-pct">${histC.length} ${histC.length === 1 ? 'pessoa que saiu' : 'pessoas que saíram'} · só consulta</div></div></div>
+    let h = `<details style="margin-top:18px;"${P && histC.some((c) => c.colaborador === P) ? ' open' : ''}><summary class="section-label" style="cursor:pointer;">Histórico (só consulta) · ${histC.length} ${histC.length === 1 ? 'pessoa que saiu' : 'pessoas que saíram'}</summary>
       <div id="tabelaRhHist" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Ficou devendo</th><th>Último desconto pago</th><th>Quem emprestou</th></tr></thead><tbody>`;
     histC.forEach((c) => {
       const L = pessoa(c), ult = L.map((x) => x.ultimo_pago).filter(Boolean).sort().pop();
@@ -3741,11 +4288,10 @@ function renderModuloRh() {
         ${L.sort((a, b) => n(b.a_descontar) - n(a.a_descontar)).map((x) => `<tr style="${n(x.a_descontar) > 0 ? '' : 'color:var(--tx-4);'}"><td>${cgEsc(x.descricao || '')}${x.credor && x.credor !== 'EMPRESA' ? ` <span style="font-size:11px;color:var(--tx-4);">de ${cgEsc(cgNome(x.credor))}</span>` : ''}</td>
           <td>${cgData(x.data_concessao)}</td><td>${R(x.valor_total)}</td><td>${R(x.descontado)}</td><td>${n(x.a_descontar) ? R(x.a_descontar) : 'quitado'}</td><td>${x.ultimo_pago ? cgData(x.ultimo_pago) : '—'}</td></tr>`).join('')}</tbody></table></td></tr>`;
     });
-    h += `</tbody><tfoot><tr class="liq"><td>Total</td><td>${R(tot)}</td><td></td><td></td></tr></tfoot></table></div>`;
+    h += `</tbody><tfoot><tr class="liq"><td>Total</td><td>${R(tot)}</td><td></td><td></td></tr></tfoot></table></div></details>`;
     // 06/11/2026 (dono): "pode tirar esses avisos de falta parcela" — o histórico é só consulta, sem conferência de parcelas
-    alvo.innerHTML = h;
-    return;
-  }
+    return h;
+  };
 
   // ---------------- aba Em dia (ativos) ----------------
   const aberto = soP(RH.aberto);
@@ -3766,36 +4312,9 @@ function renderModuloRh() {
   const situacaoConf = !confDia.length ? (dia && dia <= hoje ? '' : 'a conferir quando o pagamento entrar')
     : naoBate.length ? `<span style="color:var(--farol-fora);font-weight:700;">✗ ${naoBate.length} não ${naoBate.length === 1 ? 'bate' : 'batem'}</span>`
     : confDia.every((x) => x.situacao === 'CONFERE') ? '<span style="color:var(--farol-ok);font-weight:700;">✓ bate com o pagamento</span>' : 'previsto';
-  let h = `${titulo}${abas}<div class="cards">
-    <div class="card blue"><div class="card-lbl">Sai na folha de ${ddmm(dia)}</div><div class="card-val">${R(totDia)}</div><div class="card-pct">${pesDia} ${pesDia === 1 ? 'pessoa' : 'pessoas'}${situacaoConf ? ' · ' + situacaoConf : ''}</div></div>
-    <div class="card neutral"><div class="card-lbl">Falta descontar</div><div class="card-val">${R(falta)}</div><div class="card-pct">${ativosP.length} ${ativosP.length === 1 ? 'pessoa' : 'pessoas'}${ultima ? ` · última parcela em ${mesTxt(ultima)}` : ''}</div></div>
-    ${depAb.length ? `<div class="card neutral"><div class="card-lbl">Rita deposita</div><div class="card-val">${R(depAb.reduce((a, d) => a + n(d.valor), 0))}</div><div class="card-pct">em ${depAb.map((d) => ddmm(d.data_deposito)).join(' e ')}</div></div>` : ''}
-    ${devolver > 0 && !P ? `<div class="card neutral"><div class="card-lbl">A repassar à ${credor.map((c) => cgNome(c.credor)).join(' e ao ')}</div><div class="card-val">${R(devolver)}</div><div class="card-pct">conforme desconta</div></div>` : ''}
-  </div>`;
-
+  let h = `${titulo}${abas}`;
   if (!P) h += rhValesNovosHtml();
-  // Bloco 1: a folha do dia escolhido, parcela a parcela, com a conferência por pessoa
-  const confDe = (r) => confDia.find((x) => x.pessoa_id === r.pessoa_id);
-  const visto = new Set();
-  h += `<div class="section-label">Folha de ${ddmm(dia)}${dia ? '/' + dia.slice(2, 4) : ''}: quanto sai de cada um${RH_DIA && RH_DIA !== prox ? ` <button type="button" class="preset-btn active" style="margin-left:8px;" onclick="rhIr('dia',null)">${ddmm(RH_DIA)} ✕</button>` : ''}</div>
-    <div id="tabelaRhFolha" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>O quê</th><th>Parcela</th><th>Valor</th><th>Sai de</th><th>No pagamento</th><th>Confere</th></tr></thead><tbody>
-    ${doDia.map((r) => { const c = confDe(r), pri = !visto.has(r.colaborador); visto.add(r.colaborador);
-      const okTxt = !c ? '<span style="color:var(--tx-5);">–</span>' : c.situacao === 'CONFERE' ? '<span style="color:var(--farol-ok);">✓</span>' : c.situacao === 'DIFERENTE' ? `<span style="color:var(--farol-fora);font-weight:700;">✗ ${R(c.diferenca)}</span>` : '<span style="color:var(--tx-4);">previsto</span>';
-      return `<tr><td${pri ? '' : ' style="color:var(--tx-4);"'}>${NC(r)}</td><td>${cgEsc(r.descricao || '')}${r.credor && r.credor !== 'EMPRESA' ? ` <span style="font-size:11px;color:var(--tx-4);">de ${cgEsc(cgNome(r.credor))}</span>` : ''}</td>
-        <td>${r.parcela_n ? `${r.parcela_n} de ${r.parcelas_total}` : '—'}</td><td>${R(r.valor)}</td><td>${r.onde === 'POR FORA' ? 'por fora' : cgEsc(r.onde || '—')}</td>
-        <td>${pri && c && c.situacao !== 'PREVISTO' ? R(c.no_pagamento) : ''}</td><td>${pri ? okTxt : ''}</td></tr>`; }).join('') || '<tr><td colspan="7">Nada nesta folha.</td></tr>'}
-    </tbody><tfoot><tr class="liq"><td>Total · ${pesDia} ${pesDia === 1 ? 'pessoa' : 'pessoas'}</td><td></td><td></td><td>${R(totDia)}</td><td></td><td>${confDia.some((x) => x.situacao !== 'PREVISTO') ? R(confDia.reduce((a, x) => a + n(x.no_pagamento), 0)) : ''}</td><td></td></tr></tfoot></table></div>`;
-
-  // Bloco 2: próximas folhas, uma barra por dia de desconto (o clique troca o bloco 1)
-  const futuros = dias.filter((d) => d >= (prox || hoje));
-  const porDia = futuros.map((d) => [d, aberto.filter((r) => String(r.data_desconto).slice(0, 10) === d).reduce((a, r) => a + n(r.valor), 0)]).filter(([, v]) => v > 0);
-  const maxV = Math.max(1, ...porDia.map(([, v]) => v));
-  if (porDia.length > 1) h += `<div class="section-label">Próximas folhas</div><div style="display:flex;flex-direction:column;gap:4px;max-width:640px;">
-    ${porDia.map(([d, v]) => `<div onclick="rhIr('dia','${d}')" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;" title="ver quem sai na folha de ${ddmm(d)}">
-      <span style="width:62px;color:${d === dia ? 'var(--tx-1)' : 'var(--tx-3)'};font-weight:${d === dia ? 700 : 400};">${mesTxt(d)}</span>
-      <span style="flex:1;background:var(--surface-2);border-radius:3px;height:14px;"><span style="display:block;height:14px;border-radius:3px;width:${Math.max(2, v / maxV * 100)}%;background:${d === dia ? 'var(--brand)' : 'var(--info)'};"></span></span>
-      <span style="width:96px;">${R(v)}</span></div>`).join('')}</div>`;
-
+  h += rhPorFolhaHtml(P);
   // Bloco 3: quem deve (o seletor da tela)
   // o depósito da Rita não é parcela de folha; e só o empréstimo com parcela aberta (dono 06/11 12:54: o passado é só consulta)
   const chavesAbertas = new Set(RH.aberto.map((r) => r.chave));
@@ -3805,20 +4324,25 @@ function renderModuloRh() {
     const fp = D.filter((d) => d.tipo === 'FALTA PARCELA').reduce((a, d) => a + n(d.diferenca), 0), pm = D.filter((d) => d.tipo !== 'FALTA PARCELA').reduce((a, d) => a + Math.abs(n(d.diferenca)), 0);
     return [fp ? `<span style="color:var(--farol-perto);" title="sobrou valor sem parcela lançada: ninguém está cobrando">falta parcela ${R(fp)}</span>` : '', pm ? `<span style="color:var(--farol-perto);" title="quase sempre vale replanejado com a parcela antiga ainda na planilha">parcela a mais ${R(pm)}</span>` : ''].filter(Boolean).join('<br>'); };
   const quem = ativos.filter((c) => n(c.a_descontar) > 0);
-  h += `<div class="section-label">Quem deve</div><div id="tabelaRhColab" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Falta</th><th>Parcelas que faltam</th><th>Próxima</th><th>Última</th></tr></thead><tbody>
-    ${quem.map((c) => { const ab = P === c.colaborador;
+  // 27/11 [dono]: o total parcelado de cada um (vw_rh_desconto_total_pessoa): total · já descontado · saldo · parcelas · próximo desconto
+  const TP = new Map((RH.totPes || []).map((x) => [x.colaborador, x]));
+  h += `<div class="section-label">Quem deve: o total parcelado de cada um</div><div id="tabelaRhColab" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Valor total</th><th>Já descontado</th><th>Saldo devedor</th><th>Parcelas</th><th>Próximo desconto</th><th>Última</th></tr></thead><tbody>
+    ${quem.map((c) => { const ab = P === c.colaborador, t0 = TP.get(c.colaborador) || {};
+      // 27/11 20:00 (dono: "coloca em parcelas qual é e quantas falta, tipo 3/4... 2/5"): a próxima / o total, e quantas faltam
+      const parc = t0.parcelas_pagas != null ? (n(t0.parcelas_a_pagar) ? `<b>${n(t0.parcelas_pagas) + 1}/${n(t0.parcelas_pagas) + n(t0.parcelas_a_pagar)}</b> <span style="font-size:12px;color:var(--tx-4);">faltam ${n(t0.parcelas_a_pagar)}</span>` : `${n(t0.parcelas_pagas)}/${n(t0.parcelas_pagas)} quitado`) : n(c.parcelas_abertas) + ' a pagar';
       let t = `<tr style="cursor:pointer;${ab ? 'background:var(--surface-2);' : ''}" onclick='rhIr("pessoa",${js(c.colaborador)})' title="${ab ? 'clique para soltar' : 'clique para a tela falar só desta pessoa'}">
-        <td>${ab ? '▾ ' : '▸ '}${NC(c)}${c.onde === 'POR FORA' ? ' <span style="font-size:11px;color:var(--tx-4);">por fora</span>' : ''}</td><td>${R(c.a_descontar)}</td><td>${n(c.parcelas_abertas)}</td><td>${cgData(c.proximo_desconto)}</td><td>${mesTxt(c.quitacao_prevista)}</td></tr>`;
+        <td>${ab ? '▾ ' : '▸ '}${NC(c)}${c.onde === 'POR FORA' ? ' <span style="font-size:11px;color:var(--tx-4);">por fora</span>' : ''}</td><td>${t0.valor_total != null ? R(t0.valor_total) : '—'}</td><td>${t0.ja_descontado != null ? R(t0.ja_descontado) : '—'}</td>
+        <td><b>${R(t0.saldo_devedor != null ? t0.saldo_devedor : c.a_descontar)}</b></td><td>${parc}</td><td>${cgData(t0.proximo_desconto || c.proximo_desconto)}${t0.proxima_parcela != null ? ' · ' + R(t0.proxima_parcela) : ''}</td><td>${mesTxt(c.quitacao_prevista)}</td></tr>`;
       if (ab) { const E = [...new Set(RH.aberto.filter((r) => r.colaborador === c.colaborador).map((r) => r.chave))].map((k) => RH.aberto.filter((r) => r.chave === k && r.colaborador === c.colaborador));
-        t += `<tr><td colspan="5"><div class="caption-label" style="text-align:left;margin:2px 0;">Empréstimos de ${NC(c)}</div><table style="font-size:12.5px;"><thead><tr><th>Empréstimo</th><th>Emprestado</th><th>Já descontado</th><th>Parcelas que faltam</th><th>Falta</th><th>Próxima</th><th>Última</th></tr></thead><tbody>
-          ${E.map((L) => { const k = L[0].chave, e = (RH.emp && RH.emp.get(k)) || {}, pg = (RH.pagos || []).filter((x) => x.emprestimo === k);
+        t += `<tr><td colspan="7"><div class="caption-label" style="text-align:left;margin:2px 0;">Empréstimos de ${NC(c)}</div><table style="font-size:12.5px;"><thead><tr><th>Empréstimo</th><th>Emprestado</th><th>Já descontado</th><th>Parcelas que faltam</th><th>Falta</th><th>Próxima</th><th>Última</th></tr></thead><tbody>
+          ${E.map((L) => { const k = L[0].chave, e = (RH.emp && RH.emp.get(k)) || {}, pg = (RH.pagos || []).filter((x) => x.emprestimo === k);   // (colspan 7)
             return `<tr><td>${cgEsc(L[0].descricao || '')}${L[0].credor && L[0].credor !== 'EMPRESA' ? ` <span style="font-size:11px;color:var(--tx-4);">de ${cgEsc(cgNome(L[0].credor))}</span>` : ''}</td>
             <td>${e.valor_total != null ? R(e.valor_total) : '—'}${e.data_concessao ? `<div style="font-size:11px;color:var(--tx-4);">em ${cgData(e.data_concessao)}</div>` : ''}</td>
             <td>${R(pg.reduce((a, x) => a + n(x.valor), 0))}<div style="font-size:11px;color:var(--tx-4);">${pg.length} ${pg.length === 1 ? 'parcela' : 'parcelas'}</div></td>
             <td>${L.length}${L[0].parcelas_total ? ` (de ${L[0].parcelas_total})` : ''}</td><td>${R(L.reduce((a, r) => a + n(r.valor), 0))}</td><td>${cgData(L[0].data_desconto)}</td><td>${cgData(L[L.length - 1].data_desconto)}</td></tr>
-            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${pg.length ? `<details style="margin-top:2px;"><summary style="cursor:pointer;color:var(--tx-3);">parcelas já pagas (${pg.length})</summary>${pg.map((x) => `${x.parcela ? x.parcela + (x.parcelas_no_plano ? '/' + x.parcelas_no_plano : '') + ' · ' : ''}${cgData(x.data_desconto)} · ${R(x.valor)}`).join('<br>')}</details>` : ''}</td></tr>`; }).join('')}</tbody></table></td></tr>`; }
+            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${rhParcelasHtml(e, L, pg)}</td></tr>`; }).join('')}</tbody></table></td></tr>`; }
       return t; }).join('')}
-    </tbody><tfoot><tr class="liq"><td>Total · ${quem.length} ${quem.length === 1 ? 'pessoa' : 'pessoas'}</td><td>${R(quem.reduce((a, c) => a + n(c.a_descontar), 0))}</td><td>${quem.reduce((a, c) => a + n(c.parcelas_abertas), 0)}</td><td></td><td></td></tr></tfoot></table></div>`;
+    </tbody><tfoot><tr class="liq"><td>Total · ${quem.length} ${quem.length === 1 ? 'pessoa' : 'pessoas'}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).valor_total), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).ja_descontado), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).saldo_devedor != null ? TP.get(c.colaborador).saldo_devedor : c.a_descontar), 0))}</td><td></td><td></td><td></td></tr></tfoot></table></div>`;
 
   // Bloco 4: depósitos da Rita (Vales Cidadão) — ela deposita na conta, não sai da folha
   // 12/11/2026 (usabilidade): sem deposito em aberto, o bloco fica recolhido
@@ -3833,6 +4357,7 @@ function renderModuloRh() {
         ${RH.credorDet.filter((d) => d.credor === c.credor && n(d.a_reembolsar) > 0).map((d) => { const pc = RH.colab.find((x) => x.colaborador === d.colaborador) || d;
           return `<tr><td>${NC(pc)}</td><td>${cgEsc(d.descricao || '')} <span style="font-size:11px;color:var(--tx-4);">${cgData(d.data_concessao)}</span></td><td>${R(d.a_reembolsar)}</td></tr>`; }).join('')}</tbody></table></td></tr>`;
       return t; }).join('')}</tbody><tfoot><tr class="liq"><td>Total</td><td>${R(credor.reduce((a, c) => a + n(c.emprestado), 0))}</td><td>${R(devolver)}</td></tr></tfoot></table></div>`;
+  h += histHtml();
   alvo.innerHTML = h;
 }
 

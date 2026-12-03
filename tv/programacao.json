@@ -1,0 +1,99 @@
+{
+  "_leia": "Central das TVs. Cada caixinha abre tv/tela.html?tv=CODIGO e lê este arquivo a cada 2 minutos. Mudou aqui = muda na TV sozinha.",
+  "_como_usar": "Cada TV tem 'fonte' (o que passa: uma das 'fontes') e 'som' (música da central por trás). Para passar uma fonte em TODAS ao mesmo tempo, ponha o nome dela em todas.fonte (e em todas.exceto as TVs que ficam de fora); todas.fonte = null volta cada TV para a sua. Somar 1 em 'recarregar' recarrega todas as caixinhas. Música: 'som' da TV = false, true (som_central) ou o nome de um item de 'sons' (ex.: 'salao' = o mesmo som do salão). 'volume_musica' e 'volume_videos' vão de 0 a 100 (vídeos 0 = mudos).",
+  "segundos_por_tela": 15,
+  "recado_do_dia": "Capricho em cada lanche: o cliente come com os olhos primeiro.",
+  "recarregar": 1,
+  "som_central": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true",
+  "todas": {
+    "fonte": null,
+    "exceto": []
+  },
+  "fontes": {
+    "telas": {
+      "nome": "Telas de aviso (as 'telas' de cada TV)",
+      "tipo": "telas"
+    },
+    "videos-autoatendimento": {
+      "nome": "Vídeos do autoatendimento (salão + passo a passo)",
+      "tipo": "videos",
+      "videos": [
+        "https://rtmgzsikwglsvpopbfbw.supabase.co/storage/v1/object/public/tv/autoatend-salao.mp4",
+        "https://rtmgzsikwglsvpopbfbw.supabase.co/storage/v1/object/public/tv/autoatend-passo-a-passo.mp4"
+      ]
+    },
+    "transmissao-escritorio1": {
+      "nome": "Transmissão do Escritório 1 (jogo do Premiere, surf, o que estiver passando nele)",
+      "tipo": "pagina",
+      "url": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true"
+    }
+  },
+  "tvs": [
+    {
+      "codigo": "totem",
+      "nome": "Totem do autoatendimento",
+      "loja": "Água Verde",
+      "telas": [
+        "boas-vindas",
+        "como-pedir",
+        "marca"
+      ],
+      "som": "salao",
+      "fonte": "videos-autoatendimento",
+      "placar": "AGUA VERDE",
+      "volume_musica": 60,
+      "volume_videos": 0
+    },
+    {
+      "codigo": "sb",
+      "nome": "Cozinha São Braz",
+      "loja": "São Braz",
+      "telas": [
+        "relogio",
+        "sacola",
+        "recado"
+      ],
+      "som": false,
+      "fonte": "telas"
+    },
+    {
+      "codigo": "av",
+      "nome": "Cozinha Água Verde",
+      "loja": "Água Verde",
+      "telas": [
+        "relogio",
+        "sacola",
+        "recado"
+      ],
+      "som": false,
+      "fonte": "telas"
+    },
+    {
+      "codigo": "r4",
+      "nome": "Caixinha reserva 4",
+      "loja": "sem lugar ainda",
+      "telas": [
+        "marca",
+        "relogio"
+      ],
+      "som": false,
+      "fonte": "telas"
+    },
+    {
+      "codigo": "r5",
+      "nome": "Caixinha reserva 5",
+      "loja": "sem lugar ainda",
+      "telas": [
+        "marca",
+        "relogio"
+      ],
+      "som": false,
+      "fonte": "telas"
+    }
+  ],
+  "_placar": "TV com 'placar' (nome da loja como no login, ex.: AGUA VERDE) mostra PREPARANDO / PRONTO na direita. A equipe marca em tvs/placar.html.",
+  "sons": {
+    "central": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true",
+    "salao": "http://192.168.100.210:8889/salao/"
+  }
+}

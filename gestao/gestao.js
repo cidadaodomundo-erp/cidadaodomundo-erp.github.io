@@ -1042,6 +1042,8 @@ async function concbConciliarMarcadas(bt) {
 // marcação CONCILIADO + nao_vigiar com a chave da view (vw_fin_conciliacao_saipos_residuo.chave), com o porquê escrito
 async function concbJaExplicado(bt) {
   const d = bt.dataset;
+  // 26/11/2026 [conserto] (dono 14:37: "já explicado" não funcionava para a Hellen): `rs` só existe dentro do render; aqui quebrava calado
+  const rs = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const obs = prompt('O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?\n\nEx.: pago por outra conta, cai no próximo dia, lançamento duplicado já excluído.');
   if (obs === null) return;
   if (!obs.trim()) { avisoAcao('atencao', 'Escreva em poucas palavras o que explica a linha.'); return; }
@@ -1242,12 +1244,20 @@ function renderConcbanco() {
   // abria a AV e o SB num dia com banco zerado.
   const ultimoComMov = [...new Set(placar.filter(r => r.tem_ofx).map(r => r.data))]
     .filter(d => d && d <= ontem).sort().pop();
-  const diaAlvo = CONCB_DIA_ESCOLHIDO || comTrabalho[0] || pendentes[0]
+  // 03/12/2026 (auditoria da entrega fechada): o dia seguinte ao último em que o saldo da conta bateu (regra do dono,
+  // 21/08) também é dia em aberto, mesmo sem linha do banco na fila. A ITAU AV de 26/11 ficou sem botão: a diferença
+  // era só a tarifa de boleto CRBS de R$ 1,55 lançada no Saipos, e ela aparecia arrastada no 27/11.
+  const diasAbertos = [...new Set(comTrabalho.concat(pendentes))].filter(d => d && d <= ontem).sort();
+  const diaAlvo = CONCB_DIA_ESCOLHIDO || diasAbertos[0]
     || ultimoComMov || ontem;
   const dias = [diaAlvo];
   const umDiaSo = true;
-  const diasNavega = [...new Set(comTrabalho.concat([diaAlvo])
+  // 03/12/2026 (dono, rodada 1 da entrega fechada): "o filtro da data da pendência em cima, trazer somente o dia na
+  // grade abaixo". O botão do dia filtra TODAS as grades (quadro das contas, Saipos sem banco, marcado e não apareceu,
+  // dúvidas e o que conferir). Por isso o dia de uma linha marcada que não apareceu também ganha botão — senão ela some.
+  const diasNavega = [...new Set(diasAbertos.concat([diaAlvo], naoConf.map(x => x.data))
     .filter(d => d && d <= ontem))].sort();
+  const soDoDia = (arr) => (arr || []).filter(r => r.data === diaAlvo);   // CONCB_FILTRO_DO_DIA (teste conciliacao_casos)
 
   const contas = {};
   placar.forEach(r => {
@@ -1276,8 +1286,8 @@ function renderConcbanco() {
     c.ontemGap = Math.max(Math.abs(c.gapEnt), Math.abs(c.gapSai));
   });
 
-  const abertas = pend.filter(p => p.classe === 'ABERTA' && n(p.dias) >= CONCB_TOLERANCIA_DIAS);
-  const ruido = pend.filter(p => p.classe === 'AGREGACAO');
+  const abertas = soDoDia(pend.filter(p => p.classe === 'ABERTA' && n(p.dias) >= CONCB_TOLERANCIA_DIAS));
+  const ruido = soDoDia(pend.filter(p => p.classe === 'AGREGACAO'));
   const porConta = {};
   abertas.forEach(p => (porConta[p.conta] || (porConta[p.conta] = [])).push(p));
 
@@ -1484,7 +1494,7 @@ function renderConcbanco() {
     // 23/11/2026 (dono pelo Boletim: "não tem como interagir com eles pelo painel"): as DUAS mãos (saída lançada sem
     // débito e entrada lançada sem crédito), a nota que um chat deixou na linha e o botão "já explicado", que grava a
     // marcação nao_vigiar com a chave da própria view (a mesma que o filtro dela usa) — a linha some de vez.
-    const sres = (cru.sresiduo || []).filter(r => r.conta === conta && dias.includes(r.data));
+    const sres = soDoDia(cru.sresiduo).filter(r => r.conta === conta);
     const srSai = sres.slice().sort((a, b) => (n(a.valor) > 0) - (n(b.valor) > 0) || (a.data < b.data ? -1 : 1));
     const srTot = srSai.reduce((s, r) => s + n(r.valor), 0);
     const notaDe = (r) => (cru.notaChat || []).filter(x => x.conta === conta
@@ -1704,7 +1714,7 @@ function renderConcbanco() {
   // DUVIDA REGISTRADA E DUVIDA QUE APARECE. Quem concilia clicou "nao sei" e
   // seguiu em frente; se isso nao subir para a tela do dono, ela vira registro
   // que ninguem le — pior que nao ter botao nenhum.
-  const duvidas = (cru.duvidas || []).filter(d => !d.conta
+  const duvidas = (cru.duvidas || []).filter(d => (!d.data || d.data === diaAlvo)).filter(d => !d.conta
     || lojaFin() === 'REDE' || (placar.find(r => r.conta === d.conta) !== undefined));
   const blocoDuvidas = !duvidas.length ? '' :
     '<div style="margin:16px 0;padding:10px 14px;border-left:3px solid var(--farol-perto);'
@@ -1720,14 +1730,15 @@ function renderConcbanco() {
     + (duvidas.length > 6 ? '<br>… e mais ' + (duvidas.length - 6) : '')
     + '</div></div>';
 
-  const trava = naoConf.length
+  const naoConfDia = soDoDia(naoConf);
+  const trava = naoConfDia.length
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
     // "desfazer" como botão de verdade numa coluna com título
     ? '<div class="section-label" style="color:var(--farol-fora)">Marcado como lançado, mas ainda não apareceu</div>' +
       '<div class="contexto">Valor ou data diferente do extrato? Confira no Saipos; marcou por engano, <b>desfazer</b>.</div>' +
       '<div id="tabelaConcbTrava"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th>' +
       '<th>O que o banco diz</th><th>Quem marcou</th><th>Ação</th></tr></thead><tbody>' +
-      naoConf.map(x => '<tr><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>' +
+      naoConfDia.map(x => '<tr><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>' +
         '<td style="text-align:left">' + rs(x.valor) + '</td><td style="white-space:normal">' + esc(memoLimpo(x.memo)) + '</td>' +
         '<td>' + esc(x.quem || '') + '</td>' +
         // ESTE e o unico lugar da tela onde uma marcacao errada reaparece: sem
@@ -1737,7 +1748,7 @@ function renderConcbanco() {
         '" data-fitid="' + esc(x.fitid) + '">' +
         'desfazer</button></td></tr>').join('') +
       '</tbody><tfoot><tr class="liq"><td colspan="2"><b>Total</b></td><td style="text-align:left"><b>' +
-        rs(naoConf.reduce((s, x) => s + n(x.valor), 0)) + '</b></td><td colspan="3"></td></tr></tfoot></table></div>'
+        rs(naoConfDia.reduce((s, x) => s + n(x.valor), 0)) + '</b></td><td colspan="3"></td></tr></tfoot></table></div>'
     : '';
 
   // ---- o resto, recolhido: quem quiser auditar abre ----
