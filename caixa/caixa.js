@@ -3439,10 +3439,18 @@ function caixaConfHtml(u, dia) {
     + caixaQuebrasResolvidasHtml(u, dia);
   const q5 = `<details class="cx-quadro"><summary><b style="color:var(--farol-ok);">5 · Resolvidas</b>${resF && resF.n ? ` <span style="color:var(--tx-3);">· ${resF.n} · ${R(resF.v)}</span>` : ''}</summary><div class="cx-quadro-corpo">
     ${resF && resF.n ? '<div class="cx-sub">Cartão que bateu <span>maquininha e banco iguais ao Saipos</span></div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">sem vendas de cartão lidas para este dia</div>'}
-    ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}</div></details>`;
+    ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}${caixaFormaTrocadaHtml(u, dia)}</div></details>`;
   return sec(`Conferência do caixa de ${caixaDdm(dia)}`,
     resumo + `<div style="margin-bottom:8px;">${din}</div>` + q1 + q2 + q34 + q5
     + (podeConf ? `<div style="margin-top:8px;">${caixaAtualBotao(u, dia)}</div>` : ''));
+}
+// regra 1d (dono 03/12 01:59): a forma trocada que o banco achou vira UMA linha em Resolvidas, com o pedido ao robô
+function caixaFormaTrocadaHtml(u, dia) {
+  const L = (CAIXA_TFP || []).filter(t => t.motivo === 'FORMA_TROCADA' && t.unidade === u && String(t.dia).slice(0, 10) === dia);
+  if (!L.length) return '';
+  const reaisCc = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return '<div class="cx-sub" style="margin-top:8px;">Forma trocada <span>o atendente escolheu a forma errada; o dinheiro entrou em outra</span></div>'
+    + L.map(t => `<div style="padding:4px 0;border-top:1px dashed var(--line);font-size:13px;">${trEscH(caixaRefTxt(t.id_sale) || 'venda ' + t.id_sale)} · forma trocada: registrou ${trEscH(t.forma_antes || '')} ${reaisCc(t.valor)}, entrou como ${trEscH(t.forma_nova || '')} — <span style="color:var(--tx-3);">${t.feito_em ? '✓ ' + trEscH(String(t.resultado || 'trocado no Saipos').split(':')[0].toLowerCase().replace('_', ' ')) : 'o robô troca no Saipos'}</span></div>`).join('');
 }
 // 02/12/2026 [dono] (22:05: "essa diferença dos dois reais não deve aparecer ali em cima, confunde"): a diferença de dinheiro que a
 // Hellen já decidiu fica em 5 · Resolvidas, com o destino (vw_caixa_quebras: validado_em, motivo, tipo)
