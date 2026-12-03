@@ -1074,6 +1074,9 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     ...compostos.map(c => ({ hora: hhmm(c.alvo.hora), tipo: 'conta dividida', texto: `${c.rotulo}: ${reaisCc(c.alvo.valor)} (${limpa(c.alvo.detalhe)}) = ${c.itens.map(t => reaisCc(t.valor) + ' às ' + hhmm(t.hora)).join(' + ')}` })),
     ...casAuto.filter(c => String(c.dia).slice(0, 10) === dia).map(c => { const n = Array.isArray(c.pagamentos) ? c.pagamentos.length : 0;
       return { hora: String(c.hora || '').slice(0, 5), tipo: 'casado pelo banco', texto: `✓ casado com ${n} venda${n === 1 ? '' : 's'} em ${trEscH(c.forma_saipos || 'Pagamento não cadastrado')}: passada ${reaisCc(c.valor_maquininha)} (${trEscH(c.forma_maquininha || '')}) às ${String(c.hora || '').slice(0, 5)}` }; }),
+    // regra 1d (dono 03/12 01:59): forma trocada achada pelo banco — UMA linha e o pedido de troca ao robô
+    ...(CAIXA_TFP || []).filter(t => t.motivo === 'FORMA_TROCADA' && t.unidade === unidade && String(t.dia).slice(0, 10) === dia).map(t => ({ hora: '', tipo: 'forma trocada',
+      texto: `forma trocada: registrou ${trEscH(t.forma_antes || '')} ${reaisCc(t.valor)}, entrou como ${trEscH(t.forma_nova || '')} — ${t.feito_em ? '✓ ' + trEscH(String(t.resultado || 'trocado no Saipos').split(':')[0].toLowerCase().replace('_', ' ')) : 'o robô troca no Saipos'}` })),
     ...arredond.map(q => ({ hora: hhmm(q.s.hora), tipo: 'centavos', texto: `${limpa(q.s.detalhe)} ${reaisCc(q.s.valor)} × maquininha ${reaisCc(q.r.valor)}${Math.abs(q.dv || 0) >= 0.005 ? ` — casou com ${reaisCc(Math.abs(q.dv))} de diferença` : ''}` })),
     // forma diferente da registrada: o Saipos diz X, passou Y — a base ja usa o Y
     // (decisao do dono, 09/09/2026: nada se corrige no Saipos). Fica so o registro.
@@ -1304,6 +1307,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     pix.filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaPadrao(x.tipo)); l.ordem = 2; l.pix = true; l.saipos += +x.valor; l.nS++; if (x.recebido) { l.real += +x.valor; l.nR++; } });
     // ONLINE: forma x canal do pedido
     (onl || []).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaPadrao(x.tipo)); l.ordem = 3; l.online = true; l.saipos += +x.valor; l.nS++;
+      if (/site/i.test(x.tipo || '')) l.tuna = true;   // rodada 11 (dono 03/12 02:09): o site online entra na Tuna; até a extração dela, nunca ✓
       if (x.canal_ok === true) { l.real += +x.valor; l.nR++; }
       else l.conferir.push({ contrib: +x.valor, hora: hhmm(String(x.hora || '').slice(11)), venda: x.numero ? 'venda ' + x.numero + (x.numero_pedido ? ' (' + x.numero_pedido + ')' : '') : 'venda', diz: `${x.tipo} · pedido do canal ${x.canal}`, real: '—', valor: +x.valor,
         acao: x.canal_ok === false ? `canal do pedido não bate com a forma: a Hellen corrige a forma do online (canal do pedido: ${x.canal})` : 'forma online sem regra cadastrada: conferir' }); });
@@ -1330,7 +1334,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       const temAcao = l.ajustar.length || l.conferir.length || l.esperar.length;
       const corDif = ok ? '#7bc47f' : dif > 0 ? 'var(--farol-fora)' : 'var(--farol-perto)';
       const difTxt = l.semReal ? '<span style="color:#9aa4af;">—</span>' : ok ? '<span style="color:#7bc47f;">✔</span>' : `<b style="color:${corDif};">${reaisCc(dif)}</b>`;
-      const realTxt = l.realTxt ? l.realTxt : l.online ? (ok ? '<span style="color:#7bc47f;">canal certo</span>' : reaisCc(l.real) + ' <span style="color:#9aa4af;">no canal certo</span>') : reaisCc(l.real);
+      const realTxt = l.realTxt ? l.realTxt : l.tuna ? '<span style="color:var(--tx-3);">aguardando conferência da Tuna</span>' : l.online ? (ok ? '<span style="color:#7bc47f;">canal certo</span>' : reaisCc(l.real) + ' <span style="color:#9aa4af;">no canal certo</span>') : reaisCc(l.real);
       const resumo = [l.ajustar.length ? `<span style="color:var(--farol-perto);">${l.ajustar.length} ajustar no Saipos</span>` : '', l.conferir.length ? `<span style="color:var(--farol-fora);">${l.conferir.length} conferir</span>` : '',
         l.esperar.length ? `<span style="color:#9aa4af;">${l.esperar.length} aguardando</span>` : '', l.explicadas ? `<span style="color:#9aa4af;">${l.explicadas} explicada(s)</span>` : ''].filter(Boolean).join(' · ');
       const leitura = l.forma === 'Dinheiro' ? (ok ? '' : l.semReal ? 'registrar a contagem na linha abaixo' : dif > 0 ? 'faltou na gaveta' : 'sobrou na gaveta')
@@ -1402,7 +1406,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
         (onl || []).filter(x => noCxItem(x, cx) && formaPadrao(x.tipo) === l.forma).forEach(x => { const okC = x.canal_ok === true;
           det.push({ ord: min(String(x.hora || '').slice(11)), hora: hhmm(String(x.hora || '').slice(11)), venda: x.numero ? 'venda ' + x.numero + (x.numero_pedido ? ' (' + x.numero_pedido + ')' : '') : 'venda', reg: `${x.tipo} ${reaisCc(x.valor)}`,
             passou: `pedido do canal ${x.canal}`, contrib: okC ? 0 : +x.valor, cor: okC ? '#8a897e' : 'var(--tx-creme)', bg: okC ? '' : 'background:rgba(255,107,107,.05);',
-            status: okC ? '<span style="color:#7bc47f;">✔ canal certo</span>' : `<span style="color:var(--farol-fora); font-weight:700;">2º</span> ${x.canal_ok === false ? `canal do pedido não bate com a forma: a Hellen corrige a forma do online (canal do pedido: ${trEscH(x.canal || '')})` : 'forma online sem regra cadastrada: conferir'}` }); });
+            status: okC && /site/i.test(x.tipo || '') ? '<span style="color:var(--tx-3);">aguardando conferência da Tuna</span>' : okC ? '<span style="color:#7bc47f;">✔ canal certo</span>' : `<span style="color:var(--farol-fora); font-weight:700;">2º</span> ${x.canal_ok === false ? `canal do pedido não bate com a forma: a Hellen corrige a forma do online (canal do pedido: ${trEscH(x.canal || '')})` : 'forma online sem regra cadastrada: conferir'}` }); });
         l.notas.forEach(n => det.push({ ord: 9e9, hora: '', venda: '', reg: `<span style="color:#8a897e;">↳ ${n.texto}</span>`, passou: '', contrib: n.contrib, status: '', cor: '#8a897e', bg: '' }));
         det.sort((a, b) => a.ord - b.ord);
         det.forEach(d => sub.push(`${tr(d.bg)}<td style="${tdS} white-space:nowrap; color:${d.cor};">${d.hora}${d.venda ? ' · ' + d.venda : ''}</td><td style="${tdS} color:${d.cor};">${d.reg}</td><td style="${tdS} color:${d.cor};">${d.passou}</td><td style="${tdS} text-align:right; white-space:nowrap;">${sinal(d.contrib)}</td><td style="${tdS} border-right:0; color:${d.cor};">${d.status}</td></tr>`));
@@ -1485,7 +1489,7 @@ async function caixaRecarregarValidadas() {
 const CAIXA_TIPOS_EXPL = [
   { id: 'REGISTRO', rot: 'Erro de registro', desc: 'o dinheiro entrou, só a forma foi registrada errada no Saipos — sem perda', quebra: false },
   { id: 'SOBRA', rot: 'Sobra', desc: 'entrou mais do que o Saipos registrou — registre sempre e diga o porquê', quebra: false },
-  { id: 'PERDA', rot: 'Perda', desc: 'faltou dinheiro — responsável: no salão, quem fechou a frente no Saipos; no delivery, o motoboy. Fica "a confirmar" até o Neto ou a Hellen confirmarem', quebra: true },
+  { id: 'PERDA', rot: 'Perda', desc: 'faltou dinheiro — responsável: no salão, quem fechou a frente no Saipos; no delivery, o motoboy. Fica "a confirmar" até o Delivery (líder ou Atendimento) confirmar que não houve recebimento — nunca se fala direto com o motoboy; confirmada, entra no Pagar motoboys', quebra: true },
   { id: 'REPOSICAO', rot: 'Reposição', desc: 'este dinheiro fecha uma perda anterior (escolha qual)', quebra: false },
   { id: 'FIADO', rot: 'Cliente paga depois', desc: 'fiado: a venda existe, o pagamento vem depois', quebra: false },
 ];
@@ -2537,7 +2541,7 @@ function caixaHellenItens() {
       if (!H.lojas.includes(r.unidade) || dia < caixaHellenCorte(r.unidade) || val.has(kk) || ((CAIXA_CTX[kk] || {}).situacao || 'aberta') !== 'aberta') return;
       const hora = String(r.hora || '').slice(0, 5), leitura = sob ? 'sobrou na maquininha' : 'faltou na maquininha';
       add({ u: r.unidade, dia, caixa: r.caixa || '', ordem: 2, valor: +r.valor, oque: leitura + ' ' + reais(r.valor), acao: 'explicar', bloco: 'semcobr', hora, venda: '', quem: '',
-        forma: String(r.detalhe || '').split(' · terminal')[0], maq: sob, tipo: r.tipo, det: r.detalhe,
+        forma: String(r.detalhe || '').split(' · terminal')[0], maq: sob, tipo: r.tipo, det: r.detalhe, candidatas: r.candidatas || '',
         pend: { chave: r.chave, bloco: 'semcobr', leitura, efeito: sob ? -(+r.valor) : +r.valor, valor: +r.valor, hora, caixa: r.caixa } });
     });
   }
@@ -3174,6 +3178,8 @@ function caixaFechOqueOnde(x) {
   return [oq, on];
 }
 function caixaPendOqueOnde(p, X) {
+  // regra 1d (dono 03/12 01:59): mais de uma entrada do mesmo valor — segue pendência, com as candidatas em "Onde conferir"
+  if (p.candidatas) { const r0 = caixaPendOqueOnde({ ...p, candidatas: '' }, X); return [r0[0] + ' — pode ter entrado em outra forma', r0[1] + ' · candidatas: ' + p.candidatas]; }
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), ch = String(p.chave || ''), f = String(p.forma || '').trim();
   const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
   const ref = caixaLinhaCampos(p, X).mesaComanda;   // rodada 8: a mesma referência da coluna Mesa / comanda
@@ -3184,7 +3190,11 @@ function caixaPendOqueOnde(p, X) {
     const va = (/R\$ ([\d.,]+)/.exec(a1 || '') || [])[1], vb = (/R\$ ([\d.,]+)/.exec(b1 || '') || [])[1], fa = String((/\((.*?)(?: às [\d:]+)?\)\s*$/.exec(a1 || '') || [])[1] || '').replace(' (hora da entrega)', '');   // r9: 'Débito (hora da entrega)' quebrava o parêntese
     // rodada 8 (dono 03/12 00:23): "Venda de R$ 30,80 (Master crédito) passou R$ 35,00 na maquininha — R$ 4,20 a mais"
     return [va && vb ? `Venda de ${R(parseFloat(va.replace(',', '.')))}${fa ? ' (' + fa + ')' : ''} passou ${R(parseFloat(vb.replace(',', '.')))} na maquininha — ${R(p.valor)} a ${p.tipo === 'maquininha_sem_venda' ? 'mais' : 'menos'}` : `A venda e a passada não batem: diferença de ${R(p.valor)}`, venda + ' · ' + maq]; }
-  if (ch.startsWith('rede:') || p.tipo === 'maquininha_sem_venda') return [`Passou ${R(p.valor)} na maquininha${f ? ' (' + f + ')' : ''} e não há venda desse valor no Saipos`, maq + ' · vendas do Saipos nesse horário'];
+  // rodada 11 (dono 03/12 02:09: "para que possamos cobrar quem fez"): data, hora e maquininha da passada sem venda
+  if (ch.startsWith('rede:') || p.tipo === 'maquininha_sem_venda') { const hh = String(p.hora || '').slice(0, 5), dd = new Date(String(p.dia || '').slice(0, 10) + 'T12:00:00');
+    if (hh && hh < '10:00') dd.setDate(dd.getDate() + 1);   // madrugada: a passada é do dia seguinte no calendário
+    const dt = isNaN(dd) ? '' : ' em ' + String(dd.getDate()).padStart(2, '0') + '/' + String(dd.getMonth() + 1).padStart(2, '0') + (hh ? ' às ' + hh : '');
+    return [`Passou ${R(p.valor)} na maquininha ${(t => t ? t + ' ' : '')(X.terminal || (/ · terminal (\S+)/.exec(String(p.det || '')) || [])[1])}do ${setor}${dt}${f ? ' (' + f + ')' : ''}, sem venda no Saipos`, maq + ' · vendas do Saipos nesse horário']; }
   if (p.tipo === 'taxa_servico') return [`Taxa de serviço de ${R(p.valor)} sem passada correspondente`, venda];
   if (/pix/i.test(f) && !/rede/i.test(f)) return [`Venda de ${R(p.valor)} registrada como ${f} — o Pix não apareceu no ${caixaExtratoDe(p.u)}`, caixaExtratoDe(p.u) + ' · ' + venda];
   return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha`, venda + ' · ' + maq];
@@ -3383,7 +3393,7 @@ function caixaConfHtml(u, dia) {
       && ((CAIXA_CTX[u + '|' + dia + '|' + r.chave] || {}).situacao || 'aberta') === 'aberta')
       .map((r, j) => ({ u, dia, chave: r.chave, tipo: r.tipo, valor: +r.valor, hora: String(r.hora || '').slice(0, 5), caixa: r.caixa,
         forma: String(r.detalhe || '').split(' · terminal')[0], venda: r.tipo === 'venda_sem_maquininha' || /^dif:/.test(r.chave) ? ((CAIXA_VREF || {})[String(r.referencia)] || {}).ref_venda || '' : '',
-        det: r.detalhe, bloco: 'semcobr', idx: 'B' + k + j, pend: { chave: r.chave, bloco: 'semcobr' } }));
+        det: r.detalhe, candidatas: r.candidatas || '', bloco: 'semcobr', idx: 'B' + k + j, pend: { chave: r.chave, bloco: 'semcobr' } }));
     pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))), ...db);
   } else {   // 02/12 22:4x [dono]: enquanto o banco não respondeu, nenhum par feito pela tela aparece
     pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))));
