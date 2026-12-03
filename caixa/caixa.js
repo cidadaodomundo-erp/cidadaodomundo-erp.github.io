@@ -3139,8 +3139,11 @@ function caixaPendOqueOnde(p, X) {
   const ref = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : ''].filter(Boolean).join(' · ') || p.venda || '';
   const venda = 'venda no Saipos' + (ref ? ' (' + ref + ')' : '');
   const maq = 'maquininha ' + (X.terminal ? X.terminal + ' do ' : 'do ') + setor;
+  // 03/12 (conferência no Chrome, AV 30/11 pedido 1288): par com valor diferente vem antes — há venda, o valor é que não bate
+  if (ch.startsWith('dif:') || /^registrado /.test(String(p.det || ''))) { const [a1, b1] = String(p.det || '').split(' · passou ');
+    const va = (/R\$ ([\d.,]+)/.exec(a1 || '') || [])[1], vb = (/R\$ ([\d.,]+)/.exec(b1 || '') || [])[1];
+    return [va && vb ? `Venda de R$ ${va} no Saipos e passou R$ ${vb} na maquininha: ${p.tipo === 'maquininha_sem_venda' ? 'sobrou' : 'faltou'} ${R(p.valor)}` : `A venda e a passada não batem: diferença de ${R(p.valor)}`, venda + ' · ' + maq]; }
   if (ch.startsWith('rede:') || p.tipo === 'maquininha_sem_venda') return [`Passou ${R(p.valor)} na maquininha${f ? ' (' + f + ')' : ''} e não há venda desse valor no Saipos`, maq + ' · vendas do Saipos nesse horário'];
-  if (ch.startsWith('dif:')) return [`A venda e a passada não batem: diferença de ${R(p.valor)}`, venda + ' · ' + maq];
   if (p.tipo === 'taxa_servico') return [`Taxa de serviço de ${R(p.valor)} sem passada correspondente`, venda];
   if (/pix/i.test(f) && !/rede/i.test(f)) return [`Venda de ${R(p.valor)} registrada como ${f} — o Pix não apareceu no ${caixaExtratoDe(p.u)}`, caixaExtratoDe(p.u) + ' · ' + venda];
   return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — não passou na maquininha`, venda + ' · ' + maq];
