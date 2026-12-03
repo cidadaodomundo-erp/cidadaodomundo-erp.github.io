@@ -2412,7 +2412,7 @@ async function caixaHellenCarregar() {
 function caixaHellenItens() {
   const H = CAIXA_HELLEN;
   if (!H || H.erro || !H.lojas.length || !H.trs) return [];
-  if (CAIXA_HELLEN_CALC && CAIXA_HELLEN_CALC.valid === CAIXA_VALID && CAIXA_HELLEN_CALC.envios === COFRE_ENVIOS) return CAIXA_HELLEN_CALC.itens;
+  if (CAIXA_HELLEN_CALC && CAIXA_HELLEN_CALC.valid === CAIXA_VALID && CAIXA_HELLEN_CALC.envios === COFRE_ENVIOS && CAIXA_HELLEN_CALC.pab === CAIXA_PABERTA) return CAIXA_HELLEN_CALC.itens;
   const reais = v => 'R$ ' + fmt(Math.abs(+v));
   const mais = caixaHellenMais;
   const dm = d => String(d || '').slice(8, 10) + '/' + String(d || '').slice(5, 7);
@@ -2486,9 +2486,24 @@ function caixaHellenItens() {
     if (x.situacao === 'ROBO VAI LANCAR' && x.data_envio <= doisDias) add({ u: 'SÃO BRAZ', dia: x.data_envio, ordem: 3, valor: +x.valor, oque: 'envio do São Braz para a Água Verde: o dinheiro chegou?', acao: 'naochegou', id: +x.saida_id_titulo, bloco: 'cofre', venda: 'envio SB → AV', forma: 'Dinheiro' });
     else if (String(x.situacao).startsWith('MARCADO')) add({ u: 'SÃO BRAZ', dia: x.data_envio, ordem: 3, valor: +x.valor, oque: 'envio para a Água Verde marcado como não chegou' + (x.nao_recebido_obs ? ' (' + x.nao_recebido_obs + ')' : '') + ': explicar a diferença no São Braz', acao: 'cofre', botao: 'ver o cofre', bloco: 'cofre', venda: 'envio SB → AV não chegou', forma: 'Dinheiro' });
   });
+  // 02/12 22:5x [dono] (regra-mãe 22:21): pendência de cartão é a do BANCO em todo lugar (contagem dos dias, lista da Hellen, quadro 1):
+  // sai todo par feito aqui na tela; entra o que caixa_pendencia_aberta deixou aberto (o que espera a Rede ou o vale fica como está)
+  const CART = /^(rede|pdv|dif|quase|taxa):/;
+  itens.splice(0, itens.length, ...itens.filter(x => !(x.pend && x.bloco !== 'aguardando' && CART.test(String(x.pend.chave || '')))));
+  if (Array.isArray(CAIXA_PABERTA)) {
+    const val = new Set((CAIXA_VALID || []).map(v => v.unidade + '|' + String(v.dia).slice(0, 10) + '|' + v.chave));
+    CAIXA_PABERTA.forEach(r => {
+      const dia = String(r.dia).slice(0, 10), kk = r.unidade + '|' + dia + '|' + r.chave, sob = r.tipo === 'maquininha_sem_venda';
+      if (!H.lojas.includes(r.unidade) || dia < caixaHellenCorte(r.unidade) || val.has(kk) || ((CAIXA_CTX[kk] || {}).situacao || 'aberta') !== 'aberta') return;
+      const hora = String(r.hora || '').slice(0, 5), leitura = sob ? 'sobrou na maquininha' : 'faltou na maquininha';
+      add({ u: r.unidade, dia, caixa: r.caixa || '', ordem: 2, valor: +r.valor, oque: leitura + ' ' + reais(r.valor), acao: 'explicar', bloco: 'semcobr', hora, venda: '', quem: '',
+        forma: String(r.detalhe || '').split(' · terminal')[0], maq: sob, tipo: r.tipo, det: r.detalhe,
+        pend: { chave: r.chave, bloco: 'semcobr', leitura, efeito: sob ? -(+r.valor) : +r.valor, valor: +r.valor, hora, caixa: r.caixa } });
+    });
+  }
   itens.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0) || a.u.localeCompare(b.u) || a.ordem - b.ordem);
   itens.forEach((x, i) => { x.i = i; });
-  CAIXA_HELLEN_CALC = { valid: CAIXA_VALID, envios: COFRE_ENVIOS, itens };
+  CAIXA_HELLEN_CALC = { valid: CAIXA_VALID, envios: COFRE_ENVIOS, pab: CAIXA_PABERTA, itens };
   return itens;
 }
 // 06/11/2026 (dono, via Financeiro: "arrumar a tabulação desse bloco, está com a leitura ruim"): cada pendência em campos fixos
@@ -2683,7 +2698,7 @@ function caixaQuadroHtml(todos, vis) {
   const linTr = L => L.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = !l.antigo && CAIXA_HIST_ABERTO === kk;
     const din = l.antigo ? '<span style="color:var(--tx-4);">—</span>' : l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos);
-    return `<tr${aberto ? ' id="cxDiaAberto"' : ''} style="cursor:pointer;${aberto ? 'background:var(--surface-2);' : ''}" onclick="if (${l.antigo ? 'true' : 'false'} || event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
+    return `<tr${aberto ? ' id="cxDiaAberto"' : ''} style="cursor:pointer;${aberto ? 'background:var(--surface-2);box-shadow:inset 6px 0 0 var(--info);' : ''}" onclick="if (${l.antigo ? 'true' : 'false'} || event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <td>${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" class="det-aberto" style="white-space:normal;"><div class="det-painel">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</div></td></tr>` : '');
   }).join('');
@@ -2849,12 +2864,17 @@ function caixaAtualBotao(u, dia) {
   else {
     // vale que espera a Rede não é erro: o robô não lança de propósito e ele vira pendência no 6º dia (aparece em "vale em espera")
     const espera = x => /vale aguardando/i.test(String(x.resultado || ''));
-    const fila = R.filter(x => !x.feito_em), err = R.filter(x => x.feito_em && x.resultado !== 'LANCADO' && !espera(x));
+    // 02/12 22:4x [dono] (print da AV 27/11): JA_CERTO = o Saipos já estava certo e o robô não precisou lançar; não é erro (cinza)
+    const jaCerto = R.filter(x => x.feito_em && x.resultado === 'JA_CERTO');
+    const fila = R.filter(x => !x.feito_em), err = R.filter(x => x.feito_em && x.resultado !== 'LANCADO' && x.resultado !== 'JA_CERTO' && !espera(x));
     R = R.filter(x => !espera(x));
     const fim = R.map(x => x.feito_em).concat([P.terminado_em]).filter(Boolean).sort().slice(-1)[0];
     if (fila.length) h = bt('', '↻ Atualizar este dia') + cap('var(--farol-perto)', `relido às ${hh(P.terminado_em)} · enviado ao robô · ${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do Saipos`);
     else if (err.length) h = bt(' active', '↻ Atualizar este dia') + cap('var(--farol-fora)', 'o robô não lançou: ' + err.map(x => trEscH(x.forma_saipos + ' — ' + String(x.resultado || '').replace(/^FALHOU:\s*/, '').replace(/\s*—\s*não lançado$/, ''))).join(' · '));
-    else h = bt('', `✓ Atualizado às ${hh(fim)}${R.length ? ` · ${R.length} ${R.length > 1 ? 'lançados' : 'lançado'} no Saipos pelo robô` : ''}`);   // 30/11 (dono 15:32): sem "corrigir no Saipos"
+    else { const nL = R.length - jaCerto.length;
+      h = bt('', `✓ Atualizado às ${hh(fim)}${nL ? ` · ${nL} ${nL > 1 ? 'lançados' : 'lançado'} no Saipos pelo robô` : ''}`);   // 30/11 (dono 15:32): sem "corrigir no Saipos"
+    }
+    if (!fila.length && jaCerto.length) h += cap('var(--tx-4)', '✓ ' + jaCerto.map(x => trEscH(String(x.forma_saipos || '').toLowerCase())).join(', ') + ' já estava certo no Saipos');
     if (fila.length) caixaAtualVigiar();
   }
   if (P && (P.status === 'PENDENTE' || P.status === 'RODANDO')) caixaAtualVigiar();
