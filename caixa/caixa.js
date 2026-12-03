@@ -446,10 +446,10 @@ function caixaFormaVendasHtml(u, dia, forma, cx) {
 // 02/12/2026 [dono] (16:06, nova ordem do detalhe): modo 'decidir' = só as formas a justificar (quadro 1); modo 'resolvidas' = o resto e a
 // conta do fechamento, dentro de Resolvidas. A forma Fiado sai daqui (vive no quadro Fiado; Financeiro 26f93d0).
 // 02/12/2026 [dono] (rodada 4, 23:48): não há bloco próprio "formas a justificar" — cada forma vai para Sobrou (saldo > 0) ou Faltou (saldo < 0)
-function caixaFechSaiposHtml(u, dia, cx, modo, sinal) {
+function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
   const L0 = (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx);
   const aDecidir = x => (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x);
-  const L = modo === 'decidir' ? L0.filter(x => aDecidir(x) && (!sinal || (sinal === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))) : modo === 'resolvidas' ? L0.filter(x => !aDecidir(x) && caixaFechNaoFiado(x)) : L0;
+  const L = modo === 'decidir' ? L0.filter(x => aDecidir(x) && !(pula && pula(x)) && (!sinal || (sinal === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))) : modo === 'resolvidas' ? L0.filter(x => !aDecidir(x) && caixaFechNaoFiado(x)) : L0;
   if (!L.length) return '';
   const R = v => (Number(v) < 0 ? '− ' : '') + 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const soma = f => L.filter(f).reduce((a, x) => a + Number(x.saldo || 0), 0);
@@ -3343,9 +3343,12 @@ function caixaConfHtml(u, dia) {
   // 02/12/2026 [dono] (16:06): depois do dinheiro, os quadros onde se decide, nesta ordem — 1 Cartão (a maior e a menor), 2 Fiado,
   // 3 Descontos, 4 Cancelamentos, 5 Resolvidas (fechado: tudo que bateu, com o detalhe da venda, e a conta do fechamento do Saipos)
   const cxs = setores.map(cd => cd.caixa);
-  const fechS = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'S')).join(''), fechF = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'F')).join('');
-  const fechN = sn => setores.reduce((a, cd) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
-  const nCart = pendF.length + fechPend, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0) + fechN('S').concat(fechN('F')).reduce((a, x) => a + Math.abs(Number(x.saldo || 0)), 0);
+  // 03/12 (conferência no Chrome): forma do fechamento cujas vendas já estão como linha do quadro não aparece de novo (nada em dobro)
+  const idsPend = new Set(pendF.map(p => String(caixaIdDaChave(p.chave) || '')).filter(Boolean));
+  const fechDup = x => { const V = caixaFormaVendas(u, dia, x.forma, x.caixa); return !!(V && V.length && V.every(v => idsPend.has(String(v.id_sale)))); };
+  const fechS = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'S', fechDup)).join(''), fechF = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'F', fechDup)).join('');
+  const fechN = sn => setores.reduce((a, cd) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && !fechDup(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
+  const nCart = pendF.length + fechN('S').length + fechN('F').length, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0) + fechN('S').concat(fechN('F')).reduce((a, x) => a + Math.abs(Number(x.saldo || 0)), 0);
   // rodada 4 (dono 23:48): o quadro vale para cartão e Pix; só duas listas, Sobrou e Faltou (as formas do fechamento entram nelas)
   const q1 = caixaQuadro('1 · Pendências de pagamento (cartão e Pix)', nCart ? `${nCart} a decidir${vCart ? ' · ' + R(vCart) : ''}` : 'nada a decidir', nCart,
     (nCart ? (() => { const S = pendF.filter(p => p.tipo === 'maquininha_sem_venda'), F = pendF.filter(p => p.tipo !== 'maquininha_sem_venda');
