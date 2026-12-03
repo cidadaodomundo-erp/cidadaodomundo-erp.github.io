@@ -178,7 +178,11 @@ function caixaFiadoValeHtml(u, dia, cx) {
 const CAIXA_FIADO_LISTA = /hell?en|f[aá]bio|michiro|jane|lixeir|pol[ií]cia/i;
 const caixaFiadoMarcado = f => Number(f.valor || 0) >= 0.005 && (f.situacao ? f.situacao === 'ALERTA' : !CAIXA_FIADO_LISTA.test(String(f.cliente || '')));
 const caixaFiadoDec = f => f.hellen_decisao || null;
-const caixaFiadoDoDia = (u, dia, cx) => (CAIXA_FIADO || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (cx ? (f.caixa || 'DELIVERY') === cx : caixaNaFrente(f.caixa || 'DELIVERY')));
+// r13 D (dono 03/12 12:48: "o fiado é uma forma errada de pagamento lançada pelo usuario e casa com o valor pago"): fiado que o banco casou
+// com um pagamento do mesmo valor (regra 1d, pedido FORMA_TROCADA ao robô) sai do Fiado e aparece em Resolvidas › Forma trocada; o desconto
+// da mesma venda segue em Descontos — a venda nunca aparece duas vezes (caso c68)
+const caixaFiadoTrocado = f => (CAIXA_TFP || []).some(t => t.motivo === 'FORMA_TROCADA' && !t.cancelado && String(t.id_sale) === String(f.id_sale) && /fiado/i.test(String(t.forma_antes || '')));
+const caixaFiadoDoDia = (u, dia, cx) => (CAIXA_FIADO || []).filter(f => f.unidade === u && String(f.dia).slice(0, 10) === dia && (cx ? (f.caixa || 'DELIVERY') === cx : caixaNaFrente(f.caixa || 'DELIVERY')) && !caixaFiadoTrocado(f));
 // todo fiado com valor e sem decisão entra no "a fazer" do dia (a marca ⚠ só destaca quem está fora da lista); a linha "Fiado" do
 // fechamento do Saipos não conta à parte (a decisão aqui a explica: caixaFiadoExplicaFech)
 const caixaFiadoAbertos = (u, dia, cx) => caixaFiadoDoDia(u, dia, cx).filter(f => Number(f.valor || 0) >= 0.005 && !caixaFiadoDec(f));
@@ -197,14 +201,19 @@ const caixaQD = {
   desc: { L: () => CAIXA_QDESC, tit: '3 · Descontos', bloco: 'desconto', pre: 'DESCONTO', val: x => x.desconto, nome: 'desconto' },
   canc: { L: () => CAIXA_QCANC, tit: '4 · Cancelamentos', bloco: 'cancelamento', pre: 'CANCELAMENTO', val: x => x.valor_cancelado, nome: 'cancelamento' } };
 const caixaQDDia = (t, u, dia) => (caixaQD[t].L() || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && caixaNaFrente(x.caixa || 'SALÃO'));
-const caixaQDAbertos = (t, u, dia) => caixaQDDia(t, u, dia).filter(x => x.precisa_decisao && !x.hellen_decisao);
+// r13 C (dono 03/12 12:48, livro chat-frente-telas/respostas/caixa-desconto-sempre-autoriza-fiado-forma-errada: "os descontos podem
+// aparecer para autorização"): TODO desconto com valor aparece para autorizar — nunca se resolve sozinho (caso c69)
+const caixaQDPrecisa = (t, x) => t === 'desc' ? Number(x.desconto || 0) >= 0.005 : !!x.precisa_decisao;
+// compra de funcionário = 30% com atendente identificado ou motivo FUNCIONÁRIO; fora disso o desconto vem com aviso
+const caixaDescFunc = x => Math.abs(Number(x.pct || 0) - 30) < 0.6 && !!(x.atendente || x.para_quem || /FUNCION/i.test(String(x.motivo_classe || '')));
+const caixaQDAbertos = (t, u, dia) => caixaQDDia(t, u, dia).filter(x => caixaQDPrecisa(t, x) && !x.hellen_decisao);
 // quantos faltam decidir (com a view lida; sem ela, a régua antiga de explicação)
 const caixaQDN = (t, u, dia) => caixaQD[t].L() ? caixaQDAbertos(t, u, dia).length : (t === 'desc' ? caixaDescAbertos(u, dia) : caixaCancAbertos(u, dia)).length;
 function caixaQDHtml(t, u, dia, modo) {
   const Q = caixaQD[t], R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const kq = (u + dia).replace(/[^A-Z0-9]/g, '') + t;
   if (!Q.L()) return modo === 'resolvidas' ? '' : (CAIXA_QFALHA ? (t === 'desc' ? caixaDescCancDiaHtml(u, dia) : '') : caixaQuadro(Q.tit, 'lendo…', 0, '<div class="caption-label" style="text-align:left;">lendo o banco…</div>', kq));
-  const T = caixaQDDia(t, u, dia), A = T.filter(x => x.precisa_decisao && !x.hellen_decisao), F = T.filter(x => !(x.precisa_decisao && !x.hellen_decisao));
+  const T = caixaQDDia(t, u, dia), A = T.filter(x => caixaQDPrecisa(t, x) && !x.hellen_decisao), F = T.filter(x => !(caixaQDPrecisa(t, x) && !x.hellen_decisao));
   const rows = modo === 'resolvidas' ? F : A;
   if (modo === 'resolvidas' && !rows.length) return '';
   if (modo !== 'resolvidas' && !A.length) return caixaQuadro(Q.tit, T.length ? 'nada a decidir' : 'nenhum', 0, `<div style="color:var(--tx-4);">${T.length ? 'nada a decidir: ' + T.length + ' em Resolvidas' : 'nenhum ' + Q.nome + ' neste dia'}</div>`, kq);
@@ -216,7 +225,7 @@ function caixaQDHtml(t, u, dia, modo) {
     // 02/12 (dono 16:20, #3356): no salão três botões — Autorizo / Não autorizo · desconta do 10% / Não autorizo · quebra de caixa (empresa); delivery fica com dois
     const bt = (rot, a, on) => `<button class="preset-btn${on ? ' active' : ''}" style="padding:3px 10px;margin:1px 0;" onclick="caixaQDDecidir('${t}', '${k}', '${a}', this)">${rot}</button>`;
     const sal = caixaQDSalao(x), dst = x.nao_autorizado_destino;
-    const dec = !x.precisa_decisao ? `<span style="color:var(--tx-4);">não precisa decidir${x.refeicao_equipe ? ' (refeição da equipe)' : Number(Q.val(x) || 0) < 0.005 ? ' (R$ 0)' : ''}</span>`
+    const dec = !caixaQDPrecisa(t, x) ? `<span style="color:var(--tx-4);">não precisa decidir${x.refeicao_equipe ? ' (refeição da equipe)' : Number(Q.val(x) || 0) < 0.005 ? ' (R$ 0)' : ''}</span>`
       : (d ? `<div style="font-size:12px;">${caixaQDDecTxt(x, Q)}${por}</div>` : '')
         + (bt('Autorizo', 'A', d === 'AUTORIZADO') + ' '
           + (sal ? bt('Não autorizo · desconta do 10%', 'D', d === 'NAO_AUTORIZADO' && dst === 'DESCONTA_10') + ' ' + bt('Não autorizo · quebra de caixa (empresa)', 'Q', d === 'NAO_AUTORIZADO' && dst !== 'DESCONTA_10')
@@ -234,13 +243,19 @@ function caixaQDHtml(t, u, dia, modo) {
     const mesa = (x.mesa || x.comanda ? trEscH([x.mesa ? 'mesa ' + x.mesa : '', x.comanda ? 'comanda ' + x.comanda : ''].filter(Boolean).join(' · ')) : G.mesa)
       + caixaGradeSub((sal ? 'salão' : 'delivery') + (t === 'canc' && x.canal && String(x.canal).toLowerCase() !== (sal ? 'salão' : 'delivery') ? ' · ' + trEscH(String(x.canal).toLowerCase()) : ''));
     const itens = t === 'canc' && x.itens ? `<div style="font-size:13px;">${trEscH(x.itens)}</div>` : G.itens;
-    const reg = `<b>${R(x.valor_cheio)}</b>${caixaGradeSub(t === 'desc' ? 'conta cheia' : x.tipo_cancelamento === 'PARCIAL' ? 'cancelamento parcial' : 'cancelamento total')}`;
-    const pas = t === 'desc' ? `${R(x.valor_pago)}${caixaGradeSub('pago')}` : '';
-    const oque = (t === 'desc' ? `Desconto de ${R(x.desconto)}${x.pct != null ? ' (' + fmt(Number(x.pct)) + '%)' : ''} — ` : `Cancelamento de ${R(x.valor_cancelado)} — `) + (t === 'desc' ? motTx : x.motivo ? trEscH(x.motivo) : '<span style="color:var(--farol-perto);">sem motivo</span>');
-    const acao = (d ? `<div style="font-size:12px;">${caixaQDDecTxt(x, Q)}${por}</div>` : '') + (x.precisa_decisao ? caixaGradeBtDecidir(d ? 'Mudar' : 'Decidir') : dec);
+    const reg = t === 'desc' ? `<b>${R(x.valor_pago)}</b>${caixaGradeSub(`cheio ${R(x.valor_cheio)} · desc. ${R(x.desconto)}`)}`   // r13 C (b): o que ficou no Saipos, com desconto
+      : `<b>${R(x.valor_cheio)}</b>${caixaGradeSub(x.tipo_cancelamento === 'PARCIAL' ? 'cancelamento parcial' : 'cancelamento total')}`;
+    const pas = '';
+    const func = t === 'desc' && caixaDescFunc(x), quemF = x.atendente || x.para_quem || '';
+    const oque = func ? `<b>compra de funcionário 30%${quemF ? ' · ' + trEscH(quemF) : ''}</b>${caixaGradeSub('desconto de ' + R(x.desconto) + (x.quem_deu ? ' dado por ' + trEscH(x.quem_deu) : ''))}`
+      : (t === 'desc' ? `${'<b style="color:var(--farol-perto);">⚠ fora do padrão de funcionário (30% com atendente)</b><br>'}Desconto de ${R(x.desconto)}${x.pct != null ? ' (' + fmt(Number(x.pct)) + '%)' : ''} — ` : `Cancelamento de ${R(x.valor_cancelado)} — `) + (t === 'desc' ? motTx : x.motivo ? trEscH(x.motivo) : '<span style="color:var(--farol-perto);">sem motivo</span>');
+    // r13 C: compra de funcionário decide num clique — o Autorizo fica na linha, em destaque; os outros botões seguem em "Decidir"
+    const acao = (d ? `<div style="font-size:12px;">${caixaQDDecTxt(x, Q)}${por}</div>` : '')
+      + (func && !d ? `<button class="preset-btn active" style="padding:3px 10px;margin:1px 0;font-weight:700;" onclick="caixaQDDecidir('${t}', '${k}', 'A', this)">Autorizo</button> ` : '')
+      + (caixaQDPrecisa(t, x) ? caixaGradeBtDecidir(d ? 'Mudar' : func ? 'outra decisão' : 'Decidir') : dec);
     return caixaGradeLinha({ hora: hh(x), mesa, garcom: quemTx, itens, reg, pas, dif: caixaGradeDif(Q.val(x), false), oque,
       onde: trEscH('venda no Saipos (' + String(x.ref_venda || 'venda').split(' · ')[0] + ')' + (t === 'canc' ? ' · cancelamentos do dia' : ' · descontos do dia')), acao },
-      x.precisa_decisao ? caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O ${Q.nome} está autorizado?</span> ${dec.replace(/^<div[^>]*>.*?<\/div>/, '')}</div>`) : ''); };
+      caixaQDPrecisa(t, x) ? caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O ${Q.nome} está autorizado?</span> ${dec.replace(/^<div[^>]*>.*?<\/div>/, '')}</div>`) : ''); };
   const tab = caixaGrade(rows.map(lin).join(''));
   if (modo === 'resolvidas') return `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">${Q.tit.replace(/^\d · /, '')} (${rows.length})</div>` + tab;
   return caixaQuadro(Q.tit, `${A.length} a decidir · ${R(A.reduce((a, x) => a + Number(Q.val(x) || 0), 0))}`, A.length, tab, kq);
@@ -291,7 +306,7 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
     // rodada 12 (dono 03/12 03:18): o Fiado na GRADE ÚNICA — consumidor em "O que é"; os botões na linha escondida, como nas pendências
     const setor = sal ? 'salão' : 'delivery';
     return caixaGradeLinha({ hora: trEscH(horaTx(f)), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)), itens: caixaItensCel(f.id_sale),
-      reg: `<b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? caixaGradeSub(`cheio ${R(f.valor_cheio)}, desc. ${R(f.desconto)}`) : caixaGradeSub('Fiado')}`, pas: '',
+      reg: `<b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? caixaGradeSub(`cheio ${R(f.valor_cheio)} · desc. ${R(f.desconto)}`) : caixaGradeSub('Fiado')}`, pas: '',
       dif: caixaGradeDif(f.valor, false),
       oque: `${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}Fiado de ${R(f.valor)} para ${trEscH(f.cliente || 'sem nome')}${m ? ' — fora da lista do fiado' : ''}`,
       onde: trEscH(`venda no Saipos (${mesaTx(f)}) · lista do fiado`),
@@ -2769,9 +2784,8 @@ function caixaQuadroHtml(todos, vis) {
     const cf = (CAIXA_CONF || []).filter(c => c.unidade === u && c.dia === d);
     const lote = cf.some(caixaFechouLote);
     const ab = abertosDe(u, d);
-    const pend = todos.filter(x => x.u === u && x.dia === d && x.pend && caixaNaFrente(x.caixa)).length + caixaQDN('desc', u, d) + caixaQDN('canc', u, d)
-      + caixaFiadoAbertos(u, d).filter(f => caixaNaFrente(f.caixa || 'DELIVERY')).length   // 02/12 (dono 15:10): fiado fora da lista sem decisão
-      + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaNaFrente(x.caixa) && caixaFechNaoFiado(x)).length;
+    // r13 (A): a MESMA conta do dia aberto (caixaDiaContagem) — cartão e Pix, fiado, descontos e cancelamentos (caso c66)
+    const pend = caixaDiaContagem(u, d).nTot;
     const so = soltas(u, d);
     const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
     const n = pend + so.length;
@@ -3432,6 +3446,40 @@ function caixaQuadro(tit, info, n, corpo, id) {
   // rodada 1 (dono 23:17: "muito texto espalhado e letras pequenas confundem"): cada quadro é um bloco separado, título forte e maior (.cx-quadro)
   return `<details${id ? ` id="cxq_${id}"` : ''} class="cx-quadro"${n ? ' open' : ''}><summary><b>${tit}</b>${info ? ` <span style="color:${n ? 'var(--farol-perto)' : 'var(--tx-3)'};">· ${info}</span>` : ''}</summary><div class="cx-quadro-corpo">${corpo}</div></details>`;
 }
+// r13 (A, Organizador 03/12 12:34, AV 27/11: a lista dizia "1 a decidir" e o dia "✓ pronto para fechar"): UMA conta das decisões do dia,
+// usada pelo dia aberto (quadros 1 a 4) e pela lista de caixas — nunca duas contas de fontes diferentes (caso c66)
+function caixaDiaContagem(u, dia) {
+  const H = CAIXA_HELLEN, k = (u + dia).replace(/[^A-Z0-9]/g, '');
+  const doDia = (COFRE_CDIA || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia);
+  const doisCx = doDia.filter(x => x.caixa === 'DELIVERY' || x.caixa === 'SALÃO').length > 1;
+  let setores = doDia.filter(x => x.caixa === 'DELIVERY' || x.caixa === 'SALÃO').filter(x => !doisCx || caixaNaFrente(x.caixa)).map(x => x.caixa);
+  // sem a contagem lida ainda, a forma do fechamento conta pelos caixas que ela mesma traz (antes: 0 no dia e N na lista)
+  if (!setores.length) setores = [...new Set((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && caixaNaFrente(x.caixa)).map(x => x.caixa))];
+  const pend = (H && !H.erro && H.trs ? caixaHellenItens().filter(x => x.u === u && x.dia === dia && x.pend) : [])
+    .map(x => ({ hora: x.hora, venda: x.venda, forma: x.forma, valor: x.valor, leitura: x.pend.leitura, efeito: x.pend.efeito, caixa: x.caixa, quem: x.quem, chave: x.pend.chave, idx: x.i, bloco: x.bloco, detalhe: x.pend.detalheFech || caixaRefTxt(caixaIdDaChave(x.pend.chave)), pendente: x.pend.pendente, u: x.u, dia: x.dia, lados: x.pend.lados, cands: x.pend.cands }));
+  if (Array.isArray(CAIXA_PABERTA)) {   // 02/12 22:17 [dono]: sobrou × faltou vêm do banco; a tela não forma par
+    const val = new Set((CAIXA_VALID || []).filter(v => v.unidade === u && String(v.dia).slice(0, 10) === dia).map(v => v.chave));
+    const db = CAIXA_PABERTA.filter(r => r.unidade === u && String(r.dia).slice(0, 10) === dia && !val.has(r.chave)
+      && ((CAIXA_CTX[u + '|' + dia + '|' + r.chave] || {}).situacao || 'aberta') === 'aberta')
+      .map((r, j) => ({ u, dia, chave: r.chave, tipo: r.tipo, valor: +r.valor, hora: String(r.hora || '').slice(0, 5), caixa: r.caixa,
+        forma: String(r.detalhe || '').split(' · terminal')[0], venda: r.tipo === 'venda_sem_maquininha' || /^dif:/.test(r.chave) ? ((CAIXA_VREF || {})[String(r.referencia)] || {}).ref_venda || '' : '',
+        det: r.detalhe, candidatas: r.candidatas || '', bloco: 'semcobr', idx: 'B' + k + j, pend: { chave: r.chave, bloco: 'semcobr' } }));
+    pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))), ...db);
+  } else {   // 02/12 22:4x [dono]: enquanto o banco não respondeu, nenhum par feito pela tela aparece
+    pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))));
+  }
+  const pendF = doisCx ? pend.filter(p => caixaNaFrente(p.caixa)) : pend;
+  const nDesc = caixaQDN('desc', u, dia), nCanc = caixaQDN('canc', u, dia), abertosF = caixaFiadoAbertos(u, dia).filter(f => !doisCx || caixaNaFrente(f.caixa || 'DELIVERY'));
+  // 03/12 (conferência no Chrome): forma do fechamento cujas vendas já estão como linha do quadro não aparece de novo (nada em dobro)
+  const idsPend = new Set(pendF.map(p => String(caixaIdDaChave(p.chave) || '')).filter(Boolean));
+  // 03/12 03:10 (Organizador, AV 27/11 R$ 6,60): venda já decidida na linha de Pix/cartão também explica a forma do fechamento
+  (CAIXA_VALID || []).forEach(v => { if (v.unidade === u && String(v.dia).slice(0, 10) === dia && !v.desfeita_em && /^(pix|pdv|dif|quase|taxa):/.test(String(v.chave || ''))) { const id = caixaIdDaChave(v.chave); if (id) idsPend.add(String(id)); } });
+  const fechDup = x => { const V = caixaFormaVendas(u, dia, x.forma, x.caixa); return !!(V && V.length && V.every(v => idsPend.has(String(v.id_sale)))); };
+  const fechN = sn => setores.reduce((a, cx) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && !fechDup(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
+  const fS = fechN('S'), fF = fechN('F');
+  const nCart = pendF.length + fS.length + fF.length, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0) + fS.concat(fF).reduce((a, x) => a + Math.abs(Number(x.saldo || 0)), 0);
+  return { setores, pendF, nDesc, nCanc, abertosF, fechDup, fechN, nCart, vCart, nFiado: abertosF.length, nTot: nCart + abertosF.length + nDesc + nCanc };
+}
 function caixaConfHtml(u, dia) {
   const H = CAIXA_HELLEN, R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const k = (u + dia).replace(/[^A-Z0-9]/g, '');
@@ -3481,24 +3529,11 @@ function caixaConfHtml(u, dia) {
       + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">retirada maior que o dinheiro do dia: conferir se foi lançada em dobro ou em outro dia</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">✓ → ${trEscH(cd.destino)}</div>` : df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
       + '</div>';
   }).join('');
-  // 2) venda a venda
-  const pend = (H && !H.erro && H.trs ? caixaHellenItens().filter(x => x.u === u && x.dia === dia && x.pend) : [])
-    .map(x => ({ hora: x.hora, venda: x.venda, forma: x.forma, valor: x.valor, leitura: x.pend.leitura, efeito: x.pend.efeito, caixa: x.caixa, quem: x.quem, chave: x.pend.chave, idx: x.i, bloco: x.bloco, detalhe: x.pend.detalheFech || caixaRefTxt(caixaIdDaChave(x.pend.chave)), pendente: x.pend.pendente, u: x.u, dia: x.dia, lados: x.pend.lados, cands: x.pend.cands }));
-  if (Array.isArray(CAIXA_PABERTA)) {   // 02/12 22:17 [dono]: sobrou × faltou vêm do banco; a tela não forma par
-    const val = new Set((CAIXA_VALID || []).filter(v => v.unidade === u && String(v.dia).slice(0, 10) === dia).map(v => v.chave));
-    const db = CAIXA_PABERTA.filter(r => r.unidade === u && String(r.dia).slice(0, 10) === dia && !val.has(r.chave)
-      && ((CAIXA_CTX[u + '|' + dia + '|' + r.chave] || {}).situacao || 'aberta') === 'aberta')
-      .map((r, j) => ({ u, dia, chave: r.chave, tipo: r.tipo, valor: +r.valor, hora: String(r.hora || '').slice(0, 5), caixa: r.caixa,
-        forma: String(r.detalhe || '').split(' · terminal')[0], venda: r.tipo === 'venda_sem_maquininha' || /^dif:/.test(r.chave) ? ((CAIXA_VREF || {})[String(r.referencia)] || {}).ref_venda || '' : '',
-        det: r.detalhe, candidatas: r.candidatas || '', bloco: 'semcobr', idx: 'B' + k + j, pend: { chave: r.chave, bloco: 'semcobr' } }));
-    pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))), ...db);
-  } else {   // 02/12 22:4x [dono]: enquanto o banco não respondeu, nenhum par feito pela tela aparece
-    pend.splice(0, pend.length, ...pend.filter(p => p.bloco !== 'semcobr' && !/^(rede|pdv|dif|quase|taxa):/.test(String(p.chave || ''))));
-  }
-  const nDesc = caixaQDN('desc', u, dia), nCanc = caixaQDN('canc', u, dia), abertosF = caixaFiadoAbertos(u, dia).filter(f => !doisCx || caixaNaFrente(f.caixa || 'DELIVERY'));
+  // 2) venda a venda — r13 (A, Organizador 03/12: lista "1 a decidir" × dia "✓ pronto", AV 27/11): a conta vem de caixaDiaContagem,
+  // a MESMA que a lista de caixas usa (caso c66: contador da lista = soma dos quadros do dia)
+  const CT = caixaDiaContagem(u, dia), { pendF, nDesc, nCanc, abertosF, fechDup, fechN } = CT;
   const eu = String((rmbSessao() || {}).email || '').toLowerCase();
   const podeConf = (typeof souODono === 'function' && souODono()) || (CAIXA_RESP || []).some(r => r.unidade === u && String(r.email).toLowerCase() === eu);
-  const pendF = doisCx ? pend.filter(p => caixaNaFrente(p.caixa)) : pend;
   const ok = !pendF.length && !nDesc && !nCanc && !abertosF.length && envGrav;
   // 26/11 (dono: SB "1 a fazer" com "nenhuma pendente"): diz QUAL é a coisa a fazer
   const faltaEnv = setores.filter(cd => cd.contado == null).map(cd => 'contar o envelope do ' + (cd.caixa === 'SALÃO' ? 'Salão' : 'Delivery'));
@@ -3507,16 +3542,9 @@ function caixaConfHtml(u, dia) {
   const faltaCont = faltaEnv.filter(t => /^contar/.test(t));
   // 02/12/2026 [dono] (16:06): depois do dinheiro, os quadros onde se decide, nesta ordem — 1 Cartão (a maior e a menor), 2 Fiado,
   // 3 Descontos, 4 Cancelamentos, 5 Resolvidas (fechado: tudo que bateu, com o detalhe da venda, e a conta do fechamento do Saipos)
-  const cxs = setores.map(cd => cd.caixa);
-  // 03/12 (conferência no Chrome): forma do fechamento cujas vendas já estão como linha do quadro não aparece de novo (nada em dobro)
-  const idsPend = new Set(pendF.map(p => String(caixaIdDaChave(p.chave) || '')).filter(Boolean));
-  // 03/12 03:10 (Organizador, AV 27/11 R$ 6,60): venda já decidida na linha de Pix/cartão também explica a forma do fechamento —
-  // sem isto a linha "Pix CNPJ − R$ 6,60" voltava como "falta explicar" logo depois da decisão
-  (CAIXA_VALID || []).forEach(v => { if (v.unidade === u && String(v.dia).slice(0, 10) === dia && !v.desfeita_em && /^(pix|pdv|dif|quase|taxa):/.test(String(v.chave || ''))) { const id = caixaIdDaChave(v.chave); if (id) idsPend.add(String(id)); } });
-  const fechDup = x => { const V = caixaFormaVendas(u, dia, x.forma, x.caixa); return !!(V && V.length && V.every(v => idsPend.has(String(v.id_sale)))); };
+  const cxs = CT.setores;   // os mesmos caixas da conta (r13 A)
   const fechS = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'S', fechDup)).join(''), fechF = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'F', fechDup)).join('');
-  const fechN = sn => setores.reduce((a, cd) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && !fechDup(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
-  const nCart = pendF.length + fechN('S').length + fechN('F').length, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0) + fechN('S').concat(fechN('F')).reduce((a, x) => a + Math.abs(Number(x.saldo || 0)), 0);
+  const { nCart, vCart } = CT;
   // rodada 4 (dono 23:48): o quadro vale para cartão e Pix; só duas listas, Sobrou e Faltou (as formas do fechamento entram nelas)
   const q1 = caixaQuadro('1 · Pendências de pagamento (cartão e Pix)', nCart ? `${nCart} a decidir${vCart ? ' · ' + R(vCart) : ''}` : 'nada a decidir', nCart,
     (nCart ? (() => { const S = pendF.filter(p => p.tipo === 'maquininha_sem_venda'), F = pendF.filter(p => p.tipo !== 'maquininha_sem_venda');
