@@ -3605,7 +3605,8 @@ function caixaDiaContagem(u, dia) {
   const fechN = sn => setores.reduce((a, cx) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cx && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && !fechDup(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
   const fS = fechN('S'), fF = fechN('F');
   const nCart = pendF.length + fS.length + fF.length, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0) + fS.concat(fF).reduce((a, x) => a + Math.abs(Number(x.saldo || 0)), 0);
-  return { setores, pendF, nDesc, nCanc, abertosF, fechDup, fechN, nCart, vCart, nFiado: abertosF.length, nTot: nCart + abertosF.length + nDesc + nCanc };
+  const nCob = caixaCobAbertos(u, dia).filter(c => !doisCx || caixaNaFrente(c.caixa || 'DELIVERY')).length;   // r20: cancelado e cobrado, a perguntar ao delivery
+  return { setores, pendF, nDesc, nCanc, nCob, abertosF, fechDup, fechN, nCart, vCart, nFiado: abertosF.length, nTot: nCart + abertosF.length + nDesc + nCanc + nCob };
 }
 function caixaConfHtml(u, dia) {
   const H = CAIXA_HELLEN, R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
@@ -3668,7 +3669,7 @@ function caixaConfHtml(u, dia) {
   }).join('');
   // 2) venda a venda — r13 (A, Organizador 03/12: lista "1 a decidir" × dia "✓ pronto", AV 27/11): a conta vem de caixaDiaContagem,
   // a MESMA que a lista de caixas usa (caso c66: contador da lista = soma dos quadros do dia)
-  const CT = caixaDiaContagem(u, dia), { pendF, nDesc, nCanc, abertosF, fechDup, fechN } = CT;
+  const CT = caixaDiaContagem(u, dia), { pendF, nDesc, nCanc, nCob, abertosF, fechDup, fechN } = CT;
   const eu = String((rmbSessao() || {}).email || '').toLowerCase();
   const podeConf = (typeof souODono === 'function' && souODono()) || (CAIXA_RESP || []).some(r => r.unidade === u && String(r.email).toLowerCase() === eu);
   const ok = !pendF.length && !nDesc && !nCanc && !abertosF.length && envGrav;
@@ -3690,12 +3691,12 @@ function caixaConfHtml(u, dia) {
       return tit('Sobrou', S, fS, fechS, 'entrou dinheiro sem venda ou a mais') + tit('Faltou', F, fF, fechF, 'venda registrada e o dinheiro não apareceu'); })() : '')
     || '<div style="color:var(--tx-4);">nada a decidir</div>', k + 'q1');
   const q2 = caixaFiadoQuadroHtml(u, dia, null);
-  const q34 = caixaQDHtml('desc', u, dia) + caixaQDHtml('canc', u, dia);
+  const q34 = caixaQDHtml('desc', u, dia) + caixaQDHtml('canc', u, dia) + caixaCobQuadroHtml(u, dia);   // r20: cancelado e cobrado na entrega
   // 02/12 (Organizador: "Faltam N decisões: X cartão · Y fiado · Z desconto · W cancelamento", cada item leva ao quadro)
-  const nFiado = abertosF.length, nTot = nCart + nFiado + nDesc + nCanc;
+  const nFiado = abertosF.length, nTot = nCart + nFiado + nDesc + nCanc + nCob;
   const ir = (n, rot, id) => n ? `<a href="javascript:void(0)" onclick="caixaIrQuadro('cxq_${id}')" style="color:var(--farol-perto);">${n} ${rot}</a>` : '';
   const resumo = `<div style="margin:6px 0 10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;">`
-    + (nTot ? `<b style="color:var(--farol-perto);">Faltam ${nTot} ${nTot === 1 ? 'decisão' : 'decisões'} da Hellen:</b> ` + [ir(nCart, 'cartão', k + 'q1'), ir(nFiado, 'fiado', k + 'fiado'), ir(nDesc, nDesc === 1 ? 'desconto' : 'descontos', k + 'desc'), ir(nCanc, nCanc === 1 ? 'cancelamento' : 'cancelamentos', k + 'canc')].filter(Boolean).join(' · ')
+    + (nTot ? `<b style="color:var(--farol-perto);">Faltam ${nTot} ${nTot === 1 ? 'decisão' : 'decisões'} da Hellen:</b> ` + [ir(nCart, 'cartão', k + 'q1'), ir(nFiado, 'fiado', k + 'fiado'), ir(nDesc, nDesc === 1 ? 'desconto' : 'descontos', k + 'desc'), ir(nCanc, nCanc === 1 ? 'cancelamento' : 'cancelamentos', k + 'canc'), ir(nCob, 'cancelado e cobrado (perguntar ao delivery)', k + 'cob')].filter(Boolean).join(' · ')
       : faltaCont.length ? '' : '<b style="color:var(--farol-ok);">✓ Dia pronto para fechar</b>')
     + (faltaCont.length ? `${nTot ? '<br>' : ''}<b style="color:var(--farol-perto);">Falta ${faltaCont.join(' e ')}</b>` : '')
     + (CAIXA_TFP || []).filter(t => t.unidade === u && String(t.dia).slice(0, 10) === dia && caixaTfpNaoFeito(t))
@@ -3703,7 +3704,7 @@ function caixaConfHtml(u, dia) {
   const res = CAIXA_BATEU[u + '|' + dia], resF = res && CAIXA_VER_CX && doisCx && res.porCx ? res.porCx(CAIXA_VER_CX) : res;
   const fechRes = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'resolvidas') + caixaValeEsperaHtml(u, dia, cx)).join('')
     + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas')
-    + caixaQuebrasResolvidasHtml(u, dia);
+    + caixaQuebrasResolvidasHtml(u, dia) + caixaCobQuadroHtml(u, dia, 'resolvidas');
   const q5 = `<details class="cx-quadro"><summary><b style="color:var(--farol-ok);">5 · Resolvidas</b>${resF && resF.n ? ` <span style="color:var(--tx-3);">· ${resF.n} · ${R(resF.v)}</span>` : ''}</summary><div class="cx-quadro-corpo">
     ${resF && resF.n ? '<div class="cx-sub">Cartão que bateu <span>maquininha e banco iguais ao Saipos</span></div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">sem vendas de cartão lidas para este dia</div>'}
     ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}${caixaFormaTrocadaHtml(u, dia)}${caixaCasadoRegraHtml(u, dia)}</div></details>`;
@@ -3724,8 +3725,51 @@ function caixaFormaTrocadaHtml(u, dia) {
 // r17 (dono 03/12 17:33, AV 02/12: "esse 72,75 sem venda está estranho"): o que o banco resolveu sozinho por regra fora do par venda × passada
 // — pedido CANCELADO e cobrado na entrega (o dinheiro entrou; a venda segue cancelada) e pedido da logística do iFood cobrado pelo iFood (vem no
 // repasse). Uma linha em Resolvidas, sem decisão (caso c94)
+// r20 (dono 03/12 18:08: "a pergunta pra Hellen tem que ir pra tela de Fechamento, já faz isso"; livro
+// caixa-cancelado-e-cobrado-hellen-pergunta-delivery): o "cancelado e cobrado na entrega" (regra 4h — o iFood cancelou e o motoboy cobrou
+// mesmo assim) NÃO fica mudo em Resolvidas: vira pergunta da Hellen no Fechamento, com Decidir, até a resposta. Duas respostas:
+// "entregue, fica com a empresa" e "devolver ao cliente" (caixa_pendencia_decidir SEM_EFEITO, chave 'cancob:NSU …'). Ex.: AV 02/12 pedido
+// 1866 / iFood 7422, R$ 72,75, Robson Leal: o iFood cancelou às 21:38 e o motoboy cobrou às 21:41. O WhatsApp foi cancelado: a tela é o
+// único lugar da pergunta (caso c99).
+const caixaCobChave = c => 'cancob:' + String(c.chave || '').replace(/^rede:/, '');
+const caixaCobDec = c => (CAIXA_VALID || []).filter(v => v.unidade === c.unidade && String(v.dia).slice(0, 10) === String(c.dia).slice(0, 10) && v.chave === caixaCobChave(c) && !v.desfeita_em).slice(-1)[0];
+const caixaCobDoDia = (u, dia) => (CAIXA_CASREGRA || []).filter(c => c.regra === 'CANCELADO_COBRADO' && c.unidade === u && String(c.dia).slice(0, 10) === dia);
+const caixaCobAbertos = (u, dia) => caixaCobDoDia(u, dia).filter(c => !caixaCobDec(c));
+function caixaCobHoras(c) {
+  const t = String(c.texto || ''), a = /iFood às (\d\d:\d\d)/.exec(t), b = /às (\d\d:\d\d), maquininha/.exec(t);
+  return { canc: a ? a[1] : '?', cobr: b ? b[1] : String(c.hora || '').slice(0, 5) };
+}
+function caixaCobQuadroHtml(u, dia, modo) {
+  const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), k = (u + dia).replace(/[^A-Z0-9]/g, '');
+  const T = caixaCobDoDia(u, dia).filter(c => caixaNaFrente(c.caixa || 'DELIVERY')), A = T.filter(c => !caixaCobDec(c)), F = T.filter(c => caixaCobDec(c));
+  const lin = c => { const H = caixaCobHoras(c), d = caixaCobDec(c), G = caixaGradeVenda(c.id_sale), ch = caixaCobChave(c);
+    const perg = `confirmar com a equipe do delivery: o iFood cancelou às ${H.canc} e o motoboy cobrou às ${H.cobr} — entregou? o cliente quis pagar?`;
+    const bt = (rot, op) => `<button class="preset-btn" style="padding:3px 10px;margin:1px 0;" onclick="caixaCobDecidir('${trEscH(u)}', '${dia}', '${trEscH(ch)}', '${op}', this)">${rot}</button>`;
+    const quem = d ? String(d.quem || '').split('@')[0] : '', qd = d && d.validado_em ? new Date(d.validado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
+    const decTx = d ? `<b style="color:var(--farol-ok);">✓ ${trEscH(/devolver/i.test(String(d.descricao || '')) ? 'devolver ao cliente' : 'entregue, fica com a empresa')}</b>${caixaGradeSub((quem ? 'por ' + trEscH(quem) : '') + (qd ? ' em ' + qd : ''))}` : '';
+    return caixaGradeLinha({ id: c.id_sale, dlv: true, hora: trEscH(H.cobr), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
+      reg: `<b>${R(c.valor)}</b>${caixaGradeSub('venda cancelada no iFood às ' + H.canc)}`, pas: `<b>${R(c.valor)}</b>${caixaGradeSub('cobrado às ' + H.cobr)}`, dif: caixaGradeDif(c.valor, true),
+      oque: `<b>cancelado e cobrado na entrega</b>${caixaGradeSub(trEscH(perg))}`, onde: trEscH(String(c.texto || '').replace(/^.*?maquininha/, 'maquininha')),
+      acao: d ? decTx + caixaGradeBtDecidir('Mudar') : caixaGradeBtDecidir('Decidir') },
+      caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">${trEscH(perg)}</span> ${bt('entregue, fica com a empresa', 'E')} ${bt('devolver ao cliente', 'D')}</div>`)); };
+  if (modo === 'resolvidas') return F.length ? `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">Cancelado e cobrado na entrega (${F.length})</div>` + caixaGrade(F.map(lin).join('')) : '';
+  if (!A.length) return '';
+  return caixaQuadro('Cancelado e cobrado na entrega · perguntar ao delivery', `${A.length} a decidir · ${R(A.reduce((a, c) => a + Number(c.valor || 0), 0))}`, A.length, caixaGrade(A.map(lin).join('')), k + 'cob');
+}
+async function caixaCobDecidir(u, dia, chave, op, bt) {
+  const c = caixaCobDoDia(u, dia).find(x => caixaCobChave(x) === chave); if (!c) return;
+  const H = caixaCobHoras(c), dev = op === 'D';
+  bt.disabled = true; const t0 = bt.textContent; bt.textContent = 'gravando…';
+  const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: u, p_dia: dia, p_chave: chave, p_bloco: 'cancelado_cobrado', p_valor: Number(c.valor) || 0,
+    p_explicacao: (dev ? 'devolver ao cliente' : 'entregue, fica com a empresa') + ' (o iFood cancelou às ' + H.canc + ', o motoboy cobrou às ' + H.cobr + ')',
+    p_decisao: 'SEM_EFEITO', p_caixa: c.caixa || 'DELIVERY', p_responsavel: null,
+    p_descricao: 'cancelado e cobrado na entrega: ' + (dev ? 'devolver ao cliente R$ ' + fmt(Number(c.valor)) : 'entregue, fica com a empresa') });
+  if (!r.ok) { bt.disabled = false; bt.textContent = t0; return avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => caixaCobDecidir(u, dia, chave, op, bt)); }
+  avisoAcao('ok', `✓ ${dev ? 'Devolver ao cliente' : 'Entregue, fica com a empresa'} — gravado às ${avisoHora()}.`);
+  await caixaRecarregarValidadas();
+}
 function caixaCasadoRegraHtml(u, dia) {
-  const L = (CAIXA_CASREGRA || []).filter(c => c.unidade === u && String(c.dia).slice(0, 10) === dia);
+  const L = (CAIXA_CASREGRA || []).filter(c => c.unidade === u && String(c.dia).slice(0, 10) === dia && c.regra !== 'CANCELADO_COBRADO');   // r20: o 4h é pergunta à Hellen (caixaCobQuadroHtml)
   if (!L.length) return '';
   const tit = { CANCELADO_COBRADO: 'cancelado e cobrado na entrega', PAGO_PELO_IFOOD: 'cobrado pelo iFood' };
   return '<div class="cx-sub" style="margin-top:8px;">Resolvido pelo banco <span>sem decisão: o dinheiro está explicado</span></div>'
