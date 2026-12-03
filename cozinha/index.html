@@ -31,6 +31,7 @@
   .cz .erro .hr{font-size:1.3em;font-weight:700}
   .cz .erro .tt{font-weight:700}
   .cz .erro .lj{color:#555;font-size:.92em}
+  .cz .erro .ds{font-style:italic;margin:2px 0}
   .cz .tag{display:inline-block;background:#f1f1f1;border-radius:6px;padding:1px 7px;margin:2px 4px 0 0;font-size:.85em}
   .cz .tag.din{background:#fde2df;color:#8a1f12}
   .cz .vazio{padding:14px;border:1px dashed #bbb;border-radius:8px;color:#555;background:#fff}
@@ -110,7 +111,7 @@ function desenhar(j) {
   const sem = LOJAS.filter(([k]) => !cob[k]).map(([, n]) => n);
   const av = document.getElementById('aviso');
   av.hidden = !sem.length;
-  av.textContent = sem.length ? 'Sem leitura de reclamações do iFood ainda: ' + sem.join(' e ') + '. Por enquanto só a Água Verde aparece aqui; para essas lojas use a TV da cozinha.' : '';
+  av.textContent = sem.length ? 'Ainda sem leitura de reclamações do iFood: ' + sem.join(' e ') + '. O leitor passa a pegar essas lojas a partir do próximo pedido; até lá, use a TV da cozinha.' : '';
 
   document.getElementById('nums').innerHTML = LOJAS.map(([k, n]) => {
     const q = erros.filter((e) => e.loja === k).length;
@@ -120,7 +121,8 @@ function desenhar(j) {
 
   document.getElementById('lista').innerHTML = erros.length ? erros.map((e) =>
     '<div class="erro"><div class="hr">' + esc(e.hora) + '</div><div>'
-    + '<div class="tt">Reclamação depois da entrega · pedido ' + esc(e.pedido) + '</div>'
+    + '<div class="tt">' + esc(e.tipo || 'Reclamação depois da entrega') + ' · pedido ' + esc(e.pedido) + '</div>'
+    + (e.motivo ? '<div class="ds">“' + esc(e.motivo) + '”</div>' : '')
     + '<div class="lj">' + esc(NOME[e.loja] || e.loja) + ' · ' + esc(e.marca) + ' · entregue às ' + esc(e.entregue) + '</div>'
     + (e.reembolso ? '<span class="tag din">' + esc(e.reembolso) + '</span>' : '')
     + '</div></div>').join('')
@@ -144,8 +146,12 @@ function desenhar(j) {
     + '</div></div>').join('')
     : '<div class="vazio">Nenhuma avaliação de 1 ou 2 estrelas neste dia.</div>';
 
-  document.getElementById('fonte').textContent = 'Fonte: leitor de pedidos do iFood do portal novo (última leitura da Água Verde ' + (cob['AGUA VERDE'] ? hm(cob['AGUA VERDE']) : '—') + ')'
-    + ' · avaliações do iFood lidas em ' + (j.avaliacoes_lidas_em ? hm(j.avaliacoes_lidas_em) : '—') + '. O tipo do erro (faltou bebida, veio errado…) ainda não chega: em breve.';
+  const desde = j.leitura_desde_loja || {};
+  document.getElementById('fonte').textContent = 'Fonte: leitor de pedidos do iFood do portal novo. Última leitura: '
+    + LOJAS.map(([k, n]) => n + ' ' + (cob[k] ? hm(cob[k]) : '—')).join(' · ')
+    + '. Contando desde: ' + LOJAS.map(([k, n]) => n + ' ' + (desde[k] ? ddmm(desde[k]) : '—')).join(' · ')
+    + '. Avaliações do iFood lidas em ' + (j.avaliacoes_lidas_em ? hm(j.avaliacoes_lidas_em) : '—')
+    + '. O tipo do erro aparece nas reclamações abertas a partir de 03/12 à tarde.';
 }
 
 document.getElementById('barra').addEventListener('click', (ev) => {
