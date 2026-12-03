@@ -1,6 +1,6 @@
 {
   "_leia": "Central das TVs. Cada caixinha abre tv/tela.html?tv=CODIGO e lê este arquivo a cada 2 minutos. Mudou aqui = muda na TV sozinha.",
-  "_como_usar": "Cada TV tem 'fonte' (o que passa: uma das 'fontes') e 'som' (música da central por trás). Para passar uma fonte em TODAS ao mesmo tempo, ponha o nome dela em todas.fonte (e em todas.exceto as TVs que ficam de fora); todas.fonte = null volta cada TV para a sua. Somar 1 em 'recarregar' recarrega todas as caixinhas.",
+  "_como_usar": "Cada TV tem 'fonte' (o que passa: uma das 'fontes') e 'som' (música da central por trás). Para passar uma fonte em TODAS ao mesmo tempo, ponha o nome dela em todas.fonte (e em todas.exceto as TVs que ficam de fora); todas.fonte = null volta cada TV para a sua. Somar 1 em 'recarregar' recarrega todas as caixinhas. Música: 'som' da TV = false, true (som_central) ou o nome de um item de 'sons' (ex.: 'salao' = o mesmo som do salão). 'volume_musica' e 'volume_videos' vão de 0 a 100 (vídeos 0 = mudos).",
   "segundos_por_tela": 15,
   "recado_do_dia": "Capricho em cada lanche: o cliente come com os olhos primeiro.",
   "recarregar": 1,
@@ -38,9 +38,11 @@
         "como-pedir",
         "marca"
       ],
-      "som": true,
+      "som": "salao",
       "fonte": "videos-autoatendimento",
-      "placar": "AGUA VERDE"
+      "placar": "AGUA VERDE",
+      "volume_musica": 60,
+      "volume_videos": 0
     },
     {
       "codigo": "sb",
@@ -89,5 +91,9 @@
       "fonte": "telas"
     }
   ],
-  "_placar": "TV com 'placar' (nome da loja como no login, ex.: AGUA VERDE) mostra PREPARANDO / PRONTO na direita. A equipe marca em tvs/placar.html."
+  "_placar": "TV com 'placar' (nome da loja como no login, ex.: AGUA VERDE) mostra PREPARANDO / PRONTO na direita. A equipe marca em tvs/placar.html.",
+  "sons": {
+    "central": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true",
+    "salao": "http://192.168.100.210:8889/salao/"
+  }
 }

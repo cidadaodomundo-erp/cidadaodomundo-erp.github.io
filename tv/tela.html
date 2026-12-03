@@ -79,7 +79,7 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt
 // Em programacao.json: "fontes" (o que pode passar), cada TV tem "fonte", e "todas" manda uma fonte para todas as TVs
 // (menos as de "exceto"). Tipos de fonte: "telas" (avisos), "videos" (lista de mp4, guardada na caixinha) e
 // "pagina" (um endereço inteiro, ex.: a transmissão do Escritório 1 com jogo/Premiere). "som" liga a música da central.
-let fonteAtual = null, versao = null, somFrame = null;
+let fonteAtual = null, versao = null;
 // A programação mora no banco do ERP (tabela tv_central, mexida pelo painel da Central das TVs).
 // Se o banco não responder, vale o arquivo programacao.json.
 const ERP = 'https://rtmgzsikwglsvpopbfbw.supabase.co', ERP_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
@@ -115,16 +115,57 @@ async function carregar(){
     if (chave !== fonteAtual) { fonteAtual = chave; ligarFonte(fonte); }
     else if (fonte.tipo === 'telas' && mudouFila) { i = 0; mostrar(); }
     placarLoja = (tv && tv.placar) || null; lerPlacar();
-    som(!!(tv && tv.som && novo.som_central && fonte.tipo !== 'pagina'), novo.som_central);
+    som(fonte.tipo !== 'pagina' ? somEndereco(tv, novo) : null, tv);
+    volumeVideos(tv);
   } catch(e) { document.getElementById('aviso').textContent = 'sem internet, mostrando a última programação'; if (!prog) { prog = {}; fila = ['marca']; fonteAtual = 'telas'; ligarFonte({tipo:'telas'}); } }
 }
 
-function som(ligar, url){
-  if (ligar && !somFrame) {
-    somFrame = document.createElement('iframe'); somFrame.allow = 'autoplay';
-    somFrame.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;border:0;pointer-events:none';
-    somFrame.src = url; document.body.appendChild(somFrame);
-  } else if (!ligar && somFrame) { somFrame.remove(); somFrame = null; }
+// 02/12/2026 (Fábio): música ambiente na TV do autoatendimento = o mesmo som do salão (PC SALAO-MIDIAS).
+// O som chega por WebRTC (WHEP do mediamtx) num <audio> próprio, que não é tocado pela troca de vídeos e telas,
+// então a música não para. Na programação: cada TV tem "som" = false | true (usa som_central) | nome em "sons";
+// "volume_musica" (0 a 100) e "volume_videos" (0 = vídeos mudos, como sempre foram). Se cair, reconecta sozinho.
+let somAtual = null, somPc = null, somFalhas = 0, somDesde = 0;
+const somAudio = new Audio(); somAudio.autoplay = true;
+function somEndereco(tv, p){
+  if (!tv || !tv.som || !p) return null;
+  if (typeof tv.som === 'string') return (p.sons && p.sons[tv.som]) || null;
+  return p.som_central || null;
+}
+function pct(v, padrao){ const n = Number(v); return (v === undefined || v === null || isNaN(n)) ? padrao : Math.max(0, Math.min(100, n)) / 100; }
+function som(url, tv){
+  somAudio.volume = pct(tv && tv.volume_musica, 0.6);
+  if (url === somAtual) return;
+  somAtual = url; somFalhas = 0; somConectar();
+}
+function somParar(){ if (somPc) { const pc = somPc; somPc = null; try { pc.close(); } catch(e) {} } somAudio.srcObject = null; }
+function whepDe(url){ const u = new URL(url); u.search = ''; u.hash = ''; if (!u.pathname.endsWith('/')) u.pathname += '/'; return u.origin + u.pathname + 'whep'; }
+async function somConectar(){
+  somParar();
+  if (!somAtual) return;
+  const alvo = somAtual, pc = new RTCPeerConnection(); somPc = pc; somDesde = Date.now();
+  try {
+    pc.addTransceiver('audio', {direction:'recvonly'});
+    pc.ontrack = e => { if (pc !== somPc) return; somAudio.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]); somAudio.play().catch(() => {}); };
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 2000);
+      pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+    const r = await fetch(whepDe(alvo), {method:'POST', headers:{'Content-Type':'application/sdp'}, body: pc.localDescription.sdp});
+    if (!r.ok) throw new Error('whep ' + r.status);
+    if (pc !== somPc) return;
+    await pc.setRemoteDescription({type:'answer', sdp: await r.text()});
+  } catch(e) { if (pc === somPc) { somFalhas++; somParar(); } }
+}
+// vigia do som: a cada 10 s confere se está tocando; se caiu (PC do salão reiniciou, rede piscou), reconecta.
+setInterval(() => {
+  if (!somAtual) return;
+  const st = somPc ? somPc.connectionState : 'closed';
+  const parado = !somPc || st === 'failed' || st === 'closed' || st === 'disconnected' || (st !== 'connected' && Date.now() - somDesde > 20000);
+  if (parado) { if (Date.now() - somDesde > Math.min(60000, 10000 * (1 + somFalhas))) somConectar(); }
+  else if (somAudio.paused && somAudio.srcObject) somAudio.play().catch(() => {});
+}, 10000);
+function volumeVideos(tv){
+  const v = pct(tv && tv.volume_videos, 0);
+  vid.muted = v === 0; vid.volume = v || 0;
 }
 
 // ---- vídeos: toca em repetição e guarda cada arquivo na caixinha para não travar ----
