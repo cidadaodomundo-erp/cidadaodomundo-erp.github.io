@@ -22,7 +22,10 @@ begin
   with ped as (
     select a.id_loja, a.id_curto, a.total_pago_cliente, a.cancelamento_tipo, a.reembolso_categorias, a.reembolso_valor,
            (select min((x->>'em')::timestamptz) from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'HANDSHAKE_DISPUTE') disp,
-           (select min((x->>'em')::timestamptz) from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'CONCLUDED') conc
+           coalesce((select min((x->>'em')::timestamptz) from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'CONCLUDED'),
+                    a.ev_concluido_em, a.concluido_em) conc,
+           (select x->'meta' from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'HANDSHAKE_DISPUTE' and x ? 'meta'
+             order by x->>'em' limit 1) meta
       from ifood_pedidos_api a
      where a.criado_em >= v_ini - interval '2 days' and a.criado_em < v_fim
        and a.ev_eventos::text like '%HANDSHAKE_DISPUTE%'),
@@ -33,7 +36,8 @@ begin
     select ((p.disp at time zone 'America/Sao_Paulo') - interval '6 hours')::date d, l.unidade, count(*) n
       from (select a.id_loja,
                    (select min((x->>'em')::timestamptz) from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'HANDSHAKE_DISPUTE') disp,
-                   (select min((x->>'em')::timestamptz) from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'CONCLUDED') conc
+                   coalesce((select min((x->>'em')::timestamptz) from jsonb_array_elements(a.ev_eventos) x where x->>'code' = 'CONCLUDED'),
+                            a.ev_concluido_em, a.concluido_em) conc
               from ifood_pedidos_api a
              where a.criado_em >= v_ini - interval '9 days' and a.criado_em < v_fim
                and a.ev_eventos::text like '%HANDSHAKE_DISPUTE%') p
@@ -55,6 +59,16 @@ begin
         'loja', e.unidade, 'marca', e.nome_loja, 'pedido', e.id_curto,
         'hora', to_char(e.disp at time zone 'America/Sao_Paulo', 'HH24:MI'), 'ts', e.disp,
         'entregue', to_char(e.conc at time zone 'America/Sao_Paulo', 'HH24:MI'),
+        'motivo', nullif(btrim(coalesce(e.meta->>'message', '')), ''),
+        'acao', e.meta->>'action',
+        'tipo', case
+          when e.meta is null then null
+          when lower(coalesce(e.meta->>'message','') || ' ' || coalesce(e.meta::text,'')) ~ '(bebida|refri|coca|guaran|suco|cerveja|[aá]gua\M|lata)' and lower(coalesce(e.meta->>'message','')) ~ '(falt|n[aã]o (veio|recebi|chegou)|esquec)' then 'Faltou bebida'
+          when lower(coalesce(e.meta->>'message','')) ~ '(falt|n[aã]o (veio|recebi|chegou|entreg)|incomplet|esquec)' then 'Faltou item'
+          when lower(coalesce(e.meta->>'message','')) ~ '(errad|trocad|diferente)' then 'Veio errado ou trocado'
+          when lower(coalesce(e.meta->>'message','')) ~ '(fri[oa]|gelad|cru|queimad|qualidade|estragad|ruim|cabelo|p[eê]lo|sabor)' then 'Qualidade da comida'
+          when lower(coalesce(e.meta->>'message','')) ~ '(derram|vazou|amass|embalag|violad|lacre)' then 'Embalagem ou sacola'
+          else 'Outro motivo' end,
         'reembolso', case when e.cancelamento_tipo = 'TOTAL' then 'devolveu tudo'
                           when e.reembolso_valor > 0 then 'devolveu R$ ' || replace(to_char(e.reembolso_valor, 'FM999990.00'), '.', ',')
                           else null end)
@@ -67,6 +81,14 @@ begin
     'leitura_desde', (select min(z.d) from (select ((a.criado_em at time zone 'America/Sao_Paulo') - interval '6 hours')::date d
                           from ifood_pedidos_api a where a.ev_eventos is not null and a.criado_em > now() - interval '60 days'
                          group by 1 having count(*) >= 200) z),
+    'leitura_desde_loja', (select jsonb_object_agg(z.unidade, z.d) from (
+        select y.unidade, min(y.d) d from (
+        select l.unidade, ((a.criado_em at time zone 'America/Sao_Paulo') - interval '6 hours')::date d
+          from ifood_pedidos_api a join dim_lojas l using (id_loja)
+         where a.ev_eventos is not null and a.criado_em > now() - interval '60 days' and l.unidade in ('AGUA VERDE','SÃO BRAZ','AHU')
+           and (l.unidade <> 'AGUA VERDE' or a.criado_em >= '2026-11-30 06:00-03')
+         group by l.unidade, ((a.criado_em at time zone 'America/Sao_Paulo') - interval '6 hours')::date having count(*) >= 5) y
+         group by 1) z),
     'cobertura', coalesce((select jsonb_object_agg(c.unidade, c.ultimo) from cobertura c), '{}'::jsonb))
   );
 end $$;
