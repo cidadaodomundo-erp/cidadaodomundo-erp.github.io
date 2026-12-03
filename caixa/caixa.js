@@ -1455,7 +1455,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:4px;">
       <div style="font-size:15px; font-weight:700;">${unidade} — ${dia.split('-').reverse().join('/')}</div>
       ${filtroCx}
-      ${podeExplicar ? `<button onclick="caixaAtualizarDia(this)" title="use se alguém corrigiu algo no Saipos e você não quer esperar o robô" style="font:inherit; font-size:12px; padding:3px 10px; cursor:pointer; margin-left:auto;">↻ Reler o Saipos agora</button>` : ''}
+      ${''/* rodada 10 (dono 03/12 01:51): sem botão de reler; o robô confere o Saipos sozinho */}
     </div>
     <div style="font-size:12px; color:var(--tx-3);">Mesma leitura do fechamento do Saipos, preenchida sozinha: <b style="color:var(--tx-creme);">registrado</b> é o que o turno lançou; <b style="color:var(--tx-creme);">passou de verdade</b> é a maquininha, o banco e a contagem. Primeiro o <span style="color:var(--farol-perto);">1º</span> (o robô corrige no Saipos; a tela atualiza), depois o <span style="color:var(--farol-fora);">2º</span>. ${bateram} pagamento(s) bateram sozinhos${viradaSaipos || viradaRede ? ` · na virada do dia: ${viradaSaipos ? reaisCc(viradaSaipos) + ' do Saipos veio da véspera' : ''}${viradaSaipos && viradaRede ? ', ' : ''}${viradaRede ? reaisCc(viradaRede) + ' da maquininha caiu na madrugada seguinte' : ''}` : ''}.</div>
     ${dia > CAIXA_DINHEIRO_ATE ? cofreLinhaDia(unidade, dia) : ''}
@@ -2891,19 +2891,21 @@ let CAIXA_BATEU = {}, CAIXA_ABERTO = {}, CAIXA_ATUAL = [], CAIXA_ROBO = [], CAIX
 // o botão (hoje "↻ Reler o Saipos agora") diz o estado — relendo o Saipos → enviado ao robô → ✓ atualizado (lançado no Saipos) ou o erro.
 // Lê caixa_atualizacao_pedido (o pedido de reler) e fin_robo_em_caixa (o que o robô lança depois). Sempre pode clicar de novo.
 function caixaAtualBotao(u, dia) {
-  const hh = ts => ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  // rodada 10 (dono 03/12 01:51): sem botão; só a situação escrita, com DATA e hora
+  const hh = ts => { if (!ts) return ''; const d = new Date(ts); return 'em ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
   const nome = e => { const n = String(e || '').split('@')[0].split(/[._]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : ''; };
   const P = (CAIXA_ATUAL || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia).slice(-1)[0];
   let R = !P ? [] : (CAIXA_ROBO || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && !x.cancelado && x.pedido_em && x.pedido_em >= P.pedido_em);
-  const bt = (cls, tx) => `<button class="preset-btn${cls}" style="font-weight:600;" title="use se alguém corrigiu algo no Saipos e você não quer esperar o robô" onclick="caixaAtualizarDia(this, '${u.replace(/'/g, "\\'")}', '${dia}')">${tx}</button>`;
+  const bt = () => '';   // rodada 10: o botão "Reler o Saipos agora" saiu (o robô relê sozinho: gatilho caixa_explicacao_pede_releitura + importação diária)
+  const SOZ = ' · o robô confere o Saipos sozinho';
   const cap = (cor, tx) => ` <span class="caption-label" style="color:${cor};">${tx}</span>`;
   let h;
   // rodada 7 (dono 03/12 00:04): explicação gravada pede a releitura sozinha (gatilho caixa_explicacao_pede_releitura) e o robô lança;
   // o botão só serve para não esperar o robô. Estado ao lado: "✓ tudo lançado no Saipos às HH:MM" ou "N lançamentos na fila do robô"
   const RL = '↻ Reler o Saipos agora';
-  if (!P) h = bt('', RL);   // 30/11 (dono 15:32, §C28): a tela nunca manda ao Saipos
-  else if (P.status === 'PENDENTE' || P.status === 'RODANDO') h = bt('', RL) + cap('var(--farol-perto)', `relendo o Saipos · pedido às ${hh(P.pedido_em)} por ${trEscH(nome(P.quem))}`);
-  else if (P.status !== 'OK') h = bt(' active', RL) + cap('var(--farol-fora)', `erro às ${hh(P.terminado_em || P.pedido_em)}: ${trEscH(P.resumo || P.status)} — clique de novo`);
+  if (!P) h = cap('var(--tx-3)', 'o robô confere o Saipos sozinho');   // 30/11 (dono 15:32, §C28): a tela nunca manda ao Saipos
+  else if (P.status === 'PENDENTE' || P.status === 'RODANDO') h = bt('', RL) + cap('var(--farol-perto)', `relendo o Saipos · pedido ${hh(P.pedido_em)} por ${trEscH(nome(P.quem))}`);
+  else if (P.status !== 'OK') h = bt(' active', RL) + cap('var(--farol-fora)', `erro ${hh(P.terminado_em || P.pedido_em)}: ${trEscH(P.resumo || P.status)} — o robô tenta de novo sozinho`);
   else {
     // vale que espera a Rede não é erro: o robô não lança de propósito e ele vira pendência no 6º dia (aparece em "vale em espera")
     const espera = x => /vale aguardando/i.test(String(x.resultado || ''));
@@ -2912,10 +2914,10 @@ function caixaAtualBotao(u, dia) {
     const fila = R.filter(x => !x.feito_em), err = R.filter(x => x.feito_em && x.resultado !== 'LANCADO' && x.resultado !== 'JA_CERTO' && !espera(x));
     R = R.filter(x => !espera(x));
     const fim = R.map(x => x.feito_em).concat([P.terminado_em]).filter(Boolean).sort().slice(-1)[0];
-    if (fila.length) h = bt('', RL) + cap('var(--farol-perto)', `${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do robô`);
+    if (fila.length) h = bt('', RL) + cap('var(--farol-perto)', `${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do robô${SOZ}`);
     else if (err.length) h = bt(' active', RL) + cap('var(--farol-fora)', 'o robô não lançou: ' + err.map(x => trEscH(x.forma_saipos + ' — ' + String(x.resultado || '').replace(/^FALHOU:\s*/, '').replace(/\s*—\s*não lançado$/, ''))).join(' · '));
     else { const nL = R.length - jaCerto.length;
-      h = bt('', RL) + cap('var(--farol-ok)', `✓ tudo lançado no Saipos às ${hh(fim)}${nL ? ` · ${nL} pelo robô` : ''}`);   // 30/11 (dono 15:32): sem "corrigir no Saipos"
+      h = bt('', RL) + cap('var(--farol-ok)', `✓ tudo lançado no Saipos ${hh(fim)}${nL ? ` · ${nL} lançamento${nL > 1 ? 's' : ''} pelo robô` : ''}${SOZ}`);   // 30/11 (dono 15:32): sem "corrigir no Saipos"
     }
     if (!fila.length && jaCerto.length) h += cap('var(--tx-4)', '✓ ' + jaCerto.map(x => trEscH(String(x.forma_saipos || '').toLowerCase())).join(', ') + ' já estava certo no Saipos');
     if (fila.length) caixaAtualVigiar();
@@ -3500,9 +3502,7 @@ async function caixaHellenAbrir(i) {
   if (x.caixa) caixaDrillFiltro(x.caixa);
   // 05/11/2026 (Financeiro, regra 8): a troca é feita no Saipos; depois, o "atualizar este dia" confere de novo
   if (x.bloco === 'online' && x.botao === 'corrigir a forma') {
-    const bt = document.querySelector('#concartao-dia button[onclick^="caixaAtualizarDia"]');
-    if (bt) { bt.scrollIntoView({ behavior: 'smooth', block: 'center' }); bt.style.outline = '2px solid var(--marca-amarelo)';
-      avisoAcao('atencao', `! A Hellen corrige a forma do online (caixa do dia → Ver → a venda → mudar a forma → salvar ajustes) e depois clica em "↻ Reler o Saipos agora".`); }
+    avisoAcao('atencao', `! A Hellen corrige a forma do online (caixa do dia → Ver → a venda → mudar a forma → salvar ajustes); o robô relê o Saipos sozinho.`);
   }
 }
 function caixaHellenCofre() {
