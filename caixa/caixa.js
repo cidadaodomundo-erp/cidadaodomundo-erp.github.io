@@ -1800,7 +1800,7 @@ async function caixaAtualizarDia(bt, unidade, dia) {
       if (!unidade) await abrirDiaConcartao(d.unidade, d.dia); else renderModuloCaixa();
       return;
     }
-    if (estado === 'ERRO') avisoAcao('erro', '✗ A atualização falhou: ' + resumo + '. Tente de novo.');
+    if (estado === 'ERRO') avisoAcao('erro', '✗ ' + caixaErroAmigavel({ resumo, terminado_em: new Date().toISOString() }, () => 'às ' + avisoHora()) + '.');   // 03/12: sem erro técnico na tela
     else avisoAcao('erro', '✗ ' + 'O pedido entrou na fila mas ninguém atendeu em 90 segundos. O computador que relê o Saipos pode estar desligado — a importação das 08h de amanhã pega isso de qualquer jeito.');
   } catch (e) { avisoAcao('erro', '✗ Não consegui pedir a atualização: ' + e.message + '. Tente de novo.'); }
   bt.textContent = texto; bt.disabled = false;
@@ -3019,6 +3019,15 @@ let CAIXA_BATEU = {}, CAIXA_ABERTO = {}, CAIXA_ATUAL = [], CAIXA_ROBO = [], CAIX
 // 26/11/2026 [dono] (Organizador 18:35: "o botão fica aberto e não dá pro usuário saber se já foi feito ou não"): o botão
 // o botão (hoje "↻ Reler o Saipos agora") diz o estado — relendo o Saipos → enviado ao robô → ✓ atualizado (lançado no Saipos) ou o erro.
 // Lê caixa_atualizacao_pedido (o pedido de reler) e fin_robo_em_caixa (o que o robô lança depois). Sempre pode clicar de novo.
+// 03/12/2026 [dono] (17:33, print: "erro em 03/12 às 17:30: falhou em 133s: File ...urllib\request.py... HTTP Error 504"): a tela NUNCA mostra
+// erro técnico à equipe — só o que aconteceu, em português, com a hora; o detalhe (rastro do Python) fica no banco (caixa_atualizacao_pedido.resumo).
+// Erro passageiro (Saipos sem resposta, banco cheio) o atendente recoloca sozinho na fila (até 3 vezes); o resto vai à Transição (caso c95)
+function caixaErroAmigavel(P, hh) {
+  const r = String((P && P.resumo) || ''), quando = hh(P.terminado_em || P.pedido_em);
+  if (/HTTP Error 50[234]|Gateway Time|timed out|TimeoutError|URLError|passou de \d+ min|sem resposta/i.test(r)) return `o Saipos não respondeu ${quando} — o robô tenta de novo sozinho`;
+  if (/EMAXCONNSESSION|OperationalError|max clients/i.test(r)) return `o banco estava ocupado ${quando} — o robô tenta de novo sozinho`;
+  return `não deu para reler o Saipos ${quando} — o detalhe ficou registrado para a equipe técnica`;
+}
 function caixaAtualBotao(u, dia) {
   // rodada 10 (dono 03/12 01:51): sem botão; só a situação escrita, com DATA e hora
   const hh = ts => { if (!ts) return ''; const d = new Date(ts); return 'em ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
@@ -3033,8 +3042,9 @@ function caixaAtualBotao(u, dia) {
   // o botão só serve para não esperar o robô. Estado ao lado: "✓ tudo lançado no Saipos às HH:MM" ou "N lançamentos na fila do robô"
   const RL = '↻ Reler o Saipos agora';
   if (!P) h = cap('var(--tx-3)', 'o robô confere o Saipos sozinho');   // 30/11 (dono 15:32, §C28): a tela nunca manda ao Saipos
+  else if (P.status === 'PENDENTE' && /^auto: nova tentativa/.test(String(P.quem || ''))) h = cap('var(--farol-perto)', `o Saipos não respondeu — o robô tenta de novo ${hh(P.pedido_em)}`);
   else if (P.status === 'PENDENTE' || P.status === 'RODANDO') h = bt('', RL) + cap('var(--farol-perto)', `relendo o Saipos · pedido ${hh(P.pedido_em)} por ${trEscH(nome(P.quem))}`);
-  else if (P.status !== 'OK') h = bt(' active', RL) + cap('var(--farol-fora)', `erro ${hh(P.terminado_em || P.pedido_em)}: ${trEscH(P.resumo || P.status)} — o robô tenta de novo sozinho`);
+  else if (P.status !== 'OK') h = bt(' active', RL) + cap('var(--farol-fora)', caixaErroAmigavel(P, hh));
   else {
     // vale que espera a Rede não é erro: o robô não lança de propósito e ele vira pendência no 6º dia (aparece em "vale em espera")
     const espera = x => /vale aguardando/i.test(String(x.resultado || ''));
