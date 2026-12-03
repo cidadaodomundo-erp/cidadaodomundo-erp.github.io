@@ -232,7 +232,7 @@ function caixaQDHtml(t, u, dia, modo) {
     // (fechamento-desconto-cancel-nao-autorizado, dono 02/12 16:20), na linha escondida como nas pendências
     const G = x.id_sale ? caixaGradeVenda(x.id_sale, x.ref_venda) : { mesa: trEscH(x.ref_venda || 'venda'), itens: '' };
     const mesa = (x.mesa || x.comanda ? trEscH([x.mesa ? 'mesa ' + x.mesa : '', x.comanda ? 'comanda ' + x.comanda : ''].filter(Boolean).join(' · ')) : G.mesa)
-      + caixaGradeSub((sal ? 'salão' : 'delivery') + (t === 'canc' && x.canal ? ' · ' + trEscH(String(x.canal).toLowerCase()) : ''));
+      + caixaGradeSub((sal ? 'salão' : 'delivery') + (t === 'canc' && x.canal && String(x.canal).toLowerCase() !== (sal ? 'salão' : 'delivery') ? ' · ' + trEscH(String(x.canal).toLowerCase()) : ''));
     const itens = t === 'canc' && x.itens ? `<div style="font-size:13px;">${trEscH(x.itens)}</div>` : G.itens;
     const reg = `<b>${R(x.valor_cheio)}</b>${caixaGradeSub(t === 'desc' ? 'conta cheia' : x.tipo_cancelamento === 'PARCIAL' ? 'cancelamento parcial' : 'cancelamento total')}`;
     const pas = t === 'desc' ? `${R(x.valor_pago)}${caixaGradeSub('pago')}` : '';
