@@ -3056,7 +3056,10 @@ function caixaLadosHtml(p) {
   const cx = 'font-size:12.5px;color:var(--tx-3);';
   const hr = (o, maq) => maq && /^00:00/.test(o.hora || '') ? 'a Rede não mandou a hora' : o.hora;
   // 02/12/2026 [dono] (Financeiro 19:5x, vw_caixa_pendencia_contexto): quem atendeu, o que foi vendido, em que maquininha
-  const X = CAIXA_CTX[p.u + '|' + p.dia + '|' + p.chave] || {};
+  // par com diferença (dif:<venda>:<NSU>): junta o contexto da venda e o da passada
+  const kb = p.u + '|' + p.dia + '|', ch = String(p.chave || ''), dv = ch.startsWith('dif:') ? ch.split(':') : null;
+  const X = CAIXA_CTX[kb + ch] || (dv ? Object.assign({}, Object.values(CAIXA_CTX).find(x => kb.startsWith(x.unidade + '|' + String(x.dia).slice(0, 10) + '|') && String(x.id_sale) === dv[1]) || {},
+    ...Object.entries(CAIXA_CTX).filter(([k, x]) => k === kb + 'rede:' + dv.slice(2).join(':')).map(([, x]) => Object.fromEntries(Object.entries(x).filter(([, v]) => v != null)))) : {});
   const qS = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : '', X.garcom ? 'garçom ' + X.garcom : ''].filter(Boolean).join(' · ');
   const xS = (qS ? '<br>' + h(qS) : '') + (X.itens ? `<br><span style="color:var(--tx-4);">${h(X.itens)}</span>` : '');
   const xR = X.terminal ? '<br>maquininha ' + h(X.terminal) + (X.terminal_setor ? ' · ' + h(X.terminal_setor) : '') : '';
