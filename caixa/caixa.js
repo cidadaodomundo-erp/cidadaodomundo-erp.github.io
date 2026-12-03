@@ -3413,6 +3413,9 @@ function caixaConfHtml(u, dia) {
   const cxs = setores.map(cd => cd.caixa);
   // 03/12 (conferência no Chrome): forma do fechamento cujas vendas já estão como linha do quadro não aparece de novo (nada em dobro)
   const idsPend = new Set(pendF.map(p => String(caixaIdDaChave(p.chave) || '')).filter(Boolean));
+  // 03/12 03:10 (Organizador, AV 27/11 R$ 6,60): venda já decidida na linha de Pix/cartão também explica a forma do fechamento —
+  // sem isto a linha "Pix CNPJ − R$ 6,60" voltava como "falta explicar" logo depois da decisão
+  (CAIXA_VALID || []).forEach(v => { if (v.unidade === u && String(v.dia).slice(0, 10) === dia && !v.desfeita_em && /^(pix|pdv|dif|quase|taxa):/.test(String(v.chave || ''))) { const id = caixaIdDaChave(v.chave); if (id) idsPend.add(String(id)); } });
   const fechDup = x => { const V = caixaFormaVendas(u, dia, x.forma, x.caixa); return !!(V && V.length && V.every(v => idsPend.has(String(v.id_sale)))); };
   const fechS = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'S', fechDup)).join(''), fechF = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'F', fechDup)).join('');
   const fechN = sn => setores.reduce((a, cd) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && !fechDup(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
