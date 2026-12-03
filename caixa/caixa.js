@@ -471,13 +471,14 @@ function caixaFormaTabelaHtml(x, V0, modo) {
 function caixaFechBts(x, v, total) {
   const ch = trEscH(String(x.chave)).replace(/'/g, ''), a = `'${ch}', ${Number(v.id_sale)}, ${Number(v.valor) || 0}, ${total}`;
   const b = (rot, dec, cls) => `<button class="preset-btn${cls || ''}" style="margin:1px 0;" onclick="caixaFechVendaJustificar(this, ${a}, '${dec}', '${rot.replace(/'/g, '')}')">${trEscH(rot)}</button>`;
-  const naoPago = x.caixa === 'DELIVERY' ? b('Autorizo o desconto · Pagar motoboys', 'FALTA_DELIVERY') + b('A empresa assume', 'FALTA_DELIVERY_EMPRESA')   // r16: só os dois
+  const mbF = x.caixa === 'DELIVERY' ? caixaMotoboyDe(v.id_sale) : '';
+  const naoPago = x.caixa === 'DELIVERY' ? (mbF ? b('Autorizo o desconto · Pagar motoboys', 'FALTA_DELIVERY') : '') + b('A empresa assume', 'FALTA_DELIVERY_EMPRESA')   // r16: só os dois
     : b('Não foi pago: desconta do 10%', 'FALTA_SALAO_DESCONTA') + b('Não foi pago: não desconta (perda da casa)', 'FALTA_SALAO_NAO_DESCONTA');
   // 03/12 12:32 (dono; livro caixa-sobrou-sem-autorizo): forma que SOBROU usa os motivos da sobra, sem "Não foi pago" nem desconto
   if (Number(x.saldo) > 0) return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>' + CX_OPC.maq.filter(([, d]) => d !== '*').map(([rot, d]) => b(rot, d)).join('')
     + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
   // r16 (dono 03/12 16:43): no delivery o que faltou é o motoboy que não cobrou — só os dois botões
-  if (x.caixa === 'DELIVERY') return '<span style="font-size:12.5px;color:var(--tx-3);">Não passou na maquininha nem na Maquininha do dia: o motoboy não cobrou.</span>' + naoPago;
+  if (mbF) return `<span style="font-size:12.5px;color:var(--tx-3);">Não passou na maquininha nem na Maquininha do dia: o motoboy ${trEscH(mbF)} não cobrou.</span>` + naoPago;
   return '<span style="font-size:12.5px;color:var(--tx-3);">O que aconteceu?</span>'
     + b('Pago em outra forma (Pix, dinheiro, outro cartão)', 'SEM_EFEITO') + b('Venda lançada em dobro', 'SEM_EFEITO') + b('Cortesia', 'FALTA_SALAO_NAO_DESCONTA') + naoPago
     + `<button class="preset-btn" style="margin:1px 0;" onclick="const o=this.parentElement.querySelector('.cx-fv-outro'); o.style.display = o.style.display === 'none' ? 'flex' : 'none';">Outro motivo (escrever)</button>`;
@@ -3681,8 +3682,11 @@ const CX_TRES = [['Autorizo', 'SEM_EFEITO'], ['Não autorizo · desconta do 10%'
 // motoboy da entrega; o passo "o delivery confirma" ficou SUPERADO); "A empresa assume" = quebra da empresa. Motoboy que comprovar que cobrou:
 // a Hellen estorna no Pagar motoboys › Acertos do dia e o valor volta no próximo pagamento (caso c80)
 const CX_DOIS_DLV = [['Autorizo o desconto · Pagar motoboys', 'FALTA_DELIVERY'], ['A empresa assume', 'FALTA_DELIVERY_EMPRESA']];
-const caixaDlvNaoCobrou = p => !!p && p.caixa === 'DELIVERY' && p.tipo !== 'maquininha_sem_venda' && !String(p.chave || '').startsWith('rede:') && p.bloco !== 'difsaipos';
-const caixaTres = p => p && p.caixa === 'DELIVERY' ? CX_DOIS_DLV : CX_TRES;
+// só quando há motoboy da entrega (cartão/vale cobrado na porta, a mesma lista da Maquininha do dia): sem motoboy não há de quem descontar —
+// a linha segue com "O que aconteceu?" e o destino "A empresa assume" (ex.: AV 02/12 Débito R$ 14,98 pago no balcão)
+const caixaDlvNaoCobrou = p => !!p && p.caixa === 'DELIVERY' && p.tipo !== 'maquininha_sem_venda' && !String(p.chave || '').startsWith('rede:') && p.bloco !== 'difsaipos' && !!caixaMotoboyDe(caixaIdDaChave(p.chave));
+const CX_DLV_SEM_MOTO = [['A empresa assume (sem motoboy na entrega)', 'FALTA_DELIVERY_EMPRESA']];
+const caixaTres = p => p && p.caixa === 'DELIVERY' ? (caixaDlvNaoCobrou(p) ? CX_DOIS_DLV : CX_DLV_SEM_MOTO) : CX_TRES;
 const caixaPend3 = p => (p.caixa === 'SALÃO' ? !p.quem : p.caixa === 'DELIVERY') && !String(p.chave || '').startsWith('rede:') && p.tipo !== 'maquininha_sem_venda' && p.bloco !== 'difsaipos';
 const caixaPend3Bts = idx => caixaTres((CAIXA_PEND_IDX || {})[idx]).map(([rot], j) => `<button class="preset-btn${j ? '' : ' active'}" style="margin:1px 0;" onclick="caixaDecidir('${idx}', this, ${j})">${rot}</button>`).join(' ');
 async function caixaDecidir(i, bt, tres) {
