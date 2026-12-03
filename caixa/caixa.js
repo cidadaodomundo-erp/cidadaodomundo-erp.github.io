@@ -2464,7 +2464,7 @@ function caixaHellenItens() {
     // quebra explicada que ninguém repôs nem descontou
     (H.quebras || []).filter(q => q.unidade === u && q.dia >= corte).forEach(q => add({ u, dia: q.dia, caixa: q.caixa || '', ordem: 5, valor: +q.quebra,
       oque: `quebra (${q.responsavel || 'sem responsável'}): descontar ou repor`, acao: 'abrir', bloco: 'quebra', quem: q.responsavel || 'sem responsável',
-      chave: q.chave, tipo: q.tipo, quebra: q.quebra, confirmada_em: q.confirmada_em, confirmada_por: q.confirmada_por }));
+      chave: q.chave, tipo: q.tipo, quebra: q.quebra, confirmada_em: q.confirmada_em, confirmada_por: q.confirmada_por, validado_em: q.validado_em, motivo: q.motivo, desfeita_em: q.desfeita_em }));
   });
   // dinheiro do SB para a AV parado há mais de 2 dias, ou marcado como não chegou
   const doisDias = mais(H.hoje, -2);
@@ -2552,7 +2552,10 @@ function caixaHellenHtml() {
       case 'semcobr': return [`${loja}${x.maq ? 'maquininha' : trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · falta explicar: ${x.maq ? 'não achamos a venda no Saipos' : 'não achamos na maquininha'}`, B('Explicar', `caixaHellenExplicar(${x.i})`)];   // 30/11 (Financeiro; dono 12:40: o texto pede a ação, não diz que foi feita)
       case 'pix': return [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · PIX não entrou no banco`, B('Resolver', `caixaHellenExplicar(${x.i})`)];
       case 'difsaipos': return [`${loja}${+x.valor < 0 ? 'Falta' : 'Sobra'} de ${R(x.valor)} no fechamento ${trEscH(x.frente || '')} (${dd})`, B('Confirmar', `caixaHellenExplicar(${x.i})`)];
-      case 'quebra': return [`${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd})${caixaEstadoFalta(x) ? ' · ' + caixaEstadoFalta(x) : ''}`,
+      // 02/12/2026 [dono] (21:57: "o 2 a mais do dia 26 vai ficar ali em cima mesmo?"): diferença já decidida pela Hellen fica só como ✓ com o destino
+      case 'quebra': if (x.validado_em && !x.desfeita_em) { const qd = String(x.validado_em).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+        return [`<span style="color:var(--tx-3);">✓ ${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd}) → ${x.tipo === 'PERDA_MOTOBOY' ? 'desconto do motoboy' : 'desconto do 10%'} (Hellen, ${qd})${x.motivo ? ': ' + trEscH(x.motivo) : ''}</span>`, '']; }
+        return [`${loja}Falta de ${R(x.valor)} (${trEscH(x.quem || 'sem responsável')}, ${dd})${caixaEstadoFalta(x) ? ' · ' + caixaEstadoFalta(x) : ''}`,
         caixaFaltaAConfirmar(x) && caixaPodeConfirmar() ? caixaBotaoConfirmar(x.chave) : B('Abrir', `caixaHellenAbrir(${x.i})`)];
       case 'online': return x.canal_ok === false && x.id_sale
         ? [`${loja}${trEscH(x.venda || 'venda')} de ${dd} · ${R(x.valor)} · forma do online errada: escolha a forma certa → o robô troca no Saipos${caixaTfpHtml({ u: x.u, dia: x.dia, caixa: x.caixa, id_sale: x.id_sale, seq: x.seq, valor: x.valor, antes: x.tipo, motivo: 'ONLINE' })}`, '']
@@ -3195,7 +3198,7 @@ function caixaConfHtml(u, dia) {
       + ln(`Esperado no Saipos (abertura ${abre != null ? (Math.abs(abre) < 0.015 ? 'sem troco' : R(abre)) : '…'} + dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : (abre == null ? ag : tr))
       + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
       // 30/11 (Financeiro): esperado negativo = retirada maior que o dinheiro do dia (lançada em dobro ou em outro dia)
-      + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">retirada maior que o dinheiro do dia: conferir se foi lançada em dobro ou em outro dia</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:var(--farol-fora);">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
+      + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">retirada maior que o dinheiro do dia: conferir se foi lançada em dobro ou em outro dia</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:var(--farol-fora);">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">✓ → ${trEscH(cd.destino)}</div>` : df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
       + '</div>';
   }).join('');
   // 2) venda a venda
