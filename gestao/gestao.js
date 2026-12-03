@@ -1244,14 +1244,18 @@ function renderConcbanco() {
   // abria a AV e o SB num dia com banco zerado.
   const ultimoComMov = [...new Set(placar.filter(r => r.tem_ofx).map(r => r.data))]
     .filter(d => d && d <= ontem).sort().pop();
-  const diaAlvo = CONCB_DIA_ESCOLHIDO || comTrabalho[0] || pendentes[0]
+  // 03/12/2026 (auditoria da entrega fechada): o dia seguinte ao último em que o saldo da conta bateu (regra do dono,
+  // 21/08) também é dia em aberto, mesmo sem linha do banco na fila. A ITAU AV de 26/11 ficou sem botão: a diferença
+  // era só a tarifa de boleto CRBS de R$ 1,55 lançada no Saipos, e ela aparecia arrastada no 27/11.
+  const diasAbertos = [...new Set(comTrabalho.concat(pendentes))].filter(d => d && d <= ontem).sort();
+  const diaAlvo = CONCB_DIA_ESCOLHIDO || diasAbertos[0]
     || ultimoComMov || ontem;
   const dias = [diaAlvo];
   const umDiaSo = true;
   // 03/12/2026 (dono, rodada 1 da entrega fechada): "o filtro da data da pendência em cima, trazer somente o dia na
   // grade abaixo". O botão do dia filtra TODAS as grades (quadro das contas, Saipos sem banco, marcado e não apareceu,
   // dúvidas e o que conferir). Por isso o dia de uma linha marcada que não apareceu também ganha botão — senão ela some.
-  const diasNavega = [...new Set(comTrabalho.concat([diaAlvo], naoConf.map(x => x.data))
+  const diasNavega = [...new Set(diasAbertos.concat([diaAlvo], naoConf.map(x => x.data))
     .filter(d => d && d <= ontem))].sort();
   const soDoDia = (arr) => (arr || []).filter(r => r.data === diaAlvo);   // CONCB_FILTRO_DO_DIA (teste conciliacao_casos)
 
