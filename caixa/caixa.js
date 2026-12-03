@@ -283,7 +283,7 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
   if (modo === 'resolvidas') { const D = F.filter(f => caixaFiadoDec(f));
     return `<div style="margin-top:8px;font-size:12.5px;color:var(--tx-3);">Fiado (${D.length})${naoAc.length ? ` · a cobrar ${R(naoAc.reduce((a, f) => a + Number(f.valor || 0), 0))}` : ''}</div>` + (D.length ? tabF(D) : '') + ref0Tx; }
   return caixaQuadro('2 · Fiado', `${ab.length} a decidir · ${R(ab.reduce((a, f) => a + Number(f.valor || 0), 0))}`, ab.length,
-    `<div style="font-size:12px;color:var(--tx-3);margin:4px 0;">⚠ = consumidor fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia). No salão: Autorizo, Não autorizo · desconta do 10% ou Não autorizo · quebra de caixa (empresa). No delivery: aceito ou não aceito (fica a cobrar).</div>` + tabF(ab), kq);
+    `<div class="cx-sub"><span>⚠ = fora da lista (Hellen, Fabio, Michiro, Jane, Lixeiros, Polícia)</span></div>` + tabF(ab), kq);
 }
 // a decisão do fiado explica a venda na forma "Fiado" do fechamento do Saipos (chave fechv:, SEM_EFEITO); todas explicadas → a forma fica explicada
 async function caixaFiadoExplicaFech(f, aceito, tx0) {
@@ -2712,7 +2712,7 @@ function caixaQuadroHtml(todos, vis) {
       <span style="font-size:12.5px;color:var(--tx-3);">até</span><input type="date" id="cxFiltroAte" value="${CAIXA_PER ? CAIXA_PER.ate : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
       <button class="preset-btn" onclick="caixaPeriodo(false)">Consultar</button>${CAIXA_PER ? '<button class="preset-btn" onclick="caixaPeriodo(true)">Voltar aos últimos 7 dias</button>' : ''}</div>
     ${CAIXA_VER_FECH ? `<div class="section-label" style="text-align:left;margin-top:12px;">Fechados · ${CAIXA_PER ? 'de ' + caixaDdm(CAIXA_PER.de) + ' a ' + caixaDdm(CAIXA_PER.ate) : 'últimos 7 dias'}</div>
-    <div id="tabelaCaixaFechados" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado nos últimos 30 dias.</td></tr>'}</tbody></table></div>` : ''}`;
+    <div id="tabelaCaixaFechados" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${linTr(LF) || '<tr><td colspan="4">Nenhum fechado ${CAIXA_PER ? 'no período' : 'nos últimos 7 dias'}.</td></tr>'}</tbody></table></div>` : ''}`;
 }
 // 02/12/2026 [dono] (15:44: "na linha principal o dinheiro contado está funcionando? ... essa informação fica solta"): a coluna lia o cofre
 // antigo por loja (COFRE_DIA, vazio desde a separação por setor de 26/11) e mostrava "—". Agora lê a contagem de cada setor (COFRE_CDIA,
@@ -3093,14 +3093,52 @@ function caixaPendRow(p, idx, lote) {
       <span style="font-size:12.5px;color:var(--tx-3);"> — ${trEscH(p.leitura || '')}</span>${p.detalhe ? `<br><span style="font-size:12px;color:var(--tx-4);">${trEscH(p.detalhe)}</span>` : ''}${p.pendente && !lote && caixaIdDaChave(p.chave) ? caixaTfpHtml({ u: p.u, dia: p.dia, caixa: p.caixa, id_sale: caixaIdDaChave(p.chave), seq: null, valor: p.valor, antes: 'Pendente', motivo: 'PENDENTE' }) : ''}</span>
       ${p.bloco === 'difsaipos' && !lote ? `<button class="preset-btn" onclick="caixaHellenExplicar(${idx})">Explicar</button>` : `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button>`}</div>
     ${p.tipo ? '' : caixaLadosHtml(p)}
-    <div id="cxExp_${idx}" class="cx-exp" style="display:none;margin-top:6px;">
+    <div id="cxExp_${idx}" class="cx-exp" style="display:none;margin-top:6px;">${caixaPendExpHtml(p, idx, lote, ops)}</div></div>`;
+}
+// o bloco que decide a pendência (opção, destino, detalhe e Gravar / três botões do salão) — o mesmo na linha antiga e na grade
+function caixaPendExpHtml(p, idx, lote, ops) {
+  ops = ops || caixaOpcoes(p);
+  return `
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
         <select id="cxOp_${idx}" ${lote ? 'disabled' : ''} onchange="caixaOpcMudou('${idx}', this)" style="background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${ops.map(([t], j) => `<option value="${j}"${p.digitado && /Valor digitado diferente/.test(t) ? ' selected' : ''}>${t}</option>`).join('')}</select>
         <select id="cxDe_${idx}" ${lote ? 'disabled' : ''} style="display:none;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></select>
         <span id="cxDi_${idx}" style="font-size:12px;color:var(--tx-4);"></span>
         <input id="cxEx_${idx}" placeholder="detalhe (opcional)" ${lote ? 'disabled' : ''} style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
         ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">fechado em lote pelo dono — só leitura</span>' : caixaPend3(p) ? caixaPend3Bts(idx)
-          : `<button class="preset-btn active" onclick="caixaDecidir(${idx}, this)">Gravar</button>`}</div></div></div>`;
+          : `<button class="preset-btn active" onclick="caixaDecidir(${idx}, this)">Gravar</button>`}</div>`;
+}
+// 02/12/2026 [dono] (23:17, rodada 1 de contexto/ajustes/caixa.md: "os detalhes do pendências pode ser no mesmo formato que está trazendo
+// no fiado, com campos que detalhem a venda"): as pendências do BANCO viram grade — uma linha por item, colunas, o botão na última.
+// Cada item é um <tbody class="cx-pend">: a linha e, embaixo, o detalhe que decide (só a linha azul, fundo preto).
+function caixaPendCtx(p) {
+  const kb = p.u + '|' + p.dia + '|', ch = String(p.chave || ''), dv = ch.startsWith('dif:') ? ch.split(':') : null;
+  return CAIXA_CTX[kb + ch] || (dv ? Object.assign({}, Object.values(CAIXA_CTX).find(x => kb.startsWith(x.unidade + '|' + String(x.dia).slice(0, 10) + '|') && String(x.id_sale) === dv[1]) || {},
+    ...Object.entries(CAIXA_CTX).filter(([k]) => k === kb + 'rede:' + dv.slice(2).join(':')).map(([, x]) => Object.fromEntries(Object.entries(x).filter(([, v]) => v != null)))) : {});
+}
+function caixaPendGrade(L) {
+  const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), h = s => trEscH(s || ''), pq = s => s ? `<div style="font-size:12.5px;color:var(--tx-3);">${h(s)}</div>` : '';
+  const nada = t => `<span style="color:var(--tx-4);">${t}</span>`;
+  const lado = s => { const m = /^(?:registrado |passou )?R\$ ([\d.,]+) \((.*)\)$/.exec(String(s || '').trim()); return m ? `<b>${R(m[1].replace(',', '.'))}</b>${pq(m[2])}` : h(s); };
+  const lin = p0 => { const idx = p0.idx; CAIXA_PEND_IDX[idx] = p0;
+    const p = Object.assign({}, p0, { hora: caixaHoraSaipos(caixaIdDaChave(p0.chave)) || p0.hora });
+    setTimeout(() => caixaOpcMudou(idx), 0);
+    const X = caixaPendCtx(p), ch = String(p.chave || ''), sobra = p.tipo === 'maquininha_sem_venda';
+    const hora = !p.hora || /^00:0/.test(p.hora) ? nada('sem hora') : h(String(p.hora).slice(0, 5));
+    const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
+    const mesa = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : ''].filter(Boolean).join(' · ') || p.venda || (ch.startsWith('rede:') ? '' : 'venda');
+    let reg, pas;
+    if (ch.startsWith('dif:') || /^registrado /.test(p.det || '')) { const [a, b] = String(p.det || '').split(' · passou '); reg = lado(a); pas = lado('passou ' + (b || '')); }
+    else if (ch.startsWith('rede:')) { reg = nada('nada no Saipos'); pas = `<b>${R(p.valor)}</b>${pq(String(p.det || '').split(' · terminal')[0])}`; }
+    else if (p.tipo === 'taxa_servico') { reg = h(p.det || ''); pas = ''; }
+    else { reg = `<b>${R(p.valor)}</b>${pq(p.forma || p.det)}`; pas = nada('nada na maquininha'); }
+    return `<tbody class="cx-pend" data-idx="${idx}"><tr><td style="white-space:nowrap;">${hora}</td>
+      <td>${mesa ? h(mesa) : nada('—')}${pq(setor)}</td><td>${X.garcom ? h(X.garcom) : nada('—')}</td>
+      <td style="white-space:normal;min-width:140px;">${X.itens ? `<span style="font-size:13px;">${h(X.itens)}</span>` : nada('—')}</td>
+      <td style="text-align:right;">${reg}</td><td style="text-align:right;">${pas}</td>
+      <td style="text-align:right;white-space:nowrap;"><b style="color:var(--farol-fora);font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b></td>
+      <td style="white-space:nowrap;"><button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">Explicar</button></td></tr>
+      <tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="8" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr></tbody>`; };
+  return `<div style="overflow-x:auto;"><table class="cx-pend-grade"><thead><tr><th>Hora</th><th>Mesa / comanda</th><th>Garçom</th><th>Itens</th><th style="text-align:right;">Registrado no Saipos</th><th style="text-align:right;">Passou na maquininha</th><th style="text-align:right;">Diferença</th><th>Ação</th></tr></thead>${L.map(lin).join('')}</table></div>`;
 }
 // 02/12/2026 [dono] (18:15, via Rotinas: "pensa se vc fosse um usuário, quais informações vc precisaria ter nessa tela de pendências
 // pra poder verificar o ocorrido"): os dois lados lado a lado, a conta, o que pode ser o par e o que já se decidiu em caso igual
@@ -3200,7 +3238,8 @@ function caixaLoteCorpo(k) {
 }
 // cabeçalho padrão dos quadros do detalhe do dia (02/12, dono 16:06): título · contagem e valor; aberto quando há o que decidir
 function caixaQuadro(tit, info, n, corpo, id) {
-  return `<details${id ? ` id="cxq_${id}"` : ''} style="margin-top:10px;"${n ? ' open' : ''}><summary style="cursor:pointer;"><b>${tit}</b>${info ? ` · <span style="color:${n ? 'var(--farol-perto)' : 'var(--tx-3)'};">${info}</span>` : ''}</summary><div style="margin-top:4px;">${corpo}</div></details>`;
+  // rodada 1 (dono 23:17: "muito texto espalhado e letras pequenas confundem"): cada quadro é um bloco separado, título forte e maior (.cx-quadro)
+  return `<details${id ? ` id="cxq_${id}"` : ''} class="cx-quadro"${n ? ' open' : ''}><summary><b>${tit}</b>${info ? ` <span style="color:${n ? 'var(--farol-perto)' : 'var(--tx-3)'};">· ${info}</span>` : ''}</summary><div class="cx-quadro-corpo">${corpo}</div></details>`;
 }
 function caixaConfHtml(u, dia) {
   const H = CAIXA_HELLEN, R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
@@ -3280,8 +3319,9 @@ function caixaConfHtml(u, dia) {
   const nCart = pendF.length + fechPend, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0);
   const q1 = caixaQuadro('1 · Pendências de cartão', nCart ? `${nCart} a decidir${vCart ? ' · ' + R(vCart) : ''}` : 'nada a decidir', nCart,
     (pendF.length ? (() => { const S = pendF.filter(p => p.tipo === 'maquininha_sem_venda'), F = pendF.filter(p => p.tipo === 'venda_sem_maquininha' || p.tipo === 'taxa_servico'), O = pendF.filter(p => !p.tipo);
-      const tit = (t, L, d) => L.length ? `<div style="margin-top:8px;font-weight:700;">${t} (${L.length} · ${R(L.reduce((a, p) => a + Math.abs(+p.valor || 0), 0))})</div><div class="caption-label" style="text-align:left;">${d}</div>` + L.map(p => caixaPendRow(p, p.idx, false)).join('') : '';
-      return tit('Sobrou na maquininha', S, 'passou na maquininha sem venda no Saipos, ou passou a mais que a venda') + tit('Faltou na maquininha', F, 'venda no Saipos sem passada na maquininha, ou passou a menos que a venda') + O.map(p => caixaPendRow(p, p.idx, false)).join(''); })() : '') + (fechDec ? `<div style="margin-top:6px;font-size:12.5px;color:var(--tx-3);">Formas do fechamento do Saipos a justificar</div>${fechDec}` : '')
+      // rodada 1 (dono 23:17): grade igual à do Fiado, uma linha por item; o subtítulo diz em poucas palavras o que é
+      const tit = (t, L, d) => L.length ? `<div class="cx-sub">${t} <span>${L.length} · ${R(L.reduce((a, p) => a + Math.abs(+p.valor || 0), 0))} — ${d}</span></div>` + caixaPendGrade(L) : '';
+      return tit('Sobrou na maquininha', S, 'passou sem venda ou a mais') + tit('Faltou na maquininha', F, 'venda sem passada ou a menos') + O.map(p => caixaPendRow(p, p.idx, false)).join(''); })() : '') + (fechDec ? `<div class="cx-sub">Formas do fechamento do Saipos a justificar</div>${fechDec}` : '')
     || '<div style="color:var(--tx-4);">nada a decidir</div>', k + 'q1');
   const q2 = caixaFiadoQuadroHtml(u, dia, null);
   const q34 = caixaQDHtml('desc', u, dia) + caixaQDHtml('canc', u, dia);
@@ -3296,9 +3336,9 @@ function caixaConfHtml(u, dia) {
   const fechRes = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'resolvidas') + caixaValeEsperaHtml(u, dia, cx)).join('')
     + caixaFiadoQuadroHtml(u, dia, null, 'resolvidas') + caixaQDHtml('desc', u, dia, 'resolvidas') + caixaQDHtml('canc', u, dia, 'resolvidas')
     + caixaQuebrasResolvidasHtml(u, dia);
-  const q5 = `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:700;color:var(--farol-ok);">5 · Resolvidas${resF && resF.n ? ` (${resF.n} · ${R(resF.v)})` : ''}</summary>
-    ${resF && resF.n ? '<div class="caption-label" style="text-align:left;">a maquininha e o banco mostram o mesmo que o Saipos</div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">sem vendas de cartão lidas para este dia</div>'}
-    ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}</details>`;
+  const q5 = `<details class="cx-quadro"><summary><b style="color:var(--farol-ok);">5 · Resolvidas</b>${resF && resF.n ? ` <span style="color:var(--tx-3);">· ${resF.n} · ${R(resF.v)}</span>` : ''}</summary><div class="cx-quadro-corpo">
+    ${resF && resF.n ? '<div class="cx-sub">Cartão que bateu <span>maquininha e banco iguais ao Saipos</span></div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">sem vendas de cartão lidas para este dia</div>'}
+    ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}</div></details>`;
   return sec(`Conferência do caixa de ${caixaDdm(dia)}`,
     resumo + `<div style="margin-bottom:8px;">${din}</div>` + q1 + q2 + q34 + q5
     + (podeConf ? `<div style="margin-top:8px;">${caixaAtualBotao(u, dia)}</div>` : ''));

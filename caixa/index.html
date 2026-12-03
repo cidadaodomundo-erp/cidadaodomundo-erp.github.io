@@ -27,9 +27,18 @@
   /* 02/12 (dono 18:32 e 19:01): as tabelas "a fechar" e "fechados" com as mesmas colunas, alinhadas */
   table.cx-grade { table-layout:fixed; width:100%; }
   div[id^="tabela"] table.cx-grade th, div[id^="tabela"] table.cx-grade td { white-space:normal; vertical-align:top; overflow-wrap:anywhere; }
-  /* 02/12 22:12 (dono, vale para todas as grades): o detalhe aberto se separa da grade — recuado, outro tom, borda esquerda grossa */
-  td.det-aberto { padding:0 0 12px 0 !important; background:var(--bg) !important; }
-  td.det-aberto > .det-painel { margin:4px 0 4px 22px; padding:12px 14px; background:var(--surface-2); border-left:6px solid var(--info); border-radius:0 10px 10px 0; }
+  /* 02/12 23:17 (dono, rodada 1: "o detalhe acho que pode ser só a linha azul e mantém o preto de fundo"): sem recuo nem outro tom */
+  td.det-aberto { padding:6px 0 12px 0 !important; background:var(--bg) !important; }
+  td.det-aberto > .det-painel { margin:0; padding:6px 0 6px 14px; background:var(--bg); border-left:4px solid var(--info); }
+  /* rodada 1 (dono: "muito texto espalhado e letras pequenas confundem"): cada quadro é um bloco separado, título forte e maior */
+  details.cx-quadro { margin-top:14px; border:1px solid var(--line-2); border-radius:10px; padding:10px 14px; font-size:14px; }
+  details.cx-quadro > summary { cursor:pointer; font-size:16px; padding:2px 0; }
+  .cx-quadro-corpo { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+  .cx-sub { margin:12px 0 6px; font-weight:700; font-size:14.5px; }
+  .cx-sub > span { font-weight:400; font-size:13px; color:var(--tx-3); }
+  table.cx-pend-grade { width:100%; font-size:14px; }
+  table.cx-pend-grade td { vertical-align:top; }
+  table.cx-pend-grade tbody.cx-pend + tbody.cx-pend > tr:first-child > td { border-top:1px solid var(--line); }
   .cx-ln-pt { flex:1 1 auto; min-width:16px; border-bottom:2px dotted var(--line-2); transform:translateY(-4px); }
 </style>
 </head>
@@ -47,7 +56,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261202jacerto"></script>
+<script src="caixa.js?v=20261202rodada1"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };
