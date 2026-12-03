@@ -3177,7 +3177,7 @@ function caixaPendOqueOnde(p, X) {
   const maq = 'maquininha ' + (X.terminal ? X.terminal + ' do ' : 'do ') + setor;
   // 03/12 (conferência no Chrome, AV 30/11 pedido 1288): par com valor diferente vem antes — há venda, o valor é que não bate
   if (ch.startsWith('dif:') || /^registrado /.test(String(p.det || ''))) { const [a1, b1] = String(p.det || '').split(' · passou ');
-    const va = (/R\$ ([\d.,]+)/.exec(a1 || '') || [])[1], vb = (/R\$ ([\d.,]+)/.exec(b1 || '') || [])[1], fa = (/\(([^)]*?)(?: às [\d:]+)?\)/.exec(a1 || '') || [])[1];
+    const va = (/R\$ ([\d.,]+)/.exec(a1 || '') || [])[1], vb = (/R\$ ([\d.,]+)/.exec(b1 || '') || [])[1], fa = String((/\((.*?)(?: às [\d:]+)?\)\s*$/.exec(a1 || '') || [])[1] || '').replace(' (hora da entrega)', '');   // r9: 'Débito (hora da entrega)' quebrava o parêntese
     // rodada 8 (dono 03/12 00:23): "Venda de R$ 30,80 (Master crédito) passou R$ 35,00 na maquininha — R$ 4,20 a mais"
     return [va && vb ? `Venda de ${R(parseFloat(va.replace(',', '.')))}${fa ? ' (' + fa + ')' : ''} passou ${R(parseFloat(vb.replace(',', '.')))} na maquininha — ${R(p.valor)} a ${p.tipo === 'maquininha_sem_venda' ? 'mais' : 'menos'}` : `A venda e a passada não batem: diferença de ${R(p.valor)}`, venda + ' · ' + maq]; }
   if (ch.startsWith('rede:') || p.tipo === 'maquininha_sem_venda') return [`Passou ${R(p.valor)} na maquininha${f ? ' (' + f + ')' : ''} e não há venda desse valor no Saipos`, maq + ' · vendas do Saipos nesse horário'];
