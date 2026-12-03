@@ -93,6 +93,7 @@ function caixaContagemVizinha(unidade, cx, dia, depois) {
     (depois ? c.data > dia && c.data <= limIso : c.data < dia && c.data >= limIso));
   return cand.sort((a, b) => (a.data < b.data ? (depois ? -1 : 1) : (depois ? 1 : -1)))[0] || null;
 }
+const CAIXA_GAVETA_ZERA = '2026-12-04';   // r15 [dono 03/12 15:36]: desde 04/12 a gaveta zera no fechamento; abertura fixa R$ 100 vem de cima
 const CAIXA_DINHEIRO_ATE = '2026-10-21';   // depois disso o dinheiro se confere no cofre (gaveta + cofre x Saipos)
 function caixaDinheiroDia(unidade, dia) {
   if (dia > CAIXA_DINHEIRO_ATE) return [];
@@ -3477,7 +3478,9 @@ function caixaDiaContagem(u, dia) {
   let setores = doDia.filter(x => x.caixa === 'DELIVERY' || x.caixa === 'SALÃO').filter(x => !doisCx || caixaNaFrente(x.caixa)).map(x => x.caixa);
   // sem a contagem lida ainda, a forma do fechamento conta pelos caixas que ela mesma traz (antes: 0 no dia e N na lista)
   if (!setores.length) setores = [...new Set((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && caixaNaFrente(x.caixa)).map(x => x.caixa))];
-  const pend = (H && !H.erro && H.trs ? caixaHellenItens().filter(x => x.u === u && x.dia === dia && x.pend) : [])
+  // r15 (dono 03/12 15:36, AV Salão 02/12: "Faltou R$ 210,00 em Dinheiro — não passou na maquininha"): dinheiro nunca é pendência de
+  // maquininha — a diferença do fechamento do Saipos (bloco difsaipos) se confere pelo dinheiro contado, no bloco do dinheiro (caso c75)
+  const pend = (H && !H.erro && H.trs ? caixaHellenItens().filter(x => x.u === u && x.dia === dia && x.pend && x.bloco !== 'difsaipos' && !/^dinheiro$/i.test(String(x.forma || ''))) : [])
     .map(x => ({ hora: x.hora, venda: x.venda, forma: x.forma, valor: x.valor, leitura: x.pend.leitura, efeito: x.pend.efeito, caixa: x.caixa, quem: x.quem, chave: x.pend.chave, idx: x.i, bloco: x.bloco, detalhe: x.pend.detalheFech || caixaRefTxt(caixaIdDaChave(x.pend.chave)), pendente: x.pend.pendente, u: x.u, dia: x.dia, lados: x.pend.lados, cands: x.pend.cands }));
   if (Array.isArray(CAIXA_PABERTA)) {   // 02/12 22:17 [dono]: sobrou × faltou vêm do banco; a tela não forma par
     const val = new Set((CAIXA_VALID || []).filter(v => v.unidade === u && String(v.dia).slice(0, 10) === dia).map(v => v.chave));
@@ -3539,6 +3542,16 @@ function caixaConfHtml(u, dia) {
     const envExt = grav ? `<button class="preset-btn" onclick="CDIA_CORRIGINDO['${kc}']=true; renderModuloCaixa();">corrigir</button>${gravPor}` : '';
     const tot = num(cd.total_contado), esp = num(cd.esperado_saipos), df = num(cd.diferenca_total);
     const tit = cx === 'LOJA' ? 'Envelope único (antes da separação)' : cx === 'DELIVERY' ? 'Delivery' : 'Salão';
+    // r15 — 04/12/2026 [dono] (03/12 15:36, livro caixa-gaveta-abertura-fixa-100): "quem fecha o caixa manda todo o dinheiro pra cima ...
+    // a abertura vai ser sempre 100": a gaveta zera; contado = envelope; esperado = dinheiro do dia − retiradas; abertura ≠ R$ 100 = aviso (caso c76)
+    if (dia >= CAIXA_GAVETA_ZERA) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
+      + ln('Envelope contado (todo o dinheiro do caixa)', envCampo, envExt)
+      + (cx === 'SALÃO' ? ln('Abertura do Saipos (desce de cima, não entra na conta)', abre == null ? `<span style="color:var(--tx-4);">aguardando a leitura do Saipos (${caixaHoraLeitura(u, cx, dia)})</span>`
+          : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${R(abre)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${R(abre)} ✓</span>`) : '')
+      + ln(`Esperado no Saipos (dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : ag)
+      + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
+      + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">retirada maior que o dinheiro do dia: conferir se foi lançada em dobro ou em outro dia</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">✓ → ${trEscH(cd.destino)}</div>` : df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
+      + '</div>';
     return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Envelope contado', envCampo, envExt)
       + ln(`Gaveta = abertura do Saipos de ${caixaDdm(caixaHellenMais(dia, 1))} (lida pelo robô)`, gav != null ? (Math.abs(gav) < 0.015 ? '<span style="color:var(--tx-3);">sem troco</span>' : R(gav)) : `<span style="color:var(--tx-4);">aguardando a leitura do Saipos (${caixaHoraLeitura(u, cx, caixaHellenMais(dia, 1))})</span>`)
