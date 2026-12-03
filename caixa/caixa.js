@@ -243,7 +243,7 @@ function caixaQDHtml(t, u, dia, modo) {
     const G = x.id_sale ? caixaGradeVenda(x.id_sale, x.ref_venda) : { mesa: trEscH(x.ref_venda || 'venda'), itens: '' };
     const mesa = (x.mesa || x.comanda ? trEscH([x.mesa ? 'mesa ' + x.mesa : '', x.comanda ? 'comanda ' + x.comanda : ''].filter(Boolean).join(' · ')) : G.mesa)
       + caixaGradeSub((sal ? 'salão' : 'delivery') + (t === 'canc' && x.canal && String(x.canal).toLowerCase() !== (sal ? 'salão' : 'delivery') ? ' · ' + trEscH(String(x.canal).toLowerCase()) : ''));
-    const itens = t === 'canc' && x.itens ? `<div style="font-size:13px;">${trEscH(x.itens)}</div>` : G.itens;
+    const itens = t === 'canc' && (x.itens || x.itens_valores) ? caixaCancItensHtml(x) : G.itens;   // r18: cada item com o valor, o cancelado marcado
     const reg = t === 'desc' ? `<b>${R(x.valor_pago)}</b>${caixaGradeSub(`cheio ${R(x.valor_cheio)} · desc. ${R(x.desconto)}`)}`   // r13 C (b): o que ficou no Saipos, com desconto
       : `<b>${R(x.valor_cheio)}</b>${caixaGradeSub(x.tipo_cancelamento === 'PARCIAL' ? 'cancelamento parcial' : 'cancelamento total')}`;
     const pas = '';
@@ -3022,6 +3022,37 @@ let CAIXA_BATEU = {}, CAIXA_ABERTO = {}, CAIXA_ATUAL = [], CAIXA_ROBO = [], CAIX
 // 03/12/2026 [dono] (17:33, print: "erro em 03/12 às 17:30: falhou em 133s: File ...urllib\request.py... HTTP Error 504"): a tela NUNCA mostra
 // erro técnico à equipe — só o que aconteceu, em português, com a hora; o detalhe (rastro do Python) fica no banco (caixa_atualizacao_pedido.resumo).
 // Erro passageiro (Saipos sem resposta, banco cheio) o atendente recoloca sozinho na fila (até 3 vezes); o resto vai à Transição (caso c95)
+// r18 item 5 (dono 03/12 17:43, print SB 28/11 mesa 30 comanda 2, R$ 285,64, parcial −101,97: "faltou o valor do lado dos itens e nesse caso
+// é interessante saber qual item foi cancelado"): nos Cancelamentos (salão e delivery, 3 lojas) cada item vem "1× X — R$ 00,00"; no PARCIAL o
+// cancelado vem riscado com "✗ cancelado", e os cancelados somam o cancelamento. O Saipos marca o item (saipos_itens_venda.deletado); se não
+// marcar, deduz pela combinação de itens com o valor do cancelamento; mais de uma combinação = "não dá para saber qual" (caso c96).
+function caixaCancItensHtml(x) {
+  const L = Array.isArray(x.itens_valores) ? x.itens_valores : null;
+  if (!L || !L.length) return x.itens ? `<div style="font-size:13px;">${trEscH(x.itens)}</div>` : '';
+  const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), alvo = Number(x.valor_cancelado || 0), parcial = x.tipo_cancelamento === 'PARCIAL';
+  const q = i => { const n = Number(i.q || 0); return (Math.abs(n - Math.round(n)) < 0.0005 ? String(Math.round(n)) : fmt(n)) + '×'; };
+  let marc = L.map(i => !!i.c), nota = '';
+  if (parcial && !marc.some(Boolean) && alvo > 0.005) {
+    const K = L.map((_, k) => k).filter(k => Math.abs(Number(L[k].v || 0)) >= 0.005).slice(0, 16), achou = new Map();
+    for (let m = 1; m < (1 << K.length) && achou.size < 2; m++) {
+      const ix = K.filter((_, j) => m & (1 << j));
+      if (Math.abs(ix.reduce((a, k) => a + Number(L[k].v || 0), 0) - alvo) < 0.005) {
+        const assin = ix.map(k => L[k].p + '|' + L[k].v).sort().join('#');   // dois itens iguais com o mesmo preço = a mesma resposta
+        if (!achou.has(assin)) achou.set(assin, ix);
+      }
+    }
+    if (achou.size === 1) { const ix = [...achou.values()][0]; marc = L.map((_, k) => ix.includes(k)); nota = 'o Saipos não marcou o item: deduzido pelo valor'; }
+    else nota = achou.size ? 'não dá para saber qual item saiu: mais de uma combinação dá ' + R(alvo) : 'o Saipos não diz qual item saiu';
+  } else if (parcial) {
+    const sc = L.reduce((a, i, k) => a + (marc[k] ? Number(i.v || 0) : 0), 0);
+    if (Math.abs(sc - alvo) >= 0.005) nota = 'os itens cancelados somam ' + R(sc) + ' (cancelamento ' + R(alvo) + ')';
+  }
+  const ord = L.map((i, k) => ({ i, c: marc[k] })).sort((a, b) => (b.c - a.c));
+  const linha = ({ i, c }) => parcial && c
+    ? `<div style="font-size:13px;color:var(--farol-fora);"><s>${q(i)} ${trEscH(i.p)} — ${R(i.v)}</s> <b>✗ cancelado</b></div>`
+    : `<div style="font-size:12.5px;${parcial ? 'color:var(--tx-3);' : ''}">${q(i)} ${trEscH(i.p)} — ${R(i.v)}</div>`;
+  return ord.map(linha).join('') + (nota ? caixaGradeSub(nota) : '');
+}
 function caixaErroAmigavel(P, hh) {
   const r = String((P && P.resumo) || ''), quando = hh(P.terminado_em || P.pedido_em);
   if (/HTTP Error 50[234]|Gateway Time|timed out|TimeoutError|URLError|passou de \d+ min|sem resposta/i.test(r)) return `o Saipos não respondeu ${quando} — o robô tenta de novo sozinho`;
