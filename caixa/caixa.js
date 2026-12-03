@@ -253,15 +253,15 @@ function caixaQDHtml(t, u, dia, modo) {
     const gNome = String(x.quem_deu || '').trim() && !/^(atendimento|cardápio digital|eduardo)$/i.test(String(x.quem_deu).trim())
       ? String(x.quem_deu).trim().toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : '';
     const oque = func ? `<b>compra de funcionário 30%${quemF ? ' · ' + trEscH(quemF) : ''}</b>${caixaGradeSub('desconto de ' + R(x.desconto) + (x.quem_deu ? ' dado por ' + trEscH(x.quem_deu) : ''))}`
-      : f30 ? `<b style="color:var(--farol-perto);">⚠ sem identificação — 30% de funcionário sem dizer quem comprou${gNome ? '; confira se quem comprou foi ' + trEscH(gNome) + ' (garçom)' : '; confira quem comprou'}</b>${caixaGradeSub('desconto de ' + R(x.desconto) + (x.motivo ? ' · ' + trEscH(x.motivo) : ' · sem motivo no Saipos'))}`
+      : f30 ? `<b style="color:var(--farol-perto);">⚠ sem identificação (30% de funcionário)</b>${caixaGradeSub('desconto de ' + R(x.desconto) + (gNome ? ' · confira se quem comprou foi ' + trEscH(gNome) + ' (garçom)' : ' · confira quem comprou'))}`
       : (t === 'desc' ? `${'<b style="color:var(--farol-perto);">⚠ fora do padrão de funcionário (30% com atendente)</b><br>'}Desconto de ${R(x.desconto)}${x.pct != null ? ' (' + fmt(Number(x.pct)) + '%)' : ''} — ` : `Cancelamento de ${R(x.valor_cancelado)} — `) + (t === 'desc' ? motTx : x.motivo ? trEscH(x.motivo) : '<span style="color:var(--farol-perto);">sem motivo</span>');
     // r13 C: compra de funcionário decide num clique — o Autorizo fica na linha, em destaque; os outros botões seguem em "Decidir"
     const acao = (d ? `<div style="font-size:12px;">${caixaQDDecTxt(x, Q)}${por}</div>` : '')
       + ((func || f30) && !d ? `<button class="preset-btn active" style="padding:3px 10px;margin:1px 0;font-weight:700;" onclick="caixaQDDecidir('${t}', '${k}', 'A', this)">Autorizo</button> ` : '')
       + (caixaQDPrecisa(t, x) ? caixaGradeBtDecidir(d ? 'Mudar' : func || f30 ? 'outra decisão' : 'Decidir') : dec);
-    // r13e (Organizador 14:19, pedido do dono): o "Consumidor" do Saipos também nos Descontos (no Fiado já vai em "O que é")
-    const oqueC = t === 'desc' ? oque + caixaGradeSub('consumidor: ' + trEscH(x.consumidor || 'Consumidor não identificado')) : oque;
-    return caixaGradeLinha({ hora: hh(x), mesa, garcom: quemTx, itens, reg, pas, dif: caixaGradeDif(Q.val(x), false), oque: oqueC,
+    // r13f (dono 03/12, Organizador 14:00): o "Consumidor" do Saipos embaixo do garçom, como no Fiado (grade de 10 colunas intacta)
+    const garcomC = t === 'desc' ? quemTx + caixaGradeSub('consumidor: ' + trEscH(String(x.consumidor || 'não identificado').replace(/^Consumidor não identificado$/, 'não identificado'))) : quemTx;
+    return caixaGradeLinha({ hora: hh(x), mesa, garcom: garcomC, itens, reg, pas, dif: caixaGradeDif(Q.val(x), false), oque,
       onde: trEscH('venda no Saipos (' + String(x.ref_venda || 'venda').split(' · ')[0] + ')' + (t === 'canc' ? ' · cancelamentos do dia' : ' · descontos do dia')), acao },
       caixaQDPrecisa(t, x) ? caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">O ${Q.nome} está autorizado?</span> ${dec.replace(/^<div[^>]*>.*?<\/div>/, '')}</div>`) : ''); };
   const tab = caixaGrade(rows.map(lin).join(''));
@@ -313,10 +313,14 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
       : bt('Aceito', 'A', d === 'ACEITO') + ' ' + bt('Não aceito', 'C', d === 'NAO_ACEITO');
     // rodada 12 (dono 03/12 03:18): o Fiado na GRADE ÚNICA — consumidor em "O que é"; os botões na linha escondida, como nas pendências
     const setor = sal ? 'salão' : 'delivery';
-    return caixaGradeLinha({ hora: trEscH(horaTx(f)), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)), itens: caixaItensCel(f.id_sale),
+    // r13f (dono 03/12, Organizador 14:00: "trazer aqui e nos descontos o campo consumidor, e o aviso deveria ser, sem identificação"):
+    // consumidor embaixo do garçom; consumidor não identificado = "⚠ sem identificação" (o ⚠ vermelho segue = fora da lista)
+    const semIdF = !String(f.cliente || '').trim() || /n[aã]o identificado|^sem nome$/i.test(String(f.cliente));
+    return caixaGradeLinha({ hora: trEscH(horaTx(f)), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)) + caixaGradeSub('consumidor: ' + trEscH(f.cliente || 'não identificado')), itens: caixaItensCel(f.id_sale),
       reg: `<b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? caixaGradeSub(`cheio ${R(f.valor_cheio)} · desc. ${R(f.desconto)}`) : caixaGradeSub('Fiado')}`, pas: '',
       dif: caixaGradeDif(f.valor, false),
-      oque: `${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}Fiado de ${R(f.valor)} para ${trEscH(f.cliente || 'sem nome')}${m ? ' — fora da lista do fiado' : ''}`,
+      oque: semIdF ? `<b style="color:${m ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ sem identificação</b>`
+        : `${m ? '<b style="color:var(--farol-fora);">⚠</b> ' : ''}Fiado para ${trEscH(f.cliente)}${m ? ' — fora da lista do fiado' : ''}`,
       onde: trEscH(`venda no Saipos (${mesaTx(f)}) · lista do fiado`),
       acao: (est ? '<div style="font-size:12px;margin-bottom:2px;">' + est + '</div>' : '') + caixaGradeBtDecidir(d ? 'Mudar' : 'Decidir'),
       trAttrs: m && !d ? ' style="background:rgba(229,72,77,.06);"' : '' },
