@@ -27,6 +27,9 @@
   /* 02/12 (dono 18:32 e 19:01): as tabelas "a fechar" e "fechados" com as mesmas colunas, alinhadas */
   table.cx-grade { table-layout:fixed; width:100%; }
   div[id^="tabela"] table.cx-grade th, div[id^="tabela"] table.cx-grade td { white-space:normal; vertical-align:top; overflow-wrap:anywhere; }
+  /* 02/12 22:12 (dono, vale para todas as grades): o detalhe aberto se separa da grade — recuado, outro tom, borda esquerda grossa */
+  td.det-aberto { padding:0 0 12px 0 !important; background:var(--bg) !important; }
+  td.det-aberto > .det-painel { margin:4px 0 4px 22px; padding:12px 14px; background:var(--surface-2); border-left:6px solid var(--info); border-radius:0 10px 10px 0; }
   .cx-ln-pt { flex:1 1 auto; min-width:16px; border-bottom:2px dotted var(--line-2); transform:translateY(-4px); }
 </style>
 </head>
@@ -44,7 +47,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261202sobroufaltou"></script>
+<script src="caixa.js?v=20261202regra4d"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };
