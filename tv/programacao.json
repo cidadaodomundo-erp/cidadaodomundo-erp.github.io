@@ -26,6 +26,11 @@
       "nome": "Transmissão do Escritório 1 (jogo do Premiere, surf, o que estiver passando nele)",
       "tipo": "pagina",
       "url": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true"
+    },
+    "cozinha-av": {
+      "nome": "TV da cozinha Água Verde (reclamações e avaliações ruins, do ERP)",
+      "tipo": "pagina",
+      "url": "https://cidadaodomundo-erp.github.io/tv/cozinha.html?loja=AGUA%20VERDE"
     }
   },
   "tvs": [
@@ -66,7 +71,7 @@
         "recado"
       ],
       "som": false,
-      "fonte": "telas"
+      "fonte": "cozinha-av"
     },
     {
       "codigo": "r4",
