@@ -375,7 +375,7 @@ function caixaSugFormaHtml(x, base) {
   // rodada 12 (dono 03/12 03:18): a troca de forma também na GRADE ÚNICA; a ação (trocar no Saipos) fica na linha escondida
   const [oqF, onF] = caixaFechOqueOnde(x);
   const ln = P.map(y => { const ref = CAIXA_VREF[String(y.id_sale)] || {}, G = caixaGradeVenda(y.id_sale, ref.ref_venda);
-    return caixaGradeLinha({ hora: trEscH(caixaHoraPaga(y.id_sale) || String(ref.hora || '').slice(0, 5)) + caixaHorasSub(y.id_sale), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
+    return caixaGradeLinha({ hora: trEscH(caixaHoraPaga(y.id_sale) || String(ref.hora || '').slice(0, 5)) + caixaHorasSub(y.id_sale, !!caixaHoraPaga(y.id_sale)), mesa: G.mesa, garcom: G.garcom, itens: G.itens,
       reg: `<b>${R(y.valor)}</b>${caixaGradeSub(trEscH(x.forma))}`, pas: x.explicacao ? caixaGradeSub(trEscH(x.explicacao)) : '', dif: P.length === 1 ? caixaGradeDif(x.saldo, Number(x.saldo) > 0) : '',
       oque: 'forma errada no Saipos — ' + trEscH(oqF), onde: trEscH(onF), acao: `<div style="font-size:12px;">${st(y)}</div>` }); }).join('');
   const sug = (P.find(y => y.forma_sugerida) || {}).forma_sugerida || '', k = 'cxSf_' + String(x.chave || '').replace(/[^A-Za-z0-9]/g, '');
@@ -616,13 +616,15 @@ function caixaLinhaCampos(p, X) {
   const hs = id ? caixaHoraPaga(id) || caixaHoraSaipos(id) : '';
   return { id, venda: !!id, hora: hs || String(p.hora || '').slice(0, 5), horaDaPassada: !hs, mesaComanda: mc, garcom: C.garcom || X.garcom || '', itens: C.itens || X.itens || '' };
 }
-function caixaHorasTxt(id) {
+// 03/12 12:34 (dono: "na falta é importante sabermos o horário certo da venda, pra procurarmos o valor perto desse horário"): a 1ª coluna
+// é a hora REAL do pagamento (saipos_pagamentos.criado_em, a que bate com a maquininha); embaixo, sempre identificadas, "aberta" (real,
+// hora_venda) e "no Saipos" (hora_origem, a da tela do Saipos; na Goomer 6 h antes). semPaga = a coluna já mostra o pagamento.
+function caixaHorasTxt(id, semPaga) {
   const v = id && CAIXA_VREF[String(id)]; if (!v) return '';
   const h = t => String(t || '').slice(0, 5), a = h(v.hora_aberta || v.hora), sp = h(v.hora_aberta_saipos), pg = h(v.hora_paga);
-  const base = sp || a;
-  return [base ? 'no Saipos ' + base + (sp && a && a !== sp ? ' (real ' + a + ')' : '') : '', pg && pg !== base ? 'paga ' + pg : ''].filter(Boolean).join(' · ');
+  return [a ? 'aberta ' + a : '', sp && sp !== a ? 'no Saipos ' + sp : '', !semPaga && pg ? 'paga ' + pg : ''].filter(Boolean).join(' · ');
 }
-function caixaHorasSub(id) { const t = caixaHorasTxt(id); return t ? `<div style="font-size:11.5px;color:var(--tx-4);">${trEscH(t)}</div>` : ''; }
+function caixaHorasSub(id, semPaga) { const t = caixaHorasTxt(id, semPaga); return t ? `<div style="font-size:11.5px;color:var(--tx-4);white-space:normal;">${trEscH(t)}</div>` : ''; }
 function caixaRefTxt(id) { const v = id && CAIXA_VREF[String(id)]; if (!v) return ''; return [v.ref_venda, caixaHorasTxt(id), v.caixa ? 'setor ' + (v.caixa === 'SALÃO' ? 'salão' : 'delivery') : ''].filter(Boolean).join(' · '); }
 const cgNum = v => Number(v) || 0;
 function caixaFrenteNome(u, cx) {   // 'Caixa 14808' → 'CaixaSalao' (caixa_frente_nome); desconhecido fica "caixa <id>"
@@ -3310,7 +3312,7 @@ function caixaPendGrade(L) {
     // rodada 8 (dono 03/12 00:23): mesmos campos, mesmo significado em toda linha — hora do Saipos (sem venda: a da passada, que a
     // Rede manda; 00:00 é meia-noite de verdade, nunca hora vazia), mesa · comanda impressa, garçom e itens da venda
     const F = caixaLinhaCampos(p0, X);
-    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : '') : nada('—');
+    const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : caixaHorasSub(F.id, true)) : nada('—');
     const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
     const mesa = F.mesaComanda;
     let reg, pas;
