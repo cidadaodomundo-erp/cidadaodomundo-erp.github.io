@@ -3344,7 +3344,7 @@ function caixaConfHtml(u, dia) {
   // 3 Descontos, 4 Cancelamentos, 5 Resolvidas (fechado: tudo que bateu, com o detalhe da venda, e a conta do fechamento do Saipos)
   const cxs = setores.map(cd => cd.caixa);
   const fechS = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'S')).join(''), fechF = cxs.map(cx => caixaFechSaiposHtml(u, dia, cx, 'decidir', 'F')).join('');
-  const fechN = sn => setores.reduce((a, cd) => a + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0)), []);
+  const fechN = sn => setores.reduce((a, cd) => a.concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x) && (sn === 'S' ? Number(x.saldo) > 0 : Number(x.saldo) <= 0))), []);
   const nCart = pendF.length + fechPend, vCart = pendF.reduce((a, p) => a + Math.abs(Number(p.valor || 0)), 0) + fechN('S').concat(fechN('F')).reduce((a, x) => a + Math.abs(Number(x.saldo || 0)), 0);
   // rodada 4 (dono 23:48): o quadro vale para cartão e Pix; só duas listas, Sobrou e Faltou (as formas do fechamento entram nelas)
   const q1 = caixaQuadro('1 · Pendências de pagamento (cartão e Pix)', nCart ? `${nCart} a decidir${vCart ? ' · ' + R(vCart) : ''}` : 'nada a decidir', nCart,
