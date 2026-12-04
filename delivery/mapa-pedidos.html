@@ -47,6 +47,12 @@
   .mp-motos{font-size:12px;line-height:1.5}
   .mp-leg{font-size:12px;opacity:.85}
   .mp-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 8px;vertical-align:-1px}
+  .mp-ped.narota{outline:3px solid #e0a81c;outline-offset:1px}
+  .mp-pino.narota{outline:3px solid #e0a81c;outline-offset:1px}
+  .mp-rota{border:2px solid #e0a81c;border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.4}
+  .mp-rota ol{margin:4px 0 6px 18px;padding:0}
+  .mp-rota .s{opacity:.75;font-size:12px}
+  .mp-chip.forte{background:#2fbf71;border-color:#2fbf71;color:#111}
   @media (max-width:760px){.mp{height:auto}.mp-corpo{flex-direction:column-reverse}.mp-lista{width:auto;max-height:none}.mp-mapa{height:60vh;flex:none}}
 </style>
 </head>
@@ -76,7 +82,7 @@ function exigirLogin(recado) {
   const LOJAS = [['AGUA VERDE', 'Água Verde'], ['AHU', 'Ahú'], ['SÃO BRAZ', 'São Braz']];
   const ST = { PLACED: 'Novo, não aceito', CONFIRMED: 'Aceito · na cozinha', PREPARATION_STARTED: 'Na cozinha', READY_TO_PICKUP: 'Pronto', DISPATCHED: 'Saiu', CONCLUDED: 'Entregue', CANCELLED: 'Cancelado' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let UNI = 'AGUA VERDE', mapa = null, camada = null, pinos = {}, timer = null, enquadrou = '', emVoo = false;
+  let UNI = 'AGUA VERDE', mapa = null, camada = null, pinos = {}, timer = null, enquadrou = '', emVoo = false, ROTA = [];
   try { const u = localStorage.getItem('mapaPedUni'); if (LOJAS.some((l) => l[0] === u)) UNI = u; } catch (e) {}
   try { document.getElementById('verFeitos').checked = localStorage.getItem('mapaPedFeitos') === '1'; } catch (e) {}
 
@@ -95,6 +101,56 @@ function exigirLogin(recado) {
     return f >= 15 ? 'verde' : f >= 5 ? 'amarelo' : 'vermelho';
   }
   function num(p) { const s = String(p.ifood || ''); return s.length > 4 ? s.slice(-4) : s; }
+  /* 04/12/2026 rota: pedidos escolhidos na tela, guardados só neste aparelho (nada vai ao banco até apertar Saiu) */
+  function carregarRota() { try { ROTA = JSON.parse(localStorage.getItem('mapaPedRota:' + UNI) || '[]'); } catch (e) { ROTA = []; } }
+  function guardarRota() { try { localStorage.setItem('mapaPedRota:' + UNI, JSON.stringify(ROTA)); } catch (e) {} }
+  function km(a, b) { const R = 6371, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const x = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+  /* menor caminho saindo da loja, sem voltar: vizinho mais perto e depois troca de trechos (2-opt). Distância em linha reta. */
+  function ordenar(loja, ps) {
+    const com = ps.filter((p) => p.lat != null), sem = ps.filter((p) => p.lat == null);
+    if (!loja || com.length < 2) return com.concat(sem);
+    let resto = com.slice(), cam = [], at = [loja.lat, loja.lng];
+    while (resto.length) { let mi = 0, md = 1e9; resto.forEach((p, i) => { const d = km(at, [p.lat, p.lng]); if (d < md) { md = d; mi = i; } }); const p = resto.splice(mi, 1)[0]; cam.push(p); at = [p.lat, p.lng]; }
+    const pt = (i) => (i < 0 ? [loja.lat, loja.lng] : [cam[i].lat, cam[i].lng]);
+    let melhorou = true, voltas = 0;
+    while (melhorou && voltas++ < 50) {
+      melhorou = false;
+      for (let i = 0; i < cam.length - 1; i++) for (let j = i + 1; j < cam.length; j++) {
+        const antes = km(pt(i - 1), pt(i)) + (j + 1 < cam.length ? km(pt(j), pt(j + 1)) : 0);
+        const depois = km(pt(i - 1), pt(j)) + (j + 1 < cam.length ? km(pt(i), pt(j + 1)) : 0);
+        if (depois + 1e-9 < antes) { cam = cam.slice(0, i).concat(cam.slice(i, j + 1).reverse(), cam.slice(j + 1)); melhorou = true; }
+      }
+    }
+    return cam.concat(sem);
+  }
+  function total(loja, cam) { let t = 0, at = loja ? [loja.lat, loja.lng] : null; cam.forEach((p) => { if (p.lat == null) return; if (at) t += km(at, [p.lat, p.lng]); at = [p.lat, p.lng]; }); return t; }
+  function linkMaps(loja, cam) {
+    const c = cam.filter((p) => p.lat != null); if (!c.length) return '';
+    const f = (p) => p.lat + ',' + p.lng;
+    let u = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(f(c[c.length - 1]));
+    if (loja && loja.lat != null) u += '&origin=' + encodeURIComponent(loja.lat + ',' + loja.lng);
+    if (c.length > 1) u += '&waypoints=' + encodeURIComponent(c.slice(0, -1).map(f).join('|'));
+    return u;
+  }
+  function textoZap(d, cam, moto) {
+    const nome = (LOJAS.find((l) => l[0] === UNI) || [0, UNI])[1];
+    let t = '🛵 *Rota Cidadão do Mundo – ' + nome + '*' + (moto ? '\nMotoboy: ' + moto : '') + '\n' + cam.length + ' entrega(s), nesta ordem:\n';
+    cam.forEach((p, i) => { t += '\n' + (i + 1) + ') #' + num(p) + ' – ' + (p.cliente || '') + '\n' + (p.end || 'sem endereço') + (p.bairro ? ' (' + p.bairro + ')' : '') + (p.prometido ? '\nPrometido ' + p.prometido : '') + '\n'; });
+    const l = linkMaps(d.loja, cam); if (l) t += '\nCaminho no Google Maps:\n' + l;
+    return t;
+  }
+  function rotaAtual(d) { const m = {}; (d.pedidos || []).forEach((p) => { m[p.ifood] = p; }); return ordenar(d.loja, ROTA.map((n) => m[n]).filter(Boolean)); }
+  function painelRota(d, cam) {
+    if (!cam.length) return '<div class="mp-estado">Para montar uma rota, toque em <b>＋ Rota</b> nos pedidos (ou no balão do mapa).</div>';
+    const tk = total(d.loja, cam);
+    return '<div class="mp-rota"><b>Rota em montagem: ' + cam.length + ' pedido(s)</b> · ~' + tk.toFixed(1).replace('.', ',') + ' km em linha reta' +
+      '<ol>' + cam.map((p) => '<li>#' + esc(num(p)) + ' · ' + esc(p.cliente || '') + ' · ' + esc(p.bairro || '') + (p.lat == null ? ' <b>(sem ponto)</b>' : '') + '</li>').join('') + '</ol>' +
+      '<div class="mp-bts"><input class="mp-moto" id="rotaMoto" list="mpMotos" placeholder="motoboy da rota" aria-label="Motoboy da rota">' +
+      '<button type="button" class="mp-chip forte" data-rota="zap">📲 Mandar no WhatsApp</button>' +
+      '<button type="button" class="mp-chip" data-rota="saiu">🛵 Saiu (rota toda)</button>' +
+      '<button type="button" class="mp-chip" data-rota="limpar">Limpar</button></div>' +
+      '<div class="s">Ordem pelo menor caminho saindo da loja, sem voltar (linha reta, não pelas ruas). O WhatsApp abre com o texto pronto: você escolhe o motoboy e aperta enviar.</div></div>';
+  }
   function prazo(p) {
     if (p.falta_prom == null) return '';
     return p.falta_prom >= 0 ? 'faltam ' + p.falta_prom + ' min' : '<b style="color:var(--mp-vermelho)">atrasado ' + (-p.falta_prom) + ' min</b>';
@@ -106,11 +162,11 @@ function exigirLogin(recado) {
     else st += (e === 'DISPATCHED' && p.saiu ? ' ' + p.saiu : '') + (e === 'CONCLUDED' && p.entregue ? ' ' + p.entregue : '') + (p.status ? ' (iFood)' : '');
     let bt = '';
     if (e !== 'CANCELLED') {
-      if (!p.casa_saiu && e !== 'CONCLUDED') bt = '<input class="mp-moto" list="mpMotos" placeholder="motoboy" aria-label="Motoboy do pedido ' + esc(num(p)) + '"> <button type="button" class="mp-chip" data-acao="saiu">🛵 Saiu</button>';
+      if (!p.casa_saiu && e !== 'CONCLUDED') bt = '<button type="button" class="mp-chip" data-acao="rota">' + (ROTA.includes(p.ifood) ? '✓ Na rota' : '＋ Rota') + '</button> <input class="mp-moto" list="mpMotos" placeholder="motoboy" aria-label="Motoboy do pedido ' + esc(num(p)) + '"> <button type="button" class="mp-chip" data-acao="saiu">🛵 Saiu</button>';
       else if (p.casa_saiu && !p.casa_entregue) bt = '<button type="button" class="mp-chip" data-acao="entregue">✅ Entregue</button> <button type="button" class="mp-chip" data-acao="desfazer">Desfazer</button>';
       else if (p.casa_saiu) bt = '<button type="button" class="mp-chip" data-acao="desfazer">Desfazer</button>';
     }
-    return '<div class="mp-ped ' + cor(p) + '" data-n="' + esc(p.ifood) + '"><b>#' + esc(num(p)) + '</b> · ' + esc(p.cliente || '') + ' · ' + esc(p.bairro || '') +
+    return '<div class="mp-ped ' + cor(p) + (ROTA.includes(p.ifood) ? ' narota' : '') + '" data-n="' + esc(p.ifood) + '"><b>#' + esc(num(p)) + '</b> · ' + esc(p.cliente || '') + ' · ' + esc(p.bairro || '') +
       '<div class="s">' + esc(p.marca || '') + ' · entrou ' + esc(p.entrou) + ' (' + esc(p.min) + ' min) · prometido ' + esc(p.prometido || '—') + ' · ' + prazo(p) + '</div>' +
       '<div class="s">' + esc(st) + (p.lat == null ? ' · <b>sem ponto no mapa</b>' : '') + '</div>' + (bt ? '<div class="mp-bts">' + bt + '</div>' : '') + '</div>';
   }
@@ -126,7 +182,10 @@ function exigirLogin(recado) {
     const ver = document.getElementById('verFeitos').checked;
     const peds = (d.pedidos || []).filter((p) => ver || !feito(p));
     const grupos = [['Novos', (p) => efetivo(p) === 'PLACED'], ['Na cozinha / aceitos', (p) => ['CONFIRMED', 'PREPARATION_STARTED'].includes(efetivo(p))], ['Prontos', (p) => efetivo(p) === 'READY_TO_PICKUP'], ['Saíram', (p) => efetivo(p) === 'DISPATCHED'], ['Entregues e cancelados', feito]];
-    let html = '';
+    const pend = {}; (d.pedidos || []).forEach((p) => { const e = efetivo(p); if (!p.casa_saiu && e !== 'CANCELLED' && e !== 'CONCLUDED' && e !== 'DISPATCHED') pend[p.ifood] = 1; });
+    const n0 = ROTA.length; ROTA = ROTA.filter((n) => pend[n]); if (ROTA.length !== n0) guardarRota();
+    const cam = rotaAtual(d), ordem = {}; cam.forEach((p, i) => { ordem[p.ifood] = i + 1; });
+    let html = painelRota(d, cam);
     grupos.forEach((g) => { const ps = peds.filter(g[1]); if (ps.length) html += '<div class="mp-grupo">' + esc(g[0]) + ' (' + ps.length + ')</div>' + ps.map(linha).join(''); });
     if (!peds.length) html = '<div class="mp-estado">Nenhum pedido de entrega própria nas últimas 3 h.</div>';
     const motos = d.motoboys || [];
@@ -135,19 +194,25 @@ function exigirLogin(recado) {
       '<br><span class="s">Posição dos motoboys no mapa: ainda não (o ERP só guarda a distância da loja).</span></div>';
     html += '<datalist id="mpMotos">' + motos.map((m) => '<option value="' + esc(m.motoboy) + '">').join('') + '</datalist>';
     const foco = document.activeElement && document.activeElement.classList.contains('mp-moto') ? document.activeElement : null;
-    if (foco && foco.value) return;   /* alguém está digitando o motoboy: não redesenha a lista agora */
+    if (foco && foco.value) return;
+    const motoRota = (document.getElementById('rotaMoto') || {}).value || '';   /* alguém está digitando o motoboy: não redesenha a lista agora */
     document.getElementById('lista').innerHTML = html;
+    const rm = document.getElementById('rotaMoto'); if (rm && motoRota) rm.value = motoRota;
     camada.clearLayers(); pinos = {};
     const pts = [];
     if (d.loja && d.loja.lat != null) { const lj = [d.loja.lat, d.loja.lng]; pts.push(lj); L.marker(lj, { icon: L.divIcon({ className: '', html: '<div class="mp-loja">🏠</div>', iconSize: [24, 24], iconAnchor: [12, 12] }) }).addTo(camada); }
     peds.forEach((p) => {
       if (p.lat == null || p.lng == null) return;
       const ll = [p.lat, p.lng]; pts.push(ll);
-      const mk = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mp-pino ' + cor(p) + '">' + esc(num(p)) + '</div>', iconSize: [44, 22], iconAnchor: [22, 11] }) })
-        .bindPopup('<b>#' + esc(p.ifood) + '</b> · ' + esc(p.cliente || '') + '<br>' + esc(p.end || '') + '<br>' + esc(p.marca || '') + ' · ' + esc(p.itens) + ' item(ns)<br>Entrou ' + esc(p.entrou) + ' · prometido ' + esc(p.prometido || '—') + '<br>' + prazo(p))
+      const mk = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mp-pino ' + cor(p) + (ordem[p.ifood] ? ' narota' : '') + '">' + (ordem[p.ifood] ? ordem[p.ifood] + 'º · ' : '') + esc(num(p)) + '</div>', iconSize: ordem[p.ifood] ? [74, 22] : [44, 22], iconAnchor: ordem[p.ifood] ? [37, 11] : [22, 11] }) })
+        .bindPopup('<b>#' + esc(p.ifood) + '</b> · ' + esc(p.cliente || '') + '<br>' + esc(p.end || '') + '<br>' + esc(p.marca || '') + ' · ' + esc(p.itens) + ' item(ns)<br>Entrou ' + esc(p.entrou) + ' · prometido ' + esc(p.prometido || '—') + '<br>' + prazo(p) + (pend[p.ifood] ? '<br><button type="button" class="mp-chip" data-pop="' + esc(p.ifood) + '">' + (ROTA.includes(p.ifood) ? 'Tirar da rota' : '＋ Rota') + '</button>' : ''))
         .addTo(camada);
       pinos[p.ifood] = mk;
     });
+    if (cam.length && d.loja && d.loja.lat != null) {
+      const linha = [[d.loja.lat, d.loja.lng]].concat(cam.filter((p) => p.lat != null).map((p) => [p.lat, p.lng]));
+      L.polyline(linha, { color: '#e0a81c', weight: 4, dashArray: '8 6' }).addTo(camada);
+    }
     const chave = UNI + ':' + pts.length;
     if (pts.length && chave !== enquadrou) { mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); enquadrou = chave; }
     setTimeout(() => mapa.invalidateSize(), 50);
@@ -182,11 +247,31 @@ function exigirLogin(recado) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { ler(); agendar(); } else clearTimeout(timer); });
   document.getElementById('lojas').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-u]'); if (!b) return;
-    UNI = b.getAttribute('data-u'); enquadrou = ''; try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
+    UNI = b.getAttribute('data-u'); enquadrou = ''; carregarRota(); try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
     chips(); ler();
   });
+  function alternar(n) { const i = ROTA.indexOf(n); if (i >= 0) ROTA.splice(i, 1); else ROTA.push(n); guardarRota(); if (window.ULT_D) desenhar(window.ULT_D); }
+  document.getElementById('mapa').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-pop]'); if (!b) return;
+    if (mapa) mapa.closePopup(); alternar(b.getAttribute('data-pop'));
+  });
   document.getElementById('lista').addEventListener('click', async (ev) => {
+    const rb = ev.target.closest('[data-rota]');
+    if (rb && window.ULT_D) {
+      const d = window.ULT_D, cam = rotaAtual(d), acao = rb.getAttribute('data-rota'), inp = document.getElementById('rotaMoto'), moto = inp ? inp.value.trim() : '';
+      if (acao === 'limpar') { ROTA = []; guardarRota(); desenhar(d); return; }
+      if (acao === 'zap') { window.open('https://wa.me/?text=' + encodeURIComponent(textoZap(d, cam, moto)), '_blank', 'noopener'); return; }
+      if (acao === 'saiu') {
+        if (!moto) { inp.focus(); inp.placeholder = 'escreva o motoboy'; return; }
+        rb.disabled = true; let erro = '';
+        for (const p of cam) { const r = await trRpc('mapa_entrega_marcar', { p_ifood: p.ifood, p_unidade: UNI, p_acao: 'saiu', p_motoboy: moto }); if (!r.ok) { erro = await trErroDe(r); break; } }
+        if (erro) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não gravou a rota inteira: ' + erro; rb.disabled = false; ler(); return; }
+        ROTA = []; guardarRota(); ler(); return;
+      }
+      return;
+    }
     const b = ev.target.closest('[data-acao]');
+    if (b && b.getAttribute('data-acao') === 'rota') { ev.stopPropagation(); alternar(b.closest('[data-n]').getAttribute('data-n')); return; }
     if (b) {
       ev.stopPropagation();
       const card = b.closest('[data-n]'), acao = b.getAttribute('data-acao'), inp = card.querySelector('.mp-moto');
@@ -205,7 +290,7 @@ function exigirLogin(recado) {
   document.getElementById('btnAtualizar').addEventListener('click', ler);
   try { registrarUso('mapaped'); } catch (e) {}
   if (NA_CASCA) avisarCasca({ tipo: 'casca-titulo', nome: 'mapaped' });
-  chips(); ler(); agendar();
+  carregarRota(); chips(); ler(); agendar();
 })();
 </script>
 </body>
