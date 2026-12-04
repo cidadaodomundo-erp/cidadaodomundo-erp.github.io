@@ -7001,6 +7001,11 @@ async function cpCarregar() {
   (venc || []).filter(v => v.aguarda_extrato).forEach(v => { aguarda[`${v.vencimento}|${Number(v.debito)}|${v.descricao || ''}`] = true; });
   const impSaipos = (imp || []).find(i => i.fonte === 'SAIPOS_PREV');
   const itens = cpTitulos(linhas || [], saiu, aguarda);
+  // 04/12/2026 (Telas: Conciliação, item 7): a lista que a filial já pagou (o débito saiu do banco dela) não é atraso na AV —
+  // fica "pago em DD/MM · fecha quando a AV conciliar", a mesma regra do lado de pagar (c11)
+  const pagoLista = {};
+  itens.forEach(t => { if (t.sentido === 'PAGAR' && t.origem === 'LISTAS' && t.saiuBanco) pagoLista[`${t.vencimento}|${t.valor}`] = t.saiuBanco; });
+  itens.forEach(t => { if (t.sentido === 'RECEBER' && t.origem === 'LISTAS' && t.situacao === 'VENCIDA') { const p = pagoLista[`${t.vencimento}|${t.valor}`]; if (p) t.pagoEm = p; } });
   // título com id_titulo em vw_fin_robo_baixando: sai das vencidas e fica cinza, na faixa do "aguardando conciliação"
   itens.forEach(t => {
     const r = t.origem === 'SAIPOS' && t.idTitulo != null ? roboTit[String(t.idTitulo)] : null;
@@ -7365,6 +7370,7 @@ function cpTabela(sentido) {
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);" title="a conciliação do banco deste dia ainda não terminou (regra de 09/11)">aguardando a conciliação</span>' : '';
     // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
     const baixa = r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
+      : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
       : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
       ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
       : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
@@ -7758,7 +7764,8 @@ function renderContasReceber() {
   const reais = (v) => 'R$ ' + fmt(v);
   let topo = '', tabela = '';
   // o que esta atrasado: titulo a receber com o vencimento ja passado (um numero so: cartao e tabela)
-  const atrasados = CP.itens.filter(r => r.sentido === 'RECEBER' && r.valor > 0 && r.situacao === 'VENCIDA' && cpDaLoja(r));
+  const atrasados = CP.itens.filter(r => r.sentido === 'RECEBER' && r.valor > 0 && r.situacao === 'VENCIDA' && !r.pagoEm && cpDaLoja(r));
+  const pagosAguardando = CP.itens.filter(r => r.sentido === 'RECEBER' && r.valor > 0 && r.situacao === 'VENCIDA' && r.pagoEm && cpDaLoja(r));
   const totAtr = cpSoma(atrasados);
   const filial = (r) => r.origem === 'LISTAS' && /^Filial /.test(r.fornecedor || '');
   const atrFilial = cpSoma(atrasados.filter(filial));
@@ -7879,7 +7886,8 @@ function renderContasReceber() {
       return `<tr><td style="text-align:left; white-space:normal;"><b>${trEscH(k)}</b> <span style="color:var(--tx-5); font-size:11px;">${og.rot}</span></td>
       <td class="negativo"><b>${fmt(g.v)}</b></td><td>${g.n}</td><td>${ffDdmm(g.desde)} · ${g.dias}d</td>
       <td style="text-align:left;">${og.tela ? `<a href="javascript:void(0)" style="color:var(--brand);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>` : og.baixa}</td></tr>`; }).join('')}</tbody></table></div>`
-    : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}`;
+    : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}
+  ${pagosAguardando.length ? `<div class="caption-label" style="text-align:left;">Já pago, não é atraso: ${pagosAguardando.map(r => `<b>${trEscH(r.fornecedor || r.descricao)}</b> ${fmt(r.valor)} — <span style="color:var(--amber-2);">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`).join(' · ')}</div>` : ''}`;
   alvo.innerHTML = `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber — o que vai entrar, de quem, e quem está atrasado · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpBarra()}
