@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>TV da produção · Cidadão do Mundo</title>
+<!-- TV da produção / KDS da produção (04/12/2026, Fábio escolheu "quadro do dia + relógio + alertas").
+     Lê o ERP pela função tv_producao_ler (supabase/tv-producao.sql): plano do dia (o que a Rita fechou), o que já foi
+     apontado, as ordens abertas com o relógio e o tempo normal da receita, e as ordens esquecidas abertas.
+     Sem nome de pessoa, sem custo. Abre como fonte "pagina" em tela.html (tv=kds) ou sozinha: producao.html?loja=AGUA%20VERDE -->
+<style>
+  :root { --bg:#111110; --card:#1b1a18; --tx:#f7edd8; --tx2:#c9c6bb; --mudo:#7d858c; --brand:#c8102e; --amarelo:#f6c63e; --laranja:#ee8a3c; --verde:#4caf6a; --linha:#34332f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--bg); color:var(--tx); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; cursor:none; }
+  .topo { position:absolute; top:0; left:0; right:0; height:9vh; display:flex; align-items:center; justify-content:space-between; padding:0 2.5vw; border-bottom:.3vh solid var(--linha); }
+  .topo h1 { font-size:4.6vh; font-weight:800; }
+  .topo .hora { font-size:5.4vh; font-weight:800; color:var(--amarelo); font-variant-numeric:tabular-nums; }
+  .topo .resumo { font-size:3vh; color:var(--tx2); }
+  .grade { position:absolute; top:10vh; left:0; right:0; bottom:6vh; display:grid; grid-template-columns:52fr 48fr; gap:2vw; padding:1.5vh 2.5vw; }
+  .col { display:flex; flex-direction:column; gap:1.6vh; min-height:0; overflow:hidden; }
+  h2 { font-size:3.6vh; font-weight:800; color:var(--amarelo); }
+  h2 small { font-size:2.3vh; color:var(--mudo); font-weight:500; margin-left:.8vw; }
+  #itens { flex:1; display:flex; flex-direction:column; gap:1vh; min-height:0; }
+  .item { flex:1 1 0; max-height:11vh; min-height:0; display:flex; flex-direction:column; justify-content:center; background:var(--card); border-radius:1.2vh; padding:.6vh 1.2vw; border-left:.8vh solid var(--mudo); }
+  .item.ok { border-left-color:var(--verde); } .item.meio { border-left-color:var(--amarelo); } .item.zero { border-left-color:var(--brand); }
+  .item .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:1vw; font-size:3.1vh; font-weight:700; }
+  .item .l1 .s { font-size:2.2vh; color:var(--tx2); font-weight:500; margin-left:.8vw; }
+  .item .l1 .q { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .item .l2 { font-size:2.3vh; color:var(--tx2); margin-top:.5vh; }
+  .bar { height:1.1vh; background:#2a2926; border-radius:1vh; margin-top:.8vh; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--amarelo); }
+  .item.ok .bar i { background:var(--verde); }
+  .ord { background:var(--card); border-radius:1.2vh; padding:1.3vh 1.2vw; border-left:.8vh solid var(--verde); }
+  .ord.pausa { border-left-color:var(--laranja); } .ord.passou { border-left-color:var(--brand); } .ord.espera { border-left-color:var(--mudo); }
+  .ord .l1 { display:flex; justify-content:space-between; gap:1vw; align-items:baseline; }
+  .ord .nome { font-size:3.1vh; font-weight:700; }
+  .ord .rel { font-size:4.4vh; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .ord.passou .rel { color:var(--brand); } .ord.pausa .rel { color:var(--laranja); }
+  .ord .l2 { font-size:2.3vh; color:var(--tx2); margin-top:.4vh; }
+  .vazio { font-size:3vh; color:var(--tx2); }
+  .esq { background:#3a0d12; border:.3vh solid var(--brand); border-radius:1.2vh; padding:1.3vh 1.2vw; }
+  .esq .t { font-size:3.3vh; font-weight:800; color:#ff8a95; }
+  .esq .l { font-size:2.4vh; color:var(--tx); margin-top:.6vh; line-height:1.35; }
+  .alerta { background:#3a2f0b; border:.3vh solid var(--amarelo); color:var(--amarelo); border-radius:1.2vh; padding:1.3vh 1.2vw; font-size:2.8vh; font-weight:600; }
+  .rodape { position:absolute; left:2.5vw; right:2.5vw; bottom:1.6vh; font-size:2.1vh; color:var(--mudo); display:flex; justify-content:space-between; }
+  .faixa { position:absolute; left:0; right:0; bottom:0; height:.8vh; background:linear-gradient(90deg,var(--brand),var(--laranja),var(--amarelo)); }
+</style>
+</head>
+<body>
+<div class="topo"><h1>Produção · <span id="lojanome"></span></h1><span class="resumo" id="resumo"></span><span class="hora" id="hora">--:--</span></div>
+<div class="grade">
+  <div class="col">
+    <h2>O que fazer hoje <small id="planoinfo"></small></h2>
+    <div id="itens"></div>
+  </div>
+  <div class="col">
+    <h2>Correndo agora <small>tempo de produção · tempo normal</small></h2>
+    <div id="ordens"></div>
+    <div id="esquecidas"></div>
+  </div>
+</div>
+<div class="rodape"><span>Cidadão do Mundo · ERP</span><span id="fonte">carregando…</span></div>
+<div class="faixa"></div>
+<script>
+const ERP = 'https://rtmgzsikwglsvpopbfbw.supabase.co', ERP_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const LOJA = (new URLSearchParams(location.search).get('loja') || 'AGUA VERDE').toUpperCase();
+const NOMES = {'AGUA VERDE':'Água Verde', 'SÃO BRAZ':'São Braz', 'AHU':'Ahú', 'BOQUEIRAO':'Boqueirão'};
+const $ = id => document.getElementById(id);
+let dados = null, lidoEm = 0;
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function hm(t){ return t ? new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit', timeZone:'America/Sao_Paulo'}) : '—'; }
+function dm(d){ return d ? String(d).slice(8,10) + '/' + String(d).slice(5,7) : '—'; }
+function rec(r){ return String(r || '').replace(/\s+RECEITA$/i, ''); }
+function num(n){ return Number(n || 0).toLocaleString('pt-BR', {maximumFractionDigits:1}); }
+function un(u){ return String(u || '').toLowerCase() === 'un' ? 'un' : String(u || '').toLowerCase(); }
+function dur(seg){ seg = Math.max(0, Math.floor(seg)); const h = Math.floor(seg/3600), m = Math.floor(seg%3600/60);
+  return h ? h + 'h' + String(m).padStart(2,'0') : m + ' min'; }
+function nomeOrdem(o){ const rs = o.receitas || []; return rs.length === 1 ? rec(rs[0].receita) : (o.familia ? o.familia.charAt(0) + o.familia.slice(1).toLowerCase() : rec((rs[0]||{}).receita)) + (rs.length > 1 ? ' (' + rs.length + ' receitas)' : ''); }
+function qtdOrdem(o){ return (o.receitas || []).map(r => num(r.qtd) + ' ' + un(r.un)).join(' + '); }
+
+function desenhar(){
+  const j = dados; if (!j) return;
+  const passou = (Date.now() - lidoEm) / 1000;
+  $('lojanome').textContent = NOMES[LOJA] || LOJA;
+
+  const itens = j.itens || [];
+  const prontos = itens.filter(i => Number(i.feito) >= Number(i.qtd)).length;
+  $('planoinfo').textContent = j.plano ? 'plano de ' + dm(j.dia) + (j.plano.situacao === 'FECHADO' ? ' · fechado ' + hm(j.plano.fechado_em) : ' · ainda aberto') : '';
+  $('itens').innerHTML = !j.plano
+    ? '<div class="alerta">O plano de hoje ainda não foi fechado no ERP (Planejar produção).</div>'
+    : itens.map(i => {
+        const q = Number(i.qtd), f = Number(i.feito), p = q > 0 ? Math.min(100, Math.round(f / q * 100)) : 0;
+        const cls = f >= q ? 'ok' : (f > 0 ? 'meio' : 'zero');
+        const sit = f >= q ? 'pronto ✔' : ({EM_PRODUCAO:'em produção', PAUSADA:'pausada', ABERTA:'não começou', FECHADA:'faltou ' + num(q - f) + ' ' + un(i.un)}[i.ordem] || 'sem ordem ainda');
+        return '<div class="item ' + cls + '"><div class="l1"><span>' + esc(rec(i.receita)) + '<span class="s">' + esc(sit) + '</span></span><span class="q">' + num(f) + ' / ' + num(q) + ' ' + esc(un(i.un)) + '</span></div>'
+          + '<div class="bar"><i style="width:' + p + '%"></i></div></div>';
+      }).join('');
+  $('resumo').textContent = j.plano ? prontos + ' de ' + itens.length + ' prontos · ' + (j.fechadas_hoje || 0) + ' ordens fechadas hoje' : '';
+
+  const ords = j.ordens || [], vivas = ords.filter(o => !o.esquecida), esq = ords.filter(o => o.esquecida);
+  $('ordens').innerHTML = vivas.length ? vivas.map(o => {
+      const corre = o.situacao === 'EM_PRODUCAO', seg = o.seg_producao == null ? null : Number(o.seg_producao) + (corre ? passou : 0);
+      const normal = o.min_normal ? Number(o.min_normal) * 60 : null, estourou = seg != null && normal && seg > normal;
+      const cls = o.situacao === 'ABERTA' ? 'espera' : (estourou ? 'passou' : (o.situacao === 'PAUSADA' ? 'pausa' : ''));
+      const rel = seg == null ? 'a iniciar' : dur(seg);
+      const l2 = [qtdOrdem(o), o.situacao === 'PAUSADA' ? 'PAUSADA' : (o.etapa ? 'etapa: ' + o.etapa : ''),
+                  normal ? 'normal ' + dur(normal) : 'sem tempo normal ainda'].filter(Boolean).join(' · ');
+      return '<div class="ord ' + cls + '"><div class="l1"><span class="nome">' + esc(nomeOrdem(o)) + '</span><span class="rel">' + esc(rel) + '</span></div>'
+        + '<div class="l2">' + esc(l2) + '</div></div>';
+    }).join('') : '<div class="vazio">Nenhuma ordem de hoje correndo agora.</div>';
+
+  $('esquecidas').innerHTML = esq.length
+    ? '<div class="esq"><div class="t">⚠️ ' + esq.length + (esq.length === 1 ? ' ordem esquecida aberta' : ' ordens esquecidas abertas') + ': fechar no ERP</div>'
+      + '<div class="l">' + esq.slice(0, 6).map(o => esc(nomeOrdem(o)) + ' <span style="color:var(--mudo)">(de ' + dm(o.para) + ')</span>').join(' · ')
+      + (esq.length > 6 ? ' · e mais ' + (esq.length - 6) : '') + '</div></div>'
+    : '';
+
+  const ult = j.ultimo_apontamento;
+  $('fonte').textContent = 'atualizado ' + hm(j.agora) + ' · último apontamento ' + (ult ? dm(new Date(ult).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})) + ' ' + hm(ult) : '—');
+}
+function relogio(){ $('hora').textContent = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit', timeZone:'America/Sao_Paulo'}); }
+
+async function carregar(){
+  try {
+    const r = await fetch(ERP + '/rest/v1/rpc/tv_producao_ler', {method:'POST', cache:'no-store',
+      headers:{apikey:ERP_ANON, Authorization:'Bearer ' + ERP_ANON, 'Content-Type':'application/json'}, body: JSON.stringify({p_loja: LOJA})});
+    if (!r.ok) throw 0;
+    const j = await r.json(); if (!j) throw 0;
+    dados = j; lidoEm = Date.now(); desenhar();
+  } catch(e) { $('fonte').textContent = 'sem resposta do ERP às ' + hm(new Date()) + ' · mostrando a última leitura'; }
+}
+relogio(); carregar();
+setInterval(carregar, 60000);
+setInterval(() => { relogio(); desenhar(); }, 20000);
+setTimeout(() => location.reload(), 6 * 3600 * 1000);
+</script>
+</body>
+</html>
