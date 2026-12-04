@@ -401,6 +401,12 @@ window.CASCA_MENU = [
     "origem": "fabio"
    },
    {
+    "chave": "escalaequipe",
+    "rotulo": "Escala da equipe",
+    "icone": "🗓",
+    "origem": "fabio"
+   },
+   {
     "chave": "taxaponto",
     "rotulo": "Ponto dos taxas (QR)",
     "icone": "🔳",
