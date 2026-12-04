@@ -472,7 +472,7 @@ async function entrarConcbanco() {
     // 12/11/2026 (usabilidade 07/11): sairam as 4 consultas sem uso na tela (saldo do dia, maturidade,
     // avisos da rotina e conferencia SALDO NAO FECHA) — a tela abre mais rapido; nada delas era desenhado.
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
-           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat] = await Promise.all([
+           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -498,9 +498,11 @@ async function entrarConcbanco() {
       consultarTudo('vw_fin_ofx_ontem_faltando?select=conta,falta').catch(() => null),
       // 23/11/2026 (dono pelo Boletim): a nota que um chat deixou na linha aparece junto dela
       consultarTudo('vw_fin_conciliacao_nota_chat?select=conta,data,valor,nota').catch(() => []),
+      // 04/12/2026 (dono, proposta 2026-12-04-conciliacao-bloco-sispag): um bloco por SISPAG, lido de fin_sispag_lote (a tela só desenha)
+      consultarTudo('fin_sispag_lote?select=fitid,conta,data,tipo,valor_banco,valor_previsto,diferenca,situacao,titulo,frase,itens').catch(() => []),
     ]);
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
-              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat };
+              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag };
   } catch (e) {
     alvo.innerHTML = '<div class="contexto">Não consegui carregar a conciliação: ' + e.message + '</div>';
     return;
@@ -1212,6 +1214,31 @@ function concbOfxAtrasado() {
   return h >= 10;
 }
 
+// 04/12/2026 (dono, print das SAÍDAS de 30/11 FF AV: "a tela deveria mostrar o valor do sispag separado e as linhas que sobraram pra compor ele";
+// "o sispag pode ser visto individualmente pela API, então esse deve bater sempre"): um bloco por linha de fin_sispag_lote. Só lê e desenha.
+function concbSispagHtml(l) {
+  const rsA = v => 'R$ ' + Math.abs(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const it = l.itens || [], bate = l.situacao === 'BATE', sal = l.tipo === 'SALARIOS';
+  const dd = String(l.data || '').slice(8, 10) + '/' + String(l.data || '').slice(5, 7);
+  const soma = a => a.reduce((s, x) => s + Math.abs(Number(x.valor) || 0), 0);
+  const nomes = a => a.map(x => e(x.nome) + ' ' + rsA(x.valor)).join(' · ');
+  const abre = (rot, a) => !a.length ? '' : `<details style="margin-top:3px;"><summary style="cursor:pointer;">${rot} · ${rsA(soma(a))}</summary><div style="font-size:12px;color:var(--tx-3);padding:3px 0 0 12px;">${nomes(a)}</div></details>`;
+  const lote = it.filter(x => x.situacao === 'NO_LOTE'), pix = it.filter(x => x.situacao === 'PAGO_PIX'), comp = it.filter(x => x.situacao === 'COMPROVANTE');
+  let corpo = '';
+  if (sal) {
+    corpo = (l.titulo ? `<div style="color:var(--tx-3);">${e(l.titulo)}</div>` : '')
+      + (bate ? '<div style="color:var(--farol-ok);">Bate com a folha ✓</div>'
+        : (lote.length ? `<div style="margin-top:3px;">Folha (quem ficou no lote): ${lote.length} ${lote.length === 1 ? 'pessoa' : 'pessoas'} · ${rsA(soma(lote))}</div><div style="font-size:12px;color:var(--tx-3);padding-left:12px;">${nomes(lote)}</div>` : '')
+          + abre(pix.length + ' ' + (pix.length === 1 ? 'pago por Pix' : 'pagos por Pix'), pix)
+          + `<div style="margin-top:4px;color:var(--tx-2);">Diferença: o banco pagou ${rsA(l.diferenca)} ${Number(l.diferenca) > 0 ? 'a menos' : 'a mais'} que a folha · Com a Hellen (comprovante do lote)</div>`);
+  } else {
+    corpo = bate ? `<div style="color:var(--farol-ok);">= ${comp.length} ${comp.length === 1 ? 'pagamento' : 'pagamentos'} (comprovantes do Itaú) ✓</div>` + abre('Ver os pagamentos', comp)
+      : `<div style="color:var(--farol-perto);">${e(l.frase || 'Falta o comprovante de algum pagamento.')}</div>` + abre('Pagamentos achados', comp);
+  }
+  return `<div class="concb-sispag" data-fitid="${e(l.fitid)}" style="margin:10px 0 6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;text-align:left;">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><b>SISPAG ${sal ? 'SALÁRIOS' : 'FORNECEDORES'} · ${dd}</b><b>${rsA(l.valor_banco)}</b></div>${corpo}</div>`;
+}
 function renderConcbanco() {
   const alvo = document.getElementById('view-concbanco');
   if (!alvo || !CONCB) return;
@@ -1789,7 +1816,10 @@ function renderConcbanco() {
     const doRobo = todas.filter(doRoboP);
     const lista = todas.filter(p => !doRoboP(p));
     const ent = lista.filter(p => n(p.valor) > 0);
-    const sai = lista.filter(p => n(p.valor) < 0);
+    // 04/12/2026 (bloco SISPAG, c13): a linha paga por Pix que compõe um SISPAG (itens PAGO_PIX de fin_sispag_lote) sai da lista e fica no bloco
+    const lotes = soDoDia(cru.sispag).filter(l => l.conta === conta);
+    const noLote = new Set(lotes.flatMap(l => (l.itens || []).filter(i => i.situacao === 'PAGO_PIX' && i.fitid).map(i => String(i.fitid))));
+    const sai = lista.filter(p => n(p.valor) < 0 && !noLote.has(String(p.fitid)));
     // O nome da conta e o titulo do bloco inteiro: tudo abaixo dele e daquela
     // conta ate o proximo. Antes era um rotulo do mesmo tamanho dos subtitulos e
     // se perdia no meio.
@@ -1798,7 +1828,7 @@ function renderConcbanco() {
       + 'letter-spacing:.3px;border-bottom:2px solid currentColor;padding-bottom:3px">'
       + esc(nomeConta(conta)) + '</div>' +
       tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
-      tabela(conta, 'sai', sai, true) + tabela(conta, 'sai', sai, false) + blocoRobo(doRobo);
+      tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false) + blocoRobo(doRobo);
   }).join('');
 
   // DUVIDA REGISTRADA E DUVIDA QUE APARECE. Quem concilia clicou "nao sei" e
