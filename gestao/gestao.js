@@ -1157,6 +1157,14 @@ function memoLimpo(memo) {
   return (rotulo ? rotulo + ' — ' : '') + quem;
 }
 
+// 04/12/2026 (dono, print do celular à 01:37: "tem que tirar esses vermelhos"): o extrato de ontem só está ATRASADO
+// depois das 10:00 de Curitiba — a hora em que o atendedor avisa a Hellen. Antes disso o aviso não aparece.
+function concbOfxAtrasado() {
+  if (!(CONCB.ofxFalta || []).some((x) => x.falta)) return false;
+  const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(new Date()));
+  return h >= 10;
+}
+
 function renderConcbanco() {
   const alvo = document.getElementById('view-concbanco');
   if (!alvo || !CONCB) return;
@@ -1335,7 +1343,7 @@ function renderConcbanco() {
       if (!c.temOntem || Math.abs(v) < CONCB_TOL_CENTAVOS)
         return '<span style="opacity:.4">—</span>';
       const difTxt = Math.abs(dif || 0) >= CONCB_TOL_CENTAVOS
-        ? '<div style="font-size:11px;color:var(--farol-fora)">Saipos difere ' + rs(Math.abs(dif)) + '</div>'
+        ? '<div style="font-size:11px;color:var(--tx-3)">Saipos difere ' + rs(Math.abs(dif)) + '</div>'
         : '';
       return '<span style="color:' + cor + '">' + rs(Math.abs(v)) + '</span>' + difTxt;
     };
@@ -1451,7 +1459,7 @@ function renderConcbanco() {
           + '<b>' + rs(sd.saldo_banco) + '</b> · '
           + (bateu ? '<span style="color:var(--farol-ok)">Saipos igual</span>'
              : Math.abs(sobra) >= TOL_SALDO
-               ? '<span style="color:var(--farol-fora)">Saipos ' + rs(sd.saldo_saipos)
+               ? '<span style="color:var(--tx-2)">Saipos ' + rs(sd.saldo_saipos)
                  + ', R$ ' + rs(Math.abs(sobra))
                  + (temDecomposicao ? ' sem explicação' : ' de diferença') + '</span>'
                : '<span style="color:var(--farol-ok)">conferido</span>');
@@ -1474,7 +1482,7 @@ function renderConcbanco() {
     return '<tr' + irPara + '><td style="text-align:left;font-size:18px;color:' + cor + '">' + marca + '</td>'
       + '<td style="text-align:left"><b>' + esc(nomeConta(conta)) + '</b></td>'
       + '<td ' + td + '>' + lado(c.entrou, 'var(--farol-ok)', c.difEnt) + '</td>'
-      + '<td ' + td + '>' + lado(c.saiu, 'var(--farol-fora)', c.difSai) + '</td>'
+      + '<td ' + td + '>' + lado(c.saiu, 'var(--tx-1)', c.difSai) + '</td>'
       + '<td ' + td + ' title="' + esc(saldoTitulo) + '">' + saldoTxt + '</td></tr>';
   };
 
@@ -1505,7 +1513,7 @@ function renderConcbanco() {
       '<td style="text-align:left;white-space:normal">' + esc(r.descricao || '') +
         notas.map(t => '<div class="caption-label" style="color:var(--info);white-space:normal">nota: ' + esc(t) + '</div>').join('') + '</td>' +
       '<td style="text-align:left">' + esc(r.subtipo || '') + '</td>' +
-      '<td style="text-align:left;white-space:nowrap;color:' + (ent ? 'var(--farol-ok)' : 'var(--farol-fora)') + '">' + (ent ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>' +
+      '<td style="text-align:left;white-space:nowrap;color:' + (ent ? 'var(--farol-ok)' : 'var(--tx-1)') + '">' + (ent ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>' +
       '<td style="text-align:left">' + (r.id_titulo ? '<button class="preset-btn concb-res-excluir" style="margin:2px 4px 2px 0" data-id="' + r.id +
         '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-desc="' + esc(r.descricao || '') + '">excluir</button>' +
         '<button class="preset-btn concb-res-data" style="margin:2px 4px 2px 0" data-id="' + r.id +
@@ -1533,7 +1541,7 @@ function renderConcbanco() {
   const linhasGrade = nomes.map(cartao).join('');
   const ruins = [...new Set(naoFecharam.concat([...saldoNaoBate]))].filter(c => !contaParcial.has(c));
   const resumo = ruins.length
-    ? '<b style="color:var(--farol-fora)">' + ruins.length
+    ? '<b>' + ruins.length
       + (ruins.length === 1 ? ' conta não fechou ' : ' contas não fecharam ')
       + quando + '.</b> Confira as linhas abaixo.'
     : contaParcial.size
@@ -1607,7 +1615,8 @@ function renderConcbanco() {
     // precisa saber de relance em qual esta — o titulo sozinho perde a briga
     // quando a lista e longa e a pessoa rolou a tela.
     const ent = lado === 'ent';
-    const cor = ent ? 'var(--farol-ok)' : 'var(--farol-fora)';
+    // 04/12/2026 (dono, celular: "tirar esses vermelhos"): saída é valor normal, em cor neutra; o vermelho fica só no ✗ da conta.
+    const cor = ent ? 'var(--farol-ok)' : 'var(--tx-2)';
     const idTabela = 'tabelaConcbFila' + conta.replace(/[^A-Za-z]/g, '') + lado
       + (temProv ? 'P' : 'S');
     // 12/11/2026: "ver todas as N" no lugar do corte mudo em 30
@@ -1734,7 +1743,7 @@ function renderConcbanco() {
   const trava = naoConfDia.length
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
     // "desfazer" como botão de verdade numa coluna com título
-    ? '<div class="section-label" style="color:var(--farol-fora)">Marcado como lançado, mas ainda não apareceu</div>' +
+    ? '<div class="section-label">Marcado como lançado, mas ainda não apareceu</div>' +
       '<div class="contexto">Valor ou data diferente do extrato? Confira no Saipos; marcou por engano, <b>desfazer</b>.</div>' +
       '<div id="tabelaConcbTrava"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th>' +
       '<th>O que o banco diz</th><th>Quem marcou</th><th>Ação</th></tr></thead><tbody>' +
@@ -1796,8 +1805,8 @@ function renderConcbanco() {
       '<input type="file" id="concbArquivo" accept=".ofx" multiple style="display:none">' +
       '<button id="concbEnviarOfx" class="preset-btn">enviar extrato (OFX)</button>' +
       // o extrato de ontem que ainda não chegou: aviso ao lado do botão (o WhatsApp à Hellen sai sozinho do atendedor)
-      ((CONCB.ofxFalta || []).some((x) => x.falta) ? '<span style="color:var(--farol-fora);font-weight:700;font-size:13px;">Os extratos de ontem do Itaú ainda não chegaram (' +
-        (CONCB.ofxFalta || []).filter((x) => x.falta).map((x) => trEscH(typeof nomeConta === 'function' ? nomeConta(x.conta) : x.conta)).join(', ') + '). A conciliação só roda depois do envio.</span>' : '') +
+      (concbOfxAtrasado() ? '<span style="color:var(--tx-3);font-size:12px;">Extrato de ontem do Itaú ainda não chegou (' +
+        (CONCB.ofxFalta || []).filter((x) => x.falta).map((x) => trEscH(typeof nomeConta === 'function' ? nomeConta(x.conta) : x.conta)).join(', ') + ').</span>' : '') +
       '<button id="concbRecado" class="preset-btn">mandar uma regra</button></div>' +
 
     '<div class="contexto">' + resumo + '</div>' + blocoDuvidas +
