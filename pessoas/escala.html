@@ -79,6 +79,18 @@
   .xl td.n { font-weight:600; }
   .xl td.n small { font-size:11px; font-weight:400; }
   .xl tr.lin:hover td { filter:brightness(.94); }
+  .xl tr.barra.tx td { background:#FFFF00; color:#000; border-color:#b9b9b9; }
+  .xl tr.barra.tx td span { font-size:12px; font-weight:600; margin-left:8px; letter-spacing:0; }
+  .xl tr.set.tx td { background:#7a6a00; }
+  .xl tr.lin.tx td { height:34px; }
+  .xl tr.lin.tx td.f { white-space:normal; line-height:1.15; }
+  .xl small.st { display:block; font-size:10.5px; font-weight:500; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .xl td.vazio { text-align:center; color:#555; font-style:italic; }
+  .xl-leg2 { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:0 0 12px; max-width:640px; font-size:12.5px; }
+  .xl-leg2 .tt { width:100%; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--tx-3); }
+  .xl-leg2 .lg { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  .xl-leg2 i { width:16px; height:12px; border-radius:3px; border:1px solid #888; display:inline-block; }
+  .xl-sem + .xl-leg2, .xl-wrap .xl-leg2 { max-width:none; }
   .eq-nota.xl-leg { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
   .xl-leg span { padding:1px 8px; border-radius:4px; color:#000; font-weight:600; }
   @media (max-width:600px) {
@@ -157,38 +169,53 @@ function mostrarErro(t) { const e = document.getElementById('erro'); e.textConte
 // cabeçalho do setor colorido e as colunas Função | Funcionário | Início | Intervalo | Fim | Carga, com as cores de cada célula.
 function hm(s) { return s ? String(s).replace(/^0(\d:)/, '$1') : ''; }
 function bg(c) { return c ? ' style="background:' + esc(c) + '"' : ''; }
+function eAmarelo(c) { return /^#?FFFF00$/i.test(String(c || '')); }
+function eTaxa(x) { return x.tipo !== 'titulo' && x.tipo !== 'barra' && x.tipo !== 'setor' && (x.buraco || eAmarelo(x.ch) || eAmarelo(x.cf)); }
+// 04/12/2026 (Fábio): "deixar sempre as taxas e freelas do dia em primeiro". Bloco no topo da folha com as linhas amarelas e as vagas;
+// a escala completa continua logo abaixo, com cada pessoa na mesma posição da planilha.
+function blocoTaxas(linhas) {
+  const t = linhas.filter(eTaxa);
+  let h = '<tr class="barra tx"><td colspan="7">TAXAS E FREELAS DO DIA <span>' + t.length + (t.length === 1 ? ' pessoa' : ' pessoas') + '</span></td></tr>';
+  if (!t.length) return h + '<tr class="lin"><td colspan="7" class="vazio">Nenhuma taxa ou freela neste dia.</td></tr>';
+  h += '<tr class="set tx"><td>Setor · função</td><td>Funcionário</td><td>Início</td><td colspan="2">Intervalo</td><td>Fim</td><td>Carga</td></tr>';
+  return h + t.map((x) => linhaPessoa(x, (x.turno === 'NOITE' ? '🌙 ' : '☀️ ') + setorBonito(x.setor), true)).join('');
+}
+function linhaPessoa(x, rotulo, topo) {
+  const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
+  const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
+  const cn = cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn);
+  const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
+  return '<tr class="lin' + (topo ? ' tx' : '') + (x.buraco && aberto(x) ? ' bur' : '') + '"><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + esc(nome || (x.buraco ? 'em aberto' : '')) +
+    (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
+    [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(x.ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
+}
 function folha(dia, linhas) {
   if (!linhas.length) return '<div class="xl-folha"><div class="eq-vazio">A planilha não tem escala para ' + esc(br(dia)) + '.</div></div>';
   let h = '<div class="xl-folha' + (dia === HOJE ? ' hoje' : '') + '"><table class="xl"><colgroup><col class="cf"><col class="cn"><col class="ch"><col class="ch"><col class="ch"><col class="ch"><col class="ch"></colgroup><tbody>';
   linhas.forEach((x) => {
-    if (x.tipo === 'titulo') h += '<tr class="tit"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + ' <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></td></tr>';
+    if (x.tipo === 'titulo') { h += '<tr class="tit"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + ' <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></td></tr>'; h += blocoTaxas(linhas); }
     else if (x.tipo === 'barra') h += '<tr class="barra"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + '</td></tr>';
     else if (x.tipo === 'setor') h += '<tr class="set">' + [x.funcao, 'Funcionário', 'Início'].map((t) => '<td' + bg(x.cf) + '>' + esc(t) + '</td>').join('') +
       '<td colspan="2"' + bg(x.cf) + '>Intervalo</td><td' + bg(x.cf) + '>Fim</td><td' + bg(x.cf) + '>Carga</td></tr>';
-    else {
-      const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
-      const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
-      const cn = cob ? '#00B050' : x.cn;
-      const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
-      h += '<tr class="lin' + (x.buraco && aberto(x) ? ' bur' : '') + '"><td class="f"' + bg(x.cf) + '>' + esc(x.funcao || '') + '</td><td class="n"' + bg(cn) + tip + '>' + esc(nome) +
-        (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
-        [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(x.ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
-    }
+    else h += linhaPessoa(x);
   });
   return h + '</tbody></table></div>';
 }
 
-function vistaDia() { return '<div class="xl-wrap">' + folha(DIA, D.linhas.filter((x) => x.dia === DIA)) + '</div>' + legenda(); }
+function vistaDia() { return legenda() + '<div class="xl-wrap">' + folha(DIA, D.linhas.filter((x) => x.dia === DIA)) + '</div>'; }
 
 function legenda() {
-  return '<p class="eq-nota xl-leg"><span style="background:#FFFF00">amarelo</span> = linha de taxa · <span style="background:#00B050">verde</span> = confirmado · ' +
-    '<span style="background:#FF0000;color:#fff">vermelho</span> = vaga em aberto (anote em “Buracos e pedidos de taxa”). Cores iguais às da planilha.</p>';
+  const c = (cor, txt, t) => '<span class="lg"><i style="background:' + cor + '"></i>' + (t ? '<b>' + t + '</b> ' : '') + txt + '</span>';
+  return '<div class="xl-leg2"><b class="tt">O que é cada cor</b>' +
+    c('#FFFF00', 'linha amarela = taxa / freela') + c('#00B050', 'nome verde = taxa confirmada') + c('#FF0000', 'nome vermelho ou vazio = vaga em aberto') +
+    c('#FFFFFF', 'branco = funcionário fixo') + c('#00B050', 'faixa verde = escritório e produção') + c('#BF9000', 'faixa dourada = setores do dia') +
+    c('#0070C0', 'faixa azul = setores da noite') + c('#D8D8D8', 'cinza = dia da semana e turno') + '</div>';
 }
 
 function vistaSem() {
   let h = '<div class="xl-wrap xl-sem">';
   for (let i = 0; i < 7; i++) { const d = somaDia(D.ini, i); h += folha(d, D.linhas.filter((x) => x.dia === d)); }
-  return h + '</div>' + legenda() + '<p class="eq-nota">Arraste para o lado para ver os outros dias.</p>';
+  return legenda() + h + '</div>' + '<p class="eq-nota">Arraste para o lado para ver os outros dias.</p>';
 }
 
 function vistaBur() {
