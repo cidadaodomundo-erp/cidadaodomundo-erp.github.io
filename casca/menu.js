@@ -218,6 +218,12 @@ window.CASCA_MENU = [
     "origem": "fabio"
    },
    {
+    "chave": "mapaped",
+    "rotulo": "Mapa de Pedidos · direto do iFood",
+    "icone": "🗺️",
+    "origem": "fabio"
+   },
+   {
     "chave": "reservas",
     "rotulo": "Reservas (GetIn)",
     "icone": "📖",
