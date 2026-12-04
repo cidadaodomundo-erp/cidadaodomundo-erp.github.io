@@ -33,6 +33,7 @@
   tr#cxDiaAberto { --linha-fundo:var(--surface-2); }
   /* 04/12 (celular 375 px): a data do dia não quebra — vence o white-space:normal !important do nucleo.css (c107) */
   #view-caixa #tabelaCaixaQuadro td.cx-dia { white-space:nowrap !important; }
+  @media (max-width:700px) { #view-caixa #tabelaCaixaQuadro col:first-child { width:18% !important; } #view-caixa #tabelaCaixaQuadro td.cx-dia span { display:block; } }
   div[id^="tabela"] table.cx-grade th, div[id^="tabela"] table.cx-grade td { white-space:normal; vertical-align:top; overflow-wrap:anywhere; }
   /* 02/12 23:17 (dono, rodada 1: "o detalhe acho que pode ser só a linha azul e mantém o preto de fundo"): sem recuo nem outro tom */
   td.det-aberto { padding:6px 0 12px 0 !important; background:var(--bg) !important; }
@@ -68,7 +69,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261204textos"></script>
+<script src="caixa.js?v=20261204cel2"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };
