@@ -1001,8 +1001,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     s._explicado = true;
     pend.push({ parMaq: [s, r], forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'par:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: 0,
       p: 3, cor: '#9aa4af', hora: hhmm(s.hora), saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' às ' + hhmm(r.hora), valor: +s.valor,
-      leitura: 'mesmo valor dos dois lados, horários mais de 3 h distantes — provavelmente a mesma venda',
-      acao: 'nada a fazer se a hora explicar (madrugada, comanda fechada depois)' });
+      leitura: 'mesmo valor no Saipos e na maquininha, com mais de 3 h de distância',   // 04/12 (GPT 248): a tela não sugere par
+      acao: 'nada a fazer' });
   });
   // CONTA DIVIDIDA COM DIFERENÇA (05/11/2026, regra 5 do Financeiro): depois de todo o pareamento, o que sobrou do mesmo
   // caixa e do mesmo turno, encadeado por tempo (15 min; mesma mesa no salão: até 60 min, a comanda fecha depois da
@@ -1080,7 +1080,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       pend.push({ parMaq: [s, r], forma: formaPadrao(s.detalhe), caixa: s.caixa || r.caixa || null, chave: 'taxa:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: dv, p: 1, cor: 'var(--farol-fora)', hora: hhmm(s.hora),
         saipos: limpa(s.detalhe) + ' ' + reaisCc(s.valor) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' ' + reaisCc(r.valor) + ' às ' + hhmm(r.hora), valor: dv,
         leitura: 'passou ' + reaisCc(r.valor) + ', registrado ' + reaisCc(s.valor) + ': ' + reaisCc(dv) + ' de 10% a explicar',
-        acao: 'a taxa de serviço foi paga em outra forma (dinheiro, PIX) ou não foi cobrada?' });
+        acao: 'Confira se os 10% foram cobrados ou pagos de outro jeito.' });
     });
   }
   semParS.filter(s => !s._explicado && !semForma(s)).forEach(s => {
@@ -1093,30 +1093,30 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const dv = Math.round((+s.valor - +r.valor) * 100) / 100;
     pend.push({ parMaq: [s, r], forma: fs, caixa: s.caixa || r.caixa || null, chave: 'dif:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: dv, p: 1, cor: 'var(--farol-fora)', hora: hhmm(s.hora),
       saipos: limpa(s.detalhe) + ' ' + reaisCc(s.valor) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' ' + reaisCc(r.valor) + ' às ' + hhmm(r.hora), valor: dv,
-      leitura: 'mesma forma, mesmo caixa, ' + distMin(s, r) + ' min de distância: provavelmente a mesma venda com valor diferente',
-      acao: dv > 0 ? 'faltam ' + reaisCc(dv) + ': o resto foi pago de outro jeito (dinheiro, PIX, outro cartão)? ou o valor registrado está errado?' : 'passou ' + reaisCc(-dv) + ' a mais na máquina: valor digitado errado na maquininha? gorjeta?' });
+      leitura: 'mesma forma e mesmo caixa, ' + distMin(s, r) + ' min de distância',   // 04/12 (GPT 251): sem "provavelmente"
+      acao: dv > 0 ? 'Falta ' + reaisCc(dv) + '. Confira o valor registrado e se o resto foi pago em outra forma.' : 'Sobra ' + reaisCc(-dv) + ' na maquininha. Confira o valor digitado.' });
   });
   // 30/11 (dono, motivos): passada da mesma forma até 30 min com diferença menor que R$ 1 = sugere "Valor digitado diferente"
   const digitado = (s) => restoR.some((r) => formaCasa(r.detalhe, s.detalhe) && Math.abs((r.t || 0) - (s.t || 0)) <= 30 && Math.abs(+r.valor - +s.valor) < 1);
   semParS.filter(s => !s._explicado).forEach(s => pend.push({ ladoS: s, digitado: digitado(s), forma: formaPadrao(s.detalhe), caixa: s.caixa || null, chave: 'pdv:' + s.referencia + ':' + (+s.valor).toFixed(2), bloco: semForma(s) ? 'dinheiro' : 'maquininha', efeito: semForma(s) ? 0 : +s.valor,
     p: madrugadaSemRede(s) || valeEspera(s) ? 3 : eVale(s) ? 2 : 1, cor: madrugadaSemRede(s) || valeEspera(s) ? '#9aa4af' : eVale(s) ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(s.hora),
-    saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'a Rede ainda não entregou este dia inteiro' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
-    leitura: madrugadaSemRede(s) ? 'a maquininha ainda não mandou todas as vendas deste dia: aguardando' : semForma(s) ? 'venda ficou Pendente no Saipos: escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : valeEspera(s) ? 'aguardando Rede até ' + caixaDdm(caixaHellenMais(dia, CAIXA_VALE_DIAS)) : eVale(s) ? (caixaValeVenceu(dia) ? 'o vale passou de ' + CAIXA_VALE_DIAS + ' dias sem aparecer na Rede' : 'vale pode levar até ' + CAIXA_VALE_DIAS + ' dias para aparecer na Rede') : 'não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
+    saipos: limpa(s.detalhe) + ' · ' + rotVenda(s) + quem(s), real: madrugadaSemRede(s) ? 'Aguardando os pagamentos deste dia na Rede.' : semForma(s) ? 'nada desse valor na maquininha nem no banco' : 'nada desse valor na maquininha', valor: +s.valor,
+    leitura: madrugadaSemRede(s) ? 'Aguardando os pagamentos deste dia na Rede.' : semForma(s) ? 'Pagamento registrado como Pendente no Saipos. Confira como foi pago. Se houve pagamento, escolha a forma; se não houve, marque "Não foi pago".' : valeEspera(s) ? 'aguardando Rede até ' + caixaDdm(caixaHellenMais(dia, CAIXA_VALE_DIAS)) : eVale(s) ? (caixaValeVenceu(dia) ? 'o vale passou de ' + CAIXA_VALE_DIAS + ' dias sem aparecer na Rede' : 'vale pode levar até ' + CAIXA_VALE_DIAS + ' dias para aparecer na Rede') : 'Não achamos esse valor na maquininha, nem sozinho nem somado a outras vendas.',   // 30/11 (Financeiro, mesa 12 AV 26/11: o texto antigo assustava quando não faltava nada) · 25/11/2026 [conserto] (dono #108 12:53: "itens não recebidos devem ser enviados para a Hellen autorizar o desconto")
     pendente: semForma(s) && !madrugadaSemRede(s),
     acao: madrugadaSemRede(s) ? 'esperar' : semForma(s) ? 'escolha como foi paga → o robô fecha no Saipos, ou marque "não foi paga"' : moto[s.referencia] ? 'confirmar com o motoboy se cobrou; se não cobrou, falta a Hellen decidir o desconto' : 'confira se foi pago em outra forma ou junto com outra mesa; se não foi pago, falta a Hellen decidir o desconto' }));
   // 26/11/2026 (Financeiro 12:20, caixa_terminal_rede): a maquininha sem venda leva a frente do terminal; terminal MISTA fica sem frente (aparece nos dois filtros)
   restoR.forEach(r => pend.push({ ladoR: r, forma: formaPadrao(r.detalhe), caixa: r.caixa || (['SALÃO', 'DELIVERY'].includes(r.frente_terminal) ? r.frente_terminal : null), chave: 'rede:' + r.referencia, bloco: 'maquininha', efeito: -(+r.valor),
     p: 2, cor: 'var(--farol-perto)', hora: hhmm(r.hora), saipos: 'nada desse valor no Saipos', real: limpa(r.detalhe), valor: +r.valor,
-    leitura: 'passou na maquininha, mas não está registrado no Saipos', acao: 'achar a venda no Saipos (lançada em outra forma ou não lançada)' }));
+    leitura: 'Pagamento na maquininha sem venda no Saipos.', acao: 'Confira os registros do Saipos.' }));
   conferir.forEach(q => pend.push({ forma: formaPadrao(q.s.detalhe), caixa: q.s.caixa || null, chave: 'quase:' + q.s.referencia + ':' + q.r.referencia, bloco: 'maquininha', efeito: +q.s.valor - +q.r.valor,
     p: 2, cor: 'var(--farol-perto)', hora: hhmm(q.s.hora), saipos: limpa(q.s.detalhe) + ' ' + reaisCc(q.s.valor) + ' · ' + rotVenda(q.s) + quem(q.s), real: limpa(q.r.detalhe) + ' ' + reaisCc(q.r.valor) + ' às ' + hhmm(q.r.hora),
     valor: q.dv, leitura: (Math.abs(q.dv) <= 0.10 ? 'diferença de centavos' : 'quase o mesmo valor') + ' no mesmo horário: registrado ' + reaisCc(Math.abs(q.dv)) + (q.dv < 0 ? ' a mais' : ' a menos') + ' que a maquininha',
-    acao: Math.abs(q.dv) <= 0.10 ? 'valor digitado na maquininha diferente do registrado: conferir qual está certo e acertar no Saipos' : 'conferir se é a mesma venda (gorjeta? digitação?)' }));
+    acao: Math.abs(q.dv) <= 0.10 ? 'Valor digitado na maquininha diferente do registrado. Confira qual está certo.' : 'Confira o valor registrado e o da maquininha.' }));
   pix.filter(x => !x.recebido).forEach(x => pend.push({ forma: formaPadrao(x.tipo), caixa: x.caixa || null, chave: 'pix:' + x.id_sale + ':' + (+x.valor).toFixed(2), bloco: x.subgrupo === 'CHAVE' ? 'pix_chave' : 'maquininha', efeito: +x.valor,
     p: x.aguardando ? 3 : 1, cor: x.aguardando ? '#9aa4af' : 'var(--farol-fora)', hora: hhmm(String(x.entrega || '').slice(11)),
     saipos: x.tipo + (x.subgrupo === 'CHAVE' ? ' (chave CNPJ)' : ' (QR da maquininha)') + ' · ' + rotVenda(x) + (x.entregador ? ' · motoboy ' + x.entregador : ''),
-    real: x.aguardando ? 'banco ainda não mostrou' : 'nenhum PIX desse valor no banco até 5 dias depois', valor: +x.valor,
-    leitura: x.aguardando ? 'sábado cai na segunda, domingo na segunda, feriado empurra mais — até 5 dias é normal' : 'registrado como PIX, o dinheiro não entrou',
+    real: x.aguardando ? 'Aguardando o banco' : 'Nenhum Pix desse valor no banco em 5 dias', valor: +x.valor,
+    leitura: x.aguardando ? 'Fim de semana e feriado atrasam o Pix em até 5 dias.' : 'Registrado como Pix, o dinheiro não entrou.',
     acao: x.aguardando ? 'esperar' : (x.entregador ? 'confirmar com o motoboy se o cliente pagou' : 'confirmar no caixa') }));
   // DINHEIRO = CONTAGEM, por caixa (10/09/2026 noite). Bateu: nada. Sem contagem: "falta
   // contar". Faltou/sobrou: pendencia explicavel. O cofre do Saipos nao entra mais aqui.
@@ -1144,7 +1144,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   pixRepetidos.forEach(x => pend.push({ forma: formaPadrao(x.tipo), caixa: x.caixa || null, chave: 'pixdup:' + x.id_sale + ':' + (+x.valor).toFixed(2), bloco: x.subgrupo === 'CHAVE' ? 'pix_chave' : 'maquininha', efeito: 0,
     p: 2, cor: 'var(--farol-perto)', hora: hhmm(String(x.entrega || '').slice(11)), saipos: x.tipo + ' · ' + rotVenda(x) + (x.entregador ? ' · motoboy ' + x.entregador : ''),
     real: 'crédito de ' + reaisCc(x.valor) + ' em ' + String(x.data_banco || '').split('-').reverse().slice(0, 2).join('/') + ' usado por mais de um PIX',
-    valor: +x.valor, leitura: 'mesmo valor repetido: o painel não sabe qual PIX entrou e qual não', acao: 'conferir no extrato se há um crédito para cada' }));
+    valor: +x.valor, leitura: 'Há vários Pix desse valor.', acao: 'Confira no extrato quantos créditos entraram.' }));
   // 02/12/2026 [dono] (18:15: "se vc fosse um usuário, quais informações vc precisaria ter nessa tela de pendências pra poder
   // verificar o ocorrido"): cada pendência leva os DOIS LADOS (Saipos × maquininha) para a conta, e o que ficou solto do outro
   // lado a ±30 min no mesmo setor — sozinho ou somado de 2 em 2 (ex. 29/11: 182,57 = 91,28 + 91,29) — para a Hellen trocar o par
@@ -1303,7 +1303,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const blocoResto = [
     explicadas.length ? `<details open style="margin-top:4px;">${resumoDet(explicadas.length, 'Explicadas')}
       <div style="overflow-x:auto;"><table style="${tabelaCss} min-width:820px;">${cabE}${explicadas.map(linhaE).join('')}</table></div></details>` : '',
-    resolvidos.length ? `<details style="margin-top:4px;">${resumoDet(resolvidos.length, 'Absorvido pelo painel — conta dividida, centavos e forma diferente da registrada')}
+    resolvidos.length ? `<details style="margin-top:4px;">${resumoDet(resolvidos.length, 'Resolvidas automaticamente')}
       <div style="overflow-x:auto;"><table style="${tabelaCss}"><tr><th style="${thL}">hora</th><th style="${thL}">o que</th><th style="${thL} border-right:0;">detalhe</th></tr>
         ${resolvidos.map(r => `<tr style="border-top:1px solid rgba(154,164,175,.12); color:var(--tx-3);"><td style="${tdL} white-space:nowrap;">${r.hora}</td><td style="${tdL} white-space:nowrap;">${r.tipo}</td><td style="${tdL} border-right:0;">${r.texto}</td></tr>`).join('')}</table></div></details>` : '',
     casados.length ? `<details style="margin-top:4px;">${resumoDet(casados.length, 'Pagamentos de cartão/vale que bateram')}
@@ -1523,7 +1523,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       const contribs = [...l.ajustar, ...l.conferir, ...l.esperar, ...l.notas].map(x => +x.contrib || 0).filter(v => Math.abs(v) >= 0.005);
       const somaC = Math.round(contribs.reduce((a, v) => a + v, 0) * 100) / 100, restoC = Math.round((dif - somaC) * 100) / 100;
       if (!l.semReal && !ok && (contribs.length >= 2 || Math.abs(restoC) >= 0.01)) {
-        sub.push(`${tr('background:rgba(154,164,175,.05);')}<td style="${tdS} font-size:11px; color:var(--tx-3);" colspan="3">${contribs.length ? `↳ soma das linhas: ${contribs.map(v => (v > 0 ? '+' : '−') + reaisCc(Math.abs(v))).join(' ')}` : '↳ nenhuma linha explica esta diferença'}${Math.abs(restoC) >= 0.01 ? ` · <span style="color:var(--farol-perto);">sobram ${reaisCc(restoC)} sem linha</span> — conta dividida, centavos ou pagamento de outro dia: veja "Já tratado" embaixo` : ''}</td><td style="${tdS} text-align:right; white-space:nowrap;"><b style="color:${corDif};">= ${reaisCc(dif)}</b>${Math.abs(restoC) < 0.01 ? ' <span style="color:#7bc47f;">✔</span>' : ''}</td><td style="${tdS} border-right:0;"></td></tr>`);
+        sub.push(`${tr('background:rgba(154,164,175,.05);')}<td style="${tdS} font-size:11px; color:var(--tx-3);" colspan="3">${contribs.length ? `↳ soma das linhas: ${contribs.map(v => (v > 0 ? '+' : '−') + reaisCc(Math.abs(v))).join(' ')}` : 'Nenhuma linha explica esta diferença.'}${Math.abs(restoC) >= 0.01 ? ` · <span style="color:var(--farol-perto);">sobram ${reaisCc(restoC)} sem linha</span> — conta dividida, centavos ou pagamento de outro dia: veja "Já tratado" embaixo` : ''}</td><td style="${tdS} text-align:right; white-space:nowrap;"><b style="color:${corDif};">= ${reaisCc(dif)}</b>${Math.abs(restoC) < 0.01 ? ' <span style="color:#7bc47f;">✔</span>' : ''}</td><td style="${tdS} border-right:0;"></td></tr>`);
       }
       const nDet = sub.length;
       return `<tr style="border-top:1px solid rgba(154,164,175,.18); ${nDet ? 'cursor:pointer;' : ''}" ${nDet ? `onclick="caixaToggleForma('${fid}')" title="clique para ${abertoDet ? 'recolher' : 'ver venda a venda'}"` : ''}>
@@ -1535,7 +1535,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     };
     const somaS = lista.reduce((a, l) => a + l.saipos, 0), somaR = lista.reduce((a, l) => a + (l.semReal ? 0 : l.real), 0);
     const roboCx = ((CAIXA_DRILL_DADOS || {}).robo || []).filter(x => saipos.some(s => doDia(s) && noCxItem(s, cx) && roboT(s) === x));
-    const roboHtml = !roboCx.length ? '' : `<div style="margin-top:4px; font-size:12px; color:#9aa4af;">🤖 o robô troca no Saipos (não entra na diferença): ${roboCx.map(x => `${x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'salão'} ${reaisCc(x.valor)} ${formaPadrao(x.forma_no_saipos)} → ${formaPadrao(x.forma_nova)}${x.acao !== 'TROCAR' ? ' (feito)' : ''}`).join(' · ')}</div>`;
+    const roboHtml = !roboCx.length ? '' : `<div style="margin-top:4px; font-size:12px; color:#9aa4af;">Ajuste automático no Saipos (fora da diferença): ${roboCx.map(x => `${x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'salão'} ${reaisCc(x.valor)} ${formaPadrao(x.forma_no_saipos)} → ${formaPadrao(x.forma_nova)}${x.acao !== 'TROCAR' ? ' (feito)' : ''}`).join(' · ')}</div>`;
     const descsCx = (descs || []).filter(x => !x.caixa || x.caixa === cx);
     const semMotivo = descsCx.filter(x => !x.motivo && !x.cupom).length;
     const descHtml = !descsCx.length ? '' : `<details style="margin-top:4px; font-size:12px;"><summary style="cursor:pointer; color:var(--tx-3);">Descontos manuais: ${descsCx.length}, ${reaisCc(descsCx.reduce((a, x) => a + +x.desconto, 0))}${semMotivo ? ` · <span style="color:var(--farol-perto);">${semMotivo} sem motivo</span>` : ''} <span style="color:#6f6e64;">(informação; não entra na conferência)</span></summary>
@@ -1549,11 +1549,11 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
         ${estado ? `<span>${estado}</span>` : ''}
         ${cx === 'DELIVERY' && !Object.keys(moto).length && saipos.some(x => doDia(x) && x.caixa === 'DELIVERY')
           ? '<span style="color:#9aa4af;" title="Os dados da entrega são atualizados pela manhã.">🛵 Motoboy ainda não disponível · Os dados da entrega são atualizados pela manhã.</span>' : ''}
-        <span>${nA ? `<b style="color:var(--farol-perto);">1º ajustar no Saipos: ${nA}</b>` : '<span style="color:#7bc47f;">1º nada a ajustar no Saipos</span>'} · ${nC ? `<b style="color:var(--farol-fora);">2º conferir: ${nC}</b>` : '<span style="color:#7bc47f;">2º nada a conferir</span>'}${nE ? ` · <span style="color:#9aa4af;">aguardando: ${nE}</span>` : ''}</span>
+        <span>${nA ? `<b style="color:var(--farol-perto);">Ajustes automáticos: ${nA}</b>` : '<span style="color:#7bc47f;">Ajustes automáticos: 0</span>'} · ${nC ? `<b style="color:var(--farol-fora);">A conferir: ${nC}</b>` : '<span style="color:#7bc47f;">A conferir: 0</span>'}${nE ? ` · <span style="color:#9aa4af;">Aguardando dados: ${nE}</span>` : ''}</span>
         <span style="margin-left:auto;">${carimboCx(cx)}</span>
       </div>
       <div style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%; border:1px solid rgba(154,164,175,.25);">
-        <tr><th style="${thW} text-align:left;">forma <span style="font-weight:normal; text-transform:none;">(clique para ver venda a venda)</span></th><th style="${thW}">registrado no Saipos</th><th style="${thW}" title="maquininha (Rede), banco (PIX), contagem (dinheiro), canal do pedido (online)">passou de verdade</th><th style="${thW}">diferença</th><th style="${thW} text-align:left; border-right:0;">o que fazer</th></tr>
+        <tr><th style="${thW} text-align:left;">Forma</th><th style="${thW}">No Saipos</th><th style="${thW}" title="Maquininha para cartão · Banco para Pix · Contagem para dinheiro · Canal do pedido para online.">Recebido ou contado</th><th style="${thW}">Diferença</th><th style="${thW} text-align:left; border-right:0;">O que fazer</th></tr>
         ${abertoLinha}
         ${lista.map((l, i) => linhaForma(l, i)).join('')}
         <tr style="border-top:2px solid rgba(154,164,175,.35);"><td style="${tdF} text-align:left;"><b>Total</b></td><td style="${tdF}"><b>${reaisCc(somaS)}</b></td><td style="${tdF}"><b>${reaisCc(somaR)}</b></td><td style="${tdF}"><b style="color:${Math.abs(somaS - somaR) < 0.01 ? '#7bc47f' : 'var(--farol-perto)'};">${reaisCc(somaS - somaR)}</b></td><td style="${tdF} border-right:0;"></td></tr>
@@ -1569,7 +1569,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       ${filtroCx}
       ${''/* rodada 10 (dono 03/12 01:51): sem botão de reler; o robô confere o Saipos sozinho */}
     </div>
-    <div style="font-size:12px; color:var(--tx-3);">Mesma leitura do fechamento do Saipos, preenchida sozinha: <b style="color:var(--tx-creme);">registrado</b> é o que o turno lançou; <b style="color:var(--tx-creme);">passou de verdade</b> é a maquininha, o banco e a contagem. Primeiro o <span style="color:var(--farol-perto);">1º</span> (o robô corrige no Saipos; a tela atualiza), depois o <span style="color:var(--farol-fora);">2º</span>. ${bateram} pagamento(s) bateram sozinhos${viradaSaipos || viradaRede ? ` · na virada do dia: ${viradaSaipos ? reaisCc(viradaSaipos) + ' do Saipos veio da véspera' : ''}${viradaSaipos && viradaRede ? ', ' : ''}${viradaRede ? reaisCc(viradaRede) + ' da maquininha caiu na madrugada seguinte' : ''}` : ''}.</div>
+    <div style="font-size:12px; color:var(--tx-3);"><b style="color:var(--tx-creme);">No Saipos</b> é o que o turno lançou; <b style="color:var(--tx-creme);">Recebido ou contado</b> é a maquininha, o banco e a contagem. Os ajustes no Saipos são automáticos e a tela atualiza sozinha. ${bateram} ${bateram === 1 ? 'pagamento bateu' : 'pagamentos bateram'} sozinhos${viradaSaipos || viradaRede ? ` · na virada do dia: ${viradaSaipos ? reaisCc(viradaSaipos) + ' do Saipos veio da véspera' : ''}${viradaSaipos && viradaRede ? ', ' : ''}${viradaRede ? reaisCc(viradaRede) + ' da maquininha caiu na madrugada seguinte' : ''}` : ''}.</div>
     ${dia > CAIXA_DINHEIRO_ATE ? cofreLinhaDia(unidade, dia) : ''}
     ${blocosCaixa || '<div style="margin-top:10px; color:#9aa4af;">Nenhum caixa neste dia.</div>'}
     ${blocoResto ? caixa('Já tratado', '#9aa4af', blocoResto) : ''}
@@ -1597,7 +1597,7 @@ async function caixaRecarregarValidadas() {
 const CAIXA_TIPOS_EXPL = [
   { id: 'REGISTRO', rot: 'Forma registrada errada', desc: 'Forma de pagamento registrada incorretamente · Sem perda', quebra: false },
   { id: 'SOBRA', rot: 'Sobra', desc: 'Entrou mais do que o registrado', quebra: false },
-  { id: 'PERDA', rot: 'Perda', desc: 'faltou dinheiro — responsável: no salão, quem fechou a frente no Saipos; no delivery, o motoboy. Fica "a confirmar" até o Delivery (líder ou Atendimento) confirmar que não houve recebimento — nunca se fala direto com o motoboy; confirmada, entra no Pagar motoboys', quebra: true },
+  { id: 'PERDA', rot: 'Perda', desc: 'Falta · responsável do turno ou da entrega. No delivery, sem cobrança achada: Autorizo o desconto (vai para Pagar motoboys) ou A empresa assume. Se o motoboy provar que cobrou, o valor volta no próximo pagamento.', quebra: true },
   { id: 'REPOSICAO', rot: 'Reposição', desc: 'Reposição de uma falta anterior', quebra: false },
   { id: 'FIADO', rot: 'Fiado', desc: 'Cliente paga depois', quebra: false },
 ];
@@ -3541,13 +3541,13 @@ function caixaLadosHtml(p) {
   const xS = (qS ? '<br>' + h(qS) : '') + (X.itens ? `<br><span style="color:var(--tx-4);">${h(X.itens)}</span>` : '');
   const xR = X.terminal ? '<br>maquininha ' + h(X.terminal) + (X.terminal_setor ? ' · ' + h(X.terminal_setor) : '') : '';
   const ladoS = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o))}${o.venda ? '<br>' + h(o.venda) : ''}${caixaHorasTxt(o.ref) ? '<br>' + h(caixaHorasTxt(o.ref)) : ''}${xS}` : '<span style="color:var(--farol-perto);">nada desse valor no Saipos</span>';
-  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${o.ref ? '<br>NSU ' + h(o.ref.replace(/^NSU\s*/i, '')) : ''}${xR}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
+  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${xR}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
   let out = '';
   // sem os dois lados (ex.: PIX), o garçom, os itens e a maquininha numa linha só
   if (!L.S && !L.R && (xS || xR)) out += `<div style="${cx}margin-top:4px;">${(xS + xR).replace(/^<br>/, '')}</div>`;
   const ent = String(X.entregas_30min || '').split(' | ').filter(Boolean);
-  if (ent.length) out += `<div style="${cx}margin-top:4px;color:var(--tx-4);">Entregas a ±30 min (Trackeat): ${ent.map(h).join(' · ')}</div>`;
-  if (X.pix_extrato_livre) out += `<div style="${cx}margin-top:4px;color:var(--tx-4);">PIX no extrato sem venda (do mais perto ao mais longe): ${h(X.pix_extrato_livre)}${X.mesa_comandas ? ` · na mesa: ${h(X.mesa_comandas)}${X.mesa_total != null ? ' = ' + R(X.mesa_total) : ''}` : ''}</div>`;
+  // 04/12 (GPT 281, TIRAR): sem listas de candidatos (entregas e PIX a ±30 min) — a tela não sugere par
+  if (false && X.pix_extrato_livre) out += `<div style="${cx}margin-top:4px;color:var(--tx-4);">PIX no extrato sem venda (do mais perto ao mais longe): ${h(X.pix_extrato_livre)}${X.mesa_comandas ? ` · na mesa: ${h(X.mesa_comandas)}${X.mesa_total != null ? ' = ' + R(X.mesa_total) : ''}` : ''}</div>`;
   if (L.S || L.R) {
     const s = L.S ? L.S.valor : 0, r = L.R ? L.R.valor : 0, d = Math.round((s - r) * 100) / 100;
     out += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;margin-top:6px;${cx}">
@@ -3557,9 +3557,9 @@ function caixaLadosHtml(p) {
     // maquininha sem venda (o valor) ou par com diferença (a diferença): múltiplo de taxa (1,40 · 2,80 · 6,99)
     const vt = L.R && !L.S ? r : L.R && L.S ? Math.abs(d) : 0;
     const m = vt && [6.99, 2.80, 1.40].find(m => { const n = vt / m; return n >= 1 && n <= 10 && Math.abs(n - Math.round(n)) < 0.002; });
-    if (m) out += `<div style="${cx}">${L.S ? 'a diferença ' : ''}${R(vt)} = ${Math.round(vt / m)} × ${R(m)}: conferir se foi taxa cobrada à parte</div>`;
+    if (m && false) out += '';   // 04/12 (GPT 281, TIRAR): sem palpite de taxa
   }
-  if (C && (C.L.length || C.somas.length)) {
+  if (false && C && (C.L.length || C.somas.length)) {   // 04/12 (GPT 281, TIRAR): sem 'Pode ser a conta dividida' nem candidatos
     const um = o => `${h(hr(o, !L.R))} ${R(o.valor)} ${h(o.forma)}${o.venda ? ' (' + h(o.venda) + ')' : ''}`;
     const quem = L.R && !L.S ? 'Vendas do Saipos sem cartão' : 'Passadas da maquininha sem venda';
     out += `<div style="${cx}margin-top:4px;">${C.somas.map(([a, b]) => `<div>Pode ser a conta dividida: <b>${R(a.valor + b.valor)} = ${R(a.valor)} + ${R(b.valor)}</b> (${um(a)} · ${um(b)})</div>`).join('')}`
@@ -3574,7 +3574,7 @@ function caixaLadosHtml(p) {
   const tipo = String(p.chave || '').split(':')[0], v0 = Math.abs(Number(p.valor || 0));
   const iguais = (CAIXA_VALID || []).filter(v => v.unidade === p.u && v.dia !== p.dia && String(v.chave || '').split(':')[0] === tipo && Math.abs(Math.abs(+v.valor) - v0) < 0.01)
     .sort((a, b) => String(b.dia).localeCompare(String(a.dia))).slice(0, 2);
-  if (iguais.length) out += `<div style="${cx}margin-top:4px;">${iguais.map(v => `Já decidido em ${caixaDdm(String(v.dia).slice(0, 10))} (mesmo valor): ${h(v.motivo)}`).join('<br>')}</div>`;
+  // 04/12 (GPT 283, TIRAR): "Já decidido em … (mesmo valor)" saiu — mesmo valor não identifica a venda
   return out;
 }
 function caixaBateuTabela(it) {
