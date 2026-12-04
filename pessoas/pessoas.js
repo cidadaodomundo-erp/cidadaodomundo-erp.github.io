@@ -4103,7 +4103,7 @@ async function entrarRh() {
       consultarTudo('vw_rh_desconto_por_folha?select=*&order=data_desconto,nome_completo').catch(() => []),
     ]);
     const [emp, pagos, novos, pesAtivas] = await Promise.all([
-      consultarTudo('vw_rh_emprestimos?select=chave,valor_total,descontado,data_concessao,credor').catch(() => []),
+      consultarTudo('vw_rh_emprestimos?select=chave,colaborador,descricao,valor_total,descontado,data_concessao,credor').catch(() => []),
       consultarTudo('rh_descontos?select=emprestimo,parcela,parcelas_no_plano,valor,data_desconto&status=eq.PAGO&order=data_desconto').catch(() => []),
       consultarTudo('vw_rh_emprestimo_novo?select=*&situacao=eq.A_PARCELAR&order=data').catch((e) => ({ erro: e.message })),
       consultarTudo('rh_pessoa?select=id,nome&ativo=is.true&order=nome').catch(() => [])]);
@@ -4214,6 +4214,27 @@ async function rhNovoDescartar(id) {
 }
 // 03/12/2026 [dono] (13:24, rodada 1 de contexto/ajustes/pessoas-descontos.md): parcela por parcela — nº/total, valor, data, status e a
 // folha em que foi descontada; a soma das parcelas tem de dar o emprestado (teste script/testes/pessoas_casos.py)
+// 04/12/2026 [dono] (proposta 2026-12-04-descontos-historico, chat Transição): na pessoa escolhida, o que JÁ foi descontado —
+// uma linha por parcela paga, da mais nova para a mais velha; últimos 6 meses e "Ver tudo" (o antigo é só consulta); por empréstimo, "pago X de Y"
+let RH_JA_TUDO = false;
+function rhJaDescontadoHtml(col) {
+  const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v));
+  const E = new Map([...((RH && RH.emp) || new Map()).values()].filter((e) => e.colaborador === col).map((e) => [e.chave, e]));
+  const L = (RH.pagos || []).filter((x) => E.has(x.emprestimo))
+    .sort((a, b) => String(b.data_desconto).localeCompare(String(a.data_desconto)) || n(b.parcela) - n(a.parcela));
+  if (!L.length) return '';
+  const d6 = new Date(cgHojeIso() + 'T12:00:00'); d6.setMonth(d6.getMonth() - 6);
+  const corte = d6.toISOString().slice(0, 10), V = RH_JA_TUDO ? L : L.filter((x) => String(x.data_desconto).slice(0, 10) >= corte);
+  const tot = L.reduce((a, x) => a + n(x.valor), 0);
+  const porEmp = [...E.values()].map((e) => ({ e, pago: L.filter((x) => x.emprestimo === e.chave).reduce((a, x) => a + n(x.valor), 0) })).filter((y) => y.pago > 0)
+    .sort((a, b) => String(b.e.data_concessao).localeCompare(String(a.e.data_concessao)));
+  return `<div class="caption-label" style="text-align:left;margin:10px 0 2px;">Já descontado · ${R(tot)}</div>
+    <table style="font-size:12.5px;"><thead><tr><th>Data</th><th>O quê</th><th>Parcela</th><th>Valor</th></tr></thead><tbody>
+    ${V.map((x) => { const e = E.get(x.emprestimo) || {}; return `<tr><td>${cgData(x.data_desconto)}</td><td>${cgEsc(e.descricao || '')}</td><td>${n(x.parcela) || 1} de ${n(x.parcelas_no_plano) || 1}</td><td>${R(x.valor)}</td></tr>`; }).join('')
+      || '<tr><td colspan="4" style="color:var(--tx-4);">Nenhum desconto nos últimos 6 meses.</td></tr>'}</tbody></table>
+    ${V.length < L.length || RH_JA_TUDO ? `<a href="javascript:void(0)" onclick="RH_JA_TUDO = !RH_JA_TUDO; renderModuloRh();" style="font-size:12.5px;">${RH_JA_TUDO ? 'Só os últimos 6 meses' : 'Ver tudo (' + L.length + ')'}</a>` : ''}
+    <div style="font-size:12px;color:var(--tx-3);margin-top:4px;">${porEmp.map((y) => `${cgEsc(y.e.descricao || '')} de ${cgData(y.e.data_concessao)}: pago ${R(y.pago)} de ${R(y.e.valor_total)}`).join(' · ')}</div>`;
+}
 function rhParcelasHtml(e, L, pg) {
   const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v)), hoje = cgHojeIso();
   const folha = (d) => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '').replace(' de ', '/') : '';
@@ -4340,7 +4361,7 @@ function renderModuloRh() {
             <td>${e.valor_total != null ? R(e.valor_total) : '—'}${e.data_concessao ? `<div style="font-size:11px;color:var(--tx-4);">em ${cgData(e.data_concessao)}</div>` : ''}</td>
             <td>${R(pg.reduce((a, x) => a + n(x.valor), 0))}<div style="font-size:11px;color:var(--tx-4);">${pg.length} ${pg.length === 1 ? 'parcela' : 'parcelas'}</div></td>
             <td>${L.length}${L[0].parcelas_total ? ` (de ${L[0].parcelas_total})` : ''}</td><td>${R(L.reduce((a, r) => a + n(r.valor), 0))}</td><td>${cgData(L[0].data_desconto)}</td><td>${cgData(L[L.length - 1].data_desconto)}</td></tr>
-            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${rhParcelasHtml(e, L, pg)}</td></tr>`; }).join('')}</tbody></table></td></tr>`; }
+            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${rhParcelasHtml(e, L, pg)}</td></tr>`; }).join('')}</tbody></table>${rhJaDescontadoHtml(c.colaborador)}</td></tr>`; }
       return t; }).join('')}
     </tbody><tfoot><tr class="liq"><td>Total · ${quem.length} ${quem.length === 1 ? 'pessoa' : 'pessoas'}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).valor_total), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).ja_descontado), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).saldo_devedor != null ? TP.get(c.colaborador).saldo_devedor : c.a_descontar), 0))}</td><td></td><td></td><td></td></tr></tfoot></table></div>`;
 
