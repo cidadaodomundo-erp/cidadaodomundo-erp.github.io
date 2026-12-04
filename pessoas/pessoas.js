@@ -4349,7 +4349,7 @@ function renderModuloRh() {
   const quem = ativos.filter((c) => n(c.a_descontar) > 0);
   // 27/11 [dono]: o total parcelado de cada um (vw_rh_desconto_total_pessoa): total · já descontado · saldo · parcelas · próximo desconto
   const TP = new Map((RH.totPes || []).map((x) => [x.colaborador, x]));
-  h += `<div class="section-label">Quem deve: o total parcelado de cada um</div><div id="tabelaRhColab" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Valor total</th><th>Já descontado</th><th>Saldo devedor</th><th>Parcelas</th><th>Próximo desconto</th><th>Última</th></tr></thead><tbody>
+  h += `<div class="section-label">Quem deve: o total parcelado de cada um</div><div id="tabelaRhColab" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Valor total</th><th>Descontado neste parcelamento</th><th>Saldo devedor</th><th>Parcelas</th><th>Próximo desconto</th><th>Última</th></tr></thead><tbody>
     ${quem.map((c) => { const ab = P === c.colaborador, t0 = TP.get(c.colaborador) || {};
       // 27/11 20:00 (dono: "coloca em parcelas qual é e quantas falta, tipo 3/4... 2/5"): a próxima / o total, e quantas faltam
       const parc = t0.parcelas_pagas != null ? (n(t0.parcelas_a_pagar) ? `<b>${n(t0.parcelas_pagas) + 1}/${n(t0.parcelas_pagas) + n(t0.parcelas_a_pagar)}</b> <span style="font-size:12px;color:var(--tx-4);">faltam ${n(t0.parcelas_a_pagar)}</span>` : `${n(t0.parcelas_pagas)}/${n(t0.parcelas_pagas)} quitado`) : n(c.parcelas_abertas) + ' a pagar';
