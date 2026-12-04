@@ -752,13 +752,31 @@ async function lgProdutoAtivar(id, ativo) {
 // avança com 1 clique: Separado (com o peso real; é aí que o estoque baixa) → Despachado → Cobrado. Sem valores internos:
 // o quadro lê vw_atacado_grupo_quadro. Linha que não casou com a base: escolhe o produto da lista (o banco aprende o apelido).
 // Ficha: contexto/fichas/atacado.md · teste: script/testes/atacado_casos.py (barra a publicação).
-const PG = { lista: null, prods: null, erro: null, ocupado: null };
+const PG = { lista: null, prods: null, erro: null, ocupado: null, papel: undefined, val: null, valErro: null };
+// 04/12/2026 ~03:40 (dono): "vc extrai o máximo de informações e já devolve pra ele [o Fabio] um app da tela do atacado, que ele
+// preencha facilmente as infos que faltam e valide o pedido. Vai pra Rita e Habraham finalizar as etapas".
+// O robô manda ao Fabio o link sistema.html?pedido=<nº>#pedidosgrupo; aqui ele abre no modo "Validar pedido" (celular).
+const PG_PAGTO = ['PIX', 'Boleto', 'Cartão', 'Dinheiro', 'Já pago'];
+const PG_FALTA = { cliente: 'Cliente', produto: 'Produto', 'preço': 'Preço', pagamento: 'Pagamento', entrega: 'Entrega ou retirada', 'endereço': 'Endereço' };
+function pgPedidoDoLink() {
+  let v = null;
+  try { v = new URLSearchParams(parent.location.search).get('pedido'); } catch (e) {}
+  if (!v) v = new URLSearchParams(location.search).get('pedido');
+  return /^\d+$/.test(v || '') ? Number(v) : null;
+}
+function pgTirarPedidoDoLink() {
+  try { const u = new URL(parent.location.href); u.searchParams.delete('pedido'); parent.history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+  try { const u = new URL(location.href); u.searchParams.delete('pedido'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+}
 const PG_ETAPA = { SEPARAR: '✓ Separado', DESPACHAR: '✓ Despachado', COBRAR: '✓ Cobrado' };
 const pgHora = (t) => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const pgQuem = (e) => String(e || '').split('@')[0].replace(/^robo:.*/, 'robô');
 const pgNum = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 async function entrarPedidosGrupo() {
   const v = document.getElementById('view-pedidosgrupo'); if (!v) return;
+  if (PG.papel === undefined) { const r = await trRpcSeguro('tr_meu_papel', {}); PG.papel = r.ok ? await r.json() : null; }
+  const pedido = pgPedidoDoLink();
+  if (pedido && PG.papel === 'DONO') return pgAbrirValidar(pedido);
   if (!PG.lista) v.innerHTML = '<div class="contexto">Lendo…</div>';
   try {
     [PG.lista, PG.prods] = await Promise.all([
@@ -772,10 +790,12 @@ function pgRender() {
   const v = document.getElementById('view-pedidosgrupo'); if (!v) return;
   if (PG.erro) { v.innerHTML = `<h2>Pedidos do grupo estoque</h2><div class="contexto" style="color:var(--farol-fora);">✗ Não consegui ler: ${trEscH(PG.erro)}</div>`; return; }
   const L = PG.lista || [];
-  const abertos = L.filter((p) => p.proxima !== 'PRONTO' && p.proxima !== 'CANCELADO'), prontos = L.filter((p) => p.proxima === 'PRONTO');
+  const esperando = L.filter((p) => !p.validado_em && p.proxima === 'SEPARAR');
+  const abertos = L.filter((p) => p.proxima !== 'PRONTO' && p.proxima !== 'CANCELADO' && !esperando.includes(p)), prontos = L.filter((p) => p.proxima === 'PRONTO');
   v.innerHTML = `<h2 style="margin:0 0 4px;">Pedidos do grupo estoque</h2>
     <div class="contexto" style="margin:0 0 12px;">O pedido que o Fabio manda no grupo aparece aqui sozinho. Um clique por etapa: Separado → Despachado → Cobrado.</div>
     ${abertos.length ? abertos.map(pgCartao).join('') : '<div class="contexto">Nenhum pedido esperando. ✓</div>'}
+    ${esperando.length ? `<details style="margin-top:14px;"${PG.papel === 'DONO' ? ' open' : ''}><summary class="contexto" style="cursor:pointer;">Esperando o Fabio validar (${esperando.length})</summary>${esperando.map(pgCartao).join('')}</details>` : ''}
     ${prontos.length ? `<details style="margin-top:14px;"><summary class="contexto" style="cursor:pointer;">Prontos nos últimos 7 dias (${prontos.length})</summary>${prontos.map(pgCartao).join('')}</details>` : ''}`;
 }
 function pgCartao(p) {
@@ -795,7 +815,9 @@ function pgCartao(p) {
     return `<li style="margin:4px 0;">${pgNum(i.pacotes)} × ${trEscH(i.produto)}${peso}</li>`;
   };
   const cobrarSemValor = p.proxima === 'COBRAR' && (!(Number(p.total_cliente) > 0) || p.falta_preco);
-  const botao = PG_ETAPA[p.proxima] ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+  const botao = !p.validado_em && p.proxima === 'SEPARAR'
+    ? (PG.papel === 'DONO' ? `<div style="margin-top:10px;"><button type="button" class="preset-btn" onclick="pgAbrirValidar(${p.numero})" style="font-weight:700;padding:10px 18px;">Validar pedido</button></div>` : '')
+    : PG_ETAPA[p.proxima] ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
       ${cobrarSemValor ? `<label>Valor cobrado R$ <input id="pgValor${p.numero}" type="number" inputmode="decimal" step="0.01" min="0" style="width:100px;"></label>` : ''}
       <button type="button" class="preset-btn" ${falta || PG.ocupado ? 'disabled' : ''} onclick="pgEtapa(${p.numero})"
         style="font-weight:700;padding:10px 18px;background:var(--marca-amarelo);color:var(--tx-inv, #111);">${PG_ETAPA[p.proxima]}</button>
@@ -842,5 +864,106 @@ async function pgCasar(id, ordem) {
   if (!r.ok) return avisoAcao('erro', `✗ Não gravou: ${await trErroDe(r)}.`, () => pgCasar(id, ordem));
   avisoAcao('ok', `✓ Produto escolhido; da próxima vez o robô já reconhece — às ${avisoHora()}.`);
   entrarPedidosGrupo();
+}
+async function pgAbrirValidar(id) {
+  const v = document.getElementById('view-pedidosgrupo'); if (!v) return;
+  v.innerHTML = '<div class="contexto">Lendo o pedido…</div>';
+  if (!ORC.clientes) { try { await orcLerClientes(); } catch (e) {} }
+  try {
+    const [L, prods] = await Promise.all([consultarTudo(`vw_atacado_validar?select=*&numero=eq.${id}`),
+      PG.prods ? Promise.resolve(PG.prods) : consultarTudo('vw_atacado_produto_escolha?select=id,nome,un&order=nome')]);
+    PG.prods = prods; PG.val = L[0] || null; PG.valErro = L[0] ? null : `Pedido nº ${id} não encontrado (ou já cancelado).`;
+  } catch (e) { PG.val = null; PG.valErro = e.message; }
+  pgValidarRender();
+}
+function pgValidarRender() {
+  const v = document.getElementById('view-pedidosgrupo'); if (!v) return;
+  const voltar = '<button type="button" class="preset-btn" onclick="pgTirarPedidoDoLink();PG.val=null;entrarPedidosGrupo()">← Todos os pedidos</button>';
+  if (!PG.val) { v.innerHTML = `${voltar}<div class="contexto" style="margin-top:10px;color:var(--farol-fora);">✗ ${trEscH(PG.valErro || '')}</div>`; return; }
+  const p = PG.val, falta = new Set(p.falta || []), fechado = !!p.separado_em;
+  const dest = (k) => falta.has(k) ? 'border:2px solid var(--farol-fora);' : '';
+  const grande = 'font-size:18px;padding:10px;width:100%;box-sizing:border-box;border-radius:8px;';
+  const rot = (k, t) => `<div style="font-weight:700;margin:14px 0 4px;${falta.has(k) ? 'color:var(--farol-fora);' : ''}">${t}${falta.has(k) ? ' · falta' : ''}</div>`;
+  const quando = p.entrega_quando ? new Date(new Date(p.entrega_quando).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+  const linha = (i) => {
+    if (i.falta_casar) {
+      const cand = (i.candidatos && i.candidatos.length ? i.candidatos : PG.prods || []).map((c) => `<option value="${c.id}">${trEscH(c.nome)}</option>`).join('');
+      return `<div style="padding:10px;margin:6px 0;border-radius:8px;border:2px solid var(--farol-fora);">
+        <div><b>${trEscH(i.texto)}</b> — qual produto?</div>
+        <select id="pgSel${p.numero}_${i.ordem}" style="${grande}margin-top:6px;" onchange="pgCasarValidar(${p.numero},${i.ordem})"><option value="">toque para escolher…</option>${cand}</select></div>`;
+    }
+    const semPreco = i.preco == null;
+    return `<div style="padding:10px;margin:6px 0;border-radius:8px;border:1px solid var(--line);${semPreco ? 'border:2px solid var(--farol-fora);' : ''}">
+      <div style="font-weight:600;">${trEscH(i.produto)}</div>
+      <div class="contexto" style="margin:2px 0 6px;">mensagem: ${trEscH(i.texto || '')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label>Pacotes<input id="pgVq${i.ordem}" type="number" inputmode="decimal" step="any" min="0" value="${i.pacotes == null ? '' : i.pacotes}" style="${grande}"></label>
+        <label${semPreco ? ' style="color:var(--farol-fora);"' : ''}>Preço do pacote R$<input id="pgVp${i.ordem}" type="number" inputmode="decimal" step="0.01" min="0" value="${i.preco == null ? '' : i.preco}" placeholder="${i.sugerido ? String(i.sugerido).replace('.', ',') : 'preço'}" style="${grande}"></label>
+      </div></div>`;
+  };
+  const pag = PG_PAGTO.map((x) => `<button type="button" class="preset-btn" onclick="pgValCampo('cobranca','${x}')" style="font-size:16px;padding:10px 14px;${p.cobranca === x ? 'background:var(--marca-amarelo);font-weight:700;' : ''}">${x}</button>`).join(' ');
+  const ent = [['RETIRADA', 'Retira'], ['ENTREGA', 'Entregar']].map(([k, t]) => `<button type="button" class="preset-btn" onclick="pgValCampo('entrega_forma','${k}')" style="font-size:16px;padding:10px 14px;${p.entrega_forma === k ? 'background:var(--marca-amarelo);font-weight:700;' : ''}">${t}</button>`).join(' ');
+  v.innerHTML = `<div style="max-width:520px;margin:0 auto;">${voltar}
+    <h2 style="margin:12px 0 2px;">Validar pedido nº ${p.numero}</h2>
+    ${p.validado_em ? `<div class="contexto" style="color:var(--farol-ok);">✓ Validado ${pgHora(p.validado_em)} por ${trEscH(pgQuem(p.validado_por))}${fechado ? ' · já separado, não muda mais' : ''}</div>`
+      : (falta.size ? `<div class="contexto" style="color:var(--farol-fora);">Falta: ${[...falta].map((k) => PG_FALTA[k] || k).join(', ')}</div>` : '<div class="contexto" style="color:var(--farol-ok);">Tudo preenchido: confira e toque em Validar.</div>')}
+    <details style="margin-top:8px;"><summary class="contexto" style="cursor:pointer;">A mensagem do grupo</summary><div style="white-space:pre-wrap;font-size:13px;padding:8px;">${trEscH(p.mensagem || '')}</div></details>
+    ${rot('cliente', 'Cliente')}<input id="pgVcli" list="pgVcliL" value="${trEscH(p.cliente || '')}" placeholder="nome do cliente" style="${grande}${dest('cliente')}">
+    <datalist id="pgVcliL">${(ORC.clientes || []).map((c) => `<option value="${trEscH(c.nome || c)}">`).join('')}</datalist>
+    ${rot('produto', 'Itens')}${(p.itens || []).map(linha).join('')}
+    ${rot('pagamento', 'Pagamento')}<div style="display:flex;flex-wrap:wrap;gap:6px;">${pag}</div>
+    ${rot('entrega', 'Entrega')}<div style="display:flex;flex-wrap:wrap;gap:6px;">${ent}</div>
+    <label style="display:block;margin-top:8px;">Dia e hora<input id="pgVquando" type="datetime-local" value="${quando}" style="${grande}"></label>
+    ${p.entrega_forma === 'ENTREGA' ? `${rot('endereço', 'Endereço')}<input id="pgVend" value="${trEscH(p.entrega_local || '')}" placeholder="rua, número, bairro" style="${grande}${dest('endereço')}">` : ''}
+    <label style="display:block;margin-top:8px;">Contato (opcional)<input id="pgVcont" inputmode="tel" value="${trEscH(p.cliente_contato || '')}" style="${grande}"></label>
+    ${p.total_cliente > 0 ? `<div style="margin-top:12px;font-size:18px;">Total: <b>${orcR(p.total_cliente)}</b></div>` : ''}
+    ${fechado ? '' : `<button type="button" class="preset-btn" ${PG.ocupado ? 'disabled' : ''} onclick="pgValidar(true)" style="${grande}margin-top:16px;font-weight:800;font-size:20px;background:var(--marca-amarelo);">✓ Validar pedido</button>
+      <button type="button" class="preset-btn" ${PG.ocupado ? 'disabled' : ''} onclick="pgValidar(false)" style="width:100%;margin-top:8px;padding:10px;">Só salvar (valido depois)</button>`}
+  </div>`;
+}
+function pgValLer() {
+  const p = PG.val, g = (id) => { const el = document.getElementById(id); return el ? el.value : null; };
+  const num = (x) => x == null || String(x).trim() === '' ? null : Number(String(x).replace(',', '.'));
+  const q = g('pgVquando');
+  return {
+    p_id: p.numero, p_cliente: (g('pgVcli') || '').trim() || null, p_contato: (g('pgVcont') || '').trim() || null,
+    p_entrega_forma: p.entrega_forma || null, p_entrega_quando: q ? new Date(q).toISOString() : null,
+    p_entrega_local: (g('pgVend') || '').trim() || null, p_pagamento: p.cobranca || null,
+    p_linhas: (p.itens || []).filter((i) => !i.falta_casar).map((i) => ({ ordem: i.ordem, pacotes: num(g('pgVq' + i.ordem)), preco: num(g('pgVp' + i.ordem)) })),
+  };
+}
+// pagamento e entrega são botões: guarda o que já foi digitado e repinta
+function pgValCampo(campo, valor) {
+  const a = pgValLer(); Object.assign(PG.val, { cliente: a.p_cliente, cliente_contato: a.p_contato, entrega_local: a.p_entrega_local, entrega_quando: a.p_entrega_quando });
+  (PG.val.itens || []).forEach((i) => { const l = a.p_linhas.find((x) => x.ordem === i.ordem); if (l) { i.pacotes = l.pacotes; i.preco = l.preco; } });
+  PG.val[campo] = valor;
+  const f = new Set(PG.val.falta || []);
+  if (campo === 'cobranca') f.delete('pagamento');
+  if (campo === 'entrega_forma') { f.delete('entrega'); if (valor === 'RETIRADA') f.delete('endereço'); else if (!PG.val.entrega_local) f.add('endereço'); }
+  PG.val.falta = [...f];
+  pgValidarRender();
+}
+async function pgValidar(validar) {
+  if (PG.ocupado) return;
+  const a = pgValLer();
+  if (a.p_linhas.some((l) => (l.pacotes != null && !(l.pacotes > 0)) || (l.preco != null && !(l.preco >= 0)))) return avisoAcao('atencao', '! Quantidade ou preço inválido.');
+  PG.ocupado = true; avisoAcao('enviando', validar ? 'Validando…' : 'Salvando…');
+  const r = await trRpcSeguro('orc_atacado_completar', Object.assign(a, { p_validar: validar }));
+  PG.ocupado = false;
+  if (!r.ok) { const e = await trErroDe(r); await pgAbrirValidar(a.p_id); return avisoAcao('erro', `✗ ${e}`); }
+  if (validar) {
+    avisoAcao('ok', `✓ Pedido nº ${a.p_id} validado — já está com a Rita e o Habrahan (${avisoHora()}).`);
+    pgTirarPedidoDoLink(); PG.val = null; return entrarPedidosGrupo();
+  }
+  avisoAcao('ok', `✓ Salvo — às ${avisoHora()}.`);
+  pgAbrirValidar(a.p_id);
+}
+async function pgCasarValidar(id, ordem) {
+  const el = document.getElementById(`pgSel${id}_${ordem}`), prod = el && Number(el.value); if (!prod) return;
+  avisoAcao('enviando', 'Gravando…');
+  const r = await trRpcSeguro('orc_atacado_casar_linha', { p_id: id, p_ordem: ordem, p_produto_id: prod });
+  if (!r.ok) return avisoAcao('erro', `✗ Não gravou: ${await trErroDe(r)}.`);
+  avisoAcao('ok', '✓ Produto escolhido; da próxima vez o robô já reconhece.');
+  pgAbrirValidar(id);
 }
 // ---- FIM GRUPO ESTOQUE
