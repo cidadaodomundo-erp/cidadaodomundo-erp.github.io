@@ -85,6 +85,8 @@
   .xl tr.lin.tx td { height:34px; }
   .xl tr.lin.tx td.f { white-space:normal; line-height:1.15; }
   .xl small.st { display:block; font-size:10.5px; font-weight:500; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .xl-folha.txf tr.txr { display:none; }
+  .tx-btn { float:right; font:inherit; font-size:12px; font-weight:700; letter-spacing:0; padding:3px 10px; border-radius:6px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; }
   .xl td.vazio { text-align:center; color:#555; font-style:italic; }
   .xl-leg2 { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:0 0 12px; max-width:640px; font-size:12.5px; }
   .xl-leg2 .tt { width:100%; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--tx-3); }
@@ -135,6 +137,7 @@ const DOW = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sába
 const STATUS = { aberto: 'Em aberto', pedido: 'Pedido feito', coberto: 'Coberto', cancelado: 'Não precisa mais' };
 const CANAIS = ['', 'Freela Certo', 'WhatsApp', 'Direto (já conhecido)', 'Outro'];
 let D = null, VISTA = 'dia', DIA = null, HOJE = null;
+let TX_FECHADO = false; try { TX_FECHADO = localStorage.getItem('escalaTxFechado') === '1'; } catch (e) {}
 
 function exigirLogin(r) { localStorage.removeItem('rmbSessao'); if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: r || '' }); return; } location.href = '../sistema.html'; }
 function somaDia(s, n) { const [a, m, d] = s.split('-').map(Number); const t = new Date(Date.UTC(a, m - 1, d)); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
@@ -175,9 +178,10 @@ function eTaxa(x) { return x.tipo !== 'titulo' && x.tipo !== 'barra' && x.tipo !
 // a escala completa continua logo abaixo, com cada pessoa na mesma posição da planilha.
 function blocoTaxas(linhas) {
   const t = linhas.filter(eTaxa);
-  let h = '<tr class="barra tx"><td colspan="7">TAXAS E FREELAS DO DIA <span>' + t.length + (t.length === 1 ? ' pessoa' : ' pessoas') + '</span></td></tr>';
-  if (!t.length) return h + '<tr class="lin"><td colspan="7" class="vazio">Nenhuma taxa ou freela neste dia.</td></tr>';
-  h += '<tr class="set tx"><td>Setor · função</td><td>Funcionário</td><td>Início</td><td colspan="2">Intervalo</td><td>Fim</td><td>Carga</td></tr>';
+  let h = '<tr class="barra tx"><td colspan="7">TAXAS E FREELAS DO DIA <span>' + t.length + (t.length === 1 ? ' pessoa' : ' pessoas') + '</span>' +
+    '<button type="button" class="tx-btn">' + (TX_FECHADO ? '▼ Abrir' : '▲ Fechar') + '</button></td></tr>';
+  if (!t.length) return h + '<tr class="lin txr"><td colspan="7" class="vazio">Nenhuma taxa ou freela neste dia.</td></tr>';
+  h += '<tr class="set tx txr"><td>Setor · função</td><td>Funcionário</td><td>Início</td><td colspan="2">Intervalo</td><td>Fim</td><td>Carga</td></tr>';
   return h + t.map((x) => linhaPessoa(x, (x.turno === 'NOITE' ? '🌙 ' : '☀️ ') + setorBonito(x.setor), true)).join('');
 }
 function linhaPessoa(x, rotulo, topo) {
@@ -185,13 +189,13 @@ function linhaPessoa(x, rotulo, topo) {
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
   const cn = cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn);
   const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
-  return '<tr class="lin' + (topo ? ' tx' : '') + (x.buraco && aberto(x) ? ' bur' : '') + '"><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + esc(nome || (x.buraco ? 'em aberto' : '')) +
+  return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + '"><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + esc(nome || (x.buraco ? 'em aberto' : '')) +
     (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
     [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(x.ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
 }
 function folha(dia, linhas) {
   if (!linhas.length) return '<div class="xl-folha"><div class="eq-vazio">A planilha não tem escala para ' + esc(br(dia)) + '.</div></div>';
-  let h = '<div class="xl-folha' + (dia === HOJE ? ' hoje' : '') + '"><table class="xl"><colgroup><col class="cf"><col class="cn"><col class="ch"><col class="ch"><col class="ch"><col class="ch"><col class="ch"></colgroup><tbody>';
+  let h = '<div class="xl-folha' + (dia === HOJE ? ' hoje' : '') + (TX_FECHADO ? ' txf' : '') + '"><table class="xl"><colgroup><col class="cf"><col class="cn"><col class="ch"><col class="ch"><col class="ch"><col class="ch"><col class="ch"></colgroup><tbody>';
   linhas.forEach((x) => {
     if (x.tipo === 'titulo') { h += '<tr class="tit"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + ' <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></td></tr>'; h += blocoTaxas(linhas); }
     else if (x.tipo === 'barra') h += '<tr class="barra"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + '</td></tr>';
@@ -272,6 +276,12 @@ document.getElementById('btnDepois').addEventListener('click', () => { DIA = som
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
 document.getElementById('conteudo').addEventListener('click', async (e) => {
+  if (e.target.closest('.tx-btn')) {
+    TX_FECHADO = !TX_FECHADO; try { localStorage.setItem('escalaTxFechado', TX_FECHADO ? '1' : '0'); } catch (x) {}
+    document.querySelectorAll('.xl-folha').forEach((f) => f.classList.toggle('txf', TX_FECHADO));
+    document.querySelectorAll('.tx-btn').forEach((b) => { b.textContent = TX_FECHADO ? '▼ Abrir' : '▲ Fechar'; });
+    return;
+  }
   const c = e.target.closest('.c[data-dia]'); if (c) { DIA = c.dataset.dia; VISTA = 'dia'; carregar(); return; }
   const s = e.target.closest('.salvar'); if (s) { salvar(s.closest('.eq-ped')); return; }
   if (e.target.id === 'btnCopiar') { try { await navigator.clipboard.writeText(textoBuracos()); e.target.textContent = '✅ Copiado'; } catch (x) { e.target.textContent = 'Não deu para copiar'; } }
