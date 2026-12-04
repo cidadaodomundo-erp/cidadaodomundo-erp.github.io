@@ -4219,7 +4219,9 @@ async function rhNovoDescartar(id) {
 let RH_JA_TUDO = false;
 function rhJaDescontadoHtml(col) {
   const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v));
-  const E = new Map([...((RH && RH.emp) || new Map()).values()].filter((e) => e.colaborador === col).map((e) => [e.chave, e]));
+  // a mesma pessoa pode ter dois nomes na base (VINICIUS e VINICIUS EVANGELISTA, pessoa 32): casa pelo pessoa_id
+  const c0 = RH.colab.find((c) => c.colaborador === col) || {}, nomes = new Set([col, ...RH.colab.filter((c) => c0.pessoa_id && c.pessoa_id === c0.pessoa_id).map((c) => c.colaborador)]);
+  const E = new Map([...((RH && RH.emp) || new Map()).values()].filter((e) => nomes.has(e.colaborador)).map((e) => [e.chave, e]));
   const L = (RH.pagos || []).filter((x) => E.has(x.emprestimo))
     .sort((a, b) => String(b.data_desconto).localeCompare(String(a.data_desconto)) || n(b.parcela) - n(a.parcela));
   if (!L.length) return '';
