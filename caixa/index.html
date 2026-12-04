@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-<title>Fechamento de Caixas · Cidadão do Mundo</title>
+<title>Fechamento de caixa · Cidadão do Mundo</title>
 <meta name="theme-color" content="#111110">
 <link rel="icon" type="image/png" href="../icon-192.png">
 <!-- PÁGINA PRÓPRIA DO FECHAMENTO DE CAIXAS (26/10/2026, bloco 3 do painel em módulos), no molde de estoque/index.html.
@@ -66,7 +66,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261204atualizar"></script>
+<script src="caixa.js?v=20261204textos"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };
@@ -89,7 +89,7 @@ function abrirTela() {
   try { TELAS[TELA](); }
   catch (e) {
     const el = document.getElementById('erroMsg');
-    el.style.display = 'block'; el.textContent = 'Erro ao abrir a tela: ' + e.message;
+    el.style.display = 'block'; el.textContent = 'Não foi possível abrir o fechamento de caixa.';
   }
 }
 // a casca reabre a tela já carregada: recarrega os dados, como o painel antigo faz no mostrarModulo
