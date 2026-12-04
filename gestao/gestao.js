@@ -1371,8 +1371,12 @@ function renderConcbanco() {
     c.ontemGap = Math.max(Math.abs(c.gapEnt), Math.abs(c.gapSai));
   });
 
-  const abertas = soDoDia(pend.filter(p => p.classe === 'ABERTA' && n(p.dias) >= CONCB_TOLERANCIA_DIAS));
-  const ruido = soDoDia(pend.filter(p => p.classe === 'AGREGACAO'));
+  // 04/12/2026 [conserto] (dono, lista da Hellen, item 6: "não achei onde ver isso"): a linha AGREGACAO que segue para lançar e não
+  // tem regra (acao LANCAR sem descricao_lancar) — ex.: ITAU AV 30/11 SISPAG PIX QR-CODE MERCADO PAGO −216,84, que a API do Itaú traz
+  // sozinha — é pendência da Hellen como no aviso dela; antes caía em "linhas já explicadas pelo sistema" e sumia da tela (c14)
+  const agregaPendente = (p) => p.classe === 'AGREGACAO' && p.acao === 'LANCAR' && !String(p.descricao_lancar || '').trim();
+  const abertas = soDoDia(pend.filter(p => (p.classe === 'ABERTA' || agregaPendente(p)) && n(p.dias) >= CONCB_TOLERANCIA_DIAS));
+  const ruido = soDoDia(pend.filter(p => p.classe === 'AGREGACAO' && !agregaPendente(p)));
   const porConta = {};
   abertas.forEach(p => (porConta[p.conta] || (porConta[p.conta] = [])).push(p));
 
