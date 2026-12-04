@@ -677,6 +677,9 @@ async function entrarCargos() {
   alvo.innerHTML = '<div class="contexto">Carregando a folha...</div>';
   try {
     const desde = cgMesIso(-5);
+    // 04/12/2026: cada tela lê só o que usa. As leituras lentas (acertos no Saipos ~40 s, bonificação ~3 s, cargos x
+    // salários ~3 s, férias fora do cadastro ~2,5 s) só entram na tela que as mostra; nas outras ficam vazias.
+    const tl = CARGOS_F.tela || 'cargos', usa = (...t) => t.includes(tl);
     const [pessoas, tabela, custo, setor, conf, vtva, adt, flash, saipos, bonif, cs, faltasFF, foraCadastro, adm, comb] = await Promise.all([
       consultarTudo('vw_rh_pessoas?select=*&order=unidade,nome'),
       consultarTudo('vw_rh_cargos_tabela?select=*&order=unidade,familia,nivel,horas'),
@@ -687,11 +690,11 @@ async function entrarCargos() {
       consultarTudo(`vw_rh_vt_va_mes?select=*&mes=gte.${cgMesIso(-1)}&order=unidade,nome`),
       consultarTudo(`vw_rh_adiantamento_mes?select=*&mes=gte.${cgMesIso(-1)}&order=unidade,nome`),
       consultarTudo('vw_rh_flash_pendencias?select=*&order=unidade,nome,ordem'),
-      pesComPrazo(consultarTudo('vw_rh_saipos_acertos?select=*&order=vencimento,tipo,unidade_pagadora,quem').catch(() => null), 20000, null),
-      pesComPrazo(consultarTudo('vw_rh_bonificacao_ciclo?select=*&order=unidade,nome').catch(() => []), 20000, []),
-      pesComPrazo(consultarTudo('vw_rh_cargos_salarios?select=*').catch(() => []), 20000, []),
-      pesComPrazo(consultarTudo('vw_rh_faltas_flash_folha?select=*&order=mes.desc,unidade,nome').catch(() => []), 20000, []),
-      pesComPrazo(consultarTudo('vw_rh_ferias?select=nome&situacao=like.fora%20do%20cadastro*&order=nome').catch(() => []), 20000, []),
+      usa('pacertos') ? pesComPrazo(consultarTudo('vw_rh_saipos_acertos?select=*&order=vencimento,tipo,unidade_pagadora,quem').catch(() => null), 20000, null) : [],
+      usa('pcalc') ? pesComPrazo(consultarTudo('vw_rh_bonificacao_ciclo?select=*&order=unidade,nome').catch(() => []), 20000, []) : [],
+      usa('cargos', 'phoje') ? pesComPrazo(consultarTudo('vw_rh_cargos_salarios?select=*').catch(() => []), 20000, []) : [],
+      [],   // vw_rh_faltas_flash_folha: nenhuma tela mostra hoje (cgFaltasFFHtml não é chamada)
+      usa('cargos') ? pesComPrazo(consultarTudo('vw_rh_ferias?select=nome&situacao=like.fora%20do%20cadastro*&order=nome').catch(() => []), 20000, []) : [],
       consultarTudo('rh_admissao?select=*&order=criado_em.desc').catch(() => []),
       // 05/11/2026 (dono, chat RH): o combinado além da folha se muda na ficha da pessoa, não na conferência
       consultarTudo('rh_folha_combinado?select=*&order=pessoa_id').catch(() => []),
