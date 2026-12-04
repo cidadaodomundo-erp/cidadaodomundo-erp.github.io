@@ -342,7 +342,7 @@ async function caixaFiadoExplicaFech(f, aceito, tx0) {
   if (V && !V.some(v => String(v.id_sale) === String(f.id_sale))) return;
   const ref = (CAIXA_VREF[String(f.id_sale)] || {}).ref_venda || ('venda ' + f.id_sale);
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: x.unidade, p_dia: dia, p_chave: 'fechv:' + x.chave + ':' + f.id_sale, p_bloco: 'fechamento', p_valor: Number(f.valor) || 0,
-    p_explicacao: (tx0 || (aceito ? 'fiado aceito' : 'fiado não aceito: valor a cobrar')) + ' (quadro Fiado)', p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null,
+    p_explicacao: (tx0 || (aceito ? 'Fiado aceito' : 'Fiado não aceito · R$ ' + fmt(Number(f.valor) || 0) + ' a cobrar')) + ' (quadro Fiado)', p_decisao: 'SEM_EFEITO', p_caixa: x.caixa, p_responsavel: null,
     p_descricao: 'fechamento do Saipos · ' + x.forma + ' · ' + ref });
   if (!r.ok || !V) return;
   CAIXA_VALID = await consultarTudo('caixa_pendencia_validada?select=*&dia=gte.' + CAIXA_VALID_DESDE()).catch(() => CAIXA_VALID);
@@ -360,7 +360,7 @@ async function caixaFiadoDecidir(idSale, a, bt) {
   const aceito = a === 'A', destino = a === 'D' ? 'DESCONTA_10' : a === 'Q' ? 'QUEBRA_EMPRESA' : a === 'C' ? 'COBRAR' : null;
   if (caixaFiadoDec(f) === (aceito ? 'ACEITO' : 'NAO_ACEITO') && (aceito || f.nao_autorizado_destino === destino)) return;   // já é essa
   const dec = aceito ? 'FIADO_ACEITO' : a === 'D' ? 'FIADO_NAO_ACEITO_DESCONTA' : a === 'Q' ? 'FIADO_NAO_ACEITO_SEM_DESCONTO' : 'FIADO_NAO_ACEITO';
-  const tx = aceito ? 'fiado aceito' : a === 'D' ? 'fiado não autorizado: desconta do 10%' : a === 'Q' ? 'fiado não autorizado: quebra de caixa (empresa)' : 'fiado não aceito: valor a cobrar';
+  const tx = aceito ? 'Fiado aceito' : a === 'D' ? 'Fiado não autorizado · Desconto do 10%' : a === 'Q' ? 'Fiado não autorizado · Quebra de caixa (empresa)' : 'Fiado não aceito · R$ ' + fmt(Number(f.valor) || 0) + ' a cobrar';
   bt.disabled = true; const t0 = bt.textContent; bt.textContent = 'Gravando…';
   const r = await trRpcSeguro('caixa_pendencia_decidir', { p_unidade: f.unidade, p_dia: String(f.dia).slice(0, 10), p_chave: 'fiado:' + idSale, p_bloco: 'fechamento',
     p_valor: Number(f.valor) || 0, p_explicacao: tx, p_decisao: dec, p_caixa: f.caixa || null, p_responsavel: null, p_descricao: null });
@@ -668,12 +668,12 @@ function caixaLinhaCampos(p, X) {
 // entrega vem de vw_caixa_venda_campos.motoboy (Foody/TrackEat); logística do iFood = "entregador do iFood"; venda do delivery sem entrega
 // = "retirada no balcão"; passada sem venda = "sem venda no Saipos" (não há entrega a quem ligar) — caso c93
 function caixaMotoboyCel(id) {
-  if (!id) return '<span style="color:var(--tx-4);">sem venda no Saipos</span>';
+  if (!id) return '<span style="color:var(--tx-4);">Sem venda no Saipos</span>';
   const C = caixaVendaCampos(id);
   if (C === null) return '<span style="color:var(--tx-4);">…</span>';
   const m = String((C && C.motoboy) || caixaMotoboyDe(id) || '').trim();
-  if (!m) return '<span style="color:var(--tx-4);">retirada no balcão</span>';
-  return /^(retirada no balcão|entregador do iFood|motoboy não registrado)$/.test(m) ? `<span style="color:var(--tx-3);">${trEscH(m)}</span>` : '🛵 ' + trEscH(m);
+  if (!m) return '<span style="color:var(--tx-4);">Retirada no balcão</span>';
+  return /^(retirada no balcão|entregador do iFood|motoboy não registrado)$/.test(m) ? `<span style="color:var(--tx-3);">${trEscH(m.charAt(0).toUpperCase() + m.slice(1))}</span>` : trEscH(m);
 }
 function caixaMotoboyDe(id) { if (!id) return ''; const H = CAIXA_HELLEN, c = H && (H.cobr || []).find(x => String(x.id_sale) === String(id)); return c && c.entregador ? String(c.entregador).trim() : ''; }
 // 03/12 12:34 (dono: "na falta é importante sabermos o horário certo da venda, pra procurarmos o valor perto desse horário"): a 1ª coluna
@@ -702,7 +702,7 @@ function caixaFrentesFaixa(unidade, dia) {
   const hm = ts => ts ? String(ts).slice(8, 10) + '/' + String(ts).slice(5, 7) + ' ' + String(ts).slice(11, 16) : '';
   const D = (CAIXA_DIFSAI || []).filter(l => l.unidade === unidade && l.data === dia);
   const itens = CAIXA_HELLEN && !CAIXA_HELLEN.erro && CAIXA_HELLEN.trs ? caixaHellenItens().filter(x => x.u === unidade && x.dia === dia && !['aguardando', 'quebra'].includes(x.bloco)) : null;
-  const tipos = { aberto: 'fechar no Saipos', difsaipos: 'explicar a diferença', contagem: 'contar', cofre: 'dinheiro', troca: 'o robô troca a bandeira', semcobr: 'maquininha', pix: 'PIX', online: 'a Hellen corrige o online' };
+  const tipos = { aberto: 'Fechar no Saipos', difsaipos: 'Decidir a diferença', contagem: 'Contar o envelope', cofre: 'Dinheiro', semcobr: 'Maquininha', pix: 'Pix', online: 'Pagamento online' };
   const linhas = T.map(t => {
     const nome = caixaFrenteNome(unidade, t.caixa), d = D.find(l => String(l.descricao || '').replace(/^.*?-\s*/, '').toLowerCase() === nome.toLowerCase());
     const v = d ? Math.round((cgNum(d.credito) - cgNum(d.debito)) * 100) / 100 : null;
@@ -712,9 +712,10 @@ function caixaFrentesFaixa(unidade, dia) {
       : d && d.tratamento ? `R$ ${fmt(v)} <span style="color:var(--tx-4);">· ${rotT[d.tratamento] || trEscH(d.tratamento)}</span>` : `<b style="color:var(--farol-perto);">R$ ${fmt(v)}</b>`;
     return `<tr><td><b>${trEscH(nome)}</b></td><td>${sai}</td><td>${dif}</td></tr>`;
   }).join('');
-  const pain = itens == null ? '' : itens.length ? `<b style="color:var(--farol-perto);">falta: ${[...new Set(itens.map(x => tipos[x.bloco] || 'conferir'))].join(', ')}</b>` : '<b style="color:var(--farol-ok);">✓ painel fechou</b>';
+  const acoes = itens == null ? [] : [...new Set(itens.filter(x => x.bloco !== 'troca').map(x => tipos[x.bloco] || 'Conferir'))], autos = itens == null ? 0 : itens.filter(x => x.bloco === 'troca').length;
+  const pain = itens == null ? '' : acoes.length || autos ? (acoes.length ? `<b style="color:var(--farol-perto);">${acoes.join(' · ')}</b>` : '') + (autos ? `<span style="color:var(--tx-4);">${acoes.length ? ' · ' : ''}${autos} ${autos === 1 ? 'ajuste automático' : 'ajustes automáticos'}</span>` : '') : '<b style="color:var(--farol-ok);">Caixa fechado</b>';
   cont.insertAdjacentHTML('afterbegin', `<div id="cxFrentes" class="contexto" style="text-align:left;margin-bottom:8px;">
-    <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;"><b>Frentes do dia</b><span style="font-size:12px;">${pain}</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;"><b>Situação do dia</b><span style="font-size:12px;">${pain}</span></div>
     <div style="overflow-x:auto;"><table style="font-size:12.5px;margin-top:4px;"><thead><tr><th>Frente</th><th>Saipos</th><th>Diferença no fechamento</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`);
 }
 function caixaTravarDia(unidade, dia) {
@@ -1046,8 +1047,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       pend.push({ forma: fPrinc, caixa: S[0].caixa || R[0].caixa || null, chave: 'divid:' + ref, bloco: 'maquininha', efeito: dif, p: Math.abs(dif) < 0.005 ? 2 : 1,
         cor: Math.abs(dif) < 0.005 ? 'var(--farol-perto)' : 'var(--farol-fora)', hora: hhmm(S[0].hora), valor: dif,
         saipos: `${txtS} (${S.length} ${S.length === 1 ? 'linha' : 'linhas'}, ${reaisCc(somaS)})`, real: `${txtR} (${R.length} ${R.length === 1 ? 'linha' : 'linhas'}, ${reaisCc(somaR)})`,
-        leitura: Math.abs(dif) < 0.005 ? `conta dividida, forma trocada no Saipos: ${trocaTxt}` : `conta dividida: Saipos ${reaisCc(somaS)} × maquininha ${reaisCc(somaR)} = ${dif > 0 ? '+' : '−'}${reaisCc(Math.abs(dif))}`,
-        acao: Math.abs(dif) < 0.005 ? 'forma trocada na conta dividida: o robô troca no Saipos (nada a fazer)' : (dif > 0 ? 'faltou ' : 'passou ') + reaisCc(Math.abs(dif)) + ' na conta dividida: conferir o valor digitado em cada cartão' });
+        leitura: Math.abs(dif) < 0.005 ? `Ajuste automático no Saipos: ${trocaTxt}.` : `Conta dividida · Saipos ${reaisCc(somaS)} · Maquininha ${reaisCc(somaR)} · ${dif > 0 ? 'Faltou' : 'Sobrou'} ${reaisCc(Math.abs(dif))}.`,
+        acao: Math.abs(dif) < 0.005 ? `Ajuste automático no Saipos: ${trocaTxt}.` : 'Confira o valor de cada cartão.' });
     });
   }
   // "Pendente" / "Pagamento nao cadastrado": o Saipos nao disse a forma (dono, 09/09/2026:
@@ -1079,7 +1080,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       const dv = Math.round((+s.valor - +r.valor) * 100) / 100;
       pend.push({ parMaq: [s, r], forma: formaPadrao(s.detalhe), caixa: s.caixa || r.caixa || null, chave: 'taxa:' + s.referencia + ':' + r.referencia, bloco: 'maquininha', efeito: dv, p: 1, cor: 'var(--farol-fora)', hora: hhmm(s.hora),
         saipos: limpa(s.detalhe) + ' ' + reaisCc(s.valor) + ' · ' + rotVenda(s) + quem(s), real: limpa(r.detalhe) + ' ' + reaisCc(r.valor) + ' às ' + hhmm(r.hora), valor: dv,
-        leitura: 'passou ' + reaisCc(r.valor) + ', registrado ' + reaisCc(s.valor) + ': ' + reaisCc(dv) + ' de 10% a explicar',
+        leitura: 'Faltou ' + reaisCc(dv) + ' de taxa de serviço.',
         acao: 'Confira se os 10% foram cobrados ou pagos de outro jeito.' });
     });
   }
@@ -1178,17 +1179,17 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const podeExplicar = (CAIXA_RESP || []).some(r => r.unidade === unidade && String(r.email).toLowerCase() === eu)
     || (typeof souODono === 'function' && souODono());
   const resolvidos = [
-    ...divididas.map(d => ({ hora: d.hora, tipo: 'conta dividida', texto: d.texto })),
-    ...compostos.map(c => ({ hora: hhmm(c.alvo.hora), tipo: 'conta dividida', texto: `${c.rotulo}: ${reaisCc(c.alvo.valor)} (${limpa(c.alvo.detalhe)}) = ${c.itens.map(t => reaisCc(t.valor) + ' às ' + hhmm(t.hora)).join(' + ')}` })),
+    ...divididas.map(d => ({ hora: d.hora, tipo: 'Conta dividida', texto: d.texto })),
+    ...compostos.map(c => ({ hora: hhmm(c.alvo.hora), tipo: 'Conta dividida', texto: c.alvo.origem === 'REDE' ? `Valores somados no Saipos: ${c.itens.map(t => reaisCc(t.valor)).join(' + ')} · Na maquininha: ${reaisCc(c.alvo.valor)} (${limpa(c.alvo.detalhe)})` : `No Saipos: ${reaisCc(c.alvo.valor)} (${limpa(c.alvo.detalhe)}) · Na maquininha: ${c.itens.map(t => reaisCc(t.valor) + ' às ' + hhmm(t.hora)).join(' + ')}` })),
     ...casAuto.filter(c => String(c.dia).slice(0, 10) === dia).map(c => { const n = Array.isArray(c.pagamentos) ? c.pagamentos.length : 0;
-      return { hora: String(c.hora || '').slice(0, 5), tipo: 'casado pelo banco', texto: `✓ casado com ${n} venda${n === 1 ? '' : 's'} em ${trEscH(c.forma_saipos || 'Pagamento não cadastrado')}: passada ${reaisCc(c.valor_maquininha)} (${trEscH(c.forma_maquininha || '')}) às ${String(c.hora || '').slice(0, 5)}` }; }),
+      return { hora: String(c.hora || '').slice(0, 5), tipo: 'Conferido pelo banco', texto: `Conferido pelo banco: ${n} ${n === 1 ? 'venda' : 'vendas'} de ${trEscH(c.forma_saipos || 'Pagamento não cadastrado')} · ${reaisCc(c.valor_maquininha)} (${trEscH(c.forma_maquininha || '')}) às ${String(c.hora || '').slice(0, 5)}` }; }),
     // regra 1d (dono 03/12 01:59): forma trocada achada pelo banco — UMA linha e o pedido de troca ao robô
-    ...(CAIXA_TFP || []).filter(t => t.motivo === 'FORMA_TROCADA' && t.unidade === unidade && String(t.dia).slice(0, 10) === dia).map(t => ({ hora: '', tipo: 'forma trocada',
-      texto: `forma trocada: registrou ${trEscH(t.forma_antes || '')} ${reaisCc(t.valor)}, entrou como ${trEscH(t.forma_nova || '')} — ${t.feito_em ? '✓ ' + trEscH(String(t.resultado || 'trocado no Saipos').split(':')[0].toLowerCase().replace('_', ' ')) : 'o robô troca no Saipos'}` })),
-    ...arredond.map(q => ({ hora: hhmm(q.s.hora), tipo: 'centavos', texto: `${limpa(q.s.detalhe)} ${reaisCc(q.s.valor)} × maquininha ${reaisCc(q.r.valor)}${Math.abs(q.dv || 0) >= 0.005 ? ` — casou com ${reaisCc(Math.abs(q.dv))} de diferença` : ''}` })),
+    ...(CAIXA_TFP || []).filter(t => t.motivo === 'FORMA_TROCADA' && t.unidade === unidade && String(t.dia).slice(0, 10) === dia).map(t => ({ hora: '', tipo: 'Forma trocada',
+      texto: `Forma registrada ${trEscH(t.forma_antes || '')} → recebida ${trEscH(t.forma_nova || '')} · ${reaisCc(t.valor)} · ${t.feito_em ? 'Forma alterada' : 'Ajuste automático'}` })),
+    ...arredond.map(q => ({ hora: hhmm(q.s.hora), tipo: 'Diferença de centavos', texto: `No Saipos: ${reaisCc(q.s.valor)} (${limpa(q.s.detalhe)}) · Na maquininha: ${reaisCc(q.r.valor)}${Math.abs(q.dv || 0) >= 0.005 ? ` · Diferença de ${reaisCc(Math.abs(q.dv))}` : ''}` })),
     // forma diferente da registrada: o Saipos diz X, passou Y — a base ja usa o Y
     // (decisao do dono, 09/09/2026: nada se corrige no Saipos). Fica so o registro.
-    ...(forma || []).map(f => ({ hora: hhmm(String(f.hora || '').slice(11)), tipo: 'forma diferente (' + String(f.nivel).toLowerCase() + ')', texto: `registrado ${f.registrado}, passou ${f.passou} — ${reaisCc(f.valor)}; o painel já usa o que passou` })),
+    ...(forma || []).map(f => ({ hora: hhmm(String(f.hora || '').slice(11)), tipo: 'Pago em outra forma', texto: `Forma registrada ${f.registrado} → recebida ${f.passou} · ${reaisCc(f.valor)} · o painel usa a forma recebida` })),
   ];
   // totais do cabecalho respeitam o filtro de caixa (10/09/2026 noite): linha sem caixa entra nos dois
   const noCxT = t => !CAIXA_DRILL_CX || !t.caixa || t.caixa === CAIXA_DRILL_CX;
@@ -1257,8 +1258,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-bottom:6px;">
       <div style="font-size:13px; text-transform:uppercase; font-weight:700; ${destaque ? 'background:#f2efe6; color:#111110; padding:4px 12px; border-radius:4px;' : 'color:' + cor + ';'}">${titulo}</div>${extra || ''}</div>${corpo}</div>`;
   const btnCx = (ativo, cx, rot) => `<button class="navbtn ${ativo ? 'active' : ''}" onclick="caixaDrillFiltro('${cx}')">${rot}</button>`;
-  const filtroCx = `<span style="font-size:12px; color:var(--tx-3);">caixa:</span>${btnCx(!CAIXA_DRILL_CX, '', 'Todos')}${btnCx(CAIXA_DRILL_CX === 'SALÃO', 'SALÃO', 'Salão')}${btnCx(CAIXA_DRILL_CX === 'DELIVERY', 'DELIVERY', 'Delivery')}`;
-  const vendaCel = q => `${q.venda || '—'}${q.deDia ? `<div style="font-size:11px; color:var(--farol-perto);" title="a venda é de outro dia; o pagamento foi lançado neste">venda ${q.deDia}</div>` : ''}${q.moto ? `<div style="font-size:11px;">🛵 ${q.moto}</div>` : (q.entrega ? '<div style="font-size:11px;">entrega</div>' : '')}`;
+  const filtroCx = `<span style="font-size:12px; color:var(--tx-3);">Ver:</span>${btnCx(!CAIXA_DRILL_CX, '', 'Todos')}${btnCx(CAIXA_DRILL_CX === 'SALÃO', 'SALÃO', 'Salão')}${btnCx(CAIXA_DRILL_CX === 'DELIVERY', 'DELIVERY', 'Delivery')}`;
+  const vendaCel = q => `${q.venda || '—'}${q.deDia ? `<div style="font-size:11px; color:var(--farol-perto);" >Venda de ${q.deDia}</div>` : ''}${q.moto ? `<div style="font-size:11px;">${q.moto}</div>` : (q.entrega ? '<div style="font-size:11px;">Entrega</div>' : '')}`;
   const linhaP = (p, g) => { const q = partes(p); return `<tr style="border-top:1px solid rgba(154,164,175,.12);">
     <td style="${tdL} white-space:nowrap; border-left:3px solid ${g.cor};">${p.hora}</td>
     <td style="${tdL} white-space:nowrap; color:var(--tx-3);">${vendaCel(q)}</td>
@@ -1268,7 +1269,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     <td style="${tdL}">${p.acao}<div style="font-size:11px; color:#8a897e;">${p.leitura}</div></td>
     <td style="${tdL} border-right:0; white-space:nowrap;">${btnExp(p)}</td></tr>`; };
   const secao = (g, n) => `<tr><td colspan="7" style="padding:10px 8px 4px; text-align:left; font-weight:600; color:${g.cor}; background:rgba(154,164,175,.06);">${g.titulo} (${n}) <span style="font-weight:normal; color:#8a897e; font-size:11px;">— ${g.sub}</span></td></tr>`;
-  const cabP = `<tr><th style="${thL}">hora</th><th style="${thL}">venda</th><th style="${thL}">o Saipos diz</th><th style="${thL}">a maquininha / o banco diz</th><th style="${thL} text-align:right;">valor</th><th style="${thL}">o que fazer</th><th style="${thL} border-right:0;"></th></tr>`;
+  const cabP = `<tr><th style="${thL}">Hora</th><th style="${thL}">Venda</th><th style="${thL}">No Saipos</th><th style="${thL}">Na maquininha ou no banco</th><th style="${thL} text-align:right;">Valor</th><th style="${thL}">O que fazer</th><th style="${thL} border-right:0;"></th></tr>`;
   const tabela = lst => `<div style="overflow-x:auto;"><table style="${tabelaCss} min-width:820px;">${cabP}
         ${GRUPOS_PEND.map(g => { const l = lst.filter(x => grupoDe(x) === g.id); return !l.length ? '' : secao(g, l.length) + l.map(x => linhaP(x, g)).join(''); }).join('')}</table></div>`;
   const acionaveis = abertas.filter(x => grupoDe(x) !== 'auto'), autos = abertas.filter(x => grupoDe(x) === 'auto');
@@ -1282,13 +1283,13 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const confs = (CAIXA_CONF || []).filter(c => c.unidade === unidade && c.dia === dia);
   const hojeStr = new Date().toLocaleDateString('en-CA');
   const carimboCx = cx => { const rot = cx === 'SALÃO' ? 'Salão' : 'Delivery'; const c = confs.find(x => x.caixa === cx); const n = pendCx(cx);
-      if (c && caixaFechouLote(c)) return `<span><b style="color:#3f9c5a;">${rot} ✔ fechado em lote pelo dono</b></span>`;
-      if (c && caixaFechouSozinho(c)) return `<span><b style="color:#3f9c5a;">${rot} ✔ fechou sozinho</b> <span style="color:var(--tx-3);">(regra do dono 25/11: caixa fechado no Saipos, trocas do robô feitas e dinheiro contado) em ${String(c.conferido_em || '').slice(0, 16).replace('T', ' ')}</span></span>`;
-      if (c) return `<span><b style="color:#3f9c5a;">${rot} ✔ conferido</b> <span style="color:var(--tx-3);">por ${String(c.quem || '').split('@')[0]} em ${String(c.conferido_em || '').slice(0, 16).replace('T', ' ')}</span>${podeExplicar ? ` <button onclick="caixaDesconferir('${cx}')" style="font:inherit; font-size:11px; padding:1px 7px; cursor:pointer;">desfazer</button>` : ''}</span>`;
-      if (dia >= hojeStr) return `<span style="color:#9aa4af;">${rot}: turno em aberto</span>`;
-      if (abertoCx(cx)) return `<span style="color:var(--farol-fora);">${rot}: caixa ainda aberto no Saipos</span>`;
-      if (n > 0) return `<span style="color:var(--farol-perto);">${rot}: ${n} pendência(s) antes de conferir</span>`;
-      return podeExplicar ? `<button onclick="caixaConferir('${cx}')" style="font:inherit; font-size:12px; padding:3px 10px; cursor:pointer; font-weight:600;">Marcar ${rot} como conferido</button>` : `<span style="color:#7bc47f;">${rot}: sem pendência (o responsável carimba)</span>`; };
+      if (c && caixaFechouLote(c)) return `<span><b style="color:#3f9c5a;">${rot} ✔ Fechado em lote pelo dono</b></span>`;
+      if (c && caixaFechouSozinho(c)) return `<span><b style="color:#3f9c5a;">${rot} ✔ Fechado automaticamente</b> <span style="color:var(--tx-3);">em ${String(c.conferido_em || '').slice(0, 16).replace('T', ' ')}</span></span>`;
+      if (c) return `<span><b style="color:#3f9c5a;">${rot} ✔ Conferido</b> <span style="color:var(--tx-3);">por ${String(c.quem || '').split('@')[0]} em ${String(c.conferido_em || '').slice(0, 16).replace('T', ' ')}</span>${podeExplicar ? ` <button onclick="caixaDesconferir('${cx}')" style="font:inherit; font-size:11px; padding:1px 7px; cursor:pointer;">Desfazer</button>` : ''}</span>`;
+      if (dia >= hojeStr) return `<span style="color:#9aa4af;">${rot} · Turno em aberto</span>`;
+      if (abertoCx(cx)) return `<span style="color:var(--farol-fora);">${rot} · Falta fechar no Saipos</span>`;
+      if (n > 0) return `<span style="color:var(--farol-perto);">${rot} · ${n} ${n === 1 ? 'pendência' : 'pendências'}</span>`;
+      return podeExplicar ? `<button onclick="caixaConferir('${cx}')" style="font:inherit; font-size:12px; padding:3px 10px; cursor:pointer; font-weight:600;">Marcar ${rot} como conferido</button>` : `<span style="color:#7bc47f;">${rot} · Sem pendências</span>`; };
   const linhaE = p => { const q = partes(p); return `<tr style="border-top:1px solid rgba(154,164,175,.12); color:var(--tx-3);">
     <td style="${tdL} white-space:nowrap;">${p.hora}</td>
     <td style="${tdL} white-space:nowrap;">${vendaCel(q)}</td>
@@ -1297,17 +1298,17 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     <td style="${tdL} text-align:right; white-space:nowrap;">${reaisCc(p.valor)}</td>
     <td style="${tdL} color:var(--tx-creme);">${p.v.tipo ? '<b>' + caixaRotTipo(p.v.tipo) + '</b>' + (p.v.quebra > 0 ? ' · quebra R$ ' + fmt(+p.v.quebra) + (p.v.responsavel ? ' (' + p.v.responsavel + ')' : '') : '') + (caixaEstadoFalta(p.v) ? ' · ' + caixaEstadoFalta(p.v) : '') + ' · ' : ''}${p.v.motivo}${caixaFaltaAConfirmar(p.v) && caixaPodeConfirmar() ? ' ' + caixaBotaoConfirmar(p.v.chave) : ''}</td>
     <td style="${tdL} white-space:nowrap;">${String(p.v.quem || '').split('@')[0]} · ${String(p.v.validado_em || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/')}</td>
-    <td style="${tdL} border-right:0; white-space:nowrap;">${podeExplicar ? `<button onclick="caixaDesfazer(${p.i})" style="font:inherit; font-size:11px; padding:2px 8px; cursor:pointer;">desfazer</button>` : ''}</td></tr>`; };
-  const cabE = `<tr><th style="${thL}">hora</th><th style="${thL}">venda</th><th style="${thL}">o Saipos diz</th><th style="${thL}">a maquininha / o banco diz</th><th style="${thL} text-align:right;">valor</th><th style="${thL}">motivo</th><th style="${thL}">quem</th><th style="${thL} border-right:0;"></th></tr>`;
+    <td style="${tdL} border-right:0; white-space:nowrap;">${podeExplicar ? `<button onclick="caixaDesfazer(${p.i})" style="font:inherit; font-size:11px; padding:2px 8px; cursor:pointer;">Desfazer</button>` : ''}</td></tr>`; };
+  const cabE = `<tr><th style="${thL}">Hora</th><th style="${thL}">Venda</th><th style="${thL}">No Saipos</th><th style="${thL}">Na maquininha ou no banco</th><th style="${thL} text-align:right;">Valor</th><th style="${thL}">Motivo</th><th style="${thL}">Pessoa</th><th style="${thL} border-right:0;"></th></tr>`;
   const resumoDet = (n, rotulo) => `<summary style="cursor:pointer; font-size:12px; color:var(--tx-3); padding:4px 0;">${rotulo} <b style="color:var(--tx-creme);">(${n})</b></summary>`;
   const blocoResto = [
     explicadas.length ? `<details open style="margin-top:4px;">${resumoDet(explicadas.length, 'Explicadas')}
       <div style="overflow-x:auto;"><table style="${tabelaCss} min-width:820px;">${cabE}${explicadas.map(linhaE).join('')}</table></div></details>` : '',
     resolvidos.length ? `<details style="margin-top:4px;">${resumoDet(resolvidos.length, 'Resolvidas automaticamente')}
-      <div style="overflow-x:auto;"><table style="${tabelaCss}"><tr><th style="${thL}">hora</th><th style="${thL}">o que</th><th style="${thL} border-right:0;">detalhe</th></tr>
+      <div style="overflow-x:auto;"><table style="${tabelaCss}"><tr><th style="${thL}">Hora</th><th style="${thL}">Situação</th><th style="${thL} border-right:0;">Detalhe</th></tr>
         ${resolvidos.map(r => `<tr style="border-top:1px solid rgba(154,164,175,.12); color:var(--tx-3);"><td style="${tdL} white-space:nowrap;">${r.hora}</td><td style="${tdL} white-space:nowrap;">${r.tipo}</td><td style="${tdL} border-right:0;">${r.texto}</td></tr>`).join('')}</table></div></details>` : '',
     casados.length ? `<details style="margin-top:4px;">${resumoDet(casados.length, 'Cartão e vale conferidos')}
-      <div style="overflow-x:auto;"><table style="${tabelaCss}"><tr><th style="${thL}">hora</th><th style="${thL}">venda</th><th style="${thL}">o Saipos diz</th><th style="${thL}">a maquininha diz</th><th style="${thL} border-right:0; text-align:right;">valor</th></tr>
+      <div style="overflow-x:auto;"><table style="${tabelaCss}"><tr><th style="${thL}">Hora</th><th style="${thL}">Venda</th><th style="${thL}">No Saipos</th><th style="${thL}">Na maquininha</th><th style="${thL} border-right:0; text-align:right;">Valor</th></tr>
         ${casados.map(s => `<tr style="border-top:1px solid rgba(154,164,175,.12); color:#8a897e;"><td style="${tdL} white-space:nowrap;">${hhmm(s.hora)}</td><td style="${tdL} white-space:nowrap;">${rotVenda(s)}</td><td style="${tdL}">${limpa(s.detalhe)}</td><td style="${tdL}">${limpa(s.par.detalhe)} às ${hhmm(s.par.hora)}</td><td style="${tdL} border-right:0; text-align:right; white-space:nowrap;">${reaisCc(s.valor)}</td></tr>`).join('')}</table></div></details>` : '',
   ].filter(Boolean).join('');
   // Trocas de bandeira vindas do PROPRIO cruzamento (par exato, conta dividida, centavos)
@@ -1382,7 +1383,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   const blocoCaixa = cx => {
     const rot = cx === 'SALÃO' ? 'Caixa Salão' : 'Caixa Delivery';
     const t = turnos.find(x => cxDeT(x) === cx);
-    const estado = !t ? '' : t.fechado === false ? `<b style="color:var(--farol-fora);">ABERTO no Saipos</b> desde ${hhmmTs(t.aberto_em)}` : t.fechado === true ? `<span style="color:#3f9c5a;">fechado ${hhmmTs(t.fechado_em)}</span>` : '';
+    const estado = !t ? '' : t.fechado === false ? `<b style="color:var(--farol-fora);">Aberto no Saipos</b> desde ${hhmmTs(t.aberto_em)}` : t.fechado === true ? `<span style="color:#3f9c5a;">Fechado no Saipos às ${hhmmTs(t.fechado_em)}</span>` : '';
     const linhas = {};
     const L = f => linhas[f] || (linhas[f] = { forma: f, saipos: 0, real: 0, nS: 0, nR: 0, ordem: 1, ajustar: [], conferir: [], esperar: [], notas: [], explicadas: 0 });
     // DINHEIRO x contagem
@@ -1394,7 +1395,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
           (d.diasJuntos.length ? ` · o vendido inclui ${d.diasJuntos.map(x => x.data.slice(8, 10) + '/' + x.data.slice(5, 7) + ' (' + reaisCc(+x.dinheiro_pdv) + ')').join(', ')}, contado junto` : ''), contrib: 0 });
         if (d.porSaidas) l.notas.push({ texto: `bateu descontando ${reaisCc(d.saidas)} de saídas pagas pela gaveta`, contrib: 0 });
       } else if (d.contadoJunto) { l.real = d.vendido; l.nR = 1; l.bateu = true; l.notas.push({ texto: `contado junto com ${d.contadoJunto.slice(8, 10)}/${d.contadoJunto.slice(5, 7)}`, contrib: 0 }); }
-      else { l.realTxt = dia >= hojeStr ? 'turno em aberto' : '<span style="color:var(--farol-perto);">não contado</span>'; l.semReal = true; }
+      else { l.realTxt = dia >= hojeStr ? 'Turno em aberto' : '<span style="color:var(--farol-perto);">Falta contar</span>'; l.semReal = true; }
     });
     // CARTAO / VALE / PENDENTE: registrado no Saipos x passou na Rede (so o proprio dia)
     saipos.filter(doDia).filter(x => noCxItem(x, cx)).forEach(x => { const l = L(formaDe(x)); l.saipos += +x.valor; l.nS++; if (ehPendente(x.detalhe)) l.ordem = 4; });
@@ -1422,7 +1423,7 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     // 1º AJUSTAR NO SAIPOS: registrado numa forma, passou em outra (do cruzamento + varredura)
     trocas.filter(x => noCxItem(x, cx)).forEach(x => {
       // 25/11/2026 [conserto] (dono #107): a troca provada pela maquininha é do robô — vai para "aguardando", não para "1º ajustar"
-      L(x.de).esperar.push({ contrib: x.valor, hora: x.hora, venda: x.venda, valor: x.valor, texto: trocaBaixa(x) ? `✓ bandeira trocada (${x.de} → ${x.para}) — baixa dada, fica só o registro` : `🤖 o robô ${x.pd ? 'fecha a venda com a forma' : 'troca para'} <b>${x.para}</b> no Saipos (${x.de} → ${x.para})`, porque: 'foi assim que passou na maquininha' });
+      L(x.de).esperar.push({ contrib: x.valor, hora: x.hora, venda: x.venda, valor: x.valor, texto: trocaBaixa(x) ? `Forma alterada: ${x.de} → ${x.para} · Fora da diferença.` : `Ajuste automático no Saipos: ${x.de} → <b>${x.para}</b> · Fora da diferença.`, porque: 'foi assim que passou na maquininha' });
       if (!x.pd) L(linhaMaq(x.passou)).notas.push({ texto: `inclui ${reaisCc(x.valor)} de ${x.venda}, registrada no Saipos como ${x.de} (some quando o robô trocar a forma)`, contrib: -x.valor }); });
     viradas.filter(x => noCxItem(x, cx)).forEach(x => L(x.maq ? linhaMaq(x.forma) : x.forma).notas.push({ texto: x.texto, contrib: x.contrib }));
     // 2º CONFERIR / AGUARDANDO: pendencias abertas deste caixa, por forma
@@ -1442,11 +1443,11 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       const temAcao = l.ajustar.length || l.conferir.length || l.esperar.length;
       const corDif = ok ? '#7bc47f' : dif > 0 ? 'var(--farol-fora)' : 'var(--farol-perto)';
       const difTxt = l.semReal ? '<span style="color:#9aa4af;">—</span>' : ok ? '<span style="color:#7bc47f;">✔</span>' : `<b style="color:${corDif};">${reaisCc(dif)}</b>`;
-      const realTxt = l.realTxt ? l.realTxt : l.tuna ? '<span style="color:var(--tx-3);">aguardando conferência da Tuna</span>' : l.online ? (ok ? '<span style="color:#7bc47f;">canal certo</span>' : reaisCc(l.real) + ' <span style="color:#9aa4af;">no canal certo</span>') : reaisCc(l.real);
-      const resumo = [l.ajustar.length ? `<span style="color:var(--farol-perto);">${l.ajustar.length} ajustar no Saipos</span>` : '', l.conferir.length ? `<span style="color:var(--farol-fora);">${l.conferir.length} conferir</span>` : '',
-        l.esperar.length ? `<span style="color:#9aa4af;">${l.esperar.length} aguardando</span>` : '', l.explicadas ? `<span style="color:#9aa4af;">${l.explicadas} explicada(s)</span>` : ''].filter(Boolean).join(' · ');
-      const leitura = l.forma === 'Dinheiro' ? (ok ? '' : l.semReal ? 'registrar a contagem na linha abaixo' : dif > 0 ? 'faltou na gaveta' : 'sobrou na gaveta')
-        : l.online ? '' : (!ok && !temAcao && dif !== null ? (dif > 0 ? 'registrado a mais no Saipos' : 'passou a mais na maquininha') : '');
+      const realTxt = l.realTxt ? l.realTxt : l.tuna ? '<span style="color:var(--tx-3);">Aguardando pagamento online</span>' : l.online ? (ok ? '<span style="color:#7bc47f;">Canal correto</span>' : reaisCc(l.real) + ' <span style="color:#9aa4af;">no canal correto</span>') : reaisCc(l.real);
+      const resumo = [l.ajustar.length ? `<span style="color:var(--farol-perto);">${l.ajustar.length} ajustes automáticos</span>` : '', l.conferir.length ? `<span style="color:var(--farol-fora);">${l.conferir.length} a conferir</span>` : '',
+        l.esperar.length ? `<span style="color:#9aa4af;">${l.esperar.length} aguardando</span>` : '', l.explicadas ? `<span style="color:#9aa4af;">${l.explicadas} ${l.explicadas === 1 ? 'resolvida' : 'resolvidas'}</span>` : ''].filter(Boolean).join(' · ');
+      const leitura = l.forma === 'Dinheiro' ? (ok ? '' : l.semReal ? 'Conte o envelope abaixo' : dif > 0 ? 'Faltou na gaveta' : 'Sobrou na gaveta')
+        : l.online ? '' : (!ok && !temAcao && dif !== null ? (dif > 0 ? 'A mais no Saipos' : 'A mais na maquininha') : '');
       const fid = uid + '_' + idx, cls = 'det-' + fid;
       const abertoDet = !!(temAcao || l.notas.length || (dif !== null && !ok));
       const hid = abertoDet ? '' : 'display:none;';
@@ -1494,27 +1495,27 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
               passou = `${limpa(r.detalhe)} ${reaisCc(r.valor)} às ${hhmm(r.hora)}${!doDia(r) ? ` <span style="color:var(--farol-perto);">(${ddmm(r.dia)})</span>` : ''}${extra}`;
               if (!formaCasa(l.forma, fr)) { contrib = +x.valor; cor = 'var(--tx-creme)'; bg = 'background:rgba(245,166,35,.05);';
                 // 25/11/2026 [conserto] (dono #107): com a prova da maquininha, a troca é do robô — em cinza, nada a fazer
-                status = `<span style="color:#9aa4af;">🤖 passou como <b>${fr}</b>: o robô ${ehPendenteTxt(x.detalhe) ? 'fecha a venda com essa forma' : 'troca'} no Saipos (${l.forma} → ${alvoTroca(l.forma, fr)})</span>`; }
-              else if (!doDia(r)) { contrib = +x.valor; status = '<span style="color:#9aa4af;">✔ bateu · virada do dia: a maquininha registrou em outro dia</span>'; }
-              else status = '<span style="color:#7bc47f;">✔ bateu</span>';
+                status = `<span style="color:#9aa4af;">Ajuste automático no Saipos: ${l.forma} → ${alvoTroca(l.forma, fr)}</span>`; }
+              else if (!doDia(r)) { contrib = +x.valor; status = '<span style="color:#9aa4af;">Bateu · Pagamento registrado pela maquininha em outro dia</span>'; }
+              else status = '<span style="color:#7bc47f;">Bateu</span>';
             }
             const rb = roboT(x);
-            if (rb) { contrib = 0; cor = '#8a897e'; bg = ''; status = `<span style="color:#9aa4af;">🤖 o robô ${rb.acao === 'TROCAR' ? 'troca' : 'trocou'} no Saipos: ${formaPadrao(rb.forma_no_saipos)} → ${formaPadrao(rb.forma_nova)} · não entra na diferença</span>`; }
+            if (rb) { contrib = 0; cor = '#8a897e'; bg = ''; status = `<span style="color:#9aa4af;">${rb.acao === 'TROCAR' ? 'Ajuste automático no Saipos' : 'Forma alterada'}: ${formaPadrao(rb.forma_no_saipos)} → ${formaPadrao(rb.forma_nova)} · Fora da diferença.</span>`; }
           }
-          det.push({ ord: min(x.hora), hora: hhmm(x.hora), venda: rotVenda(x) + (moto[x.referencia] ? ' · 🛵 ' + moto[x.referencia] : ''), reg: `${limpa(x.detalhe)} ${reaisCc(x.valor)}`, passou, contrib, status, cor, bg });
+          det.push({ ord: min(x.hora), hora: hhmm(x.hora), venda: rotVenda(x) + (moto[x.referencia] ? ' · ' + moto[x.referencia] : ''), reg: `${limpa(x.detalhe)} ${reaisCc(x.valor)}`, passou, contrib, status, cor, bg });
         });
         pend.filter(px => String(px.chave).startsWith('rede:') && linhaMaq(px.forma) === l.forma && noCxItem(px, cx)).forEach(px => { const st = statusPend(px);
           det.push({ ord: min(px.hora + ':00'), hora: px.hora, venda: '—', reg: '<span style="color:#9aa4af;">Sem registro no Saipos</span>', passou: px.real, contrib: contribDe(px), status: st.status, cor: st.cor, bg: st.bg }); });
         pix.filter(x => noCxItem(x, cx) && formaPadrao(x.tipo) === l.forma).forEach(x => {
           const px = pendPorRef[l.forma + '|' + String(x.id_sale)];
-          const st = px ? statusPend(px) : { status: '<span style="color:#7bc47f;">✔ bateu</span>', cor: '#8a897e', bg: '' };
-          det.push({ ord: min(String(x.entrega || '').slice(11)), hora: hhmm(String(x.entrega || '').slice(11)), venda: rotVenda(x) + (x.entregador ? ' · 🛵 ' + x.entregador : ''), reg: `${x.tipo} ${reaisCc(x.valor)}`,
-            passou: px ? px.real : `banco: ${reaisCc(x.valor)} em ${ddmm(x.data_banco)}${x.memo_banco ? ' · ' + String(x.memo_banco).slice(0, 40) : ''}`, contrib: px ? contribDe(px) : 0, status: st.status, cor: st.cor, bg: st.bg });
+          const st = px ? statusPend(px) : { status: '<span style="color:#7bc47f;">Bateu</span>', cor: '#8a897e', bg: '' };
+          det.push({ ord: min(String(x.entrega || '').slice(11)), hora: hhmm(String(x.entrega || '').slice(11)), venda: rotVenda(x) + (x.entregador ? ' · ' + x.entregador : ''), reg: `${x.tipo} ${reaisCc(x.valor)}`,
+            passou: px ? px.real : `Banco: ${reaisCc(x.valor)} em ${ddmm(x.data_banco)}${x.memo_banco ? ' · ' + String(x.memo_banco).slice(0, 40) : ''}`, contrib: px ? contribDe(px) : 0, status: st.status, cor: st.cor, bg: st.bg });
         });
         (onl || []).filter(x => noCxItem(x, cx) && formaPadrao(x.tipo) === l.forma).forEach(x => { const okC = x.canal_ok === true;
           det.push({ ord: min(String(x.hora || '').slice(11)), hora: hhmm(String(x.hora || '').slice(11)), venda: x.numero ? 'venda ' + x.numero + (x.numero_pedido ? ' (' + x.numero_pedido + ')' : '') : 'venda', reg: `${x.tipo} ${reaisCc(x.valor)}`,
-            passou: `pedido do canal ${x.canal}`, contrib: okC ? 0 : +x.valor, cor: okC ? '#8a897e' : 'var(--tx-creme)', bg: okC ? '' : 'background:rgba(255,107,107,.05);',
-            status: okC && /site/i.test(x.tipo || '') ? '<span style="color:var(--tx-3);">aguardando conferência da Tuna</span>' : okC ? '<span style="color:#7bc47f;">✔ canal certo</span>' : `<span style="color:var(--farol-fora); font-weight:700;">2º</span> ${x.canal_ok === false ? `A responsável financeira confere a forma do pagamento online (${trEscH(x.canal || '')}).` : 'A responsável financeira confere a forma do pagamento online.'}` }); });
+            passou: `Pedido em ${x.canal}`, contrib: okC ? 0 : +x.valor, cor: okC ? '#8a897e' : 'var(--tx-creme)', bg: okC ? '' : 'background:rgba(255,107,107,.05);',
+            status: okC && /site/i.test(x.tipo || '') ? '<span style="color:var(--tx-3);">Aguardando conferência do pagamento online</span>' : okC ? '<span style="color:#7bc47f;">Canal correto</span>' : `<span style="color:var(--farol-fora); font-weight:700;">2º</span> ${x.canal_ok === false ? `A responsável financeira confere a forma do pagamento online (${trEscH(x.canal || '')}).` : 'A responsável financeira confere a forma do pagamento online.'}` }); });
         l.notas.forEach(n => det.push({ ord: 9e9, hora: '', venda: '', reg: `<span style="color:#8a897e;">↳ ${n.texto}</span>`, passou: '', contrib: n.contrib, status: '', cor: '#8a897e', bg: '' }));
         det.sort((a, b) => a.ord - b.ord);
         det.forEach(d => sub.push(`${tr(d.bg)}<td style="${tdS} white-space:nowrap; color:${d.cor};">${d.hora}${d.venda ? ' · ' + d.venda : ''}</td><td style="${tdS} color:${d.cor};">${d.reg}</td><td style="${tdS} color:${d.cor};">${d.passou}</td><td style="${tdS} text-align:right; white-space:nowrap;">${sinal(d.contrib)}</td><td style="${tdS} border-right:0; color:${d.cor};">${d.status}</td></tr>`));
@@ -1523,11 +1524,11 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
       const contribs = [...l.ajustar, ...l.conferir, ...l.esperar, ...l.notas].map(x => +x.contrib || 0).filter(v => Math.abs(v) >= 0.005);
       const somaC = Math.round(contribs.reduce((a, v) => a + v, 0) * 100) / 100, restoC = Math.round((dif - somaC) * 100) / 100;
       if (!l.semReal && !ok && (contribs.length >= 2 || Math.abs(restoC) >= 0.01)) {
-        sub.push(`${tr('background:rgba(154,164,175,.05);')}<td style="${tdS} font-size:11px; color:var(--tx-3);" colspan="3">${contribs.length ? `↳ soma das linhas: ${contribs.map(v => (v > 0 ? '+' : '−') + reaisCc(Math.abs(v))).join(' ')}` : 'Nenhuma linha explica esta diferença.'}${Math.abs(restoC) >= 0.01 ? ` · <span style="color:var(--farol-perto);">sobram ${reaisCc(restoC)} sem linha</span> — conta dividida, centavos ou pagamento de outro dia: veja "Já tratado" embaixo` : ''}</td><td style="${tdS} text-align:right; white-space:nowrap;"><b style="color:${corDif};">= ${reaisCc(dif)}</b>${Math.abs(restoC) < 0.01 ? ' <span style="color:#7bc47f;">✔</span>' : ''}</td><td style="${tdS} border-right:0;"></td></tr>`);
+        sub.push(`${tr('background:rgba(154,164,175,.05);')}<td style="${tdS} font-size:11px; color:var(--tx-3);" colspan="3">${contribs.length ? `↳ Soma das linhas: ${contribs.map(v => (v > 0 ? 'faltou ' : 'sobrou ') + reaisCc(Math.abs(v))).join(', ')}.` : 'Nenhuma linha explica esta diferença.'}${Math.abs(restoC) >= 0.01 ? ` · <span style="color:var(--farol-perto);">Diferença sem linha: ${reaisCc(restoC)}</span> · Veja “Já tratado” embaixo` : ''}</td><td style="${tdS} text-align:right; white-space:nowrap;"><b style="color:${corDif};">= ${reaisCc(dif)}</b>${Math.abs(restoC) < 0.01 ? ' <span style="color:#7bc47f;">✔</span>' : ''}</td><td style="${tdS} border-right:0;"></td></tr>`);
       }
       const nDet = sub.length;
-      return `<tr style="border-top:1px solid rgba(154,164,175,.18); ${nDet ? 'cursor:pointer;' : ''}" ${nDet ? `onclick="caixaToggleForma('${fid}')" title="clique para ${abertoDet ? 'recolher' : 'ver venda a venda'}"` : ''}>
-        <td style="${tdF} text-align:left;"><span id="seta-${fid}" style="display:inline-block; width:12px; color:#9aa4af;">${nDet ? (abertoDet ? '▾' : '▸') : ''}</span><b>${l.forma}</b>${l.nS && l.forma !== 'Dinheiro' ? ` <span style="color:#6f6e64; font-size:11px;" title="pagamentos registrados no Saipos nesta forma">${l.nS}×</span>` : ''}</td>
+      return `<tr style="border-top:1px solid rgba(154,164,175,.18); ${nDet ? 'cursor:pointer;' : ''}" ${nDet ? `onclick="caixaToggleForma('${fid}')" title="${abertoDet ? 'Recolher' : 'Ver vendas'}"` : ''}>
+        <td style="${tdF} text-align:left;"><span id="seta-${fid}" style="display:inline-block; width:12px; color:#9aa4af;">${nDet ? (abertoDet ? '▾' : '▸') : ''}</span><b>${l.forma}</b>${l.nS && l.forma !== 'Dinheiro' ? ` <span style="color:#6f6e64; font-size:11px;">· ${l.nS} ${l.nS === 1 ? 'pagamento' : 'pagamentos'}</span>` : ''}</td>
         <td style="${tdF}">${l.saipos >= 0.005 || l.nS ? reaisCc(l.saipos) : '<span style="color:#5a5850;">—</span>'}</td>
         <td style="${tdF}">${realTxt}</td>
         <td style="${tdF}">${difTxt}</td>
@@ -1538,10 +1539,10 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const roboHtml = !roboCx.length ? '' : `<div style="margin-top:4px; font-size:12px; color:#9aa4af;">Ajuste automático no Saipos (fora da diferença): ${roboCx.map(x => `${x.numero ? 'nº ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'salão'} ${reaisCc(x.valor)} ${formaPadrao(x.forma_no_saipos)} → ${formaPadrao(x.forma_nova)}${x.acao !== 'TROCAR' ? ' (feito)' : ''}`).join(' · ')}</div>`;
     const descsCx = (descs || []).filter(x => !x.caixa || x.caixa === cx);
     const semMotivo = descsCx.filter(x => !x.motivo && !x.cupom).length;
-    const descHtml = !descsCx.length ? '' : `<details style="margin-top:4px; font-size:12px;"><summary style="cursor:pointer; color:var(--tx-3);">Descontos manuais: ${descsCx.length}, ${reaisCc(descsCx.reduce((a, x) => a + +x.desconto, 0))}${semMotivo ? ` · <span style="color:var(--farol-perto);">${semMotivo} sem motivo</span>` : ''} <span style="color:#6f6e64;">(informação; não entra na conferência)</span></summary>
+    const descHtml = !descsCx.length ? '' : `<details style="margin-top:4px; font-size:12px;"><summary style="cursor:pointer; color:var(--tx-3);">Descontos manuais · ${descsCx.length} · ${reaisCc(descsCx.reduce((a, x) => a + +x.desconto, 0))}${semMotivo ? ` · <span style="color:var(--farol-perto);">${semMotivo} sem motivo</span>` : ''} <span style="color:#6f6e64;">· Fora da conferência</span></summary>
       <div style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; border:1px solid rgba(154,164,175,.25); margin-top:4px;">
-        <tr><th style="${thC} text-align:left;">hora</th><th style="${thC} text-align:left;">venda</th><th style="${thC}">conta</th><th style="${thC}">desconto</th><th style="${thC}">%</th><th style="${thC} text-align:left; border-right:0;">motivo no Saipos</th></tr>
-        ${descsCx.map(x => `<tr style="border-top:1px solid rgba(154,164,175,.12);"><td style="${tdC} text-align:left;">${String(x.hora || '').slice(11, 16)}</td><td style="${tdC} text-align:left;">${x.numero ? 'venda ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'salão'}</td><td style="${tdC}">${reaisCc(+x.total + +x.desconto)}</td><td style="${tdC}"><b>${reaisCc(x.desconto)}</b></td><td style="${tdC}">${x.pct === null ? '—' : String(x.pct).replace('.', ',') + '%'}</td><td style="${tdC} text-align:left; border-right:0; ${x.motivo || x.cupom ? '' : 'color:var(--farol-perto);'}">${x.motivo || (x.cupom ? 'cupom ' + x.cupom : 'sem motivo — perguntar ao turno quem liberou')}</td></tr>`).join('')}</table></div></details>`;
+        <tr><th style="${thC} text-align:left;">Hora</th><th style="${thC} text-align:left;">Venda</th><th style="${thC}">Conta</th><th style="${thC}">Desconto</th><th style="${thC}">%</th><th style="${thC} text-align:left; border-right:0;">Motivo</th></tr>
+        ${descsCx.map(x => `<tr style="border-top:1px solid rgba(154,164,175,.12);"><td style="${tdC} text-align:left;">${String(x.hora || '').slice(11, 16)}</td><td style="${tdC} text-align:left;">${x.numero ? 'venda ' + x.numero : x.mesa ? 'mesa ' + x.mesa : 'salão'}</td><td style="${tdC}">${reaisCc(+x.total + +x.desconto)}</td><td style="${tdC}"><b>${reaisCc(x.desconto)}</b></td><td style="${tdC}">${x.pct === null ? '—' : String(x.pct).replace('.', ',') + '%'}</td><td style="${tdC} text-align:left; border-right:0; ${x.motivo || x.cupom ? '' : 'color:var(--farol-perto);'}">${x.motivo || (x.cupom ? 'cupom ' + x.cupom : 'Sem motivo: pergunte ao turno quem autorizou.')}</td></tr>`).join('')}</table></div></details>`;
     const abertoLinha = t && t.fechado === false ? `<tr style="background:rgba(245,166,35,.05);"><td style="${tdS}" colspan="5"><span style="color:var(--farol-perto); font-weight:700;">1º</span> <b>fechar este caixa no Saipos</b> — aberto desde ${hhmmTs(t.aberto_em)}; enquanto estiver aberto, vendas novas ainda entram aqui</td></tr>` : '';
     return `<div style="border:1px solid rgba(154,164,175,.25); border-radius:6px; padding:8px 10px; margin-top:12px;">
       <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-bottom:6px; font-size:12px;">
@@ -2651,8 +2652,9 @@ function caixaHellenItens() {
       // 26/11 14:57 (dono: "o numero do lançamento do Saipos não nos ajuda"): só caixa e hora do fechamento; id_titulo e operador ficam fora
       const detF = [cxF ? 'caixa ' + (cxF === 'SALÃO' ? 'Salão' : 'Delivery') : '', l.hora_fechamento ? 'fechado ' + l.hora_fechamento : ''].filter(Boolean).join(' · ');
       const pend = { chave, bloco: 'dinheiro', efeito: -v, caixa: cxF, valor: Math.abs(v), hora: String(l.hora_fechamento || '').slice(-5), forma: 'Dinheiro', frente: nome, detalheFech: detF,
-        saipos: 'fechamento da frente ' + nome + ' no Saipos', real: v < 0 ? 'faltou ' + reais(v) + ' na gaveta' : 'sobrou ' + reais(v) + ' na gaveta',
-        leitura: 'diferença no fechamento do Saipos (' + nome + '): ' + (v < 0 ? 'faltou ' : 'sobrou ') + reais(v), acao: 'explicar como quebra ou sobra' };
+        saipos: 'fechamento da frente ' + nome + ' no Saipos', real:   // formato lido no banco (descricao → robô Em caixa); não mudar
+        (v < 0 ? 'Faltou ' : 'Sobrou ') + reais(v) + ' na gaveta',
+        leitura: nome + ' · ' + (v < 0 ? 'Faltou ' : 'Sobrou ') + reais(v) + ' na gaveta', acao: 'Decidir' };
       add({ u, dia: l.data, caixa: cxF || '', ordem: 3, valor: v, oque: pend.leitura, acao: 'explicar', pend, bloco: 'difsaipos', venda: nome + (v < 0 ? ' · faltou' : ' · sobrou'), forma: 'Dinheiro', frente: nome });
     });
     // quebra explicada que ninguém repôs nem descontou
@@ -3531,7 +3533,7 @@ function caixaPendLinhas(L) { const g = caixaPendGrade(L), a = g.indexOf('</thea
 function caixaLadosHtml(p) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), L = p.lados || {}, C = p.cands, h = s => trEscH(s || '');
   const cx = 'font-size:12.5px;color:var(--tx-3);';
-  const hr = (o, maq) => maq && /^00:00/.test(o.hora || '') ? 'a Rede não mandou a hora' : o.hora;
+  const hr = (o, maq) => maq && /^00:00/.test(o.hora || '') ? '' : o.hora;
   // 02/12/2026 [dono] (Financeiro 19:5x, vw_caixa_pendencia_contexto): quem atendeu, o que foi vendido, em que maquininha
   // par com diferença (dif:<venda>:<NSU>): junta o contexto da venda e o da passada
   const kb = p.u + '|' + p.dia + '|', ch = String(p.chave || ''), dv = ch.startsWith('dif:') ? ch.split(':') : null;
@@ -3540,8 +3542,8 @@ function caixaLadosHtml(p) {
   const qS = [X.mesa ? 'mesa ' + X.mesa : '', X.comanda ? 'comanda ' + X.comanda : '', X.garcom ? 'garçom ' + X.garcom : ''].filter(Boolean).join(' · ');
   const xS = (qS ? '<br>' + h(qS) : '') + (X.itens ? `<br><span style="color:var(--tx-4);">${h(X.itens)}</span>` : '');
   const xR = X.terminal ? '<br>maquininha ' + h(X.terminal) + (X.terminal_setor ? ' · ' + h(X.terminal_setor) : '') : '';
-  const ladoS = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o))}${o.venda ? '<br>' + h(o.venda) : ''}${caixaHorasTxt(o.ref) ? '<br>' + h(caixaHorasTxt(o.ref)) : ''}${xS}` : '<span style="color:var(--farol-perto);">nada desse valor no Saipos</span>';
-  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${xR}` : '<span style="color:var(--farol-perto);">nada desse valor na maquininha</span>';
+  const ladoS = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o))}${o.venda ? '<br>' + h(o.venda) : ''}${caixaHorasTxt(o.ref) ? '<br>' + h(caixaHorasTxt(o.ref)) : ''}${xS}` : '<span style="color:var(--farol-perto);">Sem registro no Saipos</span>';
+  const ladoR = o => o ? `<b>${R(o.valor)}</b> · ${h(o.forma)} · ${h(hr(o, true))}${xR}` : '<span style="color:var(--farol-perto);">Sem registro na maquininha</span>';
   let out = '';
   // sem os dois lados (ex.: PIX), o garçom, os itens e a maquininha numa linha só
   if (!L.S && !L.R && (xS || xR)) out += `<div style="${cx}margin-top:4px;">${(xS + xR).replace(/^<br>/, '')}</div>`;
@@ -3594,7 +3596,7 @@ function caixaResPendHtml(res, pend, lote, semFiltro) {
   // sem nenhuma venda de cartão lida para o dia não é "tudo certo": diz que falta o dado
   if ((!res || !res.n) && !pend.length) return '<div style="color:var(--tx-4);">Dados de cartão ainda indisponíveis para este dia.</div>';
   return (res ? `<details><summary style="cursor:pointer;color:var(--farol-ok);">Resolvidas · ${res.n} · ${R(res.v)}</summary>${caixaBateuTabela(res.itens)}</details>` : '')
-    + (pend.length ? `<div style="margin-top:6px;font-weight:700;color:var(--farol-perto);">Pendentes (${pend.length})</div>${pend.map((p) => caixaPendRow(p, p.idx, lote)).join('')}`
+    + (pend.length ? `<div style="margin-top:6px;font-weight:700;color:var(--farol-perto);">Diferenças registradas (${pend.length})</div>${pend.map((p) => caixaPendRow(p, p.idx, lote)).join('')}`
       : '<div style="color:var(--farol-ok);">Nenhuma diferença registrada</div>');
 }
 // o dia em lote: busca o dia e roda o mesmo cruzamento, sem gravar nada
