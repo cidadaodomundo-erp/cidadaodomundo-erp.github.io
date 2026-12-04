@@ -658,9 +658,13 @@ function cgMesIso(delta) { const h = new Date(); const d = new Date(h.getFullYea
 let PES_OUVE_LOJA = false;
 function pesComSeletor() { return typeof lojaAtual === 'function' && typeof LOJA_INFO !== 'undefined' && !!LOJA_INFO; }
 function pesLojaVista() { if (!pesComSeletor()) return null; const l = lojaAtual(); return l && l !== 'REDE' ? l : null; }
+// 04/12/2026: se o banco não responde, a loja não pode prender a tela em branco — espera no máximo 10 s
+function pesComPrazo(promessa, ms, seVencer) {
+  return Promise.race([promessa, new Promise((ok) => setTimeout(() => ok(seVencer), ms))]);
+}
 async function pesLojaPreparar() {
   if (typeof lojaCarregar !== 'function') return;
-  await lojaCarregar();
+  await pesComPrazo(lojaCarregar().catch(() => null), 10000, null);
   if (PES_OUVE_LOJA) return;
   PES_OUVE_LOJA = true;
   aoMudarLoja(() => { if (typeof window.reentrarTela === 'function') window.reentrarTela(); else if (CARGOS) renderModuloCargos(); });
@@ -676,16 +680,18 @@ async function entrarCargos() {
     const [pessoas, tabela, custo, setor, conf, vtva, adt, flash, saipos, bonif, cs, faltasFF, foraCadastro, adm, comb] = await Promise.all([
       consultarTudo('vw_rh_pessoas?select=*&order=unidade,nome'),
       consultarTudo('vw_rh_cargos_tabela?select=*&order=unidade,familia,nivel,horas'),
+      // 04/12/2026: as leituras complementares têm prazo de 20 s — uma view lenta (ex.: acertos no Saipos, que vem do
+      // Financeiro) não pode mais deixar a folha inteira presa em "Carregando a folha..."
       // 06/11/2026 (RH): o custo (a consulta mais pesada) não carrega mais com toda tela de Pessoas — só quando a aba usa (cgCustoCarregar)
       undefined, undefined, undefined,
       consultarTudo(`vw_rh_vt_va_mes?select=*&mes=gte.${cgMesIso(-1)}&order=unidade,nome`),
       consultarTudo(`vw_rh_adiantamento_mes?select=*&mes=gte.${cgMesIso(-1)}&order=unidade,nome`),
       consultarTudo('vw_rh_flash_pendencias?select=*&order=unidade,nome,ordem'),
-      consultarTudo('vw_rh_saipos_acertos?select=*&order=vencimento,tipo,unidade_pagadora,quem').catch(() => []),
-      consultarTudo('vw_rh_bonificacao_ciclo?select=*&order=unidade,nome').catch(() => []),
-      consultarTudo('vw_rh_cargos_salarios?select=*').catch(() => []),
-      consultarTudo('vw_rh_faltas_flash_folha?select=*&order=mes.desc,unidade,nome').catch(() => []),
-      consultarTudo('vw_rh_ferias?select=nome&situacao=like.fora%20do%20cadastro*&order=nome').catch(() => []),
+      pesComPrazo(consultarTudo('vw_rh_saipos_acertos?select=*&order=vencimento,tipo,unidade_pagadora,quem').catch(() => null), 20000, null),
+      pesComPrazo(consultarTudo('vw_rh_bonificacao_ciclo?select=*&order=unidade,nome').catch(() => []), 20000, []),
+      pesComPrazo(consultarTudo('vw_rh_cargos_salarios?select=*').catch(() => []), 20000, []),
+      pesComPrazo(consultarTudo('vw_rh_faltas_flash_folha?select=*&order=mes.desc,unidade,nome').catch(() => []), 20000, []),
+      pesComPrazo(consultarTudo('vw_rh_ferias?select=nome&situacao=like.fora%20do%20cadastro*&order=nome').catch(() => []), 20000, []),
       consultarTudo('rh_admissao?select=*&order=criado_em.desc').catch(() => []),
       // 05/11/2026 (dono, chat RH): o combinado além da folha se muda na ficha da pessoa, não na conferência
       consultarTudo('rh_folha_combinado?select=*&order=pessoa_id').catch(() => []),
@@ -3988,6 +3994,7 @@ const cgSaiposAchar = (s) => [s.conta, cgData(s.vencimento), String(s.descricao 
 function cgSaiposFiltrar(k) { CARGOS_F.saiposFiltro = CARGOS_F.saiposFiltro === k ? 'todas' : k; renderModuloCargos(); }
 function cgAbaSaipos() {
   const F = CARGOS_F;
+  if (CARGOS.saipos === null) return '<div class="contexto">✗ Não consegui ler os acertos no Saipos agora (o banco demorou ou deu erro). O resto da folha abriu normal; recarregue a página (F5) daqui a pouco.</div>';
   const todas = (CARGOS.saipos || []).filter(s => !F.unidade || s.unidade_pagadora === F.unidade);
   const nCerto = todas.filter(s => s.acao === 'JA_CERTO').length;
   const linhas = todas.filter(s => s.acao !== 'JA_CERTO');   // "já certo" não pede nada: só a contagem embaixo
