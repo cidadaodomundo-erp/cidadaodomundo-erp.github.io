@@ -295,12 +295,13 @@ function desenharGrade() {
   $('grade').innerHTML = L.map((p) => {
     const [titulo, detalhe] = partes(p.nome);
     return `<div class="cartao"><div class="foto"><span aria-hidden="true">${esc(String(p.nome).charAt(0).toUpperCase())}</span>${p.foto ? `<img src="${esc(p.foto)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
-      <div class="info"><div class="nome">${esc(titulo)}</div>${detalhe ? `<div class="sub">${esc(detalhe)}</div>` : ''}<div class="preco">${reais(p.preco)} <small>${esc(p.un)}</small></div></div>
+      <div class="info"><div class="nome">${esc(titulo)}</div>${detalhe ? `<div class="sub">${esc(detalhe)}</div>` : ''}<div class="preco">${p.pesado ? '≈ ' : ''}${reais(p.preco)} <small>${esc(p.un)}</small></div>${p.pesado ? '<div class="sub">valor aproximado · o final sai pelo peso da peça</div>' : ''}</div>
       <div class="acao" id="c${p.id}">${controle(p, true)}</div></div>`; }).join('');
   $('semAchar').hidden = L.length > 0;
   if ($('caixaKit')) $('caixaKit').hidden = !!b || !!CATEG;
   document.querySelectorAll('.cats button').forEach((x) => x.classList.toggle('on', x.dataset.cat === CATEG));
 }
+function temPesado() { return (CAT.produtos || []).some((p) => p.pesado && QTD[p.id] > 0); }
 function subtotal(p) { return (QTD[p.id] || 0) * Number(p.preco); }
 function totalKit() { return pessoas() * (CAT.kit || []).filter((k) => KIT.has(k.id)).reduce((s, k) => s + Number(k.preco_por_pessoa), 0); }
 function desenharItens() {
@@ -371,6 +372,7 @@ function atualizar() {
   $('totalNota').textContent = !rev ? `${nItens} ${nItens === 1 ? 'item' : 'itens'}`
     : area ? (fora ? 'fora da área de entrega' : !areaEscolhida() ? 'escolha onde entregar' : frete ? `inclui frete ${reais(frete)}` : 'frete grátis')
     : !EMP() && FORMA === 'ENTREGA' ? 'frete combinado depois' : frete ? `inclui frete ${reais(frete)}` : '';
+  if (temPesado()) $('totalNota').textContent = [$('totalNota').textContent, 'valor estimado: o final sai pelo peso real'].filter(Boolean).join(' · ');
   if ($('foraArea')) $('foraArea').hidden = !fora;
   $('enviar').textContent = rev ? 'Enviar pedido' : 'Ver pedido';
   $('enviar').disabled = ENVIANDO || (rev && fora);   // fora da área o envio fica parado
@@ -413,9 +415,9 @@ async function enviar() {
       try { d = await rpc('loja_pedir', Object.assign({}, corpo, extra)); }
       catch (e) { if (!semParametro(e)) throw e; d = await rpc('loja_pedir', corpo); }   // loja_pedir ainda antiga: nada foi gravado na 1ª chamada
     } else d = await rpc('loja_pedir', corpo);
-    const comFrete = !!CHAVE || (LIGADO && d.total_com_frete != null);
+    const comFrete = !!CHAVE || (LIGADO && d.total_com_frete != null), pesado = temPesado();
     $('rodape').hidden = true; $('topo').hidden = true;
-    $('corpo').innerHTML = `<div class="feito"><b>✓ Pedido nº ${Number(d.numero)} recebido</b>Total ${reais(comFrete ? d.total_com_frete : d.total)}${comFrete ? (Number(d.frete) ? `, com frete de ${reais(d.frete)}` : '') : FORMA === 'ENTREGA' ? ', frete combinado depois' : ''}.<br>${emp ? 'Vamos confirmar com você.' : 'Vamos confirmar pelo telefone.'}</div>`;
+    $('corpo').innerHTML = `<div class="feito"><b>✓ Pedido nº ${Number(d.numero)} recebido</b>Total ${pesado ? 'estimado ' : ''}${reais(comFrete ? d.total_com_frete : d.total)}${comFrete ? (Number(d.frete) ? `, com frete de ${reais(d.frete)}` : '') : FORMA === 'ENTREGA' ? ', frete combinado depois' : ''}.<br>${emp ? 'Vamos confirmar com você.' : 'Vamos confirmar pelo telefone.'}${pesado ? '<br>As carnes são pesadas na separação e o valor final sai pelo peso real.' : ''}</div>`;
     window.scrollTo(0, 0);
   } catch (e) {
     m.className = 'msg erro'; m.textContent = `✗ Não enviou: ${motivo(e)} Toque em Enviar pedido para tentar de novo.`;

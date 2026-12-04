@@ -826,7 +826,7 @@ function pgCartao(p) {
       ${falta ? '<span class="contexto">escolha o produto das linhas em vermelho antes de separar</span>' : ''}</div>` : '';
   return `<div class="card" style="margin:0 0 12px;padding:12px;">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;">
-      <b>nº ${p.numero} · ${trEscH(p.cliente || 'cliente não informado')}</b>
+      <b>nº ${p.numero} · ${trEscH(p.cliente || 'cliente não informado')}${p.origem === 'LOJA' ? ' <span style="color:var(--marca-amarelo);">· veio pela lojinha</span>' : ''}</b>
       <span class="contexto">${p.total_cliente > 0 ? orcR(p.total_cliente) + ' · ' : ''}${p.validado_em ? `validado por ${trEscH(pgQuem(p.validado_por))} ${pgHora(p.validado_em)} ✓` : 'Fabio ainda não validou'}${p.recebido_no_banco ? ' · recebido no banco ✓' : ''}</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:8px;">
