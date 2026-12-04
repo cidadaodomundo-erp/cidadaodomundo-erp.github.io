@@ -745,3 +745,102 @@ async function lgProdutoAtivar(id, ativo) {
   lgRender();
   avisoAcao('ok', `✓ ${ativo ? 'Ativado' : 'Pausado para todas as empresas'}: ${p ? p.nome_vitrine : ''} — às ${avisoHora()}.`);
 }
+
+// ---- GRUPO ESTOQUE · Pedidos do grupo estoque (sex 04/12/2026, dono pelo Organizador: "Rita e Habraham separam, despacham e
+// cobram, o Fábio recebe avisos pra tirar dúvidas ... recebe um resumo do pedido e já do estiver ok e valida").
+// O robô lê a mensagem do grupo e grava o RASCUNHO (orc_rascunho_do_grupo). Aqui a equipe vê a mensagem ao lado do pedido e
+// avança com 1 clique: Separado (com o peso real; é aí que o estoque baixa) → Despachado → Cobrado. Sem valores internos:
+// o quadro lê vw_atacado_grupo_quadro. Linha que não casou com a base: escolhe o produto da lista (o banco aprende o apelido).
+// Ficha: contexto/fichas/atacado.md · teste: script/testes/atacado_casos.py (barra a publicação).
+const PG = { lista: null, prods: null, erro: null, ocupado: null };
+const PG_ETAPA = { SEPARAR: '✓ Separado', DESPACHAR: '✓ Despachado', COBRAR: '✓ Cobrado' };
+const pgHora = (t) => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const pgQuem = (e) => String(e || '').split('@')[0].replace(/^robo:.*/, 'robô');
+const pgNum = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+async function entrarPedidosGrupo() {
+  const v = document.getElementById('view-pedidosgrupo'); if (!v) return;
+  if (!PG.lista) v.innerHTML = '<div class="contexto">Lendo…</div>';
+  try {
+    [PG.lista, PG.prods] = await Promise.all([
+      consultarTudo('vw_atacado_grupo_quadro?select=*&order=numero.desc'),
+      PG.prods ? Promise.resolve(PG.prods) : consultarTudo('vw_atacado_produto_escolha?select=id,nome,un&order=nome')]);
+    PG.erro = null;
+  } catch (e) { PG.erro = e.message; }
+  pgRender();
+}
+function pgRender() {
+  const v = document.getElementById('view-pedidosgrupo'); if (!v) return;
+  if (PG.erro) { v.innerHTML = `<h2>Pedidos do grupo estoque</h2><div class="contexto" style="color:var(--farol-fora);">✗ Não consegui ler: ${trEscH(PG.erro)}</div>`; return; }
+  const L = PG.lista || [];
+  const abertos = L.filter((p) => p.proxima !== 'PRONTO' && p.proxima !== 'CANCELADO'), prontos = L.filter((p) => p.proxima === 'PRONTO');
+  v.innerHTML = `<h2 style="margin:0 0 4px;">Pedidos do grupo estoque</h2>
+    <div class="contexto" style="margin:0 0 12px;">O pedido que o Fabio manda no grupo aparece aqui sozinho. Um clique por etapa: Separado → Despachado → Cobrado.</div>
+    ${abertos.length ? abertos.map(pgCartao).join('') : '<div class="contexto">Nenhum pedido esperando. ✓</div>'}
+    ${prontos.length ? `<details style="margin-top:14px;"><summary class="contexto" style="cursor:pointer;">Prontos nos últimos 7 dias (${prontos.length})</summary>${prontos.map(pgCartao).join('')}</details>` : ''}`;
+}
+function pgCartao(p) {
+  const itens = p.itens || [], falta = itens.some((i) => i.falta_casar), sep = p.proxima === 'SEPARAR';
+  const feito = [['Separado', p.separado_em, p.separado_por], ['Despachado', p.despachado_em, p.despachado_por], ['Cobrado', p.cobrado_em, p.cobrado_por]]
+    .filter((x) => x[1]).map((x) => `✓ ${x[0]} · ${pgQuem(x[2])} ${pgHora(x[1])}`).join(' &nbsp; ');
+  const linha = (i) => {
+    if (i.falta_casar) {
+      const cand = (i.candidatos && i.candidatos.length ? i.candidatos : PG.prods || []).map((c) => `<option value="${c.id}">${trEscH(c.nome)}</option>`).join('');
+      return `<li style="margin:4px 0;"><b style="color:var(--farol-fora);">${trEscH(i.texto)}</b> — qual produto?<br>
+        <select id="pgSel${p.numero}_${i.ordem}" style="max-width:100%;margin-top:4px;"><option value="">escolha…</option>${cand}</select>
+        <button type="button" class="preset-btn" onclick="pgCasar(${p.numero},${i.ordem})">Usar</button></li>`;
+    }
+    const kg = i.un === 'KG';
+    const peso = sep && kg ? ` · peso real <input id="pgPeso${p.numero}_${i.ordem}" type="number" inputmode="decimal" step="0.001" min="0" placeholder="${pgNum(i.kg_previsto)}" style="width:80px;"> kg`
+      : (i.peso_real ? ` · pesou ${pgNum(i.peso_real)} kg` : (kg && i.kg_previsto ? ` · ~${pgNum(i.kg_previsto)} kg` : ''));
+    return `<li style="margin:4px 0;">${pgNum(i.pacotes)} × ${trEscH(i.produto)}${peso}</li>`;
+  };
+  const cobrarSemValor = p.proxima === 'COBRAR' && (!(Number(p.total_cliente) > 0) || p.falta_preco);
+  const botao = PG_ETAPA[p.proxima] ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+      ${cobrarSemValor ? `<label>Valor cobrado R$ <input id="pgValor${p.numero}" type="number" inputmode="decimal" step="0.01" min="0" style="width:100px;"></label>` : ''}
+      <button type="button" class="preset-btn" ${falta || PG.ocupado ? 'disabled' : ''} onclick="pgEtapa(${p.numero})"
+        style="font-weight:700;padding:10px 18px;background:var(--marca-amarelo);color:var(--tx-inv, #111);">${PG_ETAPA[p.proxima]}</button>
+      ${falta ? '<span class="contexto">escolha o produto das linhas em vermelho antes de separar</span>' : ''}</div>` : '';
+  return `<div class="card" style="margin:0 0 12px;padding:12px;">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;">
+      <b>nº ${p.numero} · ${trEscH(p.cliente || 'cliente não informado')}</b>
+      <span class="contexto">${p.total_cliente > 0 ? orcR(p.total_cliente) + ' · ' : ''}${p.validado_em ? 'Fabio validou ✓' : 'Fabio ainda não validou'}${p.recebido_no_banco ? ' · recebido no banco ✓' : ''}</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:8px;">
+      <div style="white-space:pre-wrap;background:var(--bg-2, rgba(127,127,127,.08));border-radius:8px;padding:8px;font-size:13px;">${trEscH(p.mensagem || '')}<div class="contexto" style="margin-top:4px;">${trEscH(p.mensagem_de || '')} ${pgHora(p.mensagem_em)}</div></div>
+      <div><ul style="margin:0;padding-left:18px;">${itens.map(linha).join('')}</ul>${p.obs ? `<div class="contexto" style="margin-top:4px;">${trEscH(p.obs)}</div>` : ''}
+        ${feito ? `<div class="contexto" style="margin-top:6px;color:var(--farol-ok);">${feito}</div>` : ''}${botao}</div>
+    </div></div>`;
+}
+async function pgEtapa(id) {
+  const p = (PG.lista || []).find((x) => x.numero === id); if (!p || PG.ocupado) return;
+  let pesos = null, valor = null;
+  if (p.proxima === 'SEPARAR') {
+    pesos = {};
+    for (const i of p.itens || []) {
+      const el = document.getElementById(`pgPeso${id}_${i.ordem}`);
+      if (el && el.value !== '') { const kg = Number(String(el.value).replace(',', '.')); if (!(kg > 0)) return avisoAcao('atencao', '! Peso inválido.'); pesos[i.ordem] = kg; }
+    }
+  }
+  if (p.proxima === 'COBRAR' && (!(Number(p.total_cliente) > 0) || p.falta_preco)) {
+    const el = document.getElementById(`pgValor${id}`); valor = el ? Number(String(el.value).replace(',', '.')) : 0;
+    if (!(valor > 0)) return avisoAcao('atencao', '! Informe o valor cobrado.');
+  }
+  PG.ocupado = id; pgRender();
+  avisoAcao('enviando', 'Gravando…');
+  const r = await trRpcSeguro('orc_atacado_etapa', { p_id: id, p_pesos: pesos, p_valor: valor });
+  PG.ocupado = null;
+  if (!r.ok) { pgRender(); return avisoAcao('erro', `✗ Não gravou: ${await trErroDe(r)}.`, () => pgEtapa(id)); }
+  const et = await r.json();
+  avisoAcao('ok', `✓ Pedido nº ${id}: ${String(et).toLowerCase()} — às ${avisoHora()}.`);
+  entrarPedidosGrupo();
+}
+async function pgCasar(id, ordem) {
+  const el = document.getElementById(`pgSel${id}_${ordem}`), prod = el && Number(el.value);
+  if (!prod) return avisoAcao('atencao', '! Escolha o produto.');
+  avisoAcao('enviando', 'Gravando…');
+  const r = await trRpcSeguro('orc_atacado_casar_linha', { p_id: id, p_ordem: ordem, p_produto_id: prod });
+  if (!r.ok) return avisoAcao('erro', `✗ Não gravou: ${await trErroDe(r)}.`, () => pgCasar(id, ordem));
+  avisoAcao('ok', `✓ Produto escolhido; da próxima vez o robô já reconhece — às ${avisoHora()}.`);
+  entrarPedidosGrupo();
+}
+// ---- FIM GRUPO ESTOQUE

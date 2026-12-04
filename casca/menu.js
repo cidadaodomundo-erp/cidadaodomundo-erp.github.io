@@ -418,6 +418,11 @@ window.CASCA_MENU = [
     "icone": "🧾"
    },
    {
+    "chave": "pedidosgrupo",
+    "rotulo": "Pedidos do grupo estoque",
+    "icone": "📦"
+   },
+   {
     "chave": "lojaempresas",
     "rotulo": "Lojinha por empresa",
     "icone": "🏪"

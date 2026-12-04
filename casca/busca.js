@@ -58,6 +58,7 @@ window.CASCA_BUSCA = {
   presc: ['rescisao', 'demissao', 'demitir', 'desligamento', 'aviso previo', 'simulador de rescisao', 'trct'],
   cargos: ['salario', 'salarios', 'cargo', 'funcionarios', 'equipe', 'custo da folha', 'quanto custa a equipe', 'quadro de pessoal', 'cadastro de pessoas'],
   orcamentos: ['orcamento', 'atacado', 'pedido de empresa', 'burger cpf'],
+  pedidosgrupo: ['grupo estoque', 'pedido do fabio', 'separar pedido', 'atacado'],
   lojaempresas: ['lojinha', 'empresa', 'atacado'],
   contagem: ['contar estoque', 'inventario', 'contagem', 'foto da contagem'],
   processos: ['processo', 'modo de preparo', 'producao'],
