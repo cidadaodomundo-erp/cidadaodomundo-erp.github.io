@@ -7308,7 +7308,7 @@ function cpCartoes(sentido) {
     const saiuBanco = k === 'VENCIDA' ? l.filter(r => r.saiuBanco) : [];
     h += `<div class="card ${cls}" style="cursor:pointer; ${f.situacao === k ? 'outline:2px solid var(--brand);' : ''}" onclick="cpFiltro('situacao','${k}')">
       <div class="card-lbl">${rot}</div><div class="card-val">R$ ${fmt(cpSoma(l))}</div>
-      <div class="card-pct">${l.length} título(s)${saiuBanco.length ? ` · <span style="color:var(--amber-2);">${saiuBanco.length} já ${saiuBanco.length === 1 ? 'saiu' : 'saíram'} do banco · robô dá a baixa</span>` : ''}</div></div>`;
+      <div class="card-pct">${l.length} título(s)${saiuBanco.length ? ` · <span style="color:var(--amber-2);">${saiuBanco.length} já ${saiuBanco.length === 1 ? 'saiu' : 'saíram'} do banco · ${saiuBanco.every(r => r.origem === 'LISTAS') ? 'fecha quando a AV conciliar' : saiuBanco.some(r => r.origem === 'LISTAS') ? 'robô dá a baixa (listas: fecham quando a AV conciliar)' : 'robô dá a baixa'}</span>` : ''}</div></div>`;
   }
   return h + '</div>';
 }
@@ -7366,7 +7366,7 @@ function cpTabela(sentido) {
     // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
     const baixa = r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
       : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
-      ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · robô dá a baixa</span>`
+      ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
       : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
       : `<span style="color:var(--tx-3);">${og.baixa}</span>`;
     const jaNoTitulo = r.fornecedor && String(r.descricao || '').toUpperCase().includes(String(r.fornecedor).toUpperCase());
@@ -7566,7 +7566,7 @@ function renderContasPagar() {
     return plano ? `<details class="detalhes-extra"${f.faixa ? ' open' : ''}><summary>Planejar a semana — os próximos dias por grupo de conta e as maiores contas <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span></summary>${plano}</details>` : '';
   })()}
   ${comissao ? `<details class="detalhes-extra"><summary>Comissão do atacado — ${(() => { const pend = (PROJ_COM_PAG || []).filter(x => ['EM_ABERTO', 'PAGO_DIFERENTE', 'PAGO_SEM_BANCO'].includes(x.situacao)).length;
-        return !PROJ_COM_PAG ? 'o valor da semana para lançar no Saipos' : pend ? `<span style="color:var(--amber-2);">${pend} pendência${pend > 1 ? 's' : ''}</span>` : '<span style="color:var(--farol-ok);">✓ tudo pago até a última semana fechada</span>'; })()}</summary>${comissao}</details>` : ''}
+        return !PROJ_COM_PAG ? 'carregando o valor da semana' : pend ? `<span style="color:var(--amber-2);">${pend} pendência${pend > 1 ? 's' : ''}</span>` : '<span style="color:var(--farol-ok);">✓ tudo pago até a última semana fechada</span>'; })()}</summary>${comissao}</details>` : ''}
   ${bonus ? `<details class="detalhes-extra"><summary>Bônus do iFood — o que vai para a aplicação, semana a semana</summary>${bonus}</details>` : ''}
   ${sobraFilialHtml()}`;
   // só depois do motor do Fluxo (a tela já desenhada): as duas views da sobra levam ~5 s cada e, junto com a carga da tela,
