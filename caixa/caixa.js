@@ -2840,7 +2840,9 @@ function caixaDescCancDiaHtml(u, dia) {
 // automática). Sem botão; tocar na linha abre o dia. Linha em blocos que quebram: cabe em 375 px sem rolar para o lado. Caso c110.
 function caixaFechados5Html(LF, todos, hojeSP) {
   const nomeLoja = u => typeof lojaNome === 'function' ? lojaNome(u) : u;
-  const L = (LF || []).filter(l => !l.antigo && l.d >= caixaHellenMais(hojeSP, -5)).sort((a, b) => b.d.localeCompare(a.d) || a.u.localeCompare(b.u));
+  // 04/12 14:2x (dono abriu e não viu o bloco): conta o CAIXA fechado no Saipos, não o dia sem pendência — dia fechado no Saipos com algo
+  // a decidir também aparece, com o que falta (na AV todo dia tinha pendência e a lista ficava vazia)
+  const L = (LF || []).filter(l => !l.antigo && !(l.ab || []).length && l.d >= caixaHellenMais(hojeSP, -5)).sort((a, b) => b.d.localeCompare(a.d) || a.u.localeCompare(b.u));
   if (!L.length) return '';
   const hm = t => String(t || '').slice(11, 16);
   const hmSP = t => t ? new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '';
@@ -2857,10 +2859,10 @@ function caixaFechados5Html(LF, todos, hojeSP) {
   };
   const linhas = L.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = CAIXA_HIST_ABERTO === kk, n = nota(l.u, l.d);
-    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, true, todos);
+    const din = l.lote ? '<span style="color:var(--tx-4);">fechado em lote</span>' : caixaDinContadoHtml(l.u, l.d, l.ord === 2, todos);
     return `<div class="cx-f5" style="cursor:pointer;padding:8px 6px;border-top:1px solid var(--line);${aberto ? 'background:var(--surface-2);box-shadow:inset 6px 0 0 var(--info);' : ''}" onclick="if (event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
       <div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;"><span style="white-space:nowrap;">${aberto ? '▾' : '▸'} <b>${caixaDdm(l.d)}</b> <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></span>
-        <span>${nomeLoja(l.u)}</span><span style="color:var(--farol-ok);white-space:nowrap;">✓ fechado</span><span style="min-width:0;">${din}</span></div>
+        <span>${nomeLoja(l.u)}</span><span style="color:var(--farol-ok);white-space:nowrap;">✓ fechado</span>${l.ord < 2 ? `<span style="color:var(--farol-perto);white-space:nowrap;">${l.n ? l.n + ' a decidir' : 'falta contar o envelope'} (na lista acima)</span>` : ''}<span style="min-width:0;">${din}</span></div>
       ${n ? `<div style="font-size:12px;color:var(--info);margin-top:2px;">${n}</div>` : ''}</div>`
       + (aberto ? `<div class="det-painel" style="white-space:normal;">${caixaConfHtml(l.u, l.d)}</div>` : '');
   }).join('');
@@ -2925,7 +2927,7 @@ function caixaQuadroHtml(todos, vis) {
   return `<div class="section-label" style="text-align:left;">Caixas${nPend ? ` · <span style="color:var(--farol-perto);">${nPend} ${nPend === 1 ? 'dia por fechar' : 'dias por fechar'}</span>` : ''}</div>
     <div class="caption-label" style="text-align:left;">Toque no dia (no computador, clique). Os mais antigos aparecem primeiro.</div>
     <div id="tabelaCaixaQuadro" style="overflow-x:auto;"><table class="cx-grade"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:36%"><col style="width:40%"></colgroup><thead><tr><th>Dia</th><th>Loja</th><th>Situação</th><th>Dinheiro contado</th></tr></thead><tbody>${tr || '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>'}</tbody></table></div>
-    ${!CAIXA_PER && !LFv ? caixaFechados5Html(LF, todos, hojeSP) : ''}
+    ${!CAIXA_PER && !LFv ? caixaFechados5Html(linhas, todos, hojeSP) : ''}
     <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:13px;color:var(--tx-2);font-weight:600;">Consultar caixa fechado: de</span><input type="date" id="cxFiltroDe" value="${CAIXA_PER ? CAIXA_PER.de : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
       <span style="font-size:13px;color:var(--tx-2);font-weight:600;">até</span><input type="date" id="cxFiltroAte" value="${CAIXA_PER ? CAIXA_PER.ate : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
       <button class="preset-btn" onclick="caixaPeriodo(false)">Consultar</button>${CAIXA_PER ? '<button class="preset-btn" onclick="caixaPeriodo(true)">Limpar</button>' : ''}</div>
