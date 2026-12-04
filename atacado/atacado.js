@@ -757,6 +757,8 @@ const PG = { lista: null, prods: null, erro: null, ocupado: null, papel: undefin
 // preencha facilmente as infos que faltam e valide o pedido. Vai pra Rita e Habraham finalizar as etapas".
 // O robô manda ao Fabio o link sistema.html?pedido=<nº>#pedidosgrupo; aqui ele abre no modo "Validar pedido" (celular).
 const PG_PAGTO = ['PIX', 'Boleto', 'Cartão', 'Dinheiro', 'Já pago'];
+// 04/12 (dono): o preço preenchido é o do Fabio, não o do ePadoca — diz de onde veio
+const PG_PRECO_ORIGEM = { CLIENTE: 'último preço a este cliente', PRODUTO: 'último preço seu (outro cliente) — confira', DIGITADO: 'preço que você pôs' };
 const PG_FALTA = { cliente: 'Cliente', produto: 'Produto', 'preço': 'Preço', pagamento: 'Pagamento', entrega: 'Entrega ou retirada', 'endereço': 'Endereço' };
 function pgPedidoDoLink() {
   let v = null;
@@ -898,8 +900,8 @@ function pgValidarRender() {
       <div class="contexto" style="margin:2px 0 6px;">mensagem: ${trEscH(i.texto || '')}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <label>${i.un === 'KG' && Number(i.qtd_por_venda) === 1 ? 'Quilos' : 'Pacotes'}<input id="pgVq${i.ordem}" type="number" inputmode="decimal" step="any" min="0" value="${i.pacotes == null ? '' : i.pacotes}" style="${grande}"></label>
-        <label${semPreco ? ' style="color:var(--farol-fora);"' : ''}>${i.un === 'KG' && Number(i.qtd_por_venda) === 1 ? 'Preço do kg R$' : 'Preço do pacote R$'}<input id="pgVp${i.ordem}" type="number" inputmode="decimal" step="0.01" min="0" value="${i.preco == null ? '' : i.preco}" placeholder="${i.sugerido ? String(i.sugerido).replace('.', ',') : 'preço'}" style="${grande}"></label>
-      </div></div>`;
+        <label${semPreco ? ' style="color:var(--farol-fora);"' : ''}>${i.un === 'KG' && Number(i.qtd_por_venda) === 1 ? 'Preço do kg R$' : 'Preço do pacote R$'}<input id="pgVp${i.ordem}" type="number" inputmode="decimal" step="0.01" min="0" value="${i.preco == null ? '' : i.preco}" placeholder="preço" style="${grande}"></label>
+      </div>${PG_PRECO_ORIGEM[i.preco_origem] ? `<div class="contexto" style="margin-top:4px;">${PG_PRECO_ORIGEM[i.preco_origem]}</div>` : ''}</div>`;
   };
   const pag = PG_PAGTO.map((x) => `<button type="button" class="preset-btn" onclick="pgValCampo('cobranca','${x}')" style="font-size:16px;padding:10px 14px;${p.cobranca === x ? 'background:var(--marca-amarelo);font-weight:700;' : ''}">${x}</button>`).join(' ');
   const ent = [['RETIRADA', 'Retira'], ['ENTREGA', 'Entregar']].map(([k, t]) => `<button type="button" class="preset-btn" onclick="pgValCampo('entrega_forma','${k}')" style="font-size:16px;padding:10px 14px;${p.entrega_forma === k ? 'background:var(--marca-amarelo);font-weight:700;' : ''}">${t}</button>`).join(' ');
