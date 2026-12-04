@@ -596,10 +596,13 @@ function caixaTransitoHtml() {
     <div class="contexto" style="text-align:left;">${L.map(x => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);">
       <span>${trEscH(nomeL(x.unidade_origem))} · enviado ${dd(x.lancado_no_saipos_em)} · <b>${R(x.valor_enviado)}</b> ·
         <span style="color:${x.alerta ? 'var(--farol-fora)' : 'var(--tx-3)'};">${trEscH(x.situacao)}${x.situacao === 'EM TRÂNSITO' ? ' há ' + x.dias_em_transito + ' dia(s)' : ''}${x.diferenca && Math.abs(+x.diferenca) >= 0.005 ? ' · diferença ' + R(x.diferenca) : ''}</span></span>
-      ${x.situacao === 'EM TRÂNSITO' ? `<button class="preset-btn active" onclick="caixaTransitoReceber(${Number(x.saida_id_titulo)}, ${Number(x.valor_enviado) || 0}, this)">Chegou</button>` : ''}</div>`).join('')}</div>`;
+      ${x.situacao === 'EM TRÂNSITO' ? `<span style="white-space:nowrap;"><button class="preset-btn active" onclick="caixaTransitoReceber(${Number(x.saida_id_titulo)}, ${Number(x.valor_enviado) || 0}, this)">Chegou</button>
+        <a href="javascript:void(0)" style="font-size:12px;color:var(--tx-4);margin-left:6px;" onclick="caixaTransitoReceber(${Number(x.saida_id_titulo)}, ${Number(x.valor_enviado) || 0}, this, true)">outro valor</a></span>` : ''}</div>`).join('')}</div>`;
 }
-async function caixaTransitoReceber(id, valor, bt) {
-  const v = prompt('Quanto chegou na Água Verde? (enviado: R$ ' + fmt(valor) + ')', String(valor).replace('.', ','));
+// 04/12/2026 [dono] (checklist da entrega, menos cliques; "Tem que finalizar no chegou, sem mais cliques"): "Chegou" grava o valor enviado
+// com 1 clique; só "outro valor" pergunta quanto chegou (caso c106)
+async function caixaTransitoReceber(id, valor, bt, outro) {
+  const v = outro ? prompt('Quanto chegou na Água Verde? (enviado: R$ ' + fmt(valor) + ')', String(valor).replace('.', ',')) : String(valor).replace('.', ',');
   if (v === null) return;
   const n = Number(String(v).replace(/\./g, '').replace(',', '.'));
   if (!(n >= 0)) return avisoAcao('atencao', '! Digite o valor que chegou (0 se não chegou nada).');
@@ -610,6 +613,7 @@ async function caixaTransitoReceber(id, valor, bt) {
   const frase = await r.json().catch(() => '');
   avisoAcao('ok', '✓ ' + (typeof frase === 'string' && frase ? frase : 'Gravado às ' + avisoHora() + '.'));
   CAIXA_TRANSITO = await consultarTudo('vw_caixa_envelope_transito?select=*&order=lancado_no_saipos_em').catch(() => CAIXA_TRANSITO);
+  if (typeof cofreCarregar === 'function') await cofreCarregar().catch(() => null);   // o "Chegou" pode ter zerado o envelope da filial (c104)
   renderModuloCaixa();
 }
 // id_sale da chave da pendência (dif:/pdv:/pix:/quase:/troca:/divid: o 1º) e a linha de detalhe da venda
