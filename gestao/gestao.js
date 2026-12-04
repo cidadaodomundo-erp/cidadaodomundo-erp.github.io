@@ -7061,7 +7061,9 @@ async function sispagCard() {
   const selo = (t) => t === 'PRODUCAO'
     ? `<span style="display:inline-block;border:2px solid var(--farol-fora);color:var(--farol-fora);border-radius:8px;padding:2px 8px;font-weight:800;">PRODUÇÃO — subir na Transmissão de produção</span><div class="caption-label" style="text-align:left;">Os pagamentos ficam esperando a sua aprovação no Bankline.</div>`
     : `<span style="display:inline-block;border:2px solid var(--marca-laranja);color:var(--marca-laranja);border-radius:8px;padding:2px 8px;font-weight:800;">TESTE — subir em Transmissão (Teste)</span><div class="caption-label" style="text-align:left;">Em teste o Itaú só confere o arquivo: não paga nada.</div>`;
-  box.innerHTML = `<div class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;">Arquivos do SISPAG (pagamentos pelo Itaú)</div>
+  // 04/12/2026 (Telas: Conciliação, item 5): sem arquivo novo o card fica numa linha (no celular ocupava a 1ª tela inteira)
+  const novos = (L || []).filter(x => !x.baixado_em).length;
+  box.innerHTML = `<details${novos ? ' open' : ''}><summary class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;cursor:pointer;">Arquivos do SISPAG (pagamentos pelo Itaú) · ${novos ? `<b style="color:var(--marca-laranja);">${novos} novo(s) para baixar</b>` : `${(L || []).length} arquivo(s), todos baixados · abrir`}</summary>
     <div class="caption-label" style="text-align:left;">Baixe o arquivo e suba no Bankline: Mais… → Transmissão de Arquivo. Os pagamentos ficam para aprovar no Bankline.</div>
     ${(L || []).length ? `<div id="tabelaSispag" style="overflow-x:auto;"><table><thead><tr><th>Gerado em</th><th>Conta</th><th>Tipo</th><th>Pagamentos</th><th>Resumo</th><th>Baixado</th><th>Retorno</th><th>Ação</th></tr></thead><tbody>
       ${L.map((x) => `<tr><td style="white-space:nowrap;">${dh(x.gerado_em)}</td><td>${trEscH(x.conta || x.empresa || '')}</td><td style="white-space:normal;min-width:190px;">${selo(x.tipo)}</td>
@@ -7069,7 +7071,7 @@ async function sispagCard() {
         <td style="white-space:nowrap;">${x.baixado_em ? `${dh(x.baixado_em)}${x.baixado_por ? ' · ' + trEscH(String(x.baixado_por).split('@')[0]) : ''}` : '<span style="color:var(--tx-4);">ainda não</span>'}</td>
         <td style="white-space:normal;">${x.retorno_status ? trEscH(x.retorno_status) + (x.retorno_em ? `<div class="caption-label">${dh(x.retorno_em)}</div>` : '') : '<span style="color:var(--tx-4);">aguardando retorno</span>'}</td>
         <td><button class="preset-btn active" onclick="sispagBaixar(${Number(x.id)}, this)">Baixar</button></td></tr>`).join('')}</tbody></table></div>`
-    : '<div class="caption-label" style="text-align:left;">Nenhum arquivo gerado ainda.</div>'}
+    : '<div class="caption-label" style="text-align:left;">Nenhum arquivo gerado ainda.</div>'}</details>
     <div style="height:14px;"></div>`;
 }
 async function sispagBaixar(id, bt) {
@@ -7354,7 +7356,7 @@ function cpTabela(sentido) {
     : (CP_ORIGEM[r.origem] || { rot: r.origem || '—' }).rot;
   const rotuloDe = (k) => agr !== 'dia' ? trEscH(k)
     // 12/11/2026: "Antes de hoje" (vencidas + aguardando conciliação), para não brigar com o cartão "Vencidas"
-    : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Atrasados')
+    : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Antes de hoje (atrasados e aguardando conciliação)')
     : `${ffDdmm(k)} (${SEM[new Date(k + 'T12:00:00').getDay()]})${k === hoje ? ' · hoje' : ''}`;
   const grupos = new Map();
   lista.forEach(r => { const k = chaveDe(r); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
@@ -7885,7 +7887,7 @@ function renderContasReceber() {
     <tbody>${quem.map(([k, g]) => { const og = CP_ORIGEM[g.origem] || { rot: g.origem, baixa: '—' };
       return `<tr><td style="text-align:left; white-space:normal;"><b>${trEscH(k)}</b> <span style="color:var(--tx-5); font-size:11px;">${og.rot}</span></td>
       <td class="negativo"><b>${fmt(g.v)}</b></td><td>${g.n}</td><td>${ffDdmm(g.desde)} · ${g.dias}d</td>
-      <td style="text-align:left;">${og.tela ? `<a href="javascript:void(0)" style="color:var(--brand);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>` : og.baixa}</td></tr>`; }).join('')}</tbody></table></div>`
+      <td style="text-align:left;">${og.tela ? `<a href="javascript:void(0)" style="color:var(--brand);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>` : g.origem === 'SAIPOS' ? 'lançado no Saipos' : og.baixa}</td></tr>`; }).join('')}</tbody></table></div>`
     : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}
   ${pagosAguardando.length ? `<div class="caption-label" style="text-align:left;">Já pago, não é atraso: ${pagosAguardando.map(r => `<b>${trEscH(r.fornecedor || r.descricao)}</b> ${fmt(r.valor)} — <span style="color:var(--amber-2);">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`).join(' · ')}</div>` : ''}`;
   alvo.innerHTML = `
@@ -9018,7 +9020,7 @@ async function fxlMarcas(par) {
       : await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,data_partida,partida_parcial,extrato_atrasado,fonte_partida,hora_extrato,ultimo_extrato_parcial_dia');
     FXL.parcial = (m || []).filter((p) => !fxlConta(p.conta) && p.fonte_partida !== 'SAIPOS' && (p.partida_parcial || p.extrato_atrasado));
   } catch (e) { FXL.parcial = null; }
-  FXL.conc = await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
+  FXL.conc = await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
   // 17/11/2026 (Financeiro; dono 26/10, 03/11, 16/11): conta EM DIA na cobertura (sem movimento é normal nela) não leva "Extrato atrasado"
   const cob = await consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null);
   if (cob && FXL.parcial) { const emDia = new Set(cob.filter((c) => c.situacao === 'EM DIA').map((c) => c.conta)); FXL.parcial = FXL.parcial.filter((p) => !(p.extrato_atrasado && emDia.has(p.conta))); }
@@ -9031,12 +9033,13 @@ function finConciliadoAteHtml(rows, loja) {
   if (!L.length) return '';
   const dd = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
   const nomeCt = (c) => (typeof nomeConta === 'function' ? nomeConta(c) : c);
-  const g = {}; L.forEach((p) => { const k = p.conciliado_ate || ''; (g[k] = g[k] || []).push(p); });
-  const partes = Object.keys(g).sort().reverse().map((k) => `${k ? 'até ' + dd(k) : 'nenhum dia'}: ${g[k].map((p) => trEscH(nomeCt(p.conta))).join(', ')}`);
+  // 04/12/2026 (Telas: Conciliação, item 4): conciliado_ate vazio = o dia da partida ainda não bateu (não "nenhum dia")
+  const g = {}; L.forEach((p) => { const k = p.conciliado_ate || ('x' + (p.data_partida || '')); (g[k] = g[k] || []).push(p); });
+  const partes = Object.keys(g).sort().reverse().map((k) => `${k[0] !== 'x' ? 'até ' + dd(k) : 'ainda não bateu' + (k.length > 1 ? ' em ' + dd(k.slice(1)) : '')}: ${g[k].map((p) => trEscH(nomeCt(p.conta))).join(', ')}`);
   const atr = L.filter((p) => p.ultimo_dia_extrato && (!p.conciliado_ate || p.conciliado_ate < p.ultimo_dia_extrato));
   return `<div class="caption-label" style="text-align:left;">Conciliado ${partes.join(' · ')}.</div>`
     + (atr.length ? `<div class="contexto" style="text-align:left; border-color:var(--amber-2);"><b style="color:var(--amber-2);">Conciliação atrasada — partindo do último saldo bom:</b> `
-      + atr.map((p) => `${trEscH(nomeCt(p.conta))} (bateu até ${p.conciliado_ate ? dd(p.conciliado_ate) : 'nenhum dia'}; extrato até ${dd(p.ultimo_dia_extrato)})`).join(' · ')
+      + atr.map((p) => `${trEscH(nomeCt(p.conta))} (${p.conciliado_ate ? 'bateu até ' + dd(p.conciliado_ate) : 'ainda não bateu' + (p.data_partida ? ' em ' + dd(p.data_partida) : '')}; extrato até ${dd(p.ultimo_dia_extrato)})`).join(' · ')
       + `. O que o Saipos mostra depois disso entra no número.</div>` : '');
 }
 function fxlConta(c) { return c && (String(c).startsWith('CREDITO') || PROJ_FORA_CAIXA.includes(c)); }
