@@ -116,6 +116,7 @@ window.CASCA_PAGINAS = {
   // 12/11/2026: telas do agrupamento "Operação das lojas" que passam a abrir a
   // página delas. As outras telas desse agrupamento ainda não têm linha aqui e aparecem sem botão ativo (docs/delivery-migracao.md).
   delivery: 'delivery/index.html',   // Delivery do dia: placar, tempo, cancelamentos e avaliações (delivery_dia)
+  escalaequipe: 'pessoas/escala.html?v=20261204a',   // 04/12/2026 (Fábio): Escala da equipe (planilha de dezembro) + buracos de taxa (equipe_escala_ler)
   freelas: 'freelas/index.html?v=20261127a',        // 27/11/2026: Taxas e Freelas por setor (Produção, Salão, Cozinha)
   reuniao: 'reuniao/index.html?v=20261115a',        // Reunião semanal (pauta temporária, separada por loja)
   cozinha: 'cozinha/index.html?v=20261203b',   // 03/12/2026: erros do dia da cozinha (reclamação depois da entrega no iFood, cozinha_erros_dia)

@@ -92,6 +92,7 @@ window.CASCA_BUSCA = {
   rotinas: ['rotina', 'robo', 'mini pc', 'automacao'],
   telas: ['telas', 'menu', 'uso do painel'],
   reembolsos: ['reembolso', 'pedir reembolso', 'gastei do meu bolso', 'nota fiscal de gasto'],
+  escalaequipe: ['escala', 'escala da equipe', 'escala funcionarios', 'quem trabalha', 'folga', 'buraco', 'pedir taxa'],
   freelas: ['freela', 'freelas', 'ponto freela', 'taxa', 'valor-hora', 'valor hora', 'extra', 'diarista'],
   manutencao: ['manutencao', 'chamado', 'conserto', 'pedido de manutencao', 'quebrou', 'arrumar', 'estragou', 'consertar'],   // 24/11: pedidos
   prestadores: ['quem conserta', 'prestador', 'tecnico', 'tecnicos', 'eletricista', 'encanador', 'refrigeracao'],

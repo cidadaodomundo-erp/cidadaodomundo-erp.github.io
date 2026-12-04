@@ -526,6 +526,8 @@ function visivel(chave) {
   if (chave === 'escalaclima') return visivel('delivery');
   // 17/11/2026: Ponto dos taxas (QR) abre para quem vê Taxas e Freelas; o banco confere o papel (DONO, FINANCEIRO, FILIAL ou pessoal)
   if (chave === 'taxaponto') return visivel('freelas');
+  // 04/12/2026 (Fábio): Escala da equipe só para quem vê pessoal (dono, Fábio, Hellen); o banco confere de novo (pode_ver_pessoal)
+  if (chave === 'escalaequipe') return VE_PESSOAL === true;
   if (chave === 'avalsalao') return visivel('salao');
   // 19/11/2026 (Organizador 00:03): Temperaturas das câmaras (tela do Fabio) abre para quem vê a Produção (Apontar produção)
   if (chave === 'temperaturas') return visivel('producao');

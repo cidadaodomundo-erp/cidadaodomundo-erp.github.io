@@ -1,0 +1,8 @@
+-- 04/12/2026 (Fábio): Escala da equipe (pessoas/escala.html). Já aplicado no ERP (migração equipe_escala_04_12).
+-- equipe_escala: escala de dezembro da planilha "12 - ESCALA FUNCIONARIOS DEZEMBRO 2026.xlsx" (Água Verde), carregada uma vez
+--   (abas Segunda..Sábado = semana padrão; 06-12/13-12/20-12/27-12 = domingos). buraco = "TAXA" ou sem nome na coluna Funcionário.
+-- equipe_escala_pedido: anotação do pedido de taxa/freela em cada buraco (aberto | pedido | coberto | cancelado). Não envia nada.
+-- Leitura e gravação só por equipe_escala_ler(p_ini, p_dias) e equipe_escala_pedido_gravar(...), com pode_ver_pessoal().
+-- Tabelas com RLS ligada e sem acesso direto para anon/authenticated.
+-- Desfazer: drop function equipe_escala_pedido_gravar(bigint,text,text,text,text); drop function equipe_escala_ler(date,int);
+--           drop table equipe_escala_pedido; drop table equipe_escala;

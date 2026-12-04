@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Escala da equipe · Cidadão do Mundo</title>
+<meta name="theme-color" content="#111110">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<!-- ESCALA DA EQUIPE (04/12/2026, pedido do Fábio). Escala de dezembro da planilha "12 - ESCALA FUNCIONARIOS DEZEMBRO 2026.xlsx"
+     (Água Verde; abas Segunda..Sábado = semana padrão, abas 06-12/13-12/20-12/27-12 = domingos), carregada uma vez na tabela
+     equipe_escala do ERP. Buraco = linha com "TAXA" ou sem nome na coluna Funcionário. Pedidos de taxa/freela nos buracos ficam em
+     equipe_escala_pedido (só anotação: esta tela NÃO manda mensagem nem contrata ninguém). Banco: equipe_escala_ler() e
+     equipe_escala_pedido_gravar(), só para quem vê pessoal (pode_ver_pessoal). -->
+<script>
+  const NA_CASCA = window.parent !== window;
+  if (NA_CASCA) document.documentElement.classList.add('na-casca');
+  function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
+</script>
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261102a">
+<style>
+  .na-casca body::before { display:none !important; }
+  .eq-topo { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:flex-end; margin:8px 0 12px; border-bottom:1px solid var(--line); padding-bottom:10px; }
+  .eq-topo h1 { font-size:22px; margin:0; }
+  .eq-topo .sub { font-size:12px; color:var(--tx-3); margin-top:2px; line-height:1.5; }
+  .eq-topo .acoes { margin-left:auto; display:flex; gap:6px; align-items:center; }
+  .eq-btn { font:inherit; font-size:13px; padding:6px 12px; border-radius:8px; border:1px solid var(--line-2); background:var(--surface); color:inherit; cursor:pointer; }
+  .eq-btn.pri { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .eq-abas { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+  .eq-abas button { font:inherit; font-size:13px; padding:6px 12px; border-radius:999px; border:1px solid var(--line-2); background:var(--surface); color:inherit; cursor:pointer; }
+  .eq-abas button.on { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .eq-nav { display:flex; gap:8px; align-items:center; margin:0 0 12px; flex-wrap:wrap; }
+  .eq-nav b { font-size:15px; }
+  .eq-aviso { border-left:4px solid var(--farol-atencao, #d29922); background:var(--surface); border-radius:10px; padding:9px 14px; margin:0 0 10px; font-size:13px; line-height:1.45; }
+  .eq-dia { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:0 0 12px; }
+  .eq-dia h2 { font-size:16px; margin:0 0 8px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .eq-dia h3 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--tx-3); margin:10px 0 4px; }
+  .eq-pill { font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; border:1px solid var(--line-2); white-space:nowrap; }
+  .eq-pill.bur { background:rgba(229,83,75,.14); border-color:rgba(229,83,75,.55); }
+  .eq-pill.ok { background:rgba(63,185,80,.12); border-color:rgba(63,185,80,.45); }
+  .eq-pill.ped { background:rgba(210,153,34,.16); border-color:rgba(210,153,34,.55); }
+  .eq-wrap { overflow-x:auto; }
+  .eq-tab { width:100%; border-collapse:collapse; font-size:13.5px; }
+  .eq-tab th { font-size:10.5px; font-weight:700; color:var(--tx-3); text-transform:uppercase; letter-spacing:.5px; padding:5px 6px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .eq-tab td { padding:5px 6px; border-bottom:1px solid var(--line); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .eq-tab tr.bur td { background:rgba(229,83,75,.08); }
+  .eq-tab td.nome { font-weight:600; }
+  .eq-tab td.obs { white-space:normal; font-size:12px; color:var(--tx-3); }
+  .eq-sem { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .eq-sem .c { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--surface); cursor:pointer; }
+  .eq-sem .c.hoje { border-color:var(--brand); }
+  .eq-sem .c b { display:block; font-size:14px; }
+  .eq-sem .c div { font-size:12.5px; line-height:1.6; }
+  .eq-ped { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:0 0 8px; background:var(--surface); }
+  .eq-ped .lin { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:13.5px; }
+  .eq-ped .form { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .eq-ped select, .eq-ped input { font:inherit; font-size:13px; padding:5px 8px; border-radius:8px; border:1px solid var(--line-2); background:var(--bg, transparent); color:inherit; }
+  .eq-ped input.quem { width:150px; } .eq-ped input.obs { flex:1; min-width:140px; }
+  .eq-ped .quem-foi { font-size:12px; color:var(--tx-3); margin-top:4px; }
+  .eq-nota { font-size:12px; color:var(--tx-3); margin:12px 0 0; line-height:1.5; }
+  .eq-vazio { padding:18px; opacity:.75; }
+  .eq-erro { border-left:4px solid var(--farol-fora, #e5534b); background:var(--surface); border-radius:10px; padding:9px 14px; margin:0 0 10px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="main-content">
+  <div class="wrap">
+    <div class="eq-topo">
+      <div><h1>Escala da equipe</h1><div class="sub" id="sub">Carregando…</div></div>
+      <div class="acoes"><button class="eq-btn" id="btnAtualizar" type="button">Atualizar</button></div>
+    </div>
+    <div class="eq-abas" id="abas">
+      <button type="button" data-v="dia" class="on">📅 Dia</button>
+      <button type="button" data-v="sem">🗓 Semana</button>
+      <button type="button" data-v="bur">🕳 Buracos e pedidos de taxa</button>
+    </div>
+    <div class="eq-nav">
+      <button class="eq-btn" id="btnAntes" type="button" aria-label="Anterior">◀</button>
+      <b id="navTxt"></b>
+      <button class="eq-btn" id="btnDepois" type="button" aria-label="Próximo">▶</button>
+      <button class="eq-btn" id="btnHoje" type="button">Hoje</button>
+    </div>
+    <div id="erro" class="eq-erro" style="display:none;"></div>
+    <div id="conteudo"><div class="eq-vazio">Carregando…</div></div>
+  </div>
+</div>
+
+<script src="../nucleo/nucleo.js?v=20261122d"></script>
+<script>
+const TELA = 'escalaequipe';
+const esc = trEscH;
+const DOW = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const STATUS = { aberto: 'Em aberto', pedido: 'Pedido feito', coberto: 'Coberto', cancelado: 'Não precisa mais' };
+const CANAIS = ['', 'Freela Certo', 'WhatsApp', 'Direto (já conhecido)', 'Outro'];
+let D = null, VISTA = 'dia', DIA = null, HOJE = null;
+
+function exigirLogin(r) { localStorage.removeItem('rmbSessao'); if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: r || '' }); return; } location.href = '../sistema.html'; }
+function somaDia(s, n) { const [a, m, d] = s.split('-').map(Number); const t = new Date(Date.UTC(a, m - 1, d)); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function dow(s) { const [a, m, d] = s.split('-').map(Number); return new Date(Date.UTC(a, m - 1, d)).getUTCDay(); }
+function br(s) { if (!s) return '—'; const [, m, d] = String(s).slice(0, 10).split('-'); return d + '/' + m; }
+function segunda(s) { const w = dow(s); return somaDia(s, w === 0 ? -6 : 1 - w); }
+function quando(ts) { if (!ts) return '—'; try { return new Date(ts).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(ts); } }
+function hojeSP() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); }
+function setorBonito(s) { return String(s || '').replace(/\s+(DIA|NOITE)$/i, '').toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()); }
+function nomeLinha(x) { return x.buraco ? (x.pedido && x.pedido.status === 'coberto' && x.pedido.quem ? '✅ ' + x.pedido.quem : '🕳 TAXA (em aberto)') : x.nome; }
+function horario(x) { return (x.inicio || '?') + ' – ' + (x.fim || '?') + (x.int_ini ? ' · intervalo ' + x.int_ini + '–' + (x.int_fim || '?') : ''); }
+function pillPedido(p) {
+  if (!p || p.status === 'aberto') return '<span class="eq-pill bur">Em aberto</span>';
+  const c = p.status === 'coberto' ? 'ok' : p.status === 'pedido' ? 'ped' : '';
+  return '<span class="eq-pill ' + c + '">' + esc(STATUS[p.status] || p.status) + (p.quem ? ': ' + esc(p.quem) : '') + '</span>';
+}
+function aberto(x) { return x.buraco && (!x.pedido || x.pedido.status === 'aberto' || x.pedido.status === 'pedido'); }
+
+async function carregar() {
+  document.getElementById('erro').style.display = 'none';
+  const ini = VISTA === 'dia' ? DIA : segunda(DIA);
+  const r = await trRpcSeguro('equipe_escala_ler', { p_ini: ini, p_dias: VISTA === 'dia' ? 1 : 7 });
+  if (r.status === 401) { exigirLogin('Entre de novo para ver a escala.'); return; }
+  if (!r.ok) { mostrarErro(r.status === 0 ? 'Sem conexão com o servidor.' : (r.status === 403 || r.status === 400) ? 'Você ainda não tem acesso a esta consulta.' : 'Não foi possível consultar agora.'); return; }
+  try { D = await r.json(); } catch (e) { mostrarErro('Resposta inesperada do servidor.'); return; }
+  HOJE = D.hoje || HOJE;
+  desenhar();
+}
+function mostrarErro(t) { const e = document.getElementById('erro'); e.textContent = t; e.style.display = 'block'; document.getElementById('conteudo').innerHTML = ''; }
+
+function blocoDia(dia, linhas) {
+  const bur = linhas.filter((x) => x.buraco), ab = bur.filter(aberto).length;
+  let h = '<div class="eq-dia"><h2>' + esc(DOW[dow(dia)]) + ', ' + esc(br(dia)) + (dia === HOJE ? ' <span class="eq-pill ok">hoje</span>' : '') +
+    ' <span class="eq-pill">' + (linhas.length - bur.length) + ' na escala</span>' +
+    (bur.length ? ' <span class="eq-pill ' + (ab ? 'bur' : 'ok') + '">' + bur.length + ' buraco' + (bur.length > 1 ? 's' : '') + (ab ? ', ' + ab + ' sem cobrir' : ', todos cobertos') + '</span>' : '') + '</h2>';
+  if (!linhas.length) return h + '<div class="eq-vazio">A planilha não tem escala para este dia.</div></div>';
+  ['DIA', 'NOITE'].forEach((t) => {
+    const ls = linhas.filter((x) => (x.turno || 'DIA') === t);
+    if (!ls.length) return;
+    h += '<h3>' + (t === 'DIA' ? '☀️ Dia' : '🌙 Noite') + '</h3><div class="eq-wrap"><table class="eq-tab"><thead><tr><th>Setor</th><th>Função</th><th>Quem</th><th>Horário</th><th>Obs.</th></tr></thead><tbody>';
+    ls.forEach((x) => {
+      h += '<tr class="' + (x.buraco && aberto(x) ? 'bur' : '') + '"><td>' + esc(setorBonito(x.setor)) + '</td><td>' + esc(x.funcao || '') + '</td><td class="nome">' + esc(nomeLinha(x)) +
+        '</td><td>' + esc(horario(x)) + '</td><td class="obs">' + (x.buraco ? pillPedido(x.pedido) + ' ' : '') + esc(x.obs || '') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+  });
+  return h + '</div>';
+}
+
+function vistaDia() { return blocoDia(DIA, D.linhas.filter((x) => x.dia === DIA)); }
+
+function vistaSem() {
+  const ini = D.ini; let h = '<div class="eq-sem">';
+  for (let i = 0; i < 7; i++) {
+    const d = somaDia(ini, i), ls = D.linhas.filter((x) => x.dia === d);
+    const dia = ls.filter((x) => x.turno === 'DIA' && !x.buraco).length, noite = ls.filter((x) => x.turno === 'NOITE' && !x.buraco).length;
+    const ab = ls.filter(aberto).length, bur = ls.filter((x) => x.buraco).length;
+    h += '<div class="c' + (d === HOJE ? ' hoje' : '') + '" data-dia="' + d + '" role="button" tabindex="0"><b>' + esc(DOW[dow(d)].slice(0, 3)) + ' ' + esc(br(d)) + '</b>' +
+      (ls.length ? '<div>☀️ ' + dia + ' pessoas</div><div>🌙 ' + noite + ' pessoas</div><div>' + (bur ? (ab ? '<span class="eq-pill bur">' + ab + ' buraco' + (ab > 1 ? 's' : '') + '</span>' : '<span class="eq-pill ok">buracos cobertos</span>') : 'sem buraco') + '</div>'
+        : '<div>sem escala na planilha</div>') + '</div>';
+  }
+  h += '</div><p class="eq-nota">Toque num dia para ver quem está escalado e em que horário.</p>';
+  for (let i = 0; i < 7; i++) { const d = somaDia(ini, i); const ls = D.linhas.filter((x) => x.dia === d); if (ls.length) h += blocoDia(d, ls); }
+  return h;
+}
+
+function vistaBur() {
+  const bur = D.linhas.filter((x) => x.buraco);
+  const ab = bur.filter(aberto);
+  let h = '<div class="eq-aviso">Aqui você anota quem foi chamado para cada buraco (linha "TAXA" ou sem nome na planilha). ' +
+    '<b>Esta tela só anota</b>: não manda mensagem e não contrata ninguém. Para achar contato e valor por hora, use a tela <b>Taxas e Freelas</b>.</div>';
+  h += '<div class="eq-nav"><span class="eq-pill bur">' + ab.length + ' sem cobrir na semana</span> <span class="eq-pill ok">' + (bur.length - ab.length) + ' resolvidos</span>' +
+    (ab.length ? ' <button class="eq-btn" id="btnCopiar" type="button">📋 Copiar lista dos buracos</button>' : '') + '</div>';
+  if (!bur.length) return h + '<div class="eq-vazio">Nenhum buraco nesta semana.</div>';
+  bur.forEach((x) => {
+    const p = x.pedido || {};
+    h += '<div class="eq-ped" data-id="' + x.id + '"><div class="lin"><b>' + esc(DOW[dow(x.dia)].slice(0, 3)) + ' ' + esc(br(x.dia)) + '</b> ' +
+      esc(x.turno === 'NOITE' ? '🌙' : '☀️') + ' ' + esc(setorBonito(x.setor)) + ' · ' + esc(x.funcao || '') + ' · ' + esc(horario(x)) + ' ' + pillPedido(x.pedido) + '</div>' +
+      '<div class="form"><select class="st" aria-label="Situação">' + Object.keys(STATUS).map((k) => '<option value="' + k + '"' + ((p.status || 'aberto') === k ? ' selected' : '') + '>' + STATUS[k] + '</option>').join('') + '</select>' +
+      '<input class="quem" placeholder="Quem vem" maxlength="80" value="' + esc(p.quem || '') + '">' +
+      '<select class="canal" aria-label="Por onde">' + CANAIS.map((c) => '<option value="' + esc(c) + '"' + ((p.canal || '') === c ? ' selected' : '') + '>' + (c ? esc(c) : 'Por onde?') + '</option>').join('') + '</select>' +
+      '<input class="obs" placeholder="Observação" maxlength="200" value="' + esc(p.obs || '') + '">' +
+      '<button class="eq-btn pri salvar" type="button">Salvar</button></div>' +
+      (p.feito_por ? '<div class="quem-foi">Anotado por ' + esc(p.feito_por) + ' em ' + esc(quando(p.feito_em)) + '</div>' : '') + '</div>';
+  });
+  return h;
+}
+
+function textoBuracos() {
+  const ab = D.linhas.filter(aberto);
+  return 'Buracos da escala (Água Verde), semana de ' + br(D.ini) + ' a ' + br(D.fim) + ':\n' +
+    ab.map((x) => '- ' + DOW[dow(x.dia)].slice(0, 3) + ' ' + br(x.dia) + ' ' + (x.turno === 'NOITE' ? 'noite' : 'dia') + ': ' + setorBonito(x.setor) + ' / ' + (x.funcao || '') + ', ' + (x.inicio || '?') + ' às ' + (x.fim || '?') +
+      (x.pedido && x.pedido.status === 'pedido' ? ' (já pedido' + (x.pedido.quem ? ' a ' + x.pedido.quem : '') + ')' : '')).join('\n');
+}
+
+async function salvar(card) {
+  const id = Number(card.dataset.id), btn = card.querySelector('.salvar');
+  btn.disabled = true; btn.textContent = 'Salvando…';
+  const r = await trRpcSeguro('equipe_escala_pedido_gravar', { p_escala_id: id, p_status: card.querySelector('.st').value,
+    p_quem: card.querySelector('.quem').value, p_canal: card.querySelector('.canal').value, p_obs: card.querySelector('.obs').value });
+  if (r.status === 401) { exigirLogin('Entre de novo para salvar.'); return; }
+  if (!r.ok) { btn.disabled = false; btn.textContent = 'Salvar'; mostrarErro('Não consegui salvar agora. Tente de novo.'); return; }
+  await carregar();
+}
+
+function desenhar() {
+  if (!D) return;
+  document.getElementById('sub').innerHTML = 'Água Verde · planilha de escala de dezembro (Drive), carregada em ' + esc(quando(D.carregado_em)) +
+    ' · escala até ' + esc(br(D.ultimo_dia)) + '. Mudou a planilha? Peça para recarregar.';
+  document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === VISTA));
+  document.getElementById('navTxt').textContent = VISTA === 'dia' ? DOW[dow(DIA)] + ', ' + br(DIA) : 'Semana de ' + br(D.ini) + ' a ' + br(D.fim);
+  document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : vistaBur();
+}
+
+document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; VISTA = b.dataset.v; carregar(); });
+document.getElementById('btnAntes').addEventListener('click', () => { DIA = somaDia(DIA, VISTA === 'dia' ? -1 : -7); carregar(); });
+document.getElementById('btnDepois').addEventListener('click', () => { DIA = somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
+document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
+document.getElementById('btnAtualizar').addEventListener('click', carregar);
+document.getElementById('conteudo').addEventListener('click', async (e) => {
+  const c = e.target.closest('.c[data-dia]'); if (c) { DIA = c.dataset.dia; VISTA = 'dia'; carregar(); return; }
+  const s = e.target.closest('.salvar'); if (s) { salvar(s.closest('.eq-ped')); return; }
+  if (e.target.id === 'btnCopiar') { try { await navigator.clipboard.writeText(textoBuracos()); e.target.textContent = '✅ Copiado'; } catch (x) { e.target.textContent = 'Não deu para copiar'; } }
+});
+
+DIA = hojeSP(); HOJE = DIA;
+if (!rmbSessao()) exigirLogin('Entre para ver a escala.');
+else { registrarUso(TELA); avisarCasca({ tipo: 'casca-modulo', nome: TELA }); carregar(); }
+window.reentrarTela = carregar;
+</script>
+</body>
+</html>
