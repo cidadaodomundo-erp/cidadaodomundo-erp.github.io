@@ -820,7 +820,7 @@ function pgCartao(p) {
     : PG_ETAPA[p.proxima] ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
       ${cobrarSemValor ? `<label>Valor cobrado R$ <input id="pgValor${p.numero}" type="number" inputmode="decimal" step="0.01" min="0" style="width:100px;"></label>` : ''}
       <button type="button" class="preset-btn" ${falta || PG.ocupado ? 'disabled' : ''} onclick="pgEtapa(${p.numero})"
-        style="font-weight:700;padding:10px 18px;background:var(--marca-amarelo);color:var(--tx-inv, #111);">${PG_ETAPA[p.proxima]}</button>
+        style="font-weight:700;padding:10px 18px;background:var(--marca-amarelo);color:var(--bg);">${PG_ETAPA[p.proxima]}</button>
       ${falta ? '<span class="contexto">escolha o produto das linhas em vermelho antes de separar</span>' : ''}</div>` : '';
   return `<div class="card" style="margin:0 0 12px;padding:12px;">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;">
@@ -897,8 +897,8 @@ function pgValidarRender() {
       <div style="font-weight:600;">${trEscH(i.produto)}</div>
       <div class="contexto" style="margin:2px 0 6px;">mensagem: ${trEscH(i.texto || '')}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <label>Pacotes<input id="pgVq${i.ordem}" type="number" inputmode="decimal" step="any" min="0" value="${i.pacotes == null ? '' : i.pacotes}" style="${grande}"></label>
-        <label${semPreco ? ' style="color:var(--farol-fora);"' : ''}>Preço do pacote R$<input id="pgVp${i.ordem}" type="number" inputmode="decimal" step="0.01" min="0" value="${i.preco == null ? '' : i.preco}" placeholder="${i.sugerido ? String(i.sugerido).replace('.', ',') : 'preço'}" style="${grande}"></label>
+        <label>${i.un === 'KG' && Number(i.qtd_por_venda) === 1 ? 'Quilos' : 'Pacotes'}<input id="pgVq${i.ordem}" type="number" inputmode="decimal" step="any" min="0" value="${i.pacotes == null ? '' : i.pacotes}" style="${grande}"></label>
+        <label${semPreco ? ' style="color:var(--farol-fora);"' : ''}>${i.un === 'KG' && Number(i.qtd_por_venda) === 1 ? 'Preço do kg R$' : 'Preço do pacote R$'}<input id="pgVp${i.ordem}" type="number" inputmode="decimal" step="0.01" min="0" value="${i.preco == null ? '' : i.preco}" placeholder="${i.sugerido ? String(i.sugerido).replace('.', ',') : 'preço'}" style="${grande}"></label>
       </div></div>`;
   };
   const pag = PG_PAGTO.map((x) => `<button type="button" class="preset-btn" onclick="pgValCampo('cobranca','${x}')" style="font-size:16px;padding:10px 14px;${p.cobranca === x ? 'background:var(--marca-amarelo);font-weight:700;' : ''}">${x}</button>`).join(' ');
@@ -916,8 +916,8 @@ function pgValidarRender() {
     <label style="display:block;margin-top:8px;">Dia e hora<input id="pgVquando" type="datetime-local" value="${quando}" style="${grande}"></label>
     ${p.entrega_forma === 'ENTREGA' ? `${rot('endereço', 'Endereço')}<input id="pgVend" value="${trEscH(p.entrega_local || '')}" placeholder="rua, número, bairro" style="${grande}${dest('endereço')}">` : ''}
     <label style="display:block;margin-top:8px;">Contato (opcional)<input id="pgVcont" inputmode="tel" value="${trEscH(p.cliente_contato || '')}" style="${grande}"></label>
-    ${p.total_cliente > 0 ? `<div style="margin-top:12px;font-size:18px;">Total: <b>${orcR(p.total_cliente)}</b></div>` : ''}
-    ${fechado ? '' : `<button type="button" class="preset-btn" ${PG.ocupado ? 'disabled' : ''} onclick="pgValidar(true)" style="${grande}margin-top:16px;font-weight:800;font-size:20px;background:var(--marca-amarelo);">✓ Validar pedido</button>
+    ${p.total_cliente > 0 ? `<div style="margin-top:12px;font-size:18px;">${falta.has('preço') ? 'Total até aqui (falta preço)' : 'Total'}: <b>${orcR(p.total_cliente)}</b></div>` : ''}
+    ${fechado ? '' : `<button type="button" class="preset-btn" ${PG.ocupado ? 'disabled' : ''} onclick="pgValidar(true)" style="${grande}margin-top:16px;font-weight:800;font-size:20px;background:var(--marca-amarelo);color:var(--bg);">✓ Validar pedido</button>
       <button type="button" class="preset-btn" ${PG.ocupado ? 'disabled' : ''} onclick="pgValidar(false)" style="width:100%;margin-top:8px;padding:10px;">Só salvar (valido depois)</button>`}
   </div>`;
 }
