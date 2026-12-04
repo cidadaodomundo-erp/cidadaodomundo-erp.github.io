@@ -260,7 +260,7 @@ function exigirLogin(recado) {
     if (rb && window.ULT_D) {
       const d = window.ULT_D, cam = rotaAtual(d), acao = rb.getAttribute('data-rota'), inp = document.getElementById('rotaMoto'), moto = inp ? inp.value.trim() : '';
       if (acao === 'limpar') { ROTA = []; guardarRota(); desenhar(d); return; }
-      if (acao === 'zap') { window.open('https://wa.me/?text=' + encodeURIComponent(textoZap(d, cam, moto)), '_blank', 'noopener'); return; }
+      if (acao === 'zap') { window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(textoZap(d, cam, moto)), '_blank', 'noopener'); return; }
       if (acao === 'saiu') {
         if (!moto) { inp.focus(); inp.placeholder = 'escreva o motoboy'; return; }
         rb.disabled = true; let erro = '';
