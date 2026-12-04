@@ -1733,16 +1733,29 @@ function renderConcbanco() {
   // sem caixa de marcar e sem botão. Sem a view (falhou), nada muda.
   const roboDe = {};
   (cru.robo || []).forEach(r => { roboDe[r.conta + '|' + r.fitid] = r; });
+  // 04/12/2026 [conserto] (dono, print do R$ 3,60 "DEBORAH29/11": "Entra na regra de pix avulso que já existe"): linha
+  // com regra (acao LANCAR + descricao_lancar) é do robô — a rodada da conciliação lança, como o aviso da Hellen já
+  // dizia (texto_aviso_hellen.py). A tela mostrava "ensinar / não sei" nela; agora vai para o bloco do robô.
+  const roboLanca = (p) => p.acao === 'LANCAR' && !!(p.descricao_lancar || '').trim();
+  const doRoboP = (p) => !!roboDe[p.conta + '|' + p.fitid] || roboLanca(p);
   const blocoRobo = (lista) => {
     if (!lista.length) return '';
     const total = lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0);
     const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
-      + '<b style="color:var(--tx-3);font-size:13px">🤖 O robô está dando a baixa (' + lista.length + ') · R$ ' + rs(total)
+      + '<b style="color:var(--tx-3);font-size:13px">🤖 ' + (lista.some(p => !roboDe[p.conta + '|' + p.fitid]) ? 'Com o robô' : 'O robô está dando a baixa')
+      + ' (' + lista.length + ') · R$ ' + rs(total)
       + '</b><span style="font-size:12px;color:var(--tx-3)"> — não precisa fazer nada</span></div>'
       + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
       + lista.map(p => {
           const r = roboDe[p.conta + '|' + p.fitid];
+          if (!r) {
+            return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
+              + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
+              + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
+              + '<td style="text-align:left;font-size:12px;white-space:normal">o robô lança: ' + esc(p.descricao_lancar)
+              + (p.categoria ? ' · ' + esc(p.categoria) : '') + '</td></tr>';
+          }
           const feito = r.estado === 'BAIXADO_AGUARDA_CARGA';
           return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
             + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
@@ -1754,8 +1767,8 @@ function renderConcbanco() {
       + '</tbody></table></div>';
   };
   const blocosConferir = Object.entries(porConta).sort((a, b) => concbOrdem(a[0], b[0])).map(([conta, todas]) => {
-    const doRobo = todas.filter(p => roboDe[p.conta + '|' + p.fitid]);
-    const lista = todas.filter(p => !roboDe[p.conta + '|' + p.fitid]);
+    const doRobo = todas.filter(doRoboP);
+    const lista = todas.filter(p => !doRoboP(p));
     const ent = lista.filter(p => n(p.valor) > 0);
     const sai = lista.filter(p => n(p.valor) < 0);
     // O nome da conta e o titulo do bloco inteiro: tudo abaixo dele e daquela
