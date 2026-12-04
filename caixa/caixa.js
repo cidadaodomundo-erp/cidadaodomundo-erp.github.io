@@ -322,7 +322,8 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
       oque: semIdF ? `<b style="color:${m ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ sem identificação</b>`
         : m ? `<b style="color:var(--farol-fora);">${trEscH(f.cliente)} fora da lista de fiado</b>` : `Fiado para ${trEscH(f.cliente)}`,
       onde: trEscH(`venda no Saipos (${mesaTx(f)}) · lista do fiado`),
-      acao: (est ? '<div style="font-size:12px;margin-bottom:2px;">' + est + '</div>' : '') + caixaGradeBtDecidir(d ? 'Mudar decisão' : 'Decidir'),
+      // corte de clique 2 (04/12, Organizador): fiado a decidir = botões visíveis na linha; decidido segue com "Mudar decisão"
+      acao: (est ? '<div style="font-size:12px;margin-bottom:2px;">' + est + '</div>' : '') + (d ? caixaGradeBtDecidir('Mudar decisão') : `<div style="display:flex;flex-direction:column;gap:4px;">${bts}</div>`),
       trAttrs: m && !d ? ' style="background:rgba(229,72,77,.06);"' : '' },
       caixaGradeExp(`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${bts}</div>`)); };
   const tabF = L => caixaGrade(L.map(lin).join(''));
@@ -2910,7 +2911,8 @@ function caixaQuadroHtml(todos, vis) {
     : l.antigo ? '<span style="color:var(--farol-ok);">Fechado pelo processo anterior</span>'
     : l.lote ? '<span style="color:var(--farol-ok);">Fechado em lote</span>'
     : l.n ? `<b style="color:var(--farol-perto);">${l.n} a decidir</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">Falta contar o envelope</div>' : ''}`
-    : l.semEnv ? '<b style="color:var(--farol-perto);">Falta contar o envelope</b>' : '<span style="color:var(--farol-ok);">Fechado</span>';
+    // corte de clique 3 (04/12, Organizador): envelope como única pendência = "Contar envelope" abre o dia já no campo do setor
+    : l.semEnv ? `<b style="color:var(--farol-perto);">Falta contar o envelope</b><div><button class="preset-btn" style="margin-top:4px;" onclick="event.stopPropagation(); caixaContarEnvelope('${(l.u + l.d).replace(/[^A-Z0-9]/g, '')}')">Contar envelope</button></div>` : '<span style="color:var(--farol-ok);">Fechado</span>';
   const R = v => 'R$ ' + fmt(Number(v));
   const linTr = L => L.map(l => {
     const kk = (l.u + l.d).replace(/[^A-Z0-9]/g, ''), aberto = !l.antigo && CAIXA_HIST_ABERTO === kk;
@@ -3515,7 +3517,9 @@ function caixaPendGrade(L) {
     const [oq, on] = caixaPendOqueOnde(p, X);
     return caixaGradeLinha({ id: F.id, dlv: setor === 'delivery', hora, mesa: (mesa ? h(mesa) : '') + pq(setor), garcom: F.garcom ? h(F.garcom) : '', itens: F.itens ? caixaItensLinhas(F.itens) : '',
       reg, pas, dif: `<b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b>`, oque: h(oq), onde: h(on),
-      acao: `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">${sobra ? 'O que aconteceu?' : 'Decidir'}</button>` },
+      // corte de clique 1 (04/12, Organizador): falta do delivery sem cobrança achada = os dois botões direto na linha, sem "Decidir"
+      acao: caixaDlvNaoCobrou(p) ? `<div style="display:flex;flex-direction:column;gap:4px;">${caixaPend3Bts(idx)}</div>`
+        : `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">${sobra ? 'O que aconteceu?' : 'Decidir'}</button>` },
       `<tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr>`, ` data-idx="${idx}"`); };
   // rodada 6 (dono 03/12 00:01): Sobrou e Faltou com a mesma grade e as mesmas larguras (colgroup + table-layout fixo)
   return caixaGrade(L.map(lin).join(''));
@@ -3919,6 +3923,10 @@ function caixaContagemFimHtml() {
 function caixaIrContagem(u) {
   const el = document.getElementById('cxCont_' + u.replace(/[^A-Z]/g, ''));
   if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const i = el.querySelector('input'); if (i) setTimeout(() => i.focus(), 400); }
+}
+function caixaContarEnvelope(kk) {
+  CAIXA_HIST_ABERTO = kk; renderModuloCaixa();
+  setTimeout(() => { const el = document.querySelector('input[id^="cdV_' + kk + '"]'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } }, 50);
 }
 function caixaHellenDeNovo() { CAIXA_HELLEN = null; renderModuloCaixa(); caixaHellenCarregar(); }
 async function caixaHellenAbrir(i) {
