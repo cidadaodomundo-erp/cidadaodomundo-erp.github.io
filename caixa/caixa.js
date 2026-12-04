@@ -3661,7 +3661,9 @@ function caixaConfHtml(u, dia) {
     const tit = cx === 'LOJA' ? 'Envelope único (antes da separação)' : cx === 'DELIVERY' ? 'Delivery' : 'Salão';
     // r15 — 04/12/2026 [dono] (03/12 15:36, livro caixa-gaveta-abertura-fixa-100): "quem fecha o caixa manda todo o dinheiro pra cima ...
     // a abertura vai ser sempre 100": a gaveta zera; contado = envelope; esperado = dinheiro do dia − retiradas; abertura ≠ R$ 100 = aviso (caso c76)
-    if (dia >= CAIXA_GAVETA_ZERA) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
+    // 04/12/2026 [dono] ("O aviso do 100 do caixa é só pro AV"): gaveta que zera e abertura fixa R$ 100 só na Água Verde; Ahú e SB seguem
+    // a conta de antes (caso c103). Quem decide é a vw_caixa_contagem_dia.gaveta_zera; sem a coluna, a mesma regra aqui
+    if (cd.gaveta_zera != null ? cd.gaveta_zera === true : (dia >= CAIXA_GAVETA_ZERA && u === 'AGUA VERDE')) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Envelope contado (todo o dinheiro do caixa)', envCampo, envExt) + envAvTx
       + (cx === 'SALÃO' ? ln('Abertura do Saipos (desce de cima, não entra na conta)', abre == null ? `<span style="color:var(--tx-4);">aguardando a leitura do Saipos (${caixaHoraLeitura(u, cx, dia)})</span>`
           : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${R(abre)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${R(abre)} ✓</span>`) : '')
