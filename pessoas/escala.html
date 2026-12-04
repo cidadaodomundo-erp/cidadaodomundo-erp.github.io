@@ -193,10 +193,18 @@ function linhaPessoa(x, rotulo, topo) {
     (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
     [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(x.ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
 }
+// 04/12/2026 (Fábio): "na escala colocar sempre no topo o CLT do dia e embaixo os taxas". Dentro de cada setor, primeiro as linhas
+// brancas (funcionário fixo), depois as amarelas e as vagas; entre si mantêm a ordem da planilha. Faixas e setores não mudam de lugar.
+function cltPrimeiro(linhas) {
+  const out = []; let grupo = [];
+  const solta = () => { out.push(...grupo.filter((x) => !eTaxa(x)), ...grupo.filter(eTaxa)); grupo = []; };
+  linhas.forEach((x) => { if (x.tipo === 'titulo' || x.tipo === 'barra' || x.tipo === 'setor') { solta(); out.push(x); } else grupo.push(x); });
+  solta(); return out;
+}
 function folha(dia, linhas) {
   if (!linhas.length) return '<div class="xl-folha"><div class="eq-vazio">A planilha não tem escala para ' + esc(br(dia)) + '.</div></div>';
   let h = '<div class="xl-folha' + (dia === HOJE ? ' hoje' : '') + (TX_FECHADO ? ' txf' : '') + '"><table class="xl"><colgroup><col class="cf"><col class="cn"><col class="ch"><col class="ch"><col class="ch"><col class="ch"><col class="ch"></colgroup><tbody>';
-  linhas.forEach((x) => {
+  cltPrimeiro(linhas).forEach((x) => {
     if (x.tipo === 'titulo') { h += '<tr class="tit"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + ' <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></td></tr>'; h += blocoTaxas(linhas); }
     else if (x.tipo === 'barra') h += '<tr class="barra"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + '</td></tr>';
     else if (x.tipo === 'setor') h += '<tr class="set">' + [x.funcao, 'Funcionário', 'Início'].map((t) => '<td' + bg(x.cf) + '>' + esc(t) + '</td>').join('') +
@@ -212,7 +220,7 @@ function legenda() {
   const c = (cor, txt, t) => '<span class="lg"><i style="background:' + cor + '"></i>' + (t ? '<b>' + t + '</b> ' : '') + txt + '</span>';
   return '<div class="xl-leg2"><b class="tt">O que é cada cor</b>' +
     c('#FFFF00', 'linha amarela = taxa / freela') + c('#00B050', 'nome verde = taxa confirmada') + c('#FF0000', 'nome vermelho ou vazio = vaga em aberto') +
-    c('#FFFFFF', 'branco = funcionário fixo') + c('#00B050', 'faixa verde = escritório e produção') + c('#BF9000', 'faixa dourada = setores do dia') +
+    c('#FFFFFF', 'branco = CLT (funcionário fixo)') + c('#00B050', 'faixa verde = escritório e produção') + c('#BF9000', 'faixa dourada = setores do dia') +
     c('#0070C0', 'faixa azul = setores da noite') + c('#D8D8D8', 'cinza = dia da semana e turno') + '</div>';
 }
 
