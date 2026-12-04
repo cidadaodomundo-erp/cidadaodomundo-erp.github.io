@@ -549,6 +549,9 @@ async function concbGarantirQuem() {
 
 // 04/12/2026 (rodada 3, cliques): motivo em BOTÕES, no lugar de digitar numa janela do navegador (no celular, o pior
 // caso). "outro…" abre o campo de texto de antes. Devolve o texto escolhido ou null (cancelou).
+function concbVerFechadas() {
+  document.querySelectorAll('#tabelaConcbOntem tr[data-concb-ok]').forEach(r => { r.style.display = r.style.display === 'none' ? '' : 'none'; });
+}
 function concbEscolherMotivo(titulo, motivos, pergunta) {
   return new Promise(resolve => {
     const seguro = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -559,20 +562,27 @@ function concbEscolherMotivo(titulo, motivos, pergunta) {
     cx.innerHTML = '<div style="background:var(--surface);color:var(--tx-1);padding:16px 18px;border-radius:8px;'
       + 'max-width:420px;width:92%;border:1px solid var(--line-2)">'
       + '<div style="font-size:13px;margin-bottom:12px;white-space:pre-line">' + seguro(titulo) + '</div>'
-      + motivos.map((m, i) => '<button class="preset-btn concb-mot" data-i="' + i + '" style="display:block;width:100%;'
+      // 04/12/2026 (GPT v2 §3): botões de 44 px, um por linha; "Outro motivo" abre o campo aqui mesmo (obrigatório)
+      + motivos.map((m, i) => '<button class="preset-btn concb-mot" data-i="' + i + '" style="display:block;width:100%;min-height:44px;'
         + 'text-align:left;margin:0 0 6px">' + seguro(m) + '</button>').join('')
-      + '<button class="preset-btn concb-mot" data-i="outro" style="display:block;width:100%;text-align:left;margin:0 0 10px">outro…</button>'
-      + '<div style="text-align:right"><button class="preset-btn" id="concbMotCancela">cancelar</button></div></div>';
+      + '<button class="preset-btn concb-mot" data-i="outro" style="display:block;width:100%;min-height:44px;text-align:left;margin:0 0 10px">Outro motivo</button>'
+      + '<div id="concbMotOutro" style="display:none;margin:0 0 10px"><input id="concbMotTx" placeholder="' + seguro(pergunta || 'Escreva o motivo') + '" style="width:100%;box-sizing:border-box;min-height:44px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:8px">'
+      + '<div id="concbMotErro" style="font-size:12px;color:var(--tx-3);margin-top:4px"></div>'
+      + '<button class="preset-btn active" id="concbMotOk" style="min-height:44px;margin-top:6px">Gravar</button></div>'
+      + '<div style="text-align:right"><button class="preset-btn" id="concbMotCancela">Cancelar</button></div></div>';
     document.body.appendChild(cx);
     const fim = (v) => { cx.remove(); resolve(v); };
     cx.addEventListener('click', e => { if (e.target === cx) fim(null); });
     cx.querySelector('#concbMotCancela').addEventListener('click', () => fim(null));
     cx.querySelectorAll('.concb-mot').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.i !== 'outro') { fim(motivos[Number(b.dataset.i)]); return; }
-      cx.remove();
-      const t = prompt(pergunta || titulo);
-      resolve(t === null ? null : t);
+      cx.querySelector('#concbMotOutro').style.display = ''; cx.querySelector('#concbMotTx').focus();
     }));
+    cx.querySelector('#concbMotOk').addEventListener('click', () => {
+      const t = cx.querySelector('#concbMotTx').value.trim();
+      if (t.length < 3) { cx.querySelector('#concbMotErro').textContent = 'Escreva em poucas palavras o motivo.'; return; }
+      fim(t);
+    });
   });
 }
 
@@ -708,8 +718,8 @@ async function concbRodarComparador(bt) {
 async function concbAvisaLista(nome, r) {
   const detalhe = await r.text().catch(() => '');
   console.error('lista ' + nome + ' falhou', r.status, detalhe);
-  avisoAcao('erro', '✗ Não carregou a lista de ' + nome + ' (erro ' + r.status + '). '
-      + 'Quase sempre é a sessão que expirou: recarregue a página (F5) e entre de novo.');
+  avisoAcao('erro', '✗ Não foi possível carregar a lista de ' + nome + ' (erro ' + r.status + '). '
+      + 'Recarregue a página. Se for preciso, entre de novo.');
 }
 
 let CONCB_CATEGORIAS = null;
@@ -807,7 +817,7 @@ async function concbFormEnsinar(d) {
     + 'display:flex;align-items:center;justify-content:center';
   cx.innerHTML = '<div style="background:var(--surface);color:var(--tx-1);padding:18px 20px;'
     + 'border-radius:8px;max-width:460px;width:92%;max-height:92vh;overflow-y:auto;border:1px solid var(--line-2)">'
-    + '<div style="font-weight:700;margin-bottom:4px">Ensinar esta linha</div>'
+    + '<div style="font-weight:700;margin-bottom:4px">Ensinar para a próxima vez</div>'
     + '<div style="font-size:12px;opacity:.8;margin-bottom:14px">No banco: <b>'
     + seguro(d.nome || d.memo || '') + '</b>'
     // O CPF/CNPJ QUE O OFX TRAZ (01/09/2026, ideia do dono: "o que não casar por
@@ -993,11 +1003,10 @@ async function concbResponsavel() {
 
 // Registrar a duvida sem exigir explicacao: quem nao sabe o que e a linha
 // tambem nao sabe descrever o problema. O texto e opcional de proposito.
-async function concbDuvida(d) {
-  const texto = prompt('Vou avisar ' + (await concbResponsavel()) + ' sobre esta linha.\n\n'
-    + 'No banco: ' + (d.nome || d.memo || '') + '\n\n'
-    + 'Quer dizer alguma coisa? (pode deixar em branco)');
-  if (texto === null) return;
+// 04/12/2026 (GPT v2 #63, corte de clique): "Não sei" envia na hora, sem janela; o recado é opcional pelo "Adicionar recado"
+async function concbDuvida(d, texto) {
+  texto = texto || '';
+  await concbResponsavel();
   await concbGravarLicao({ tipo: 'DUVIDA', conta: d.conta, fitid: d.fitid,
     memo_banco: d.memo || null, nome_banco: d.nome || null,
     texto: texto.trim() || 'sem observação' });
@@ -1007,8 +1016,7 @@ async function concbDuvida(d) {
 // leitura humana de proposito — regra em texto livre virando codigo sozinha e
 // como se inventa erro caro.
 async function concbRecado() {
-  const texto = prompt('Escreva a regra ou o recado. '
-    + 'Ele fica guardado até alguém aplicar — não é interpretado automaticamente.');
+  const texto = prompt('Escreva a regra ou o recado. Alguém vai ler e aplicar a regra.');
   if (!texto || !texto.trim()) return;
   await concbGravarLicao({ tipo: 'RECADO', texto: texto.trim() });
 }
@@ -1031,8 +1039,9 @@ async function concbGravarLicao(corpo, atualizar) {
   }
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), deNovo); return; }
   avisoAcao('ok', corpo.tipo === 'NOME'
-    ? '✓ Guardado às ' + concbHora() + ' · na próxima atualização essa linha já casa sozinha'
-    : '✓ Guardado às ' + concbHora() + ' · vai ser lido e aplicado (não é automático)');
+    ? '✓ Regra guardada às ' + concbHora() + ' · O sistema usa a regra na próxima atualização.'
+    : corpo.tipo === 'DUVIDA' ? '✓ Avisei ' + (concbRespCache || 'o responsável financeiro') + ' às ' + concbHora() + '.'
+    : '✓ Recado guardado às ' + concbHora() + ' · Aguardando leitura.');
   // 04/12/2026 (rodada 3, cliques): guardar a regra já pede a atualização — sem o clique a mais em "atualizar"
   const btAt = document.getElementById('concbAtualizar');
   if (atualizar && corpo.tipo === 'NOME' && btAt && !btAt.disabled) await concbRodarComparador(btAt);
@@ -1045,7 +1054,7 @@ async function concbConciliarMarcadas(bt) {
   const tab = document.getElementById(bt.dataset.alvo);
   if (!tab) return;
   const marcadas = [...tab.querySelectorAll('.concb-check')].filter(x => x.checked);
-  if (!marcadas.length) { avisoAcao('atencao', 'Nenhuma linha marcada: marque as que você já conciliou no Saipos.'); return; }
+  if (!marcadas.length) { avisoAcao('atencao', 'Nenhuma linha marcada. Marque as que já estão conciliadas.'); return; }
   const quem = await concbGarantirQuem();
   if (!quem) return;
   const s = rmbSessao();
@@ -1091,7 +1100,7 @@ async function concbJaExplicado(bt) {
   if (await rmbRenovarSeExpirado(r)) r = await ir();
   bt.disabled = false; bt.textContent = 'já explicado';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), () => concbJaExplicado(bt)); return; }
-  avisoAcao('ok', '✓ Explicado às ' + concbHora() + ' · a linha saiu da tela');
+  avisoAcao('ok', '✓ Motivo registrado às ' + concbHora() + ' · A linha saiu da lista.');
   CONCB = null;
   await entrarConcbanco();
 }
@@ -1122,7 +1131,7 @@ async function concbResExcluir(bt) {
   const r = await concbRpc('fin_conc_pedir_exclusao', { p_id_residuo: Number(d.id), p_motivo: motivo.trim() });
   bt.disabled = false; bt.textContent = 'excluir';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + r.msg, () => concbResExcluir(bt)); return; }
-  avisoAcao('ok', '✓ Pedido de exclusão enviado à Hellen às ' + concbHora() + ' · a linha sai quando ela excluir');
+  avisoAcao('ok', '✓ Pedido de exclusão enviado à Hellen às ' + concbHora() + '. A linha sai da lista quando ela excluir.');
 }
 async function concbResTrocarData(bt) {
   const d = bt.dataset;
@@ -1139,7 +1148,7 @@ async function concbResTrocarData(bt) {
   const r = await concbRpc('fin_conc_trocar_data', { p_id_residuo: Number(d.id), p_data_nova: nova, p_motivo: 'data do extrato' });
   bt.disabled = false; bt.textContent = d.sug ? 'trocar para ' + ddmmSug(d.sug) : 'trocar data';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + r.msg, () => concbResTrocarData(bt)); return; }
-  avisoAcao('ok', '✓ Troca para ' + nova.split('-').reverse().join('/') + ' na fila do robô às ' + concbHora() + ' · a linha sai quando ele trocar no Saipos');
+  avisoAcao('ok', '✓ Troca para ' + nova.split('-').reverse().join('/') + ' solicitada às ' + concbHora() + '. O robô vai mudar a data no Saipos.');
 }
 
 async function concbDesmarcar(conta, fitid) {
@@ -1147,8 +1156,8 @@ async function concbDesmarcar(conta, fitid) {
     + `?conta=eq.${encodeURIComponent(conta)}&fitid=eq.${encodeURIComponent(fitid)}`;
   let r = await fetch(url, { method: 'DELETE', headers: rmbHeaders() });
   if (await rmbRenovarSeExpirado(r)) r = await fetch(url, { method: 'DELETE', headers: rmbHeaders() });
-  if (!r.ok) { avisoAcao('erro', '✗ Não desfez: ' + (await r.text()).slice(0, 140), () => concbDesmarcar(conta, fitid)); return; }
-  avisoAcao('ok', '✓ Marcação desfeita às ' + concbHora() + ' · a linha voltou para a fila');
+  if (!r.ok) { avisoAcao('erro', '✗ Não foi possível desfazer: ' + (await r.text()).slice(0, 140), () => concbDesmarcar(conta, fitid)); return; }
+  avisoAcao('ok', '✓ Marcação desfeita às ' + concbHora() + ' · Linha de volta à lista.');
   CONCB = null;
   await entrarConcbanco();
 }
@@ -1231,8 +1240,8 @@ function renderConcbanco() {
   // lugares e um deles envelheceu. Uma so.
   if (!placar.length) {
     alvo.innerHTML = seletorLojaFin() +
-      '<div class="contexto">Sem conciliação para <b>' + nomeLojaFin() + '</b> ainda. ' +
-      'A conciliação roda de 10 em 10 minutos nos dias úteis e alimenta esta tela.</div>';
+      '<div class="contexto">Sem dados de conciliação para <b>' + nomeLojaFin() + '</b> · ' +
+      'Atualização a cada 10 minutos nos dias úteis.</div>';
     return;
   }
 
@@ -1381,7 +1390,7 @@ function renderConcbanco() {
       if (!c.temOntem || Math.abs(v) < CONCB_TOL_CENTAVOS)
         return '<span style="opacity:.4">—</span>';
       const difTxt = Math.abs(dif || 0) >= CONCB_TOL_CENTAVOS
-        ? '<div style="font-size:11px;color:var(--tx-3)">Saipos difere ' + rs(Math.abs(dif)) + '</div>'
+        ? '<div style="font-size:11px;color:var(--tx-3)">Diferença no Saipos: R$ ' + rs(Math.abs(dif)) + '</div>'
         : '';
       return '<span style="color:' + cor + '">' + rs(Math.abs(v)) + '</span>' + difTxt;
     };
@@ -1438,7 +1447,7 @@ function renderConcbanco() {
         // dia já coberto pelo extrato mostra o saldo dele; só o dia depois do coberto_ate fica "parado"
         semExtratoDe = atrasado && (!cob.coberto_ate || diaAlvo > cob.coberto_ate) ? (cob.coberto_ate ? ddmm(cob.coberto_ate) : 'nunca') : null;
         faltouMov = cob.situacao === 'FALTA O MOVIMENTO ESPERADO' && (!cob.esperado_em || diaAlvo >= cob.esperado_em) ? (cob.esperado_em ? ddmm(cob.esperado_em) : '') : null;
-        notaNormal = cob.situacao === 'EM DIA' && cob.nota ? String(cob.nota).replace(/: normal para esta conta$/, ' — normal') : null;
+        notaNormal = cob.situacao === 'EM DIA' && cob.nota ? String(cob.nota).replace(/: normal para esta conta$/, '') : null;
         ultimoMov = null;
       } else {
         semExtratoDe = !sd.extrato_ate ? 'nunca'
@@ -1463,9 +1472,9 @@ function renderConcbanco() {
         saldoTxt = '<span style="color:var(--farol-perto)">extrato parado'
           + (semExtratoDe === 'nunca' ? '' : ' em ' + semExtratoDe) + '</span>';
       } else if (faltouMov !== null) {
-        saldoTxt = '<span style="color:var(--farol-perto)">faltou o movimento' + (faltouMov ? ' de ' + faltouMov : '') + '</span>';
+        saldoTxt = '<span style="color:var(--farol-perto)">Falta o movimento' + (faltouMov ? ' de ' + faltouMov : '') + ' no extrato</span>';
       } else if (parcialDia && parcialDia === diaAlvo) {
-        saldoTxt = '<span style="color:var(--farol-perto)">extrato parcial de ' + ddmm(parcialDia) + '</span>';
+        saldoTxt = '<span style="color:var(--farol-perto)">Extrato de ' + ddmm(parcialDia) + ' incompleto</span>';
         if (marca === '✗' || !c.temOntem) { marca = '?'; cor = 'var(--farol-perto)'; }
         contaParcial.add(conta);
       } else {
@@ -1493,7 +1502,7 @@ function renderConcbanco() {
         // é aproximada por natureza; a PARTICIPAÇÕES tinha saldo igual e R$ 0,55
         // de resto, e a tela pintava de vermelho uma conta fechada).
         saldoTxt = (notaNormal ? '<span style="opacity:.7">' + esc(notaNormal) + '</span> · '
-            : ultimoMov ? '<span style="opacity:.7">último movimento ' + ultimoMov + '</span> · ' : '')
+            : ultimoMov ? '<span style="opacity:.7">Último movimento em ' + ultimoMov + '</span> · ' : '')
           + '<b>' + rs(sd.saldo_banco) + '</b> · '
           + (bateu ? '<span style="color:var(--farol-ok)">Saipos igual</span>'
              : Math.abs(sobra) >= TOL_SALDO
@@ -1516,7 +1525,7 @@ function renderConcbanco() {
     // clique que nao leva a lugar nenhum nao chega a ser oferecido.
     const irPara = (porConta[conta] || []).length
       ? ' class="concb-ir" data-conta="' + esc(conta)
-        + '" title="ver as linhas desta conta" style="cursor:pointer"' : '';
+        + '" title="Ver as linhas desta conta" style="cursor:pointer"' : '';
     return '<tr' + irPara + '><td style="text-align:left;font-size:18px;color:' + cor + '">' + marca + '</td>'
       + '<td style="text-align:left"><b>' + esc(nomeConta(conta)) + '</b></td>'
       + '<td ' + td + '>' + lado(c.entrou, 'var(--farol-ok)', c.difEnt) + '</td>'
@@ -1580,21 +1589,30 @@ function renderConcbanco() {
           '<tr class="liq"><td></td><td style="text-align:left"><b>Total</b></td><td></td><td style="text-align:left"><b>' +
           (srTot < 0 ? '− ' : '+ ') + rs(Math.abs(srTot)) + '</b></td><td></td></tr></tbody></table></div>' +
           // 12/11/2026 (T4): legenda de uma linha
-          '<div class="caption-label" style="text-align:left">Não lance de novo: confira o lançamento no Saipos. Se já está explicado, clique <b>já explicado</b> e a linha sai da tela.</div>'
+          '<div class="caption-label" style="text-align:left">Não lance de novo. Confira no Saipos. Se já souber o motivo, escolha <b>Já explicado</b>.</div>'
         : '');
   }).join('');
 
   // A grade roda ANTES do resumo: e ela que descobre as contas com o saldo fora
   // (saldoNaoBate) — sem isso o topo dizia "Tudo certo" com o saldo vermelho embaixo.
-  const linhasGrade = nomes.map(cartao).join('');
+  // 04/12/2026 (GPT v2 §3, celular): contas ✗ primeiro; as ✓ recolhidas em "N contas fecharam" (um toque abre)
+  const linhasGrade = (() => {
+    const L = nomes.map(cartao), ok = L.filter(h => h.includes('">✓</td>')), resto = L.filter(h => !h.includes('">✓</td>'));
+    resto.sort((a, b) => (b.includes('">✗</td>') ? 1 : 0) - (a.includes('">✗</td>') ? 1 : 0));
+    if (!ok.length) return resto.join('');
+    return resto.join('') + '<tr class="concb-ok-res"><td colspan="5" style="text-align:left"><a href="javascript:void(0)" style="color:var(--farol-ok)" '
+      + 'onclick="concbVerFechadas()">✓ '
+      + ok.length + (ok.length === 1 ? ' conta fechou' : ' contas fecharam') + ' · Ver</a></td></tr>'
+      + ok.map(h => h.replace(/^<tr/, '<tr data-concb-ok style="display:none"')).join('');
+  })();
   const ruins = [...new Set(naoFecharam.concat([...saldoNaoBate]))].filter(c => !contaParcial.has(c));
   const resumo = ruins.length
     ? '<b>' + ruins.length
       + (ruins.length === 1 ? ' conta não fechou ' : ' contas não fecharam ')
-      + quando + '.</b> Confira as linhas abaixo.'
+      + quando + '.</b> Veja abaixo.'
     : contaParcial.size
-      ? '<b style="color:var(--farol-perto)">Extrato parcial ' + quando + '.</b> O saldo fecha quando chegar o extrato do dia inteiro.'
-    : '<b style="color:var(--farol-ok)">Tudo certo ' + quando + '.</b> Nada a fazer nesta loja.';
+      ? '<b style="color:var(--farol-perto)">Extrato ' + (quando === 'nestes dias' ? 'destes dias' : quando === 'ontem' ? 'de ontem' : quando.replace(/^em /, 'de ')) + ' incompleto.</b> Aguarde o extrato do dia inteiro para conferir o saldo.'
+    : '<b style="color:var(--farol-ok)">' + (quando === 'nestes dias' ? 'Dias fechados' : quando === 'ontem' ? 'Ontem fechado' : 'Dia ' + quando.replace(/^em /, '') + ' fechado') + '</b> · Saldos iguais até o centavo.';
 
   // O quadro "O QUE CORRIGIR NO SAIPOS" (25/09) saiu em 29/09 a pedido do dono:
   // era redundante com as tabelas de ensinar/conciliar abaixo, e confundia.
@@ -1637,7 +1655,8 @@ function renderConcbanco() {
        + '" data-nome="' + String(p.nome || '').replace(/"/g, '&quot;')
        + '" data-memo="' + String(p.memo || '').replace(/"/g, '&quot;')
        + '" style="margin:2px 0">'
-       + 'não sei</button>');
+       + 'Não sei</button>'
+       + '<button class="preset-btn concb-duvida-recado" style="margin:2px 0 2px 4px">Adicionar recado</button>');
 
   // ENTRADA primeiro, SAIDA depois — ordem de trabalho definida pelo dono. Sao
   // duas tarefas diferentes: entrada e conferir recebimento, saida e conferir
@@ -1674,10 +1693,10 @@ function renderConcbanco() {
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid ' + cor + ';'
       + 'background:' + (ent ? 'rgba(46,125,50,.07)' : 'rgba(200,16,46,.07)') + '">'
       + '<b style="color:' + cor + ';font-size:13px">'
-      + (ent ? '↓ ENTRADAS' : '↑ SAÍDAS') + '</b>'
+      + (ent ? 'Entradas' : 'Saídas') + '</b>'
       + '<span style="font-size:12px;opacity:.85"> · '
-      + (temProv ? '<b>só conciliar</b> — a previsão já está no Saipos'
-                 : '<b>precisa lançar</b>')
+      + (temProv ? '<b>Só conciliar</b> · Já está previsto no Saipos'
+                 : '<b>Precisa lançar</b>')
       + ' · ' + lista.length + ' linha' + (lista.length === 1 ? '' : 's')
       + ' · R$ ' + rs(total) + '</span></div>' +
       // table-layout fixo com larguras declaradas: sem isso a coluna "Descrição"
@@ -1723,7 +1742,7 @@ function renderConcbanco() {
       + 'conciliar as marcadas</button>'
       + (lista.length > 30
           ? '<button class="preset-btn concb-ver-todas" data-alvo="' + idTabela + '">'
-            + (verTodas ? 'mostrar só 30' : 'ver todas as ' + lista.length) + '</button>'
+            + (verTodas ? 'Mostrar só 30' : 'Ver todas as ' + lista.length) + '</button>'
           : '')
       + '</div>';
   };
@@ -1745,7 +1764,7 @@ function renderConcbanco() {
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
       + '<b style="color:var(--tx-3);font-size:13px">🤖 ' + (lista.some(p => !roboDe[p.conta + '|' + p.fitid]) ? 'Com o robô' : 'O robô está dando a baixa')
       + ' (' + lista.length + ') · R$ ' + rs(total)
-      + '</b><span style="font-size:12px;color:var(--tx-3)"> — não precisa fazer nada</span></div>'
+      + '</b><span style="font-size:12px;color:var(--tx-3)"> · Não precisa fazer nada.</span></div>'
       + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
       + lista.map(p => {
           const r = roboDe[p.conta + '|' + p.fitid];
@@ -1761,8 +1780,8 @@ function renderConcbanco() {
             + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
             + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
             + '<td style="text-align:left;font-size:12px;white-space:normal">'
-            + (feito ? '✓ baixado pelo robô' + (r.feito_em ? ' às ' + hhmm(r.feito_em) : '') + ' — some na próxima carga do Saipos'
-                     : 'na fila do robô') + '</td></tr>';
+            + (feito ? '✓ Baixa feita pelo robô' + (r.feito_em ? ' às ' + hhmm(r.feito_em) : '') + ' · Aguardando atualização do Saipos.'
+                     : 'Aguardando o robô · Não precisa fazer nada.') + '</td></tr>';
         }).join('')
       + '</tbody></table></div>';
   };
@@ -1791,9 +1810,9 @@ function renderConcbanco() {
     '<div style="margin:16px 0;padding:10px 14px;border-left:3px solid var(--farol-perto);'
     + 'background:var(--surface-2)">'
     + '<b style="color:var(--farol-perto)">' + duvidas.length
-    + (duvidas.length === 1 ? ' linha esperando você' : ' linhas esperando você')
+    + (duvidas.length === 1 ? ' linha aguarda sua resposta' : ' linhas aguardam sua resposta')
     + '</b><div style="font-size:12px;opacity:.85;margin-top:5px">'
-    + duvidas.slice(0, 6).map(d => esc(d.quem || '?') + ' não soube o que fazer com '
+    + duvidas.slice(0, 6).map(d => esc(d.quem || '?') + ' pediu ajuda com '
         + '<b>' + esc(d.nome_banco || d.memo_banco || '(linha)') + '</b>'
         + (n(d.valor) ? ' (' + rs(d.valor) + ')' : '')
         + (d.texto && d.texto !== 'sem observação' ? ' — “' + esc(d.texto) + '”' : ''))
@@ -1805,8 +1824,8 @@ function renderConcbanco() {
   const trava = naoConfDia.length
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
     // "desfazer" como botão de verdade numa coluna com título
-    ? '<div class="section-label">Marcado como lançado, mas ainda não apareceu</div>' +
-      '<div class="contexto">Valor ou data diferente do extrato? Confira no Saipos; marcou por engano, <b>desfazer</b>.</div>' +
+    ? '<div class="section-label">Marcado como lançado · Aguardando aparecer no Saipos</div>' +
+      '<div class="contexto">Confira o valor e a data no Saipos. Se marcou por engano, desfaça a marcação.</div>' +
       '<div id="tabelaConcbTrava"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th>' +
       '<th>O que o banco diz</th><th>Quem marcou</th><th>Ação</th></tr></thead><tbody>' +
       naoConfDia.map(x => '<tr><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>' +
@@ -1830,8 +1849,8 @@ function renderConcbanco() {
   const detalhe =
     (ruido.length
       ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">' +
-        ruido.length + ' linhas que o sistema já explicou sozinho (lote e repasse de maquininha)</summary>' +
-        '<div class="contexto">O banco lista várias linhas e o Saipos lança uma só: nada a fazer.</div></details>'
+        ruido.length + ' linhas já explicadas pelo sistema</summary>' +
+        '<div class="contexto">Várias linhas no banco viram um lançamento no Saipos. Nada a fazer.</div></details>'
       : '');
 
   // Em 12/09/2026 sairam daqui dois blocos que ja estavam desligados por decisao
@@ -1865,9 +1884,9 @@ function renderConcbanco() {
       // arquivo para o banco e a rotina daqui o escreve na pasta do Drive, no
       // mesmo lugar em que ela salvaria a mao. Um so caminho de importacao.
       '<input type="file" id="concbArquivo" accept=".ofx" multiple style="display:none">' +
-      '<button id="concbEnviarOfx" class="preset-btn">enviar extrato (OFX)</button>' +
+      '<button id="concbEnviarOfx" class="preset-btn">Enviar extrato</button>' +
       // o extrato de ontem que ainda não chegou: aviso ao lado do botão (o WhatsApp à Hellen sai sozinho do atendedor)
-      (concbOfxAtrasado() ? '<span style="color:var(--tx-3);font-size:12px;">Extrato de ontem do Itaú ainda não chegou (' +
+      (concbOfxAtrasado() ? '<span style="color:var(--tx-3);font-size:12px;">Extrato de ontem ainda não chegou · Itaú (' +
         (CONCB.ofxFalta || []).filter((x) => x.falta).map((x) => trEscH(typeof nomeConta === 'function' ? nomeConta(x.conta) : x.conta)).join(', ') + ').</span>' : '') +
       '<button id="concbRecado" class="preset-btn">mandar uma regra</button></div>' +
 
@@ -1886,8 +1905,7 @@ function renderConcbanco() {
     (blocosConferir
       ? '<div class="section-label">O que conferir no Saipos</div>' +
         // 12/11/2026 (lote 3 dinheiro-21 e T4): uma linha; a ordem entradas → saídas já é a dos blocos
-        '<div class="contexto">Entradas primeiro · marque o que achou no Saipos e clique <b>conciliar as marcadas</b>' +
-        (quem ? ' · você está como <b>' + esc(quem) + '</b>' : '') + '</div>' +
+        '<div class="contexto">Marque o que já está no Saipos e toque em <b>Conciliar as marcadas</b>.</div>' +
         blocosConferir
       : '') +
     detalhe;
@@ -1902,6 +1920,14 @@ function renderConcbanco() {
     concbEnsinar(b.dataset)));
   alvo.querySelectorAll('.concb-duvida').forEach(b => b.addEventListener('click', () =>
     concbDuvida(b.dataset)));
+  // "Adicionar recado": abre o campo na própria linha; Enviar manda o "Não sei" com o recado
+  alvo.querySelectorAll('.concb-duvida-recado').forEach(b => b.addEventListener('click', () => {
+    const nd = b.previousElementSibling; if (!nd || b.nextElementSibling && b.nextElementSibling.classList.contains('concb-recado-campo')) return;
+    const w = document.createElement('div'); w.className = 'concb-recado-campo'; w.style.cssText = 'display:flex;gap:4px;margin-top:4px;';
+    w.innerHTML = '<input placeholder="Recado (opcional)" style="flex:1;min-width:0;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"><button class="preset-btn active">Enviar</button>';
+    b.after(w); const i = w.querySelector('input'); i.focus();
+    w.querySelector('button').addEventListener('click', () => concbDuvida(nd.dataset, i.value.trim()));
+  }));
   const btRec = document.getElementById('concbRecado');
   if (btRec) btRec.addEventListener('click', () => concbRecado());
   const btOfx = document.getElementById('concbEnviarOfx');
@@ -4398,8 +4424,7 @@ function plcCabecalhoQuebra(modulo) {
   if (c) return plcChip(modulo);
   const nums = plcNumerosDaTela(modulo);
   if (!nums.length) return '';
-  return `<div class="caption-label" style="text-align:center;">Detalha <b>${nums.join('</b> e <b>')}</b>
-    <button class="preset-btn" onclick="mostrarModulo('placar')">ver no Placar →</button></div>`;
+  return `<div class="caption-label" style="text-align:center;"><button class="preset-btn" onclick="mostrarModulo('placar')">Ver no Placar</button></div>`;   // 04/12 (GPT v2 #2): sem "Detalha …"
 }
 
 // O aviso que a tela de quebra mostra no topo quando veio do Placar. Vazio quando
