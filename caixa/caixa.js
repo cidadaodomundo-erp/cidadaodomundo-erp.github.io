@@ -2255,15 +2255,18 @@ function cofreLinhaDia(unidade, dia) {
   }
   return `<div id="cfBox_${k}">${c2}</div>`;   // 25/11: o envelope do dia foi para o cartão da loja (conferência do caixa de ontem)
 }
-async function cofreGravarDia(unidade, dia, k, caixa) {
+// valorFixo: o botão "É o lucro enviado à AV" grava 0 sem abrir o campo (04/12)
+const caixaEnvioIgual = (u, dia, v) => (CAIXA_TRANSITO || []).find(x => x.unidade_origem === u && String(x.lancado_no_saipos_em).slice(0, 10) === dia && Math.abs(Number(x.valor_enviado) - v) < 0.005);
+const pode0 = u => (typeof souODono === 'function' && souODono()) || (CAIXA_RESP || []).some(x => String(x.email).toLowerCase() === String((rmbSessao() || {}).email || '').toLowerCase());
+async function cofreGravarDia(unidade, dia, k, caixa, valorFixo) {
   if (caixa !== 'DELIVERY' && caixa !== 'SALÃO') { avisoAcao('atencao', '! Grave o envelope no bloco do Delivery ou do Salão.'); return; }
-  const el = document.getElementById('cdV_' + k), v = el ? el.value : '';
+  const el = document.getElementById('cdV_' + k), v = valorFixo != null ? String(valorFixo) : el ? el.value : '';
   if (v === '') { avisoAcao('atencao', '! Digite o dinheiro do fechamento (0 se não teve).'); return; }
   // 04/12/2026 [dono] ("O 126 que veio do SB é dinheiro do lucro enviado pro AV, a Hellen lançou no lugar errado"; SB 28/11): o lucro
   // enviado à Água Verde já entra pelo Saipos, no quadro "Dinheiro enviado à Água Verde" — não vai na contagem do caixa. Mesmo valor,
   // mesma loja e mesmo dia de um envio → a tela barra (caso c102 de script/testes/caixa_casos.py)
   const vN = Math.round(Number(v) * 100) / 100;
-  const envio = vN > 0 && (CAIXA_TRANSITO || []).find(x => x.unidade_origem === unidade && String(x.lancado_no_saipos_em).slice(0, 10) === dia && Math.abs(Number(x.valor_enviado) - vN) < 0.005);
+  const envio = vN > 0 && caixaEnvioIgual(unidade, dia, vN);
   if (envio) { avisoAcao('atencao', `! R$ ${fmt(vN)} é o dinheiro do lucro enviado à Água Verde neste dia — ele já está no quadro "Dinheiro enviado à Água Verde". Na contagem do caixa, digite só o dinheiro das vendas (0 se não teve).`); return; }
   const s = rmbSessao();
   avisoAcao('enviando', 'Gravando o dinheiro do fechamento…');
@@ -3649,12 +3652,17 @@ function caixaConfHtml(u, dia) {
       : `${cd.contado == null ? '<span style="font-size:12px;color:var(--farol-perto);margin-right:6px;">falta contar</span>' : ''}<input type="number" step="0.01" min="0" inputmode="decimal" id="cdV_${kc}" value="${cd.contado != null ? cd.contado : ''}" style="width:120px;text-align:right;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">
        <button class="preset-btn active" onclick="cofreGravarDia('${u.replace(/'/g, "\'")}', '${dia}', '${kc}', '${cx}')">Gravar</button>`;
     const envExt = grav ? `<button class="preset-btn" onclick="CDIA_CORRIGINDO['${kc}']=true; renderModuloCaixa();">corrigir</button>${gravPor}` : '';
+    // 04/12/2026 [dono] ("O 126 que veio do SB é dinheiro do lucro enviado pro AV, a Hellen lançou no lugar errado" / "Tem uns botões pra ela
+    // confirmar esses valores"): envelope com o mesmo valor, loja e dia de um envio de lucro à AV → aviso e um botão que grava 0 (caso c102)
+    const envAv = grav && Number(cd.contado) > 0 && caixaEnvioIgual(u, dia, Number(cd.contado));
+    const envAvTx = envAv ? `<div style="font-size:12.5px;color:var(--farol-perto);margin:2px 0 4px;">⚠ ${R(cd.contado)} é o valor do lucro enviado à Água Verde em ${caixaDdm(dia)} — ele já está no quadro "Dinheiro enviado à Água Verde" e não entra no envelope.
+      ${pode0(u) ? `<button class="preset-btn active" style="margin-left:6px;" onclick="cofreGravarDia('${u.replace(/'/g, "\'")}', '${dia}', '${kc}', '${cx}', 0)">É o lucro enviado à AV: envelope fica R$ 0,00</button>` : ''}</div>` : '';
     const tot = num(cd.total_contado), esp = num(cd.esperado_saipos), df = num(cd.diferenca_total);
     const tit = cx === 'LOJA' ? 'Envelope único (antes da separação)' : cx === 'DELIVERY' ? 'Delivery' : 'Salão';
     // r15 — 04/12/2026 [dono] (03/12 15:36, livro caixa-gaveta-abertura-fixa-100): "quem fecha o caixa manda todo o dinheiro pra cima ...
     // a abertura vai ser sempre 100": a gaveta zera; contado = envelope; esperado = dinheiro do dia − retiradas; abertura ≠ R$ 100 = aviso (caso c76)
     if (dia >= CAIXA_GAVETA_ZERA) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
-      + ln('Envelope contado (todo o dinheiro do caixa)', envCampo, envExt)
+      + ln('Envelope contado (todo o dinheiro do caixa)', envCampo, envExt) + envAvTx
       + (cx === 'SALÃO' ? ln('Abertura do Saipos (desce de cima, não entra na conta)', abre == null ? `<span style="color:var(--tx-4);">aguardando a leitura do Saipos (${caixaHoraLeitura(u, cx, dia)})</span>`
           : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${R(abre)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${R(abre)} ✓</span>`) : '')
       + ln(`Esperado no Saipos (dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : ag)
@@ -3662,7 +3670,7 @@ function caixaConfHtml(u, dia) {
       + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">retirada maior que o dinheiro do dia: conferir se foi lançada em dobro ou em outro dia</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">✓ → ${trEscH(cd.destino)}</div>` : df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">o dinheiro saiu para pagar algo? explicar</div>' : ''}`)
       + '</div>';
     return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
-      + ln('Envelope contado', envCampo, envExt)
+      + ln('Envelope contado', envCampo, envExt) + envAvTx
       + ln(`Gaveta = abertura do Saipos de ${caixaDdm(caixaHellenMais(dia, 1))} (lida pelo robô)`, gav != null ? (Math.abs(gav) < 0.015 ? '<span style="color:var(--tx-3);">sem troco</span>' : R(gav)) : `<span style="color:var(--tx-4);">aguardando a leitura do Saipos (${caixaHoraLeitura(u, cx, caixaHellenMais(dia, 1))})</span>`)
       + ln('Total contado (envelope + gaveta)', tot != null ? `<b>${R(tot)}</b>` : tr)
       // 30/11/2026 [dono] (13:44: "considerar as retiradas de caixa, valores pagos pelo dinheiro do dia… não vir pra Hellen como dinheiro que
