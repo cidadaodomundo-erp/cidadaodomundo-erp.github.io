@@ -1919,6 +1919,18 @@ function caixaLojas() {
   return todas.map((u) => [u, nome(u)]);
 }
 function caixaTrocarLoja(u) { if (typeof lojaEscolher === 'function' && lojaEscolher(u)) renderModuloCaixa(); }
+// Checklist v2, ponto 4 (Organizador 04/12: "hora da última leitura"): quando o robô leu/lançou no Saipos e quando a maquininha (Rede) foi lida
+async function caixaLeituraCarregar() {
+  const el = document.getElementById('cxLeitura'); if (!el) return;
+  try {
+    const L = await consultarTudo('rotinas_execucao?select=rotina,fim&status=eq.OK&rotina=in.(robo-financeiro,rede-portal-vendas-dia)&order=fim.desc&limit=40');
+    const ult = r => (L || []).find(x => x.rotina === r && x.fim);
+    const hoje = new Date().toLocaleDateString('en-CA');
+    const quando = x => { if (!x) return 'sem leitura'; const d = new Date(x.fim), dd = d.toLocaleDateString('en-CA'), hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      return dd === hoje ? 'hoje ' + hm : dd.slice(8, 10) + '/' + dd.slice(5, 7) + ' ' + hm; };
+    el.textContent = 'Robô no Saipos: ' + quando(ult('robo-financeiro')) + ' · Maquininha (Rede): ' + quando(ult('rede-portal-vendas-dia'));
+  } catch (e) { el.textContent = ''; }
+}
 async function entrarCaixa() {
   const alvo = document.getElementById('view-caixa');
   if (typeof lojaCarregar === 'function') {
@@ -1926,6 +1938,7 @@ async function entrarCaixa() {
     if (!CAIXA_OUVE_LOJA) { CAIXA_OUVE_LOJA = true; aoMudarLoja(() => { if (CAIXA_DIAS) renderModuloCaixa(); }); }
   }
   await cofreCarregar();   // 22/10/2026: o cofre de cada loja, no topo
+  caixaLeituraCarregar();   // checklist v2 ponto 4 (04/12): a hora da última leitura do robô, no topo
   const listaHellen = CAIXA_HELLEN === null;
   if (CAIXA_DIAS === null) {
     alvo.innerHTML = '<div class="contexto">Carregando os caixas…</div>';
