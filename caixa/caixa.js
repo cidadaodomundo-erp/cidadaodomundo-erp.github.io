@@ -2259,6 +2259,12 @@ async function cofreGravarDia(unidade, dia, k, caixa) {
   if (caixa !== 'DELIVERY' && caixa !== 'SALÃO') { avisoAcao('atencao', '! Grave o envelope no bloco do Delivery ou do Salão.'); return; }
   const el = document.getElementById('cdV_' + k), v = el ? el.value : '';
   if (v === '') { avisoAcao('atencao', '! Digite o dinheiro do fechamento (0 se não teve).'); return; }
+  // 04/12/2026 [dono] ("O 126 que veio do SB é dinheiro do lucro enviado pro AV, a Hellen lançou no lugar errado"; SB 28/11): o lucro
+  // enviado à Água Verde já entra pelo Saipos, no quadro "Dinheiro enviado à Água Verde" — não vai na contagem do caixa. Mesmo valor,
+  // mesma loja e mesmo dia de um envio → a tela barra (caso c102 de script/testes/caixa_casos.py)
+  const vN = Math.round(Number(v) * 100) / 100;
+  const envio = vN > 0 && (CAIXA_TRANSITO || []).find(x => x.unidade_origem === unidade && String(x.lancado_no_saipos_em).slice(0, 10) === dia && Math.abs(Number(x.valor_enviado) - vN) < 0.005);
+  if (envio) { avisoAcao('atencao', `! R$ ${fmt(vN)} é o dinheiro do lucro enviado à Água Verde neste dia — ele já está no quadro "Dinheiro enviado à Água Verde". Na contagem do caixa, digite só o dinheiro das vendas (0 se não teve).`); return; }
   const s = rmbSessao();
   avisoAcao('enviando', 'Gravando o dinheiro do fechamento…');
   try {
