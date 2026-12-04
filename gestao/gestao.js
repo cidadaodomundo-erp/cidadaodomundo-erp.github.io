@@ -541,17 +541,39 @@ function concbQuem() {
 // justamente o registro que importa: precisa dar para distinguir o que a Hellen
 // fez do que o robo fez, e hoje nao dava. O dono nao quer exigir login para
 // conciliar, entao pergunta-se UMA vez e guarda-se no proprio navegador.
+// 04/12/2026 (rodada 3, cliques; dono: "menos cliques"): o painel inteiro já pede login, então quem concilia vem do
+// LOGIN (concbQuem: pessoa cadastrada ou o e-mail) e a janela "Quem está conciliando?" saiu.
 async function concbGarantirQuem() {
-  if (rmbSessao()) return concbQuem();
-  const guardado = localStorage.getItem('concbQuem');
-  if (guardado) return guardado;
-  const pessoas = ((CONCB && CONCB.pessoas) || []).map(p => p.pessoa).filter(Boolean);
-  const opcoes = pessoas.length ? pessoas.join(', ') : 'seu nome';
-  const nome = prompt('Quem está conciliando?\n\n(' + opcoes + ')');
-  if (!nome || !nome.trim()) return null;
-  const limpo = nome.trim().toUpperCase().slice(0, 40);
-  localStorage.setItem('concbQuem', limpo);
-  return limpo;
+  return concbQuem();
+}
+
+// 04/12/2026 (rodada 3, cliques): motivo em BOTÕES, no lugar de digitar numa janela do navegador (no celular, o pior
+// caso). "outro…" abre o campo de texto de antes. Devolve o texto escolhido ou null (cancelou).
+function concbEscolherMotivo(titulo, motivos, pergunta) {
+  return new Promise(resolve => {
+    const seguro = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const cx = document.createElement('div');
+    cx.id = 'concbMotivo';
+    cx.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;'
+      + 'display:flex;align-items:center;justify-content:center';
+    cx.innerHTML = '<div style="background:var(--surface);color:var(--tx-1);padding:16px 18px;border-radius:8px;'
+      + 'max-width:420px;width:92%;border:1px solid var(--line-2)">'
+      + '<div style="font-size:13px;margin-bottom:12px;white-space:pre-line">' + seguro(titulo) + '</div>'
+      + motivos.map((m, i) => '<button class="preset-btn concb-mot" data-i="' + i + '" style="display:block;width:100%;'
+        + 'text-align:left;margin:0 0 6px">' + seguro(m) + '</button>').join('')
+      + '<button class="preset-btn concb-mot" data-i="outro" style="display:block;width:100%;text-align:left;margin:0 0 10px">outro…</button>'
+      + '<div style="text-align:right"><button class="preset-btn" id="concbMotCancela">cancelar</button></div></div>';
+    document.body.appendChild(cx);
+    const fim = (v) => { cx.remove(); resolve(v); };
+    cx.addEventListener('click', e => { if (e.target === cx) fim(null); });
+    cx.querySelector('#concbMotCancela').addEventListener('click', () => fim(null));
+    cx.querySelectorAll('.concb-mot').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.i !== 'outro') { fim(motivos[Number(b.dataset.i)]); return; }
+      cx.remove();
+      const t = prompt(pergunta || titulo);
+      resolve(t === null ? null : t);
+    }));
+  });
 }
 
 // ATUALIZAR DE VERDADE: o painel e um HTML estatico no GitHub Pages e nao tem
@@ -860,6 +882,11 @@ async function concbFormEnsinar(d) {
       .replace(/\b\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\b|\b\d{4}\b/g, ' ')
       .replace(/\s+/g, ' ').trim();
   });
+  // 04/12/2026 (rodada 3, cliques): TIPO pelo sinal da linha (entrada = RECEITA, saída = DESPESA) e "Robô lança?" já
+  // em SIM — o caso de quase toda linha nova; quem ensina troca se for transferência, sem lançamento ou provisão.
+  const vLinha = Number(d.valor);
+  if (vLinha) document.getElementById('ensTipo').value = vLinha > 0 ? 'RECEITA' : 'DESPESA';
+  document.getElementById('ensRobo').value = 'SIM';
   arruma();
   document.getElementById('ensNome').value = d.nome || d.memo || '';
   document.getElementById('ensDoc').value = docLinha;
@@ -936,7 +963,7 @@ async function concbFormEnsinar(d) {
       tipo_lancamento: tipoLanc || null, metodo_pagamento: met || null,
       conta_origem: contas.origem || null, conta_destino: contas.destino || null,
       agrupa: agrupa, palavra_chave: palavra || null, robo_lanca: robo === 'SIM',
-      acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null });
+      acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null }, true);
   });
 }
 
@@ -986,7 +1013,7 @@ async function concbRecado() {
   await concbGravarLicao({ tipo: 'RECADO', texto: texto.trim() });
 }
 
-async function concbGravarLicao(corpo) {
+async function concbGravarLicao(corpo, atualizar) {
   corpo.quem = (await concbGarantirQuem()) || 'PAINEL';
   let r;
   // try/catch em volta: sem ele, qualquer erro daqui morre como promessa
@@ -1006,6 +1033,9 @@ async function concbGravarLicao(corpo) {
   avisoAcao('ok', corpo.tipo === 'NOME'
     ? '✓ Guardado às ' + concbHora() + ' · na próxima atualização essa linha já casa sozinha'
     : '✓ Guardado às ' + concbHora() + ' · vai ser lido e aplicado (não é automático)');
+  // 04/12/2026 (rodada 3, cliques): guardar a regra já pede a atualização — sem o clique a mais em "atualizar"
+  const btAt = document.getElementById('concbAtualizar');
+  if (atualizar && corpo.tipo === 'NOME' && btAt && !btAt.disabled) await concbRodarComparador(btAt);
 }
 
 // CONCILIAR EM LOTE: uma chamada com todas as linhas marcadas, e um recarregar
@@ -1044,7 +1074,9 @@ async function concbJaExplicado(bt) {
   const d = bt.dataset;
   // 26/11/2026 [conserto] (dono 14:37: "já explicado" não funcionava para a Hellen): `rs` só existe dentro do render; aqui quebrava calado
   const rs = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const obs = prompt('O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?\n\nEx.: pago por outra conta, cai no próximo dia, lançamento duplicado já excluído.');
+  const obs = await concbEscolherMotivo('O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?',
+    ['pago por outra conta', 'cai no próximo dia', 'lançamento duplicado já excluído'],
+    'O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?\n\nEx.: pago por outra conta, cai no próximo dia, lançamento duplicado já excluído.');
   if (obs === null) return;
   if (!obs.trim()) { avisoAcao('atencao', 'Escreva em poucas palavras o que explica a linha.'); return; }
   const quem = await concbGarantirQuem();
@@ -1077,10 +1109,13 @@ async function concbRpc(fn, corpo) {
   let msg = t; try { msg = JSON.parse(t).message || t; } catch (e) {}
   return { ok: false, msg: String(msg).slice(0, 160) };
 }
+const ddmmSug = (iso) => String(iso || '').split('-').reverse().slice(0, 2).join('/');
 const concbDescRes = (d) => '"' + d.desc + '" de ' + d.data.split('-').reverse().join('/') + ' (R$ ' + Math.abs(Number(d.valor)).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ')';
 async function concbResExcluir(bt) {
   const d = bt.dataset;
-  const motivo = prompt('Excluir do Saipos ' + concbDescRes(d) + '?\n\nA Hellen recebe o pedido no aviso dela. Escreva o motivo (ex.: lançado em dobro, não foi pago).');
+  const motivo = await concbEscolherMotivo('Excluir do Saipos ' + concbDescRes(d) + '?\n\nA Hellen recebe o pedido no aviso dela.',
+    ['lançado em dobro', 'não foi pago'],
+    'Excluir do Saipos ' + concbDescRes(d) + '?\n\nA Hellen recebe o pedido no aviso dela. Escreva o motivo (ex.: lançado em dobro, não foi pago).');
   if (motivo === null) return;
   if (!motivo.trim()) { avisoAcao('atencao', 'Escreva o motivo da exclusão.'); return; }
   bt.disabled = true; bt.textContent = 'gravando...';
@@ -1091,7 +1126,10 @@ async function concbResExcluir(bt) {
 }
 async function concbResTrocarData(bt) {
   const d = bt.dataset;
-  const txt = prompt('Trocar a data de ' + concbDescRes(d) + ' no Saipos.\n\nQual a data em que aparece no extrato? (dd/mm)');
+  // 04/12/2026 (rodada 3, cliques): com a data do extrato achada (mesmo valor, mesma conta, linha em aberto), o botão
+  // já diz "trocar para dd/mm" e um clique basta; sem ela, pergunta a data como antes.
+  const txt = d.sug ? d.sug.split('-').reverse().slice(0, 2).join('/')
+    : prompt('Trocar a data de ' + concbDescRes(d) + ' no Saipos.\n\nQual a data em que aparece no extrato? (dd/mm)');
   if (txt === null) return;
   const m = String(txt).trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
   if (!m) { avisoAcao('atencao', 'Data no formato dd/mm, ex.: 17/11.'); return; }
@@ -1099,7 +1137,7 @@ async function concbResTrocarData(bt) {
   const nova = ano + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
   bt.disabled = true; bt.textContent = 'gravando...';
   const r = await concbRpc('fin_conc_trocar_data', { p_id_residuo: Number(d.id), p_data_nova: nova, p_motivo: 'data do extrato' });
-  bt.disabled = false; bt.textContent = 'trocar data';
+  bt.disabled = false; bt.textContent = d.sug ? 'trocar para ' + ddmmSug(d.sug) : 'trocar data';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + r.msg, () => concbResTrocarData(bt)); return; }
   avisoAcao('ok', '✓ Troca para ' + nova.split('-').reverse().join('/') + ' na fila do robô às ' + concbHora() + ' · a linha sai quando ele trocar no Saipos');
 }
@@ -1507,8 +1545,17 @@ function renderConcbanco() {
     const srTot = srSai.reduce((s, r) => s + n(r.valor), 0);
     const notaDe = (r) => (cru.notaChat || []).filter(x => x.conta === conta
       && (!x.data || x.data === r.data) && Math.abs(Math.abs(n(x.valor)) - Math.abs(n(r.valor))) < 0.005).map(x => x.nota);
+    // 04/12/2026 (rodada 3, cliques): a data do extrato para "trocar para dd/mm" = linha do banco EM ABERTO na mesma
+    // conta, mesmo sinal e mesmo valor no centavo, em outro dia, até 10 dias de distância; a mais perto. Sem ela, sem sugestão.
+    const sugData = (r) => {
+      const alvo = n(r.valor), t0 = Date.parse(r.data);
+      const c = pend.filter(p => p.classe === 'ABERTA' && p.conta === conta && p.data !== r.data && n(p.valor) * alvo > 0
+          && Math.abs(Math.abs(n(p.valor)) - Math.abs(alvo)) < 0.005 && Math.abs(Date.parse(p.data) - t0) <= 10 * 864e5)
+        .sort((a, b) => Math.abs(Date.parse(a.data) - t0) - Math.abs(Date.parse(b.data) - t0));
+      return c.length ? c[0].data : '';
+    };
     const linhaSr = srSai.map(r => {
-      const ent = n(r.valor) > 0, notas = notaDe(r);
+      const ent = n(r.valor) > 0, notas = notaDe(r), sug = sugData(r);
       return '<tr><td style="text-align:left;white-space:nowrap;font-size:12px">' + ddmm(r.data) + '</td>' +
       '<td style="text-align:left;white-space:normal">' + esc(r.descricao || '') +
         notas.map(t => '<div class="caption-label" style="color:var(--info);white-space:normal">nota: ' + esc(t) + '</div>').join('') + '</td>' +
@@ -1517,7 +1564,8 @@ function renderConcbanco() {
       '<td style="text-align:left">' + (r.id_titulo ? '<button class="preset-btn concb-res-excluir" style="margin:2px 4px 2px 0" data-id="' + r.id +
         '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-desc="' + esc(r.descricao || '') + '">excluir</button>' +
         '<button class="preset-btn concb-res-data" style="margin:2px 4px 2px 0" data-id="' + r.id +
-        '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-desc="' + esc(r.descricao || '') + '">trocar data</button>' : '') +
+        '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-sug="' + esc(sug) + '" data-desc="' + esc(r.descricao || '') + '">' +
+        (sug ? 'trocar para ' + ddmmSug(sug) : 'trocar data') + '</button>' : '') +
         (r.chave ? '<button class="preset-btn concb-explica" style="margin:2px 0" data-conta="' + esc(r.conta) + '" data-chave="' + esc(r.chave) +
         '" data-valor="' + n(r.valor) + '" data-desc="' + esc(r.descricao || '') + '">já explicado</button>' : '') + '</td></tr>'; }).join('');
     // Dono, 03/09/2026: o titulo "A conta da diferenca" e a frase de somas
@@ -1577,6 +1625,7 @@ function renderConcbanco() {
        + '" data-fitid="' + String(p.fitid).replace(/"/g, '&quot;')
        + '" data-nome="' + String(p.nome || '').replace(/"/g, '&quot;')
        + '" data-memo="' + String(p.memo || '').replace(/"/g, '&quot;')
+       + '" data-valor="' + Number(p.valor || 0)
        + '" style="margin:2px 4px 2px 0">'
        + 'ensinar</button>'
        // NAO SEI: a alternativa era deixar a linha na fila em silencio. Funciona
