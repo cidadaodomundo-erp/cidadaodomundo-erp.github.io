@@ -1760,12 +1760,15 @@ async function cgFolhaCarregar() {
       consultarTudo('vw_rh_pagamento_mes?select=*&order=competencia.desc,empresa,nome,pessoa_id').catch(() => null),
       consultarTudo('rh_folha_validada?select=*&order=competencia').catch(() => [])]);
     // 05/11/2026 (dono, chat RH): correções para a contabilidade (lista + mensagem pronta) e horas base de cada um
-    const [corr, corrTxt, hbase] = await Promise.all([
+    // 04/12/2026 [dono] ("da pra incluir o PL do AV o PL + 10% do SB da Jane e do Fabio na impressão da Hellen? pode ser a partir dessa
+    // agora de novembro"; livro chat-frente-rh/respostas/pl-socios-na-impressao-da-hellen): plSocios = pró-labore dos sócios, do Saipos
+    const [corr, corrTxt, hbase, plSocios] = await Promise.all([
       consultarTudo('vw_rh_folha_correcao?select=*&order=competencia.desc,empresa_cod,nome,chave').catch(() => null),
       // 05/11/2026 (dono): UMA mensagem só, separada por empresa, curta e dizendo o que fazer
       consultarTudo('vw_rh_folha_correcao_mensagem?select=*&order=competencia.desc').catch(() => null),
-      consultarTudo('vw_rh_folha_horas_base?select=competencia,empresa_cod,matricula,carga,horas_normais,horas_ferias_afastamento,mes_cheio&order=competencia.desc,empresa_cod,matricula').catch(() => null)]);
-    CARGOS.folha = { emp, pes, rub: {}, previa, quadro, pag, valid, corr, corrTxt, hbase };
+      consultarTudo('vw_rh_folha_horas_base?select=competencia,empresa_cod,matricula,carga,horas_normais,horas_ferias_afastamento,mes_cheio&order=competencia.desc,empresa_cod,matricula').catch(() => null),
+      consultarTudo('vw_rh_pl_socios_impressao?select=*&order=competencia.desc,empresa,nome').catch(() => [])]);
+    CARGOS.folha = { emp, pes, rub: {}, previa, quadro, pag, valid, corr, corrTxt, hbase, plSocios };
   } catch (e) { CARGOS.folha = { erro: e.message }; }
   if (CARGOS_F.aba === 'folha') renderModuloCargos();
 }
@@ -3757,6 +3760,15 @@ function cgImprimirFolha(comp) {
   const quando = ff ? 'pagamento ' + cgData(ff.vence_saldo) : mp ? 'paga em ' + cgMesRot(mp) : '';
   const grupos = [...new Set(Q.map((x) => cgEmpresaCurta(x.empresa)))].map((g) => ({ nome: g, linhas: Q.filter((x) => cgEmpresaCurta(x.empresa) === g).map((x) => ({ nome: x.nome, valor: x.valor_a_pagar })) }));
   if (R.length) grupos.push({ nome: 'Sem registro (por fora)', linhas: R.map((x) => ({ nome: x.nome, valor: x.valor_a_pagar })) });
+  // 04/12/2026 [dono]: desde novembro/2026, o grupo "Sócios — pró-labore" (Jane e Fabio): AV = PL; SB = PL + o 10% do garçom (não é 10% do PL)
+  // — valores do Saipos (vw_rh_pl_socios_impressao); os diretores seguem fora das linhas de cada empresa (o filtro /diretor/ acima)
+  if (comp >= '2026-11-01') {
+    const uniDe = (emp) => /S.O BRAZ/i.test(emp) ? 'SÃO BRAZ' : /AHU/i.test(emp) ? 'AHU' : 'AGUA VERDE';
+    const S = (CARGOS.folha.plSocios || []).filter((x) => String(x.competencia).slice(0, 10) === comp && (!F.unidade || uniDe(x.empresa) === F.unidade));
+    if (S.length) grupos.push({ nome: 'Sócios — pró-labore', linhas: S.map((x) => ({ nome: x.nome, valor: x.valor,
+      obs: (uniDe(x.empresa) === 'SÃO BRAZ' ? 'SB' : 'AV') + ' · PL ' + cgN(x.pro_labore).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+        + (cgN(x.dez_por_cento) > 0 ? ' + 10% ' + cgN(x.dez_por_cento).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '') })) });
+  }
   cgImprimirPagamento(`Folha de ${cgMesRot(comp)}${quando ? ' — ' + quando : ''}`, grupos);
 }
 function cgAbaAdt() {
