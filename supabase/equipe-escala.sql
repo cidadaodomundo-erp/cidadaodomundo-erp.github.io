@@ -6,3 +6,6 @@
 -- Tabelas com RLS ligada e sem acesso direto para anon/authenticated.
 -- Desfazer: drop function equipe_escala_pedido_gravar(bigint,text,text,text,text); drop function equipe_escala_ler(date,int);
 --           drop table equipe_escala_pedido; drop table equipe_escala;
+-- 04/12/2026 (Fábio: "tem que ficar igual ao excel"): colunas ordem, tipo (titulo|barra|setor|linha), cor_funcao, cor_nome,
+--   cor_hora, cor_fonte = ordem e cores de cada linha da aba. Recarregado com essas colunas; equipe_escala_ler só lê linhas com ordem
+--   (as 692 linhas da 1ª carga, sem ordem, ficam de fora até serem apagadas). Buraco = "TAXA", sem nome ou nome em vermelho.
