@@ -10,7 +10,7 @@
 <!-- 04/12/2026 (Fábio, projeto Roteirização automática): MAPA DE PEDIDOS SEM TRACKEAT, o "TrackEat da casa".
      Backup para quando o TrackEat cai (03/12 ficou 2-3 h sem leitura). Lê só a função mapa_entrega_ifood_tela
      (ERP, sessão de quem entrou; só quem vê pessoal). O endereço vem do robô mapa-entrega-ifood (ERP, 1 em 1 min),
-     separado do KDS. Nada vem do banco pessoal. Só leitura: sem botão que muda pedido. -->
+     separado do KDS. Nada vem do banco pessoal. Botões Saiu com fulano / Entregue gravam só em mapa_entrega_despacho (ERP), nunca no iFood nem no TrackEat. -->
 <script>
   const NA_CASCA = window.parent !== window;
   if (NA_CASCA) document.documentElement.classList.add('na-casca');
@@ -41,6 +41,9 @@
   .mp-pino.verde{background:var(--mp-verde)} .mp-pino.amarelo{background:var(--mp-amarelo);color:#111}
   .mp-pino.vermelho{background:var(--mp-vermelho)} .mp-pino.azul{background:var(--mp-azul)} .mp-pino.cinza{background:var(--mp-cinza)}
   .mp-loja{font-size:22px}
+  .mp-bts{margin-top:5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .mp-bts .mp-chip{padding:4px 10px;font-size:12px}
+  .mp-moto{width:130px;padding:4px 8px;border-radius:8px;border:1px solid var(--line,#3a3a36);background:transparent;color:inherit;font-size:12px}
   .mp-motos{font-size:12px;line-height:1.5}
   .mp-leg{font-size:12px;opacity:.85}
   .mp-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 8px;vertical-align:-1px}
@@ -80,10 +83,13 @@ function exigirLogin(recado) {
   function chips() {
     document.getElementById('lojas').innerHTML = LOJAS.map((l) => '<button type="button" class="mp-chip' + (l[0] === UNI ? ' on' : '') + '" data-u="' + esc(l[0]) + '">' + esc(l[1]) + '</button>').join(' ');
   }
-  function feito(p) { return p.status === 'CONCLUDED' || p.status === 'CANCELLED'; }
+  /* 04/12/2026: o que a equipe marca aqui (Saiu com fulano / Entregue) vale por cima do iFood, que muitas vezes não fica sabendo que saiu */
+  function efetivo(p) { if (p.status === 'CANCELLED') return 'CANCELLED'; if (p.casa_entregue) return 'CONCLUDED'; if (p.casa_saiu) return 'DISPATCHED'; return p.status; }
+  function feito(p) { const e = efetivo(p); return e === 'CONCLUDED' || e === 'CANCELLED'; }
   function cor(p) {
-    if (p.status === 'CANCELLED' || p.status === 'CONCLUDED') return 'cinza';
-    if (p.status === 'DISPATCHED') return 'azul';
+    const e = efetivo(p);
+    if (e === 'CANCELLED' || e === 'CONCLUDED') return 'cinza';
+    if (e === 'DISPATCHED') return 'azul';
     const f = p.falta_prom;
     if (f == null) return 'cinza';
     return f >= 15 ? 'verde' : f >= 5 ? 'amarelo' : 'vermelho';
@@ -94,10 +100,19 @@ function exigirLogin(recado) {
     return p.falta_prom >= 0 ? 'faltam ' + p.falta_prom + ' min' : '<b style="color:var(--mp-vermelho)">atrasado ' + (-p.falta_prom) + ' min</b>';
   }
   function linha(p) {
-    const st = (ST[p.status] || p.status || '—') + (p.status === 'DISPATCHED' && p.saiu ? ' ' + p.saiu : '') + (p.status === 'CONCLUDED' && p.entregue ? ' ' + p.entregue : '');
+    const e = efetivo(p);
+    let st = (ST[e] || e || '—');
+    if (p.casa_saiu) st += ' com ' + p.casa_motoboy + ' às ' + p.casa_saiu + (p.casa_entregue ? ' · entregue ' + p.casa_entregue : '') + ' (marcado aqui)';
+    else st += (e === 'DISPATCHED' && p.saiu ? ' ' + p.saiu : '') + (e === 'CONCLUDED' && p.entregue ? ' ' + p.entregue : '') + (p.status ? ' (iFood)' : '');
+    let bt = '';
+    if (e !== 'CANCELLED') {
+      if (!p.casa_saiu && e !== 'CONCLUDED') bt = '<input class="mp-moto" list="mpMotos" placeholder="motoboy" aria-label="Motoboy do pedido ' + esc(num(p)) + '"> <button type="button" class="mp-chip" data-acao="saiu">🛵 Saiu</button>';
+      else if (p.casa_saiu && !p.casa_entregue) bt = '<button type="button" class="mp-chip" data-acao="entregue">✅ Entregue</button> <button type="button" class="mp-chip" data-acao="desfazer">Desfazer</button>';
+      else if (p.casa_saiu) bt = '<button type="button" class="mp-chip" data-acao="desfazer">Desfazer</button>';
+    }
     return '<div class="mp-ped ' + cor(p) + '" data-n="' + esc(p.ifood) + '"><b>#' + esc(num(p)) + '</b> · ' + esc(p.cliente || '') + ' · ' + esc(p.bairro || '') +
       '<div class="s">' + esc(p.marca || '') + ' · entrou ' + esc(p.entrou) + ' (' + esc(p.min) + ' min) · prometido ' + esc(p.prometido || '—') + ' · ' + prazo(p) + '</div>' +
-      '<div class="s">' + esc(st) + (p.lat == null ? ' · <b>sem ponto no mapa</b>' : '') + '</div></div>';
+      '<div class="s">' + esc(st) + (p.lat == null ? ' · <b>sem ponto no mapa</b>' : '') + '</div>' + (bt ? '<div class="mp-bts">' + bt + '</div>' : '') + '</div>';
   }
   function iniciarMapa() {
     if (mapa || !window.L) return;
@@ -110,7 +125,7 @@ function exigirLogin(recado) {
     iniciarMapa();
     const ver = document.getElementById('verFeitos').checked;
     const peds = (d.pedidos || []).filter((p) => ver || !feito(p));
-    const grupos = [['Novos', (p) => p.status === 'PLACED'], ['Na cozinha / aceitos', (p) => ['CONFIRMED', 'PREPARATION_STARTED'].includes(p.status)], ['Prontos', (p) => p.status === 'READY_TO_PICKUP'], ['Saíram', (p) => p.status === 'DISPATCHED'], ['Entregues e cancelados', feito]];
+    const grupos = [['Novos', (p) => efetivo(p) === 'PLACED'], ['Na cozinha / aceitos', (p) => ['CONFIRMED', 'PREPARATION_STARTED'].includes(efetivo(p))], ['Prontos', (p) => efetivo(p) === 'READY_TO_PICKUP'], ['Saíram', (p) => efetivo(p) === 'DISPATCHED'], ['Entregues e cancelados', feito]];
     let html = '';
     grupos.forEach((g) => { const ps = peds.filter(g[1]); if (ps.length) html += '<div class="mp-grupo">' + esc(g[0]) + ' (' + ps.length + ')</div>' + ps.map(linha).join(''); });
     if (!peds.length) html = '<div class="mp-estado">Nenhum pedido de entrega própria nas últimas 3 h.</div>';
@@ -118,6 +133,9 @@ function exigirLogin(recado) {
     html += '<div class="mp-grupo">Motoboys vistos nos últimos 15 min (' + motos.length + ')</div><div class="mp-motos">' +
       (motos.length ? motos.map((m) => esc(m.motoboy) + ' · ' + (m.no_patio ? 'no pátio' : (m.dist_m != null ? 'a ' + Math.round(m.dist_m) + ' m da loja' : 'fora')) + ' · visto ' + esc(m.visto)).join('<br>') : 'nenhum') +
       '<br><span class="s">Posição dos motoboys no mapa: ainda não (o ERP só guarda a distância da loja).</span></div>';
+    html += '<datalist id="mpMotos">' + motos.map((m) => '<option value="' + esc(m.motoboy) + '">').join('') + '</datalist>';
+    const foco = document.activeElement && document.activeElement.classList.contains('mp-moto') ? document.activeElement : null;
+    if (foco && foco.value) return;   /* alguém está digitando o motoboy: não redesenha a lista agora */
     document.getElementById('lista').innerHTML = html;
     camada.clearLayers(); pinos = {};
     const pts = [];
@@ -167,7 +185,19 @@ function exigirLogin(recado) {
     UNI = b.getAttribute('data-u'); enquadrou = ''; try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
     chips(); ler();
   });
-  document.getElementById('lista').addEventListener('click', (ev) => {
+  document.getElementById('lista').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-acao]');
+    if (b) {
+      ev.stopPropagation();
+      const card = b.closest('[data-n]'), acao = b.getAttribute('data-acao'), inp = card.querySelector('.mp-moto');
+      const moto = inp ? inp.value.trim() : '';
+      if (acao === 'saiu' && !moto) { inp.focus(); inp.placeholder = 'escreva o motoboy'; return; }
+      b.disabled = true;
+      const r = await trRpc('mapa_entrega_marcar', { p_ifood: card.getAttribute('data-n'), p_unidade: UNI, p_acao: acao, p_motoboy: moto || null });
+      if (!r.ok) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não gravou: ' + (await trErroDe(r)); b.disabled = false; return; }
+      ler(); return;
+    }
+    if (ev.target.closest('input')) return;
     const c = ev.target.closest('[data-n]'); if (!c) return;
     const mk = pinos[c.getAttribute('data-n')]; if (mk && mapa) { mapa.setView(mk.getLatLng(), 16); mk.openPopup(); }
   });
