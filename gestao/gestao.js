@@ -1225,10 +1225,13 @@ function concbSispagHtml(l) {
   const nomes = a => a.map(x => e(x.nome) + ' ' + rsA(x.valor)).join(' · ');
   const abre = (rot, a) => !a.length ? '' : `<details style="margin-top:3px;"><summary style="cursor:pointer;">${rot} · ${rsA(soma(a))}</summary><div style="font-size:12px;color:var(--tx-3);padding:3px 0 0 12px;">${nomes(a)}</div></details>`;
   const lote = it.filter(x => x.situacao === 'NO_LOTE'), pix = it.filter(x => x.situacao === 'PAGO_PIX'), comp = it.filter(x => x.situacao === 'COMPROVANTE');
+  // 04/12 (Organizador 15:41): a diferença explicada por desconto em folha (rh_descontos) vem do banco como item DESCONTO_FOLHA {nome, valor, motivo}; fecha o lote em verde
+  const desc = it.filter(x => x.situacao === 'DESCONTO_FOLHA');
+  const descHtml = desc.map(x => `<div style="margin-top:4px;color:var(--farol-ok);">${rsA(x.valor)} = desconto ${e(x.nome ? 'do ' + String(x.nome).split(' ')[0] : '')}${x.motivo ? ' (' + e(x.motivo) + ')' : ''} ✓</div>`).join('');
   let corpo = '';
   if (sal) {
     corpo = (l.titulo ? `<div style="color:var(--tx-3);">${e(l.titulo)}</div>` : '')
-      + (bate ? '<div style="color:var(--farol-ok);">Bate com a folha ✓</div>'
+      + (bate ? (desc.length ? `<div>Folha: ${rsA(l.valor_previsto)}</div>` + descHtml : '<div style="color:var(--farol-ok);">Bate com a folha ✓</div>')
         : (lote.length ? `<div style="margin-top:3px;">Folha (quem ficou no lote): ${lote.length} ${lote.length === 1 ? 'pessoa' : 'pessoas'} · ${rsA(soma(lote))}</div><div style="font-size:12px;color:var(--tx-3);padding-left:12px;">${nomes(lote)}</div>` : '')
           + abre(pix.length + ' ' + (pix.length === 1 ? 'pago por Pix' : 'pagos por Pix'), pix)
           + `<div style="margin-top:4px;color:var(--tx-2);">Diferença: o banco pagou ${rsA(l.diferenca)} ${Number(l.diferenca) > 0 ? 'a menos' : 'a mais'} que a folha · Com a Hellen (comprovante do lote)</div>`);
