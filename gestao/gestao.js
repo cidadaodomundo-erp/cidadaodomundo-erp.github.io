@@ -1231,7 +1231,7 @@ function concbSispagHtml(l) {
   let corpo = '';
   if (sal) {
     corpo = (l.titulo ? `<div style="color:var(--tx-3);">${e(l.titulo)}</div>` : '')
-      + (bate ? (desc.length ? `<div>Folha: ${rsA(l.valor_previsto)}</div>` + descHtml : '<div style="color:var(--farol-ok);">Bate com a folha ✓</div>')
+      + (bate ? (desc.length ? (lote.length ? `<div style="margin-top:3px;">Folha (quem ficou no lote): ${lote.length} ${lote.length === 1 ? 'pessoa' : 'pessoas'} · ${rsA(soma(lote))}</div>` : '') + descHtml + abre(pix.length + ' ' + (pix.length === 1 ? 'pago por Pix' : 'pagos por Pix'), pix) : '<div style="color:var(--farol-ok);">Bate com a folha ✓</div>')
         : (lote.length ? `<div style="margin-top:3px;">Folha (quem ficou no lote): ${lote.length} ${lote.length === 1 ? 'pessoa' : 'pessoas'} · ${rsA(soma(lote))}</div><div style="font-size:12px;color:var(--tx-3);padding-left:12px;">${nomes(lote)}</div>` : '')
           + abre(pix.length + ' ' + (pix.length === 1 ? 'pago por Pix' : 'pagos por Pix'), pix)
           + `<div style="margin-top:4px;color:var(--tx-2);">Diferença: o banco pagou ${rsA(l.diferenca)} ${Number(l.diferenca) > 0 ? 'a menos' : 'a mais'} que a folha · Com a Hellen (comprovante do lote)</div>`);
