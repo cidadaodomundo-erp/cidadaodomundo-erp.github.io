@@ -1763,6 +1763,8 @@ async function caixaExplicarItem(d, x) {
 // recalcula as mvs da conciliacao. Mesmo desenho do botao da Hellen na conciliacao.
 // 26/11/2026 [conserto] (dono 15:01: "o atualizar este dia é a flechinha lá em cima?"): o botão também mora na conferência do
 // caixa de cada loja e dia, com unidade e dia próprios; a flechinha do topo só recarrega a tela
+const CAIXA_ATU_HORA = {};   // 04/12: loja|dia → hora da última releitura pedida pelo botão da linha "aberto no Saipos"
+function caixaAtualizarAberto(bt, unidade, dia) { return caixaAtualizarDia(bt, unidade, dia); }
 async function caixaAtualizarDia(bt, unidade, dia) {
   const d = unidade && dia ? { unidade, dia } : CAIXA_DRILL_DADOS;
   // 26/11 18:47 (Financeiro: o clique do dono no Ahú 25/11 não gravou pedido): nunca sair calado
@@ -1797,6 +1799,7 @@ async function caixaAtualizarDia(bt, unidade, dia) {
     }
     if (estado === 'OK') {
       avisoAcao('ok', `✓ Dia ${d.dia.split('-').reverse().join('/')} relido do Saipos — às ${avisoHora()}.`);
+      CAIXA_ATU_HORA[d.unidade + '|' + d.dia] = avisoHora();   // 04/12: o botão da linha aberta mostra "✓ atualizado às HH:MM"
       bt.textContent = 'refazendo a conferência...';
       CAIXA_DIAS = null;              // recarrega tudo do banco
       if (unidade) { CAIXA_HELLEN = null; await entrarCaixa(); return; }   // relê também o estado do botão (caixaHellenCarregar)
@@ -2868,7 +2871,9 @@ function caixaQuadroHtml(todos, vis) {
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
   // juntos, só pela data crescente; os ✓ depois
   linhas.sort((a, b) => (a.ord < 2 ? 0 : 1) - (b.ord < 2 ? 0 : 1) || (a.ord < 2 ? a.d.localeCompare(b.d) : b.d.localeCompare(a.d)) || a.u.localeCompare(b.u));
+  // 04/12 (dono: "voltar aquele botão pra atualizar"): só na linha aberta; relê o dia no Saipos (o robô também relê de 10 em 10 min)
   const est = (l) => l.ab.length ? `<b style="color:var(--farol-fora);">✗ aberto no Saipos · falta fechar</b><div style="font-size:11.5px;color:var(--tx-4);">${l.ab.join(' · ')}</div>`
+      + `<button class="preset-btn" style="margin-top:4px;" onclick="event.stopPropagation(); caixaAtualizarAberto(this, '${l.u}', '${l.d}')">${CAIXA_ATU_HORA[l.u + '|' + l.d] ? '✓ atualizado às ' + CAIXA_ATU_HORA[l.u + '|' + l.d] : '↻ Atualizar'}</button>`
     : l.antigo ? '<span style="color:var(--farol-ok);">✓ fechado (fluxo antigo)</span>'
     : l.lote ? '<span style="color:var(--farol-ok);">✓ fechado em lote</span>'
     : l.n ? `<b style="color:var(--farol-perto);">⚠ ${l.n} a decidir</b>${l.semEnv ? '<div style="font-size:11.5px;color:var(--farol-perto);">falta contar o envelope</div>' : ''}`
