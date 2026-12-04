@@ -7555,7 +7555,7 @@ function renderContasPagar() {
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar — o que pagar hoje e nos próximos dias · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpBarra()}
   ${cpCartoes('PAGAR')}
-  ${CP.temMotor ? (FXL ? `<div id="cpHojeWrap">${cpHojeLimpo()}</div>` : `<div id="projCaixaWrap">${blocoCaixaDoDia()}</div>`) : ''}
+  ${CP.temMotor ? (FXL ? `<div id="cpHojeWrap">${cpHojeLimpo()}</div>` : cpFxlFalhou('pagar')) : ''}
   <div class="section-label">Todas as contas a pagar${rgSub(RG_CAIXA)}</div>
   ${cpTabela('PAGAR')}
   ${(() => {
@@ -7731,7 +7731,22 @@ function crPorOrigem(P, porTipo) {
   return { JAN, linhas, entre };
 }
 
-let CR_FXL = null;   // 24/10/2026: a tabela "de onde" do Contas a receber, lida do Fluxo limpo
+let CR_FXL = null;
+// 04/12/2026 (Telas: Conciliação, item 3; Organizador: "número errado na tela é pior que tela lenta"): sem o Fluxo limpo (FXL), Contas a
+// pagar e a receber NUNCA mostram o quadro antigo (outra fonte: vw_fin_saldo_banco_atual / projCalc, que contou o 13º já pago). Mostram
+// "a previsão não carregou — tentar de novo" e tentam uma vez sozinhas depois que a lista desenhou.
+const CP_MOSTRA_QUADRO_VELHO = false;   // o quadro antigo (outra fonte) não aparece mais
+function cpFxlFalhou(qual) {
+  if (!CP.fxlAuto) { CP.fxlAuto = true; setTimeout(() => cpFxlTentarDeNovo(qual, true), 0); }
+  return `<div class="contexto" id="cpFxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ A previsão não carregou${FXL_ERRO ? ` (${trEscH(FXL_ERRO)})` : ''} — os números de hoje não aparecem para não mostrar valor errado. <button class="preset-btn" onclick="cpFxlTentarDeNovo('${qual}')">Tentar de novo</button></div>`;
+}
+async function cpFxlTentarDeNovo(qual, auto) {
+  const a = document.getElementById('cpFxlErro');
+  if (a) a.innerHTML = 'Lendo a previsão de novo…';
+  await fxlCarregar();
+  if (FXL || !auto) { (qual === 'receber' ? renderContasReceber : renderContasPagar)(); return; }
+  if (a) a.innerHTML = `✗ A previsão não carregou (${trEscH(FXL_ERRO || 'sem motivo')}). <button class="preset-btn" onclick="cpFxlTentarDeNovo('${qual}')">Tentar de novo</button>`;
+}   // 24/10/2026: a tabela "de onde" do Contas a receber, lida do Fluxo limpo
 
 function crFxlAbrir(k) { CP.crAberto = CP.crAberto === k ? null : k; renderContasReceber(); }
 
@@ -7813,7 +7828,9 @@ function renderContasReceber() {
         <td style="text-align:left; white-space:normal; color:var(--tx-3); font-size:12px;">cobrança das listas e do bônus</td></tr>` : ''}</tbody></table></div>
     <div id="crFxlDet">${det}</div>
     <div class="caption-label" style="text-align:left;" title="A primeira coluna é o mesmo A receber do Fluxo projetado, hoje até ${ffDdmm(ate7)}.">Em R$ mil · clique num valor para ver o que o compõe.</div>`;
-  } else if (CP.temMotor) {
+  } else if (CP.temMotor && !CP_MOSTRA_QUADRO_VELHO) {
+    topo = cpFxlFalhou('receber');
+  } else if (CP.temMotor) {   // 04/12: desligado — o quadro antigo usa outra fonte (o número podia não bater com o Fluxo)
     const lj = PROJ_RECEB_LOJA ? CP.loja : '';
     const P = projCalc(lj);
     const j7 = projJanela(P, 0, 7);
