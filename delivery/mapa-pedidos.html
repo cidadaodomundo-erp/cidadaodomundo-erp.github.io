@@ -53,7 +53,23 @@
   .mp-rota ol{margin:4px 0 6px 18px;padding:0}
   .mp-rota .s{opacity:.75;font-size:12px}
   .mp-chip.forte{background:#2fbf71;border-color:#2fbf71;color:#111}
-  @media (max-width:760px){.mp{height:auto}.mp-corpo{flex-direction:column-reverse}.mp-lista{width:auto;max-height:none}.mp-mapa{height:60vh;flex:none}}
+  .mp-mapaw{flex:1;position:relative;min-height:300px}
+  .mp-mapaw .mp-mapa{position:absolute;inset:0}
+  .mp-fl{position:absolute;z-index:500;background:rgba(20,20,18,.92);color:#eee;border:1px solid #3a3a36;border-radius:10px;padding:7px 9px;font-size:12px;line-height:1.45;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .mp-mbs{top:8px;right:8px;max-width:250px;max-height:60%;overflow:auto}
+  .mp-mbs b.t{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+  .mp-mb{display:flex;gap:6px;align-items:baseline;white-space:nowrap}
+  .mp-mb i{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+  .mp-legf{left:8px;bottom:22px;max-width:230px}
+  .mp-legf i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+  .mp-placar{display:flex;gap:6px;flex-wrap:wrap}
+  .mp-pl{border:1px solid var(--line,#3a3a36);border-radius:10px;padding:3px 10px;font-size:12px}
+  .mp-pl b{font-size:16px;margin-left:4px}
+  .mp-emerg{border-radius:10px;padding:7px 10px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .mp-emerg.off{background:#2a2a26;border:1px solid #3a3a36}
+  .mp-emerg.on{background:#e5484d;color:#fff}
+  .mp-trava button[data-acao],.mp-trava button[data-rota],.mp-trava button[data-pop],.mp-trava .mp-moto{opacity:.35;pointer-events:none}
+  @media (max-width:760px){.mp{height:auto}.mp-corpo{flex-direction:column-reverse}.mp-lista{width:auto;max-height:none}.mp-mapaw{height:60vh;flex:none}}
 </style>
 </head>
 <body>
@@ -64,11 +80,15 @@
     <label class="mp-estado"><input type="checkbox" id="verFeitos"> mostrar entregues e cancelados</label>
     <button type="button" class="mp-chip" id="btnAtualizar">↻ Atualizar</button>
   </div>
+  <div class="mp-placar" id="placar"></div>
+  <div class="mp-emerg off" id="emerg" style="display:none"></div>
   <div class="mp-estado" id="estado">Carregando…</div>
-  <div class="mp-leg">Prazo até a hora prometida ao cliente:<i style="background:var(--mp-verde)"></i>15 min ou mais<i style="background:var(--mp-amarelo)"></i>5 a 14<i style="background:var(--mp-vermelho)"></i>menos de 5 ou atrasado<i style="background:var(--mp-azul)"></i>saiu</div>
   <div class="mp-corpo">
     <div class="mp-lista" id="lista"></div>
-    <div class="mp-mapa" id="mapa"></div>
+    <div class="mp-mapaw"><div class="mp-mapa" id="mapa"></div>
+      <div class="mp-fl mp-mbs" id="mbs"></div>
+      <div class="mp-fl mp-legf">Prazo até a hora prometida:<br><i style="background:var(--mp-verde)"></i>15 min ou mais<br><i style="background:var(--mp-amarelo)"></i>5 a 14 min<br><i style="background:var(--mp-vermelho)"></i>menos de 5 ou atrasado<br><i style="background:var(--mp-azul)"></i>saiu (marcado aqui)</div>
+    </div>
   </div>
 </div>
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
@@ -151,6 +171,44 @@ function exigirLogin(recado) {
       '<button type="button" class="mp-chip" data-rota="limpar">Limpar</button></div>' +
       '<div class="s">Ordem pelo menor caminho saindo da loja, sem voltar (linha reta, não pelas ruas). O WhatsApp abre com o texto pronto: você escolhe o motoboy e aperta enviar.</div></div>';
   }
+  const pn = (s) => String(s || '').trim().split(/\s+/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function turnoAgora() { return new Date().getHours() < 16 ? 'almoco' : 'jantar'; }
+  function quadroMotos(d) {
+    const tu = turnoAgora(), escl = (d.escala || []).filter((e) => e.turno === tu), pres = d.motoboys || [];
+    const rua = {}; (d.pedidos || []).forEach((p) => { if (p.casa_saiu && !p.casa_entregue && p.status !== 'CANCELLED') { const k = pn(p.casa_motoboy); (rua[k] = rua[k] || { n: 0, desde: p.casa_saiu, nome: p.casa_motoboy }).n++; if (p.casa_saiu < rua[k].desde) rua[k].desde = p.casa_saiu; } });
+    const usados = {};
+    const linhaMb = (nome, hor) => {
+      const k = pn(nome); usados[k] = 1;
+      const pr = pres.find((m) => pn(m.motoboy) === k);
+      let cor = '#8a8a85', st = 'escalado · sem sinal';
+      if (rua[k]) { cor = '#3b82f6'; st = 'na rua · ' + rua[k].n + ' pedido(s) desde ' + rua[k].desde; }
+      else if (pr && (pr.no_patio || pr.na_fila)) { cor = '#2fbf71'; st = (pr.na_fila ? 'na fila' : 'no pátio') + ' · ' + pr.visto; }
+      else if (pr) { cor = '#e0a81c'; st = (pr.dist_m != null ? 'a ' + Math.round(pr.dist_m) + ' m da loja' : 'fora') + ' · ' + pr.visto; }
+      return '<div class="mp-mb"><i style="background:' + cor + '"></i><b>' + esc(nome) + '</b>' + (hor ? ' <span style="opacity:.7">' + esc(hor) + '</span>' : '') + '</div><div style="opacity:.8;margin:0 0 3px 15px">' + esc(st) + '</div>';
+    };
+    let h = '<b class="t">🛵 Motoboys hoje · ' + (tu === 'almoco' ? 'almoço' : 'jantar') + ' (' + escl.length + ')</b>';
+    h += escl.length ? escl.map((e) => linhaMb(e.nome, (e.inicio || '') + (e.fim ? '–' + e.fim : ''))).join('') : '<div style="opacity:.8">sem escala no ERP para este turno</div>';
+    const extras = pres.filter((m) => !usados[pn(m.motoboy)]).map((m) => linhaMb(m.motoboy, 'fora da escala'));
+    Object.keys(rua).filter((k) => !usados[k]).forEach((k) => { extras.push(linhaMb(rua[k].nome, 'fora da escala')); });
+    if (extras.length) h += '<div style="margin-top:4px;opacity:.7">Outros vistos:</div>' + extras.join('');
+    h += '<div style="opacity:.6;margin-top:4px;white-space:normal">Escala: ERP · pátio/fila: GPS dos apps atuais · na rua: botão Saiu</div>';
+    return h;
+  }
+  function placar(d) {
+    const ps = (d.pedidos || []).filter((p) => !feito(p)), c = (f) => ps.filter(f).length;
+    const k = (r, n) => '<span class="mp-pl">' + r + '<b>' + n + '</b></span>';
+    document.getElementById('placar').innerHTML = k('Todos', ps.length) + k('Cozinha', c((p) => ['PLACED', 'CONFIRMED', 'PREPARATION_STARTED'].includes(efetivo(p)))) + k('Prontos', c((p) => efetivo(p) === 'READY_TO_PICKUP')) + k('Na rua', c((p) => efetivo(p) === 'DISPATCHED'));
+  }
+  function painelEmerg(d) {
+    const el = document.getElementById('emerg');
+    document.body.classList.toggle('mp-trava', d.pode_mexer === false);
+    if (d.emergencia == null) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.className = 'mp-emerg ' + (d.emergencia ? 'on' : 'off');
+    const quando = d.emergencia_em ? ' (desde ' + esc(d.emergencia_em) + ')' : '';
+    el.innerHTML = (d.emergencia ? '🚨 MODO EMERGÊNCIA LIGADO: a equipe pode montar rota aqui' + quando : '🔒 Modo emergência desligado: use o TrackEat. Montar rota aqui só se o TrackEat cair' + (d.pode_ligar ? '' : ' — peça ao Fábio')) +
+      (d.pode_ligar ? ' <button type="button" class="mp-chip" id="btnEmerg" style="' + (d.emergencia ? 'background:#fff;color:#111' : '') + '">' + (d.emergencia ? 'Desligar emergência' : 'Ligar emergência') + '</button>' : '');
+  }
   function prazo(p) {
     if (p.falta_prom == null) return '';
     return p.falta_prom >= 0 ? 'faltam ' + p.falta_prom + ' min' : '<b style="color:var(--mp-vermelho)">atrasado ' + (-p.falta_prom) + ' min</b>';
@@ -189,14 +247,13 @@ function exigirLogin(recado) {
     grupos.forEach((g) => { const ps = peds.filter(g[1]); if (ps.length) html += '<div class="mp-grupo">' + esc(g[0]) + ' (' + ps.length + ')</div>' + ps.map(linha).join(''); });
     if (!peds.length) html = '<div class="mp-estado">Nenhum pedido de entrega própria nas últimas 3 h.</div>';
     const motos = d.motoboys || [];
-    html += '<div class="mp-grupo">Motoboys vistos nos últimos 15 min (' + motos.length + ')</div><div class="mp-motos">' +
-      (motos.length ? motos.map((m) => esc(m.motoboy) + ' · ' + (m.no_patio ? 'no pátio' : (m.dist_m != null ? 'a ' + Math.round(m.dist_m) + ' m da loja' : 'fora')) + ' · visto ' + esc(m.visto)).join('<br>') : 'nenhum') +
-      '<br><span class="s">Posição dos motoboys no mapa: ainda não (o ERP só guarda a distância da loja).</span></div>';
-    html += '<datalist id="mpMotos">' + motos.map((m) => '<option value="' + esc(m.motoboy) + '">').join('') + '</datalist>';
+    const nomes = {}; (d.escala || []).forEach((e) => { nomes[e.nome] = 1; }); motos.forEach((m) => { nomes[m.motoboy] = 1; });
+    html += '<datalist id="mpMotos">' + Object.keys(nomes).map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>';
     const foco = document.activeElement && document.activeElement.classList.contains('mp-moto') ? document.activeElement : null;
     if (foco && foco.value) return;
     const motoRota = (document.getElementById('rotaMoto') || {}).value || '';   /* alguém está digitando o motoboy: não redesenha a lista agora */
     document.getElementById('lista').innerHTML = html;
+    document.getElementById('mbs').innerHTML = quadroMotos(d); placar(d); painelEmerg(d);
     const rm = document.getElementById('rotaMoto'); if (rm && motoRota) rm.value = motoRota;
     camada.clearLayers(); pinos = {};
     const pts = [];
@@ -288,6 +345,13 @@ function exigirLogin(recado) {
   });
   document.getElementById('verFeitos').addEventListener('change', (ev) => { try { localStorage.setItem('mapaPedFeitos', ev.target.checked ? '1' : '0'); } catch (e) {} if (window.ULT_D) desenhar(window.ULT_D); });
   document.getElementById('btnAtualizar').addEventListener('click', ler);
+  document.getElementById('emerg').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('#btnEmerg'); if (!b || !window.ULT_D) return;
+    const ligar = !window.ULT_D.emergencia; b.disabled = true;
+    const r = await trRpc('mapa_emergencia_mudar', { p_ligar: ligar });
+    if (!r.ok) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não mudou: ' + (await trErroDe(r)); b.disabled = false; return; }
+    ler();
+  });
   try { registrarUso('mapaped'); } catch (e) {}
   if (NA_CASCA) avisarCasca({ tipo: 'casca-titulo', nome: 'mapaped' });
   carregarRota(); chips(); ler(); agendar();
