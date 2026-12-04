@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Mapa de Pedidos · direto do iFood · Cidadão do Mundo</title>
+<meta name="theme-color" content="#111110">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<!-- 04/12/2026 (Fábio, projeto Roteirização automática): MAPA DE PEDIDOS SEM TRACKEAT, o "TrackEat da casa".
+     Backup para quando o TrackEat cai (03/12 ficou 2-3 h sem leitura). Lê só a função mapa_entrega_ifood_tela
+     (ERP, sessão de quem entrou; só quem vê pessoal). O endereço vem do robô mapa-entrega-ifood (ERP, 1 em 1 min),
+     separado do KDS. Nada vem do banco pessoal. Só leitura: sem botão que muda pedido. -->
+<script>
+  const NA_CASCA = window.parent !== window;
+  if (NA_CASCA) document.documentElement.classList.add('na-casca');
+  function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
+</script>
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261102a">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+  :root{--mp-verde:#2fbf71;--mp-amarelo:#e0a81c;--mp-vermelho:#e5484d;--mp-azul:#3b82f6;--mp-cinza:#8a8a85}
+  body{margin:0}
+  .mp{display:flex;flex-direction:column;height:100vh;box-sizing:border-box;padding:10px 12px;gap:8px}
+  .mp-topo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .mp-topo h1{font-size:18px;margin:0 8px 0 0}
+  .mp-chip{border:1px solid var(--line,#3a3a36);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;font-size:13px}
+  .mp-chip.on{background:#e0a81c;color:#111;border-color:#e0a81c}
+  .mp-estado{font-size:12px;opacity:.8}
+  .mp-estado.mal{color:var(--mp-vermelho);opacity:1;font-weight:700}
+  .mp-corpo{flex:1;display:flex;gap:10px;min-height:0}
+  .mp-lista{width:340px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+  .mp-mapa{flex:1;border-radius:12px;overflow:hidden;min-height:300px}
+  .mp-grupo{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;opacity:.75;margin:6px 0 0}
+  .mp-ped{border:1px solid var(--line,#3a3a36);border-left:5px solid var(--mp-cinza);border-radius:10px;padding:7px 9px;cursor:pointer;font-size:13px;line-height:1.35}
+  .mp-ped b{font-size:14px}
+  .mp-ped .s{opacity:.75;font-size:12px}
+  .mp-ped.verde{border-left-color:var(--mp-verde)} .mp-ped.amarelo{border-left-color:var(--mp-amarelo)}
+  .mp-ped.vermelho{border-left-color:var(--mp-vermelho)} .mp-ped.azul{border-left-color:var(--mp-azul)}
+  .mp-pino{border-radius:999px;color:#fff;font:800 12px/1 Inter,sans-serif;padding:5px 7px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);white-space:nowrap;text-align:center}
+  .mp-pino.verde{background:var(--mp-verde)} .mp-pino.amarelo{background:var(--mp-amarelo);color:#111}
+  .mp-pino.vermelho{background:var(--mp-vermelho)} .mp-pino.azul{background:var(--mp-azul)} .mp-pino.cinza{background:var(--mp-cinza)}
+  .mp-loja{font-size:22px}
+  .mp-motos{font-size:12px;line-height:1.5}
+  .mp-leg{font-size:12px;opacity:.85}
+  .mp-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 8px;vertical-align:-1px}
+  @media (max-width:760px){.mp{height:auto}.mp-corpo{flex-direction:column-reverse}.mp-lista{width:auto;max-height:none}.mp-mapa{height:60vh;flex:none}}
+</style>
+</head>
+<body>
+<div class="mp">
+  <div class="mp-topo">
+    <h1>🗺️ Mapa de Pedidos · direto do iFood</h1>
+    <span id="lojas"></span>
+    <label class="mp-estado"><input type="checkbox" id="verFeitos"> mostrar entregues e cancelados</label>
+    <button type="button" class="mp-chip" id="btnAtualizar">↻ Atualizar</button>
+  </div>
+  <div class="mp-estado" id="estado">Carregando…</div>
+  <div class="mp-leg">Prazo até a hora prometida ao cliente:<i style="background:var(--mp-verde)"></i>15 min ou mais<i style="background:var(--mp-amarelo)"></i>5 a 14<i style="background:var(--mp-vermelho)"></i>menos de 5 ou atrasado<i style="background:var(--mp-azul)"></i>saiu</div>
+  <div class="mp-corpo">
+    <div class="mp-lista" id="lista"></div>
+    <div class="mp-mapa" id="mapa"></div>
+  </div>
+</div>
+<script src="../nucleo/nucleo.js?v=20261122d"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+function exigirLogin(recado) {
+  if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: recado || '' }); return; }
+  location.href = '../sistema.html';
+}
+(function () {
+  const LOJAS = [['AGUA VERDE', 'Água Verde'], ['AHU', 'Ahú'], ['SÃO BRAZ', 'São Braz']];
+  const ST = { PLACED: 'Novo, não aceito', CONFIRMED: 'Aceito · na cozinha', PREPARATION_STARTED: 'Na cozinha', READY_TO_PICKUP: 'Pronto', DISPATCHED: 'Saiu', CONCLUDED: 'Entregue', CANCELLED: 'Cancelado' };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let UNI = 'AGUA VERDE', mapa = null, camada = null, pinos = {}, timer = null, enquadrou = '', emVoo = false;
+  try { const u = localStorage.getItem('mapaPedUni'); if (LOJAS.some((l) => l[0] === u)) UNI = u; } catch (e) {}
+  try { document.getElementById('verFeitos').checked = localStorage.getItem('mapaPedFeitos') === '1'; } catch (e) {}
+
+  function chips() {
+    document.getElementById('lojas').innerHTML = LOJAS.map((l) => '<button type="button" class="mp-chip' + (l[0] === UNI ? ' on' : '') + '" data-u="' + esc(l[0]) + '">' + esc(l[1]) + '</button>').join(' ');
+  }
+  function feito(p) { return p.status === 'CONCLUDED' || p.status === 'CANCELLED'; }
+  function cor(p) {
+    if (p.status === 'CANCELLED' || p.status === 'CONCLUDED') return 'cinza';
+    if (p.status === 'DISPATCHED') return 'azul';
+    const f = p.falta_prom;
+    if (f == null) return 'cinza';
+    return f >= 15 ? 'verde' : f >= 5 ? 'amarelo' : 'vermelho';
+  }
+  function num(p) { const s = String(p.ifood || ''); return s.length > 4 ? s.slice(-4) : s; }
+  function prazo(p) {
+    if (p.falta_prom == null) return '';
+    return p.falta_prom >= 0 ? 'faltam ' + p.falta_prom + ' min' : '<b style="color:var(--mp-vermelho)">atrasado ' + (-p.falta_prom) + ' min</b>';
+  }
+  function linha(p) {
+    const st = (ST[p.status] || p.status || '—') + (p.status === 'DISPATCHED' && p.saiu ? ' ' + p.saiu : '') + (p.status === 'CONCLUDED' && p.entregue ? ' ' + p.entregue : '');
+    return '<div class="mp-ped ' + cor(p) + '" data-n="' + esc(p.ifood) + '"><b>#' + esc(num(p)) + '</b> · ' + esc(p.cliente || '') + ' · ' + esc(p.bairro || '') +
+      '<div class="s">' + esc(p.marca || '') + ' · entrou ' + esc(p.entrou) + ' (' + esc(p.min) + ' min) · prometido ' + esc(p.prometido || '—') + ' · ' + prazo(p) + '</div>' +
+      '<div class="s">' + esc(st) + (p.lat == null ? ' · <b>sem ponto no mapa</b>' : '') + '</div></div>';
+  }
+  function iniciarMapa() {
+    if (mapa || !window.L) return;
+    mapa = L.map('mapa', { zoomSnap: 0.5 });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+    camada = L.layerGroup().addTo(mapa);
+    mapa.setView([-25.43, -49.28], 12);
+  }
+  function desenhar(d) {
+    iniciarMapa();
+    const ver = document.getElementById('verFeitos').checked;
+    const peds = (d.pedidos || []).filter((p) => ver || !feito(p));
+    const grupos = [['Novos', (p) => p.status === 'PLACED'], ['Na cozinha / aceitos', (p) => ['CONFIRMED', 'PREPARATION_STARTED'].includes(p.status)], ['Prontos', (p) => p.status === 'READY_TO_PICKUP'], ['Saíram', (p) => p.status === 'DISPATCHED'], ['Entregues e cancelados', feito]];
+    let html = '';
+    grupos.forEach((g) => { const ps = peds.filter(g[1]); if (ps.length) html += '<div class="mp-grupo">' + esc(g[0]) + ' (' + ps.length + ')</div>' + ps.map(linha).join(''); });
+    if (!peds.length) html = '<div class="mp-estado">Nenhum pedido de entrega própria nas últimas 3 h.</div>';
+    const motos = d.motoboys || [];
+    html += '<div class="mp-grupo">Motoboys vistos nos últimos 15 min (' + motos.length + ')</div><div class="mp-motos">' +
+      (motos.length ? motos.map((m) => esc(m.motoboy) + ' · ' + (m.no_patio ? 'no pátio' : (m.dist_m != null ? 'a ' + Math.round(m.dist_m) + ' m da loja' : 'fora')) + ' · visto ' + esc(m.visto)).join('<br>') : 'nenhum') +
+      '<br><span class="s">Posição dos motoboys no mapa: ainda não (o ERP só guarda a distância da loja).</span></div>';
+    document.getElementById('lista').innerHTML = html;
+    camada.clearLayers(); pinos = {};
+    const pts = [];
+    if (d.loja && d.loja.lat != null) { const lj = [d.loja.lat, d.loja.lng]; pts.push(lj); L.marker(lj, { icon: L.divIcon({ className: '', html: '<div class="mp-loja">🏠</div>', iconSize: [24, 24], iconAnchor: [12, 12] }) }).addTo(camada); }
+    peds.forEach((p) => {
+      if (p.lat == null || p.lng == null) return;
+      const ll = [p.lat, p.lng]; pts.push(ll);
+      const mk = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mp-pino ' + cor(p) + '">' + esc(num(p)) + '</div>', iconSize: [44, 22], iconAnchor: [22, 11] }) })
+        .bindPopup('<b>#' + esc(p.ifood) + '</b> · ' + esc(p.cliente || '') + '<br>' + esc(p.end || '') + '<br>' + esc(p.marca || '') + ' · ' + esc(p.itens) + ' item(ns)<br>Entrou ' + esc(p.entrou) + ' · prometido ' + esc(p.prometido || '—') + '<br>' + prazo(p))
+        .addTo(camada);
+      pinos[p.ifood] = mk;
+    });
+    const chave = UNI + ':' + pts.length;
+    if (pts.length && chave !== enquadrou) { mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); enquadrou = chave; }
+    setTimeout(() => mapa.invalidateSize(), 50);
+  }
+  function selo(d) {
+    const el = document.getElementById('estado');
+    const r = d.robo || {};
+    let txt = 'Fonte: iFood direto (robô do ERP de 1 em 1 min) · tela lida às ' + (d.lido_em || '—') + ' · robô ' + (r.status || 'sem sinal') + ' às ' + (r.em || '—') + (r.texto ? ' (' + r.texto + ')' : '') + ' · atualiza a cada 30 s';
+    let mal = !r.em || r.status === 'falha';
+    if (r.em && d.lido_em) {
+      const a = (s) => { const p = s.split(':').map(Number); return p[0] * 3600 + p[1] * 60 + (p[2] || 0); };
+      let dif = a(d.lido_em) - a(r.em); if (dif < 0) dif += 86400;
+      if (dif > 180) { mal = true; txt = 'ATENÇÃO: o robô do iFood não roda há ' + Math.round(dif / 60) + ' min — pedido novo pode faltar. ' + txt; }
+    }
+    el.textContent = txt; el.className = 'mp-estado' + (mal ? ' mal' : '');
+  }
+  async function ler() {
+    if (emVoo) return; emVoo = true;
+    try {
+      const s = rmbSessao();
+      if (!s || !s.access_token) { exigirLogin('Entre para ver o Mapa de Pedidos.'); return; }
+      const uni = UNI;
+      const r = await trRpc('mapa_entrega_ifood_tela', { p_unidade: uni, p_horas: 3 });
+      if (uni !== UNI) return;
+      if (!r.ok) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = r.status === 403 || r.status === 401 ? 'Sem acesso a esta tela (só donos e quem vê pessoal).' : 'Não consegui ler agora (' + (await trErroDe(r)) + '). Tento de novo em 30 s.'; return; }
+      const d = await r.json(); window.ULT_D = d; desenhar(d); selo(d);
+    } catch (e) {
+      const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não consegui ler agora. Tento de novo em 30 s.';
+    } finally { emVoo = false; }
+  }
+  function agendar() { clearTimeout(timer); if (document.visibilityState === 'visible') timer = setTimeout(async () => { await ler(); agendar(); }, 30000); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { ler(); agendar(); } else clearTimeout(timer); });
+  document.getElementById('lojas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-u]'); if (!b) return;
+    UNI = b.getAttribute('data-u'); enquadrou = ''; try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
+    chips(); ler();
+  });
+  document.getElementById('lista').addEventListener('click', (ev) => {
+    const c = ev.target.closest('[data-n]'); if (!c) return;
+    const mk = pinos[c.getAttribute('data-n')]; if (mk && mapa) { mapa.setView(mk.getLatLng(), 16); mk.openPopup(); }
+  });
+  document.getElementById('verFeitos').addEventListener('change', (ev) => { try { localStorage.setItem('mapaPedFeitos', ev.target.checked ? '1' : '0'); } catch (e) {} if (window.ULT_D) desenhar(window.ULT_D); });
+  document.getElementById('btnAtualizar').addEventListener('click', ler);
+  try { registrarUso('mapaped'); } catch (e) {}
+  if (NA_CASCA) avisarCasca({ tipo: 'casca-titulo', nome: 'mapaped' });
+  chips(); ler(); agendar();
+})();
+</script>
+</body>
+</html>
