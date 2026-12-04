@@ -706,7 +706,7 @@ function caixaFrentesFaixa(unidade, dia) {
     const nome = caixaFrenteNome(unidade, t.caixa), d = D.find(l => String(l.descricao || '').replace(/^.*?-\s*/, '').toLowerCase() === nome.toLowerCase());
     const v = d ? Math.round((cgNum(d.credito) - cgNum(d.debito)) * 100) / 100 : null;
     const sai = t.fechado === false ? `<b style="color:var(--farol-fora);">aberta desde ${hm(t.aberto_em)}</b>` : `<span style="color:var(--farol-ok);">fechada${t.fechado_em ? ' às ' + hm(t.fechado_em) : ''}</span>`;
-    const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia' };   // 02/12 (Financeiro 19:3x): 2 códigos novos   // regra do dono de 11/11
+    const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia', ABERTURA_0_01: 'Abertura de R$ 0,01 do delivery (conta como zero)' };   // 02/12 (Financeiro 19:3x): 2 códigos novos   // regra do dono de 11/11
     const dif = t.fechado === false ? '—' : v == null || Math.abs(v) <= 1.0001 ? 'sem diferença'
       : d && d.tratamento ? `R$ ${fmt(v)} <span style="color:var(--tx-4);">· ${rotT[d.tratamento] || trEscH(d.tratamento)}</span>` : `<b style="color:var(--farol-perto);">R$ ${fmt(v)}</b>`;
     return `<tr><td><b>${trEscH(nome)}</b></td><td>${sai}</td><td>${dif}</td></tr>`;
@@ -3015,7 +3015,7 @@ function caixaDetalhesHtml() {
   const rb = H.robo || [], somaRb = A => 'R$ ' + fmt(A.reduce((a, x) => a + +x.valor, 0));
   const vai = rb.filter(x => x.acao === 'TROCAR'), feito = rb.filter(x => x.acao !== 'TROCAR');
   const SF = H.lojas.flatMap(u => (CAIXA_SOBRAFALTA[u] || []).map(x => ({ ...x, u })));
-  const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia' };   // 02/12 (Financeiro 19:3x): 2 códigos novos
+  const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia', ABERTURA_0_01: 'Abertura de R$ 0,01 do delivery (conta como zero)' };   // 02/12 (Financeiro 19:3x): 2 códigos novos
   return cinza(`aguardando · ${esp.length}`, esp.map(x => `${nomeLoja(x.u)} · ${caixaTarefa(x).txt}`).join('<br>'))
     + cinza(`Trocas de bandeira · ${rb.length}`, rb.length ? `${vai.length ? `Aguardando: ${vai.length} (${somaRb(vai)})` : ''}${vai.length && feito.length ? ' · ' : ''}${feito.length ? `Concluídas: ${feito.length} (${somaRb(feito)})` : ''}` : '')
     + cinza(`Diferenças no Saipos · ${SF.length}`, SF.map(x => `${nomeLoja(x.u)} · ${caixaDdm(x.dia)} · ${trEscH(x.frente || '')} · ${x.valor < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(x.valor))} · ${rotT[x.tratamento] || trEscH(x.tratamento)}`).join('<br>'));
