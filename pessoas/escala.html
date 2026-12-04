@@ -60,11 +60,16 @@
   .eq-nota { font-size:12px; color:var(--tx-3); margin:12px 0 0; line-height:1.5; }
   .eq-vazio { padding:18px; opacity:.75; }
   /* 04/12/2026 noite (Fábio): mesma ordem de cores e mesma posição de cada pessoa da planilha; só o acabamento ficou mais limpo e cabe no celular. */
-  .xl-wrap { overflow-x:auto; padding-bottom:6px; }
-  .xl-sem { display:flex; gap:16px; align-items:flex-start; }
-  .xl-sem .xl-folha { flex:0 0 560px; }
-  .xl-folha { max-width:640px; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.35); border:1px solid #3a3a3a; }
-  .xl-folha.hoje { box-shadow:0 0 0 3px var(--brand), 0 2px 10px rgba(0,0,0,.35); }
+  .xl-folha { margin:0 0 18px; }
+  .xl-cab { display:flex; align-items:baseline; gap:10px; background:#D8D8D8; color:#111; border-radius:10px; padding:8px 14px; font-family:Calibri, Carlito, "Segoe UI", Arial, sans-serif; }
+  .xl-cab b { font-size:20px; letter-spacing:.5px; } .xl-cab span { font-size:13px; font-weight:600; color:#444; }
+  .xl-folha.hoje .xl-cab { box-shadow:inset 0 -3px 0 var(--brand); }
+  .xl-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap:14px; align-items:start; margin-top:12px; }
+  .xl-cols.um { grid-template-columns:1fr; gap:10px; margin-top:10px; }
+  .xl-cols > .xl { border-radius:10px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.35); }
+  .xl-sem { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(520px, 100%), 1fr)); gap:16px; align-items:start; }
+  .xl-sem .xl-folha { margin:0; }
+  .sem-vazio { margin:0 0 10px; }
   .xl { border-collapse:collapse; font-family:Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size:14px; color:#111; background:#fff; table-layout:fixed; width:100%; font-variant-numeric:tabular-nums; }
   .xl col.cf { width:24%; } .xl col.cn { width:22%; } .xl col.ch { width:10.8%; }
   .xl td { border:1px solid #b9b9b9; padding:4px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; height:26px; }
@@ -88,8 +93,8 @@
   .xl-folha.txf tr.txr { display:none; }
   .tx-btn { float:right; font:inherit; font-size:12px; font-weight:700; letter-spacing:0; padding:3px 10px; border-radius:6px; border:1px solid #000; background:#fff; color:#000; cursor:pointer; }
   .xl td.vazio { text-align:center; color:#555; font-style:italic; }
-  .xl-leg2 { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:0 0 12px; max-width:640px; font-size:12.5px; }
-  .xl-leg2 .tt { width:100%; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--tx-3); }
+  .xl-leg2 { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; border-top:1px solid var(--line); padding:10px 2px 0; margin:4px 0 0; font-size:12.5px; color:var(--tx-2, inherit); }
+  .xl-leg2 .tt { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--tx-3); }
   .xl-leg2 .lg { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
   .xl-leg2 i { width:16px; height:12px; border-radius:3px; border:1px solid #888; display:inline-block; }
   .xl-sem + .xl-leg2, .xl-wrap .xl-leg2 { max-width:none; }
@@ -201,33 +206,53 @@ function cltPrimeiro(linhas) {
   linhas.forEach((x) => { if (x.tipo === 'titulo' || x.tipo === 'barra' || x.tipo === 'setor') { solta(); out.push(x); } else grupo.push(x); });
   solta(); return out;
 }
-function folha(dia, linhas) {
-  if (!linhas.length) return '<div class="xl-folha"><div class="eq-vazio">A planilha não tem escala para ' + esc(br(dia)) + '.</div></div>';
-  let h = '<div class="xl-folha' + (dia === HOJE ? ' hoje' : '') + (TX_FECHADO ? ' txf' : '') + '"><table class="xl"><colgroup><col class="cf"><col class="cn"><col class="ch"><col class="ch"><col class="ch"><col class="ch"><col class="ch"></colgroup><tbody>';
+const COLS = '<colgroup><col class="cf"><col class="cn"><col class="ch"><col class="ch"><col class="ch"><col class="ch"><col class="ch"></colgroup>';
+// 04/12/2026 noite (Fábio: "tem que começar com a escala no início, sem rolar para o lado"): cada faixa da planilha (DIA, NOITE) vira
+// uma coluna; no computador DIA e NOITE ficam lado a lado, no celular uma embaixo da outra. Cores, ordem e CLT-antes-das-taxas não mudam.
+function folha(dia, linhas, umaColuna) {
+  if (!linhas.length) return '';
+  const tit = linhas.find((x) => x.tipo === 'titulo');
+  const turnos = []; let t = null;
   cltPrimeiro(linhas).forEach((x) => {
-    if (x.tipo === 'titulo') { h += '<tr class="tit"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + ' <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></td></tr>'; h += blocoTaxas(linhas); }
-    else if (x.tipo === 'barra') h += '<tr class="barra"><td colspan="7"' + bg(x.cf) + '>' + esc(x.funcao) + '</td></tr>';
-    else if (x.tipo === 'setor') h += '<tr class="set">' + [x.funcao, 'Funcionário', 'Início'].map((t) => '<td' + bg(x.cf) + '>' + esc(t) + '</td>').join('') +
+    if (x.tipo === 'titulo') return;
+    if (x.tipo === 'barra' || !t) {
+      const nome = x.tipo === 'barra' ? (x.funcao || '') : (x.turno || '');
+      t = turnos.find((o) => o.nome.toUpperCase() === nome.toUpperCase());
+      if (!t) { t = { nome, cor: x.tipo === 'barra' ? x.cf : null, html: '' }; turnos.push(t); }
+      if (x.tipo === 'barra') return;
+    }
+    if (x.tipo === 'setor') t.html += '<tr class="set">' + [x.funcao, 'Funcionário', 'Início'].map((s) => '<td' + bg(x.cf) + '>' + esc(s) + '</td>').join('') +
       '<td colspan="2"' + bg(x.cf) + '>Intervalo</td><td' + bg(x.cf) + '>Fim</td><td' + bg(x.cf) + '>Carga</td></tr>';
-    else h += linhaPessoa(x);
+    else t.html += linhaPessoa(x);
   });
-  return h + '</tbody></table></div>';
+  let h = '<section class="xl-folha' + (dia === HOJE ? ' hoje' : '') + (TX_FECHADO ? ' txf' : '') + '">' +
+    '<header class="xl-cab"' + bg(tit && tit.cf) + '><b>' + esc(tit ? tit.funcao : DOW[dow(dia)].toUpperCase()) + '</b> <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></header>' +
+    '<div class="xl-cols' + (umaColuna ? ' um' : '') + '">' +
+    '<table class="xl xl-tx">' + COLS + '<tbody>' + blocoTaxas(linhas) + '</tbody></table>';
+  turnos.forEach((o) => { h += '<table class="xl">' + COLS + '<tbody><tr class="barra"><td colspan="7"' + bg(o.cor) + '>' + (/noite/i.test(o.nome) ? '🌙 ' : '☀️ ') + esc(o.nome) + '</td></tr>' + o.html + '</tbody></table>'; });
+  return h + '</div></section>';
 }
 
-function vistaDia() { return legenda() + '<div class="xl-wrap">' + folha(DIA, D.linhas.filter((x) => x.dia === DIA)) + '</div>'; }
+function vistaDia() {
+  const f = folha(DIA, D.linhas.filter((x) => x.dia === DIA));
+  return (f || '<div class="eq-vazio">A planilha não tem escala para ' + esc(DOW[dow(DIA)]) + ', ' + esc(br(DIA)) + '.</div>') + legenda();
+}
 
 function legenda() {
-  const c = (cor, txt, t) => '<span class="lg"><i style="background:' + cor + '"></i>' + (t ? '<b>' + t + '</b> ' : '') + txt + '</span>';
-  return '<div class="xl-leg2"><b class="tt">O que é cada cor</b>' +
-    c('#FFFF00', 'linha amarela = taxa / freela') + c('#00B050', 'nome verde = taxa confirmada') + c('#FF0000', 'nome vermelho ou vazio = vaga em aberto') +
-    c('#FFFFFF', 'branco = CLT (funcionário fixo)') + c('#00B050', 'faixa verde = escritório e produção') + c('#BF9000', 'faixa dourada = setores do dia') +
-    c('#0070C0', 'faixa azul = setores da noite') + c('#D8D8D8', 'cinza = dia da semana e turno') + '</div>';
+  const c = (cor, txt) => '<span class="lg"><i style="background:' + cor + '"></i>' + txt + '</span>';
+  return '<div class="xl-leg2"><b class="tt">Cores</b>' +
+    c('#FFFF00', 'taxa / freela') + c('#00B050', 'nome verde: confirmado') + c('#FF0000', 'nome vermelho ou vazio: vaga em aberto') +
+    c('#FFFFFF', 'branco: CLT') + c('#00B050', 'faixa verde: escritório e produção') + c('#BF9000', 'faixa dourada: setores do dia') +
+    c('#0070C0', 'faixa azul: setores da noite') + '</div>';
 }
 
 function vistaSem() {
-  let h = '<div class="xl-wrap xl-sem">';
-  for (let i = 0; i < 7; i++) { const d = somaDia(D.ini, i); h += folha(d, D.linhas.filter((x) => x.dia === d)); }
-  return legenda() + h + '</div>' + '<p class="eq-nota">Arraste para o lado para ver os outros dias.</p>';
+  const vazios = []; let h = '<div class="xl-sem">';
+  for (let i = 0; i < 7; i++) {
+    const d = somaDia(D.ini, i), f = folha(d, D.linhas.filter((x) => x.dia === d), true);
+    if (f) h += f; else vazios.push(DOW[dow(d)].slice(0, 3).toLowerCase() + ' ' + br(d));
+  }
+  return (vazios.length ? '<p class="eq-nota sem-vazio">Sem escala na planilha: ' + esc(vazios.join(', ')) + '.</p>' : '') + h + '</div>' + legenda();
 }
 
 function vistaBur() {
