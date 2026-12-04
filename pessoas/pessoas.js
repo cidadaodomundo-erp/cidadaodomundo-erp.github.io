@@ -3994,7 +3994,7 @@ const cgSaiposAchar = (s) => [s.conta, cgData(s.vencimento), String(s.descricao 
 function cgSaiposFiltrar(k) { CARGOS_F.saiposFiltro = CARGOS_F.saiposFiltro === k ? 'todas' : k; renderModuloCargos(); }
 function cgAbaSaipos() {
   const F = CARGOS_F;
-  if (CARGOS.saipos === null) return '<div class="contexto">✗ Não consegui ler os acertos no Saipos agora (a consulta passou de 20 segundos). O resto da folha está certo; clique em Atualizar daqui a pouco.</div>';
+  if (CARGOS.saipos === null) return '<div class="contexto">✗ Não consegui ler os acertos no Saipos agora (o banco demorou ou deu erro). O resto da folha abriu normal; recarregue a página (F5) daqui a pouco.</div>';
   const todas = (CARGOS.saipos || []).filter(s => !F.unidade || s.unidade_pagadora === F.unidade);
   const nCerto = todas.filter(s => s.acao === 'JA_CERTO').length;
   const linhas = todas.filter(s => s.acao !== 'JA_CERTO');   // "já certo" não pede nada: só a contagem embaixo
