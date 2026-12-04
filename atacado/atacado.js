@@ -825,7 +825,7 @@ function pgCartao(p) {
   return `<div class="card" style="margin:0 0 12px;padding:12px;">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;">
       <b>nº ${p.numero} · ${trEscH(p.cliente || 'cliente não informado')}</b>
-      <span class="contexto">${p.total_cliente > 0 ? orcR(p.total_cliente) + ' · ' : ''}${p.validado_em ? 'Fabio validou ✓' : 'Fabio ainda não validou'}${p.recebido_no_banco ? ' · recebido no banco ✓' : ''}</span>
+      <span class="contexto">${p.total_cliente > 0 ? orcR(p.total_cliente) + ' · ' : ''}${p.validado_em ? `validado por ${trEscH(pgQuem(p.validado_por))} ${pgHora(p.validado_em)} ✓` : 'Fabio ainda não validou'}${p.recebido_no_banco ? ' · recebido no banco ✓' : ''}</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:8px;">
       <div style="white-space:pre-wrap;background:var(--bg-2, rgba(127,127,127,.08));border-radius:8px;padding:8px;font-size:13px;">${trEscH(p.mensagem || '')}<div class="contexto" style="margin-top:4px;">${trEscH(p.mensagem_de || '')} ${pgHora(p.mensagem_em)}</div></div>
