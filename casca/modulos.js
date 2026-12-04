@@ -69,7 +69,7 @@ window.CASCA_MODULOS = [
     lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },
   { id: 'listas', nome: 'Listas', icone: '🧺', lancar: ['listas'], acompanhar: ['listasfin'] },
   { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard', 'rateio', 'saiposcod'] },
-  { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'lojaempresas'], acompanhar: [] },
+  { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'pedidosgrupo', 'lojaempresas'], acompanhar: [] },
   { id: 'pessoas', nome: 'Pessoas', icone: '👥',
     lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro', 'pacertos'], acompanhar: ['pcartao', 'pao', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
   // 22/11/2026 (Fábio): saiu o cartão 'Portal da operação' que abria o portal antigo. Nenhum atalho para o portal antigo.
