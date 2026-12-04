@@ -2641,7 +2641,9 @@ function caixaHellenItens() {
       id_sale: x.id_sale, seq: x.seq, tipo: x.tipo, canal_ok: x.canal_ok }));
     // cofre: contado diferente do Saipos, e hoje sem contagem
     const cof = (COFRE_DIA || []).filter(r => r.unidade === u && r.dia >= corte);
-    cof.filter(r => r.contagem_cobre_cofre === true && r.diferenca != null && Math.abs(+r.diferenca) >= 0.01).forEach(r => add({ u, dia: r.dia, ordem: 3, valor: +r.diferenca,
+    // 04/12/2026 [dono] ("as sobras de caixa em dinheiro devem ir pra receita e não entram em pendencias"; livro
+    // caixa-sobra-dinheiro-vira-receita-sem-pendencia; caso c121): só a falta vira item; a sobra é receita sozinha
+    cof.filter(r => r.contagem_cobre_cofre === true && r.diferenca != null && +r.diferenca <= -0.01).forEach(r => add({ u, dia: r.dia, ordem: 3, valor: +r.diferenca,
       // 17/11/2026 (Ajuda #64; livro caixa-sobra-receita-falta-quebra): sobra vira receita e falta é quebra — nenhuma das duas trava o dia
       oque: +r.diferenca > 0 ? `Sobrou R$ ${fmt(+r.diferenca)} na gaveta e no cofre · Sobra de caixa (vira receita).` : `Faltou R$ ${fmt(-r.diferenca)} na gaveta e no cofre · Dono ou responsável financeira: decidir a quebra de caixa.`, acao: 'cofre', botao: 'ver o cofre', bloco: 'cofre', venda: `contado ${+r.diferenca < 0 ? 'abaixo' : 'acima'} do Saipos`, forma: 'Dinheiro' }));
     const ult = cof[cof.length - 1];
@@ -2657,7 +2659,8 @@ function caixaHellenItens() {
       if (Math.abs(v) <= 1.0001) return;
       // 11/11/2026 (dono 19:29: "sobra considera receita / falta considera quebra de caixa"): o banco já classifica
       // (tratamento RECEITA | QUEBRA_SALAO | QUEBRA_DELIVERY); não vira tarefa nem trava o dia — só informação no cartão
-      if (l.tratamento) { (CAIXA_SOBRAFALTA[u] = CAIXA_SOBRAFALTA[u] || []).push({ dia: l.data, valor: v, frente: l.frente || nome, tratamento: l.tratamento }); return; }
+      // 04/12/2026 [dono] (livro caixa-sobra-dinheiro-vira-receita-sem-pendencia, c121): sobra em dinheiro é receita, nunca item da Hellen
+      if (l.tratamento || v > 0) { (CAIXA_SOBRAFALTA[u] = CAIXA_SOBRAFALTA[u] || []).push({ dia: l.data, valor: v, frente: l.frente || nome, tratamento: l.tratamento || 'RECEITA' }); return; }
       const chave = 'difsai:' + l.id;
       if (valDS[l.data + '|' + chave]) return;
       // 26/11: a frente do Saipos diz o caixa (Salão/Balcão = SALÃO; Delivery/Atendimento = DELIVERY); outra frente fica nos dois filtros
@@ -2992,7 +2995,7 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
       return `<div>${rot}${R(tot)} contado · <span style="color:var(--tx-4);">Ajuste automático no Saipos. Depois do ajuste: ${Math.abs(prev) < 0.005 ? 'Bateu' : (prev > 0 ? 'Sobra de ' : 'Falta de ') + R(prev)}. Detalhe: ${mv}.</span></div>`;
     }
     const res = df == null ? '<span style="color:var(--tx-4);">Aguardando o Saipos</span>' : Math.abs(Number(df)) < 0.005 ? '<span style="color:var(--farol-ok);">Bateu</span>'
-      : fechado || !abertoDin(x.caixa) ? `<span style="color:var(--tx-3);">${R(df)} de diferença · ${Math.abs(Number(df)) <= 1.0001 ? (Number(df) > 0 ? 'Sobra de caixa (vira receita)' : 'Diferença coberta pela empresa (até R$ 1)') : caixaDinDestino(x, u, d)}</span>`
+      : fechado || !abertoDin(x.caixa) || Number(df) > 0 ? `<span style="color:var(--tx-3);">${R(df)} de diferença · ${Math.abs(Number(df)) <= 1.0001 ? (Number(df) > 0 ? 'Sobra de caixa (vira receita)' : 'Diferença coberta pela empresa (até R$ 1)') : caixaDinDestino(x, u, d)}</span>`
       : `<span style="color:${Number(df) < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${Number(df) < 0 ? 'Faltou' : 'Sobrou'} ${R(df)} · A decidir</span>`;
     return `<div>${rot}${R(tot)} contado · ${res}</div>`;
   }).join('');
