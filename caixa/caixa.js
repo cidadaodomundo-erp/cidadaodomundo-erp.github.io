@@ -707,7 +707,7 @@ function caixaFrentesFaixa(unidade, dia) {
     const nome = caixaFrenteNome(unidade, t.caixa), d = D.find(l => String(l.descricao || '').replace(/^.*?-\s*/, '').toLowerCase() === nome.toLowerCase());
     const v = d ? Math.round((cgNum(d.credito) - cgNum(d.debito)) * 100) / 100 : null;
     const sai = t.fechado === false ? `<b style="color:var(--farol-fora);">aberta desde ${hm(t.aberto_em)}</b>` : `<span style="color:var(--farol-ok);">fechada${t.fechado_em ? ' às ' + hm(t.fechado_em) : ''}</span>`;
-    const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia', ABERTURA_0_01: 'Abertura de R$ 0,01 do delivery (conta como zero)' };   // 02/12 (Financeiro 19:3x): 2 códigos novos   // regra do dono de 11/11
+    const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia', COFRE: 'Foi para o cofre da loja', ABERTURA_0_01: 'Abertura de R$ 0,01 do delivery (conta como zero)' };   // 02/12 (Financeiro 19:3x): 2 códigos novos   // regra do dono de 11/11
     const dif = t.fechado === false ? '—' : v == null || Math.abs(v) <= 1.0001 ? 'sem diferença'
       : d && d.tratamento ? `R$ ${fmt(v)} <span style="color:var(--tx-4);">· ${rotT[d.tratamento] || trEscH(d.tratamento)}</span>` : `<b style="color:var(--farol-perto);">R$ ${fmt(v)}</b>`;
     return `<tr><td><b>${trEscH(nome)}</b></td><td>${sai}</td><td>${dif}</td></tr>`;
@@ -1938,7 +1938,9 @@ async function entrarCaixa() {
     if (!CAIXA_OUVE_LOJA) { CAIXA_OUVE_LOJA = true; aoMudarLoja(() => { if (CAIXA_DIAS) renderModuloCaixa(); }); }
   }
   await cofreCarregar();   // 22/10/2026: o cofre de cada loja, no topo
-  try { const [rp, ru] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade')]); const pp = rp.ok ? await rp.json() : null, uu = ru.ok ? await ru.json() : null; CAIXA_SO_SALAO = pp === 'FILIAL' && uu === 'SÃO BRAZ'; } catch (e) { CAIXA_SO_SALAO = false; }   // 05/12 [dono]
+  // 04/12/2026 [dono] ("depois desse caso do 126,00... acho melhor que o Diego tenha acesso a contagem do delivery também"; livro
+  // caixa-sb-diego-ve-o-delivery, SUPERA a parte "só o Salão" de caixa-sb-abertura-100-contagem-com-abertura; caso c124): ninguém fica só no Salão
+  CAIXA_SO_SALAO = false;
   caixaLeituraCarregar();   // checklist v2 ponto 4 (04/12): a hora da última leitura do robô, no topo
   const listaHellen = CAIXA_HELLEN === null;
   if (CAIXA_DIAS === null) {
@@ -2665,6 +2667,8 @@ function caixaHellenItens() {
       if (valDS[l.data + '|' + chave]) return;
       // 26/11: a frente do Saipos diz o caixa (Salão/Balcão = SALÃO; Delivery/Atendimento = DELIVERY); outra frente fica nos dois filtros
       const cxF = l.caixa || (/SAL|BALC/i.test(nome) ? 'SALÃO' : /DELIV|ATEND/i.test(nome) ? 'DELIVERY' : null);
+      // 04/12/2026 [dono] (livro caixa-dinheiro-delivery-vai-para-o-cofre, c122): falta do delivery fechado com zero = o dinheiro foi para o cofre da loja
+      if (cxF === 'DELIVERY' && v < 0 && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === l.data && x.caixa === 'DELIVERY' && x.destino === 'foi para o cofre')) { (CAIXA_SOBRAFALTA[u] = CAIXA_SOBRAFALTA[u] || []).push({ dia: l.data, valor: v, frente: l.frente || nome, tratamento: 'COFRE' }); return; }
       // 26/11/2026 [dono] ("todos os lançamentos devem trazer os detalhes do fechamento"): lançamento, hora do fechamento e operador
       // 26/11 14:57 (dono: "o numero do lançamento do Saipos não nos ajuda"): só caixa e hora do fechamento; id_titulo e operador ficam fora
       const detF = [cxF ? 'caixa ' + (cxF === 'SALÃO' ? 'Salão' : 'Delivery') : '', l.hora_fechamento ? 'fechado ' + l.hora_fechamento : ''].filter(Boolean).join(' · ');
@@ -3038,7 +3042,7 @@ function caixaDetalhesHtml() {
   const rb = H.robo || [], somaRb = A => 'R$ ' + fmt(A.reduce((a, x) => a + +x.valor, 0));
   const vai = rb.filter(x => x.acao === 'TROCAR'), feito = rb.filter(x => x.acao !== 'TROCAR');
   const SF = H.lojas.flatMap(u => (CAIXA_SOBRAFALTA[u] || []).map(x => ({ ...x, u })));
-  const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia', ABERTURA_0_01: 'Abertura de R$ 0,01 do delivery (conta como zero)' };   // 02/12 (Financeiro 19:3x): 2 códigos novos
+  const rotT = { RECEITA: 'Sobra de caixa (vira receita)', QUEBRA_SALAO: 'Quebra de caixa (empresa) · Salão', QUEBRA_DELIVERY: 'Quebra de caixa (empresa) · Delivery', CONTAGEM_BATEU: 'Contagem bateu · Ajuste automático no Saipos', NA_CONTAGEM: 'Já na contagem do dia', COFRE: 'Foi para o cofre da loja', ABERTURA_0_01: 'Abertura de R$ 0,01 do delivery (conta como zero)' };   // 02/12 (Financeiro 19:3x): 2 códigos novos
   return cinza(`aguardando · ${esp.length}`, esp.map(x => `${nomeLoja(x.u)} · ${caixaTarefa(x).txt}`).join('<br>'))
     + cinza(`Trocas de bandeira · ${rb.length}`, rb.length ? `${vai.length ? `Aguardando: ${vai.length} (${somaRb(vai)})` : ''}${vai.length && feito.length ? ' · ' : ''}${feito.length ? `Concluídas: ${feito.length} (${somaRb(feito)})` : ''}` : '')
     + cinza(`Diferenças no Saipos · ${SF.length}`, SF.map(x => `${nomeLoja(x.u)} · ${caixaDdm(x.dia)} · ${trEscH(x.frente || '')} · ${x.valor < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(x.valor))} · ${rotT[x.tratamento] || trEscH(x.tratamento)}`).join('<br>'));
@@ -3198,7 +3202,7 @@ function caixaFrenteSel(cx) { CAIXA_VER_CX = cx; renderModuloCaixa(); }
 function caixaFrenteHtml() {
   const lj = typeof caixaHellenLojas === 'function' ? caixaHellenLojas() : [];
   if (lj.length && lj.every(u => CAIXA_SO_DELIVERY.has(u))) { CAIXA_VER_CX = ''; return ''; }
-  if (CAIXA_SO_SALAO) { CAIXA_VER_CX = ''; return ''; }   // login do SB: só o Salão (05/12)
+  if (CAIXA_SO_SALAO) { CAIXA_VER_CX = ''; return ''; }   // desligado em 04/12 (c124): o Diego vê o Delivery do SB
   const b = (v, t) => `<button class="preset-btn${CAIXA_VER_CX === v ? ' active' : ''}" onclick="caixaFrenteSel('${v}')">${t}</button>`;
   return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;"><span style="font-size:12.5px;color:var(--tx-3);">Ver:</span>${b('', 'Todos')}${b('SALÃO', 'Salão')}${b('DELIVERY', 'Delivery')}</div>`;
 }
