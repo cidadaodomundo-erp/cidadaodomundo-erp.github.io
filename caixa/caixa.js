@@ -1938,6 +1938,7 @@ async function entrarCaixa() {
     if (!CAIXA_OUVE_LOJA) { CAIXA_OUVE_LOJA = true; aoMudarLoja(() => { if (CAIXA_DIAS) renderModuloCaixa(); }); }
   }
   await cofreCarregar();   // 22/10/2026: o cofre de cada loja, no topo
+  try { const [rp, ru] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade')]); const pp = rp.ok ? await rp.json() : null, uu = ru.ok ? await ru.json() : null; CAIXA_SO_SALAO = pp === 'FILIAL' && uu === 'SÃO BRAZ'; } catch (e) { CAIXA_SO_SALAO = false; }   // 05/12 [dono]
   caixaLeituraCarregar();   // checklist v2 ponto 4 (04/12): a hora da última leitura do robô, no topo
   const listaHellen = CAIXA_HELLEN === null;
   if (CAIXA_DIAS === null) {
@@ -3184,12 +3185,17 @@ const CAIXA_SO_DELIVERY = new Set(['AHU']);
 // "Todos · Salão · Delivery" filtra a tela inteira (cartões, descontos, Para a Hellen, Últimos 7 dias, Bateu/Pendentes). A contagem
 // do cofre é da loja inteira e não se filtra. Item sem frente conhecida aparece nos dois (nunca some por falta de dado).
 let CAIXA_VER_CX = '';
-const caixaNaFrente = cx => !CAIXA_VER_CX || !cx || cx === CAIXA_VER_CX;
+// 05/12/2026 [dono] (04/12 16:49: "pra ele não precisa aparecer o caixa do delivery, esse é fechado aqui pelos atendentes do AV, a central
+// do delivery é aqui"): login de filial do São Braz (Diego) vê só o Salão; o Delivery do SB fica com a AV e a Hellen (caso c118)
+const CAIXA_SB_ABRE_100 = '2026-12-05';
+let CAIXA_SO_SALAO = false;
+const caixaNaFrente = cx => (!CAIXA_SO_SALAO || cx !== 'DELIVERY') && (!CAIXA_VER_CX || !cx || cx === CAIXA_VER_CX);
 const caixaFrenteDoCanal = c => !c ? '' : /SAL|BALC|MESA/i.test(String(c)) ? 'SALÃO' : 'DELIVERY';
 function caixaFrenteSel(cx) { CAIXA_VER_CX = cx; renderModuloCaixa(); }
 function caixaFrenteHtml() {
   const lj = typeof caixaHellenLojas === 'function' ? caixaHellenLojas() : [];
   if (lj.length && lj.every(u => CAIXA_SO_DELIVERY.has(u))) { CAIXA_VER_CX = ''; return ''; }
+  if (CAIXA_SO_SALAO) { CAIXA_VER_CX = ''; return ''; }   // login do SB: só o Salão (05/12)
   const b = (v, t) => `<button class="preset-btn${CAIXA_VER_CX === v ? ' active' : ''}" onclick="caixaFrenteSel('${v}')">${t}</button>`;
   return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;"><span style="font-size:12.5px;color:var(--tx-3);">Ver:</span>${b('', 'Todos')}${b('SALÃO', 'Salão')}${b('DELIVERY', 'Delivery')}</div>`;
 }
@@ -3732,6 +3738,17 @@ function caixaConfHtml(u, dia) {
       + ln(`Esperado no Saipos · Dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''}`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : ag)
       + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
       + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">As retiradas superam o dinheiro do dia. Confira se há retirada repetida ou em outro dia.</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : envPend ? `<b style="color:var(--tx-3);">${trEscH(cd.destino)}</b><div style="font-size:12px;color:var(--tx-4);">R$ ${fmt(Math.abs(df))} saíram para a Água Verde; quando ela marcar "Chegou", esta linha fecha sozinha</div>` : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">${trEscH(cd.destino)}</div>` : df < 0 && !num(cd.retiradas) ? '<div style="font-size:12px;color:var(--farol-perto);">Confira se houve pagamento em dinheiro.</div>' : ''}`)
+      + '</div>';
+    // 05/12/2026 [dono] (04/12 16:49: "a partir de amanhã o Diego vai sempre abrir o caixa com 100, e vai informar na contagem o valor total
+    // (incluindo o 100 da abertura)"; livro caixa-sb-abertura-100-contagem-com-abertura): SB Salão — contado = total com os R$ 100;
+    // esperado = abertura + dinheiro do dia − retiradas (vw_caixa_contagem_dia); abertura ≠ R$ 100 = aviso (caso c118)
+    if (u === 'SÃO BRAZ' && cx === 'SALÃO' && dia >= CAIXA_SB_ABRE_100) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
+      + ln('Dinheiro contado (com os R$ 100 da abertura)', envCampo, envExt) + envAvTx
+      + ln('Troco de abertura do Salão', abre == null ? `<span style="color:var(--tx-4);">Aguardando o Saipos · Salão, ${caixaHoraLeitura(u, cx, dia)}</span>`
+          : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${R(abre)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${R(abre)} ✓</span>`)
+      + ln(`Esperado no Saipos (abertura ${abre != null ? R(abre) : '…'} + dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : (abre == null ? ag : tr))
+      + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
+      + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">As retiradas superam o dinheiro do dia. Confira se há retirada repetida ou em outro dia.</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : envPend ? `<b style="color:var(--tx-3);">${trEscH(cd.destino)}</b>` : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">${trEscH(cd.destino)}</div>` : ''}`)
       + '</div>';
     return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Envelope contado', envCampo, envExt) + envAvTx
