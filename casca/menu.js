@@ -3,16 +3,19 @@
 // Conferir: python script/gerar_menu_casca.py (diz se alguma tela do menu ficou sem página).
 // Tirar, renomear ou mover tela do menu é item a item, com o sim do dono (13/09/2026).
 // Tela incorporada explicitamente pelo Fabio: marcar o item com "origem": "fabio" (nunca inferir autor automaticamente).
+// QUARENTENA (sáb 05/12/2026, dono 03:31: "as telas de desligar que são nossas pode fazer"): saíram daqui as telas nossas
+// com destino "desligar" no contexto/fichas/CHECKLIST-TELAS.md. O código delas continua na página (nada apagado); só o
+// endereço deixa de abrir. Para voltar, devolver a linha ao grupo:
+//   gComecar:  {"chave":"estasemana","rotulo":"Esta semana","icone":"🏠"}  {"chave":"fechamento","rotulo":"Fechamento do mês","icone":"📖"}
+//              (as duas já abriam a Hoje e a aba "O mês em uma página" do Placar, que seguem iguais)
+//   gIfood:    {"chave":"clientes","rotulo":"Clientes do iFood","icone":"👥"}
+//   gSistema:  {"chave":"relatorios","rotulo":"Resumos semanais","icone":"🗞️"}  {"chave":"telas","rotulo":"Telas do painel","icone":"🗺️"}
+//   modulos.js extras: saiposcod (Código que falhou no Saipos) — o aviso pelo WhatsApp (script/vigia_diversos.py) faz o papel dela.
 window.CASCA_MENU = [
  {
   "id": "gComecar",
   "nome": "Começar por aqui",
   "itens": [
-   {
-    "chave": "estasemana",
-    "rotulo": "Esta semana",
-    "icone": "🏠"
-   },
    {
     "chave": "placar",
     "rotulo": "O Placar",
@@ -33,11 +36,6 @@ window.CASCA_MENU = [
     "rotulo": "Reunião semanal",
     "icone": "🗓️",
     "origem": "fabio"
-   },
-   {
-    "chave": "fechamento",
-    "rotulo": "Fechamento do mês",
-    "icone": "📖"
    }
   ]
  },
@@ -140,11 +138,6 @@ window.CASCA_MENU = [
     "chave": "cardapio",
     "rotulo": "Cardápio",
     "icone": "🍔"
-   },
-   {
-    "chave": "clientes",
-    "rotulo": "Clientes do iFood",
-    "icone": "👥"
    }
   ]
  },
@@ -562,11 +555,6 @@ window.CASCA_MENU = [
   "nome": "Sistema",
   "itens": [
    {
-    "chave": "relatorios",
-    "rotulo": "Resumos semanais",
-    "icone": "🗞️"
-   },
-   {
     "chave": "conciliacao",
     "rotulo": "Conferência da base",
     "icone": "✅"
@@ -580,11 +568,6 @@ window.CASCA_MENU = [
     "chave": "rotinas",
     "rotulo": "Rotinas",
     "icone": "🤖"
-   },
-   {
-    "chave": "telas",
-    "rotulo": "Telas do painel",
-    "icone": "🗺️"
    },
    {
     "chave": "link:promos.html",
