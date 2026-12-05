@@ -28,12 +28,12 @@
   table.cx-grade { table-layout:fixed; width:100%; }
   /* 02/12 23:35 (dono, rodada 2: "a tela congelada no meio e as duas barras de rolagem laterais ficaram ruins"): as grades de dias
      crescem dentro da página — sem altura máxima, só a barra da página (o teste caixa_casos c20 barra a volta) */
-  #tabelaCaixaQuadro, #tabelaCaixaFechados, #tabelaCaixaHistorico { max-height:none; overflow-y:visible; }
+  #tabelaCaixaQuadro, #tabelaCaixaFechados, #tabelaCaixaFechados5, #tabelaCaixaHistorico { max-height:none; overflow-y:visible; }
   /* rodada 2 ("quando abre a data fica preta e o restante cinza"): a célula presa da 1ª coluna usa o mesmo fundo da linha aberta */
   tr#cxDiaAberto { --linha-fundo:var(--surface-2); }
   /* 04/12 (celular 375 px): a data do dia não quebra — vence o white-space:normal !important do nucleo.css (c107) */
-  #view-caixa #tabelaCaixaQuadro td.cx-dia { white-space:nowrap !important; }
-  @media (max-width:700px) { #view-caixa #tabelaCaixaQuadro col:first-child { width:18% !important; } #view-caixa #tabelaCaixaQuadro td.cx-dia span { display:block; } }
+  #view-caixa div[id^="tabelaCaixa"] td.cx-dia { white-space:nowrap !important; }
+  @media (max-width:700px) { #view-caixa div[id^="tabelaCaixa"] col:first-child { width:18% !important; } #view-caixa div[id^="tabelaCaixa"] td.cx-dia span { display:block; } }
   /* 05/12 (dono: "arrumar a grade dos concluídos"): "Fechados nos últimos 5 dias" em grade de colunas fixas, celular primeiro (c131) */
   .cx-f5 { display:grid; grid-template-columns:6.6em 1fr auto; gap:2px 10px; align-items:baseline; padding:8px 6px; border-top:1px solid var(--line); cursor:pointer; }
   .cx-f5-aberto { background:var(--surface-2); box-shadow:inset 6px 0 0 var(--info); }
