@@ -1,4 +1,5 @@
 -- 04/12/2026 ERP (rtmgzsikwglsvpopbfbw). Mapa de Pedidos: modo emergência + escala dos motoboys. Ok do Fábio 04/12 19h36 ("Liberar para a equipe do delivery", só em emergência).
+-- Inclui o GPS do app do motoboy (motoboy_gps_ponto) da loja na leitura do mapa.
 -- Não apaga nada. Não escreve no iFood nem no TrackEat.
 -- Quem vê a tela: quem vê pessoal OU login com 'mapaped' ou 'chegada' no painel_acesso.
 -- Quem mexe (rota/Saiu/Entregue): quem vê pessoal sempre; a equipe só com o modo emergência ligado.
@@ -30,7 +31,7 @@ grant execute on function public.mapa_emergencia_mudar(boolean) to authenticated
 create or replace function public.mapa_entrega_ifood_tela(p_unidade text default 'AGUA VERDE', p_horas int default 3)
 returns jsonb language plpgsql stable security definer set search_path to 'public'
 as $function$
-declare esc jsonb; emerg boolean := mapa_emergencia_ligado(); h int := least(greatest(coalesce(p_horas,3),1),12); r jsonb; g jsonb; lj jsonb; sinal jsonb;
+declare gps jsonb; esc jsonb; emerg boolean := mapa_emergencia_ligado(); h int := least(greatest(coalesce(p_horas,3),1),12); r jsonb; g jsonb; lj jsonb; sinal jsonb;
 begin
   if not mapa_entrega_pode() then raise exception 'sem acesso a esta tela' using errcode='42501'; end if;
   if coalesce(p_unidade,'') not in ('AGUA VERDE','AHU','SÃO BRAZ') then raise exception 'loja não atendida: %', p_unidade using errcode='22023'; end if;
@@ -65,7 +66,14 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('nome', nome_na_escala, 'turno', turno,
            'inicio', to_char(inicio,'HH24:MI'), 'fim', to_char(fim,'HH24:MI')) order by turno, inicio, nome_na_escala), '[]'::jsonb) into esc
     from motoboy_escala where unidade = p_unidade and dia = (now() at time zone 'America/Sao_Paulo')::date;
-  return jsonb_build_object('emergencia', emerg, 'pode_mexer', (pode_ver_pessoal() or emerg), 'pode_ligar', pode_ver_pessoal(),
+  -- 04/12/2026: GPS do app do motoboy (motoboy_gps_ponto, ponte da frente do app), última posição de cada aparelho nos últimos 15 min, só desta loja
+  select coalesce(jsonb_agg(jsonb_build_object('nome', coalesce(x.nome, x.codigo), 'lat', x.lat, 'lng', x.lng,
+           'em', to_char(x.registrado_em at time zone 'America/Sao_Paulo','HH24:MI'), 'min', floor(extract(epoch from now()-x.registrado_em)/60)::int, 'bateria', x.bateria)), '[]'::jsonb) into gps
+    from (select distinct on (pt.codigo) pt.codigo, ap.nome, pt.lat, pt.lng, pt.registrado_em, pt.bateria
+            from motoboy_gps_ponto pt left join motoboy_gps_aparelho ap on ap.codigo = pt.codigo
+           where pt.unidade = lj->>'nome' and pt.registrado_em > now() - interval '15 minutes' and pt.lat is not null
+           order by pt.codigo, pt.registrado_em desc) x;
+  return jsonb_build_object('gps', gps, 'emergencia', emerg, 'pode_mexer', (pode_ver_pessoal() or emerg), 'pode_ligar', pode_ver_pessoal(),
     'emergencia_em', (select to_char(atualizado_em at time zone 'America/Sao_Paulo','DD/MM HH24:MI') from rmb_config where chave='mapa_emergencia'),
     'escala', esc, 'lido_em', to_char(now() at time zone 'America/Sao_Paulo','HH24:MI:SS'), 'unidade', p_unidade,
     'loja', lj, 'robo', sinal, 'pedidos', r, 'motoboys', g);
