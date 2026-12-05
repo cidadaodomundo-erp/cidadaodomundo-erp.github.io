@@ -34,6 +34,14 @@
   /* 04/12 (celular 375 px): a data do dia não quebra — vence o white-space:normal !important do nucleo.css (c107) */
   #view-caixa #tabelaCaixaQuadro td.cx-dia { white-space:nowrap !important; }
   @media (max-width:700px) { #view-caixa #tabelaCaixaQuadro col:first-child { width:18% !important; } #view-caixa #tabelaCaixaQuadro td.cx-dia span { display:block; } }
+  /* 05/12 (dono: "arrumar a grade dos concluídos"): "Fechados nos últimos 5 dias" em grade de colunas fixas, celular primeiro (c131) */
+  .cx-f5 { display:grid; grid-template-columns:6.6em 1fr auto; gap:2px 10px; align-items:baseline; padding:8px 6px; border-top:1px solid var(--line); cursor:pointer; }
+  .cx-f5-aberto { background:var(--surface-2); box-shadow:inset 6px 0 0 var(--info); }
+  .cx-f5-dia, .cx-f5-ok { white-space:nowrap; }
+  .cx-f5-ok { color:var(--farol-ok); }
+  .cx-f5-din { grid-column:2 / -1; min-width:0; }
+  .cx-f5-nota { font-size:12px; color:var(--info); margin-top:2px; }
+  @media (min-width:761px) { .cx-f5 { grid-template-columns:6.6em 8.5em 6em 1fr; } .cx-f5-din { grid-column:auto; } }
   div[id^="tabela"] table.cx-grade th, div[id^="tabela"] table.cx-grade td { white-space:normal; vertical-align:top; overflow-wrap:anywhere; }
   /* 02/12 23:17 (dono, rodada 1: "o detalhe acho que pode ser só a linha azul e mantém o preto de fundo"): sem recuo nem outro tom */
   td.det-aberto { padding:6px 0 12px 0 !important; background:var(--bg) !important; }
