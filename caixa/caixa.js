@@ -1947,7 +1947,12 @@ async function entrarCaixa() {
   // 05/12 [dono] (02:04, "a tela leva uns 15 s"): a leitura da lista dos caixas sai junto com a base, não depois dela; só o desenho
   // espera a base (caixaHellenCarregar.espera) — caso c136
   let liberar = null;
-  if (CAIXA_DIAS === null && listaHellen) { caixaHellenCarregar.espera = new Promise(r => { liberar = r; }); caixaHellenCarregar(); }
+  if (CAIXA_DIAS === null && listaHellen) {
+    // as lojas da lista dependem de quem confere (caixa_responsaveis) e de ser o dono: lidas antes (~0,2 s)
+    await carregarEmailDono();
+    CAIXA_RESP = await consultarTudo('caixa_responsaveis?select=email,unidade').catch(() => CAIXA_RESP);
+    caixaHellenCarregar.espera = new Promise(r => { liberar = r; }); caixaHellenCarregar();
+  }
   if (CAIXA_DIAS === null) try {
     alvo.innerHTML = '<div class="contexto">Carregando os caixas…</div>';
     await carregarEmailDono();   // o dono tambem pode explicar pendencias
