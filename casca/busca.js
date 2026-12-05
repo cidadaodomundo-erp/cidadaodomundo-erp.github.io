@@ -4,6 +4,9 @@
 // em painel_telas.responde já entram sozinhos). Sem acento e sem maiúscula não importa: a casca normaliza.
 // Tela nova no menu: acrescentar uma linha aqui com o jeito que a equipe fala.
 window.CASCA_BUSCA = {
+  tvcozinha: ['tv da cozinha', 'tv cozinha', 'televisao da cozinha', 'erros de hoje', 'meta do churrasco'],
+  sacola: ['sacola', 'conferencia da sacola', 'kds do despacho', 'expedicao', 'despacho', 'conferir sacola'],
+  kds: ['kds', 'kds da cozinha', 'comanda', 'tela da cozinha', 'pedidos na cozinha'],
   hoje: ['hoje', 'semana em curso', 'como esta a semana', 'resumo da semana', 'dia da rede'],
   estasemana: ['semana atual', 'como esta a semana', 'resumo da semana'],
   placar: ['fechamento do mes', 'fechar o mes', 'mes fechado', 'mes em uma pagina', 'faturamento', 'vendas do mes', 'resultado', 'quanto vendemos', 'meta do mes', 'receita'],

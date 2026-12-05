@@ -247,6 +247,24 @@ window.CASCA_MENU = [
     "origem": "fabio"
    },
    {
+    "chave": "tvcozinha",
+    "rotulo": "TV da Cozinha · lojas",
+    "icone": "📺",
+    "origem": "fabio"
+   },
+   {
+    "chave": "sacola",
+    "rotulo": "Conferência da Sacola · KDS do despacho AV",
+    "icone": "🛍️",
+    "origem": "fabio"
+   },
+   {
+    "chave": "kds",
+    "rotulo": "KDS das cozinhas",
+    "icone": "🧾",
+    "origem": "fabio"
+   },
+   {
     "chave": "salao",
     "rotulo": "Central do Salão",
     "icone": "🍽️",
