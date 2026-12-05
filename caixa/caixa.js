@@ -1952,7 +1952,8 @@ async function entrarCaixa() {
   // 05/12 [dono] (02:04, meta de 3 s; caso c140): o cofre, o e-mail do dono e quem confere cada loja saem juntos (antes um depois do outro)
   const listaJa = CAIXA_DIAS === null && CAIXA_HELLEN === null;
   await Promise.all([cofreCarregar(),   // 22/10/2026: o cofre de cada loja, no topo
-    listaJa ? carregarEmailDono().then(() => consultarTudo('caixa_responsaveis?select=email,unidade')).then((L) => { CAIXA_RESP = L; }).catch(() => {}) : null]);
+    listaJa ? carregarEmailDono() : null,
+    listaJa ? consultarTudo('caixa_responsaveis?select=email,unidade').then((L) => { CAIXA_RESP = L; }).catch(() => {}) : null]);
   // 04/12/2026 [dono] ("depois desse caso do 126,00... acho melhor que o Diego tenha acesso a contagem do delivery também"; livro
   // caixa-sb-diego-ve-o-delivery, SUPERA a parte "só o Salão" de caixa-sb-abertura-100-contagem-com-abertura; caso c124): ninguém fica só no Salão
   CAIXA_SO_SALAO = false;
