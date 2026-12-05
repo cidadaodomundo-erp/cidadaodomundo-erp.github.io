@@ -1962,20 +1962,22 @@ async function entrarCaixa() {
       consultarTudo('caixa_responsaveis?select=email,unidade'),
       // o saldo acumulado da view vem desde 19/02 mesmo filtrando o dia (a janela
       // e por loja+grupo, o filtro nao entra nela) — e o que se quer: a deriva inteira
-      consultarTudo('vw_cartao_conciliacao_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
-      consultarTudo('vw_pix_conciliacao_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
+      // 05/12 [dono] (02:04, "a tela leva uns 15 s"; caso c136): a tela de hoje só usa daqui o "a Rede ainda não entregou o dia"
+      // (rede_completa, no detalhe do dia). As réguas de cartão e PIX por dia e por caixa (vw_pix_conciliacao_dia,
+      // vw_cartao_conciliacao_caixa_dia, vw_pix_conciliacao_caixa_dia, vw_caixa_fechamento_caixa_dia: ~3 s de banco) alimentavam só a
+      // lista antiga, que não aparece mais na tela desde a lista nova dos caixas — saíram da leitura.
+      consultarTudo('vw_cartao_conciliacao_dia?select=unidade,dia,grupo,rede_completa&rede_completa=is.false&dia=gte.' + caixaPerDe() + '&order=dia'),
+      Promise.resolve([]),
       consultarTudo('vw_fechamento_caixa_turno?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
       // memoria de validacao (09/09/2026): pendencias explicadas por quem confere
       consultarTudo('caixa_pendencia_validada?select=*&dia=gte.' + CAIXA_VALID_DESDE()),
       // dinheiro por CAIXA do Saipos (Salao / Delivery) e dia: alimenta o esperado de cada gaveta (10/09/2026)
-      consultarTudo('vw_caixa_fechamento_caixa_dia?select=*&data=gte.' + caixaPerDe() + '&order=data.desc'),
+      Promise.resolve([]),
       // carimbo "conferido" por caixa e turno (10/09/2026): quem olhou e quando
       consultarTudo('caixa_conferencia?select=*&dia=gte.' + CAIXA_VALID_DESDE()),
       // filtro por CAIXA no modulo inteiro (dono, 10/09/2026 noite): as mesmas reguas de
       // cartao e PIX, quebradas por caixa (Saipos pelo cashier, Rede pela maquininha SD)
-      consultarTudo('vw_cartao_conciliacao_caixa_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
-      // 05/11/2026: esta view estourou os 8 s depois da vw_pix_conciliacao um-para-um; sem ela a tela abre sem o PIX por caixa
-      consultarTudo('vw_pix_conciliacao_caixa_dia?select=*&dia=gte.' + caixaPerDe() + '&order=dia').catch((e) => { console.warn('pix por caixa:', e.message); return []; }),
+      Promise.resolve([]), Promise.resolve([]),
       // recados da equipe para o dono (15/09/2026): o botao "Avisar o Neto"
       consultarTudo('painel_aviso?select=*&order=criado_em.desc&limit=40'),
     ]);
