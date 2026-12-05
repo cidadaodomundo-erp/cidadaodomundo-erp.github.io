@@ -2578,7 +2578,10 @@ async function caixaHellenCarregar() {
       // 02/12 22:1x (dono: velocidade): frentes e diferença do Saipos entram na mesma leva
       consultarTudo('caixa_frente_nome?select=unidade,caixa_usuario,nome&order=unidade,caixa_usuario').catch(() => []),
       consultarTudo('vw_caixa_diferenca_saipos?select=id,data,unidade,descricao,credito,debito,frente,tipo,tratamento,caixa,id_titulo,hora_fechamento,operador&data=gte.' + des + '&' + un + '&order=data,id').catch(() => []),
-      consultarTudo('vw_cartao_transacoes?select=*' + faixa(mais(des, -1), hoje) + '&order=dia,hora'),
+      // 05/12 (meta de 3 s; caso c140): ~1.700 linhas vinham em 2 páginas, uma depois da outra; agora em faixas de 4 dias, juntas
+      // (as faixas seguem a ordem dos dias, então a lista sai na mesma ordem dia, hora)
+      (() => { const fx = []; for (let a = mais(des, -1); a <= hoje; a = mais(a, 4)) { const b = mais(a, 3) < hoje ? mais(a, 3) : hoje; fx.push(consultarTudo('vw_cartao_transacoes?select=*' + faixa(a, b) + '&order=dia,hora')); }
+        return Promise.all(fx).then((L) => [].concat(...L)); })(),
       consultarTudo('vw_pix_conciliacao?select=dia,dia_turno,unidade,id_sale,numero,numero_pedido,mesa,data_venda,caixa,tipo,valor,entrega,entregador,subgrupo,recebido,aguardando,memo_banco,data_banco,conta_banco,fitid_banco' + faixa(des, ate) + '&order=entrega'),
       consultarTudo('vw_cartao_entrega_cobranca?select=dia,unidade,id_sale,entregador' + faixa(des, ate)),
       consultarTudo('vw_cartao_bandeira_divergente?select=dia,unidade,hora,registrado,passou,valor,nivel,numero,mesa,caixa,id_sale,referencia' + faixa(des, ate) + '&order=hora'),
