@@ -28,7 +28,7 @@
 <div class="main-content">
   <div class="wrap">
     <h1>Placar da TV</h1>
-    <p class="pl-sub">O que você marcar aqui aparece na TV do salão em até 5 segundos. "Pronto" toca o sino e mostra o número grande. "Entregue" tira do placar.</p>
+    <p class="pl-sub">O que você marcar aqui aparece na TV do salão em até 5 segundos. "Pronto" toca o sino e mostra o número grande. "Entregue" tira do placar.<br>Leitor de código de barras: deixe o cursor na caixa do número e passe a comanda. Se o pedido está em Preparando, ele vira Pronto sozinho.</p>
     <div class="pl-caixa">
       <div class="linha"><select id="plLoja"></select><input id="plNum" inputmode="numeric" maxlength="10" placeholder="nº"><button class="pl-btn" id="plPrep">Preparando</button><button class="pl-btn ok" id="plPron">Pronto</button></div>
       <div class="pl-status" id="plStatus"></div>
@@ -64,24 +64,37 @@
   async function ler(){
     try {
       const l = await rpc('tv_placar_ler', {p_loja: $('plLoja').value});
+      ULTIMA = l;
       $('plLista').innerHTML = l.length ? l.map(x => `<div class="pl-item"><b>${esc(x.numero)}</b><span class="pl-tag ${x.status === 'pronto' ? 'pronto' : ''}">${x.status === 'pronto' ? 'PRONTO' : 'PREPARANDO'}</span>`
         + (x.status === 'pronto' ? '' : `<button class="pl-btn ok" data-n="${esc(x.numero)}" data-s="pronto">Pronto</button>`)
         + `<button class="pl-btn sai" data-n="${esc(x.numero)}" data-s="entregue">Entregue</button></div>`).join('') : '<span class="pl-sub">Nenhum pedido no placar.</span>';
     } catch(e) { $('plLista').innerHTML = '<span class="pl-sub">O placar ainda não está ligado no banco.</span>'; }
   }
 
+  let ULTIMA = [];
+  // 05/12 (dono: "faça td isso vc"): o leitor de código de barras digita o número e aperta Enter sozinho.
+  // Número que está em Preparando vira Pronto; número fora do placar segue como antes (entra em Preparando).
+  function lido(cod){
+    cod = String(cod || '').trim().toUpperCase();
+    if (!cod) return null;
+    const sem0 = cod.replace(/^0+(?=\d)/, '');
+    const achou = ULTIMA.find(x => x.status === 'preparando' && (x.numero === cod || x.numero === sem0));
+    return achou ? achou.numero : null;
+  }
   async function marcar(numero, status){
     numero = String(numero || '').trim();
     if (!numero) { st('Digite o número da comanda.'); $('plNum').focus(); return; }
     try { await rpc('tv_placar_marcar', {p_loja: $('plLoja').value, p_numero: numero, p_status: status}); st(numero + ': ' + (status === 'entregue' ? 'saiu do placar' : status)); $('plNum').value = ''; ler(); }
     catch(e) { st(e.message); }
+    $('plNum').focus();
   }
 
   $('plPrep').onclick = () => marcar($('plNum').value, 'preparando');
   $('plPron').onclick = () => marcar($('plNum').value, 'pronto');
-  $('plNum').addEventListener('keydown', e => { if (e.key === 'Enter') marcar($('plNum').value, 'preparando'); });
+  $('plNum').addEventListener('keydown', e => { if (e.key === 'Enter') { const n = lido($('plNum').value); if (n) marcar(n, 'pronto'); else marcar($('plNum').value, 'preparando'); } });
   $('plLista').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) marcar(b.dataset.n, b.dataset.s); });
   iniciar();
+  $('plNum').focus();
 })();
 </script>
 </body>
