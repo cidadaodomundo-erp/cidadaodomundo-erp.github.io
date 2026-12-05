@@ -786,6 +786,24 @@ function caixaDiaEnxuto(unidade, dia) {
   cont.appendChild(bt); cont.appendChild(resto);
 }
 // calc = { robo } (03/11/2026, lista da Hellen): faz o mesmo cruzamento sem desenhar e devolve as pendências do dia
+// 05/12/2026 [dono] (02:04, meta de 3 s; caso c140): a conta dividida montava TODAS as combinações de 2 a 4 vendas antes de testar
+// (~0,9 s por abertura). Agora percorre na MESMA ordem e para na primeira que serve; corta o ramo que já não pode servir: horários já
+// mais espalhados que o limite (só aumenta) ou soma já acima do valor (valores todos ≥ 0). O par escolhido é o mesmo de antes.
+function caixaPrimeiroCombo(pool, n, spreadMax, somaMax, ok) {
+  const somaOk = pool.every((t) => +t.valor >= 0), atual = [];
+  const gera = (ini, soma, lo, hi) => {
+    if (atual.length === n) return ok(atual) ? [...atual] : null;
+    for (let i = ini; i <= pool.length - (n - atual.length); i++) {
+      const t = pool[i], s2 = soma + +t.valor, lo2 = Math.min(lo, t.t), hi2 = Math.max(hi, t.t);
+      if (hi2 - lo2 > spreadMax) continue;
+      if (somaOk && s2 > somaMax) continue;
+      atual.push(t); const r = gera(i + 1, s2, lo2, hi2); atual.pop();
+      if (r) return r;
+    }
+    return null;
+  };
+  return gera(0, 0, Infinity, -Infinity);
+}
 function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, calc) {
   const cont = calc ? null : document.getElementById('concartao-dia');
   if (!cont && !calc) return;
@@ -848,17 +866,12 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // não apareceu mas custa o mesmo — os dois sentidos rodam.
   const combina = (alvo, pool) => {
     for (const n of [2, 3]) {
-      const combos = [];
-      (function gera(ini, atual) {
-        if (atual.length === n) { combos.push([...atual]); return; }
-        for (let i = ini; i < pool.length; i++) { atual.push(pool[i]); gera(i + 1, atual); atual.pop(); }
-      })(0, []);
-      for (const itens of combos) {
+      const itens = caixaPrimeiroCombo(pool, n, 45, +alvo.valor + 0.01, (itens) => {
         const soma = itens.reduce((a, t) => a + +t.valor, 0);
         const ms = itens.map(t => t.t);
-        if (Math.abs(soma - +alvo.valor) < 0.005 && Math.max(...ms) - Math.min(...ms) <= 45
-            && ms.some(m => Math.abs(m - alvo.t) <= 180)) return itens;
-      }
+        return Math.abs(soma - +alvo.valor) < 0.005 && Math.max(...ms) - Math.min(...ms) <= 45
+            && ms.some(m => Math.abs(m - alvo.t) <= 180); });
+      if (itens) return itens;
     }
     return null;
   };
@@ -883,12 +896,10 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
     const combina5 = (alvo, pool) => {
       const P = pool.filter((t) => livre(t) && formaCasa(t.detalhe, alvo.detalhe) && (!alvo.caixa || !t.caixa || t.caixa === alvo.caixa));
       for (const n of [2, 3, 4]) {   // 30/11 (Financeiro): o banco junta até 4 partes; a tela também
-        const combos = [];
-        (function gera(ini, atual) { if (atual.length === n) { combos.push([...atual]); return; } for (let i = ini; i < P.length; i++) { atual.push(P[i]); gera(i + 1, atual); atual.pop(); } })(0, []);
-        for (const itens of combos) {
+        const itens = caixaPrimeiroCombo(P, n, 20, +alvo.valor + 0.06, (itens) => {
           const soma = itens.reduce((a, t) => a + +t.valor, 0), ms = itens.map((t) => t.t);
-          if (Math.abs(soma - +alvo.valor) <= 0.05 + 1e-9 && Math.max(...ms) - Math.min(...ms) <= 20 && ms.some((m) => Math.abs(m - alvo.t) <= 30)) return itens;
-        }
+          return Math.abs(soma - +alvo.valor) <= 0.05 + 1e-9 && Math.max(...ms) - Math.min(...ms) <= 20 && ms.some((m) => Math.abs(m - alvo.t) <= 30); });
+        if (itens) return itens;
       }
       return null;
     };
@@ -2551,6 +2562,15 @@ async function caixaHellenCarregar() {
     // filtra por quem confere a loja — a fin_lancamentos fica fechada para quem não está em tr_usuarios e voltava vazia
     // 26/11/2026 [conserto] (dono 18:32: "a tela dos caixas de Ahu e SB estão demorando"): tudo numa leva só — antes eram
     // 8 leituras uma depois da outra depois desta leva (~4 s a mais)
+    // 05/12 [dono] (02:04, meta de 3 s; caso c140): a segunda leva (troca de forma, formas da loja, sugestão, casados) não depende desta
+    // e sai junto com ela — antes esperava esta terminar
+    const leva2 = Promise.all([
+      consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + des + '&' + un + '&order=pedido_em').catch(() => []),
+      consultarTudo('vw_saipos_formas_loja?select=unidade,forma&' + un).catch(() => []),
+      consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []),
+      consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []),
+      consultarTudo('caixa_casado_regra?select=unidade,dia,caixa,regra,chave,id_sale,valor,hora,texto&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => [])]);
+    caixaQuadrosCarregar(des, un);   // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela
     const [frentes, difsai, trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet] = await Promise.all([
       // 02/12 22:1x (dono: velocidade): frentes e diferença do Saipos entram na mesma leva
       consultarTudo('caixa_frente_nome?select=unidade,caixa_usuario,nome&order=unidade,caixa_usuario').catch(() => []),
@@ -2601,13 +2621,7 @@ async function caixaHellenCarregar() {
     // 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): a passada da maquininha que explica o "Pagamento não cadastrado"/"Pendente"
     // 30/11/2026 [dono] (16:27/16:37; Financeiro 45e7ab6): passada da maquininha casada pelo banco com venda(s) sem forma
     // r17 (03/12): pedido cancelado e cobrado na entrega; pedido da logística do iFood cobrado pelo iFood — resolvidos pelo banco
-    caixaQuadrosCarregar(des, un);   // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela
-    const [tfp, formasL, sugf, casauto, casregra] = await Promise.all([
-      consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + des + '&' + un + '&order=pedido_em').catch(() => []),
-      consultarTudo('vw_saipos_formas_loja?select=unidade,forma&' + un).catch(() => []),
-      consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []),
-      consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []),
-      consultarTudo('caixa_casado_regra?select=unidade,dia,caixa,regra,chave,id_sale,valor,hora,texto&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => [])]);
+    const [tfp, formasL, sugf, casauto, casregra] = await leva2;
     CAIXA_TFP = tfp; CAIXA_SUGF = sugf; CAIXA_CASAUTO = casauto; CAIXA_CASREGRA = casregra;
     CAIXA_FORMAS = {}; formasL.forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
     CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
