@@ -271,11 +271,7 @@ function exigirLogin(recado) {
         .addTo(camada);
       pinos[p.ifood] = mk;
     });
-    (d.gps || []).forEach((g) => {
-      if (g.lat == null || g.lng == null) return;
-      L.marker([g.lat, g.lng], { zIndexOffset: 1500, keyboard: false, icon: L.divIcon({ className: '', iconSize: [130, 22], iconAnchor: [65, 11], html: '<div class="mp-gps' + (g.min > 5 ? ' velho' : '') + '" style="display:inline-block">🛵 ' + esc(String(g.nome || '').split(' ')[0]) + ' · ' + esc(g.em) + '</div>' }) })
-        .bindPopup('<b>' + esc(g.nome) + '</b><br>Último sinal ' + esc(g.em) + ' (há ' + esc(g.min) + ' min)' + (g.bateria != null ? '<br>Bateria ' + esc(g.bateria) + '%' : '')).addTo(camada);
-    });
+    desenharGps(d.gps);
     if (cam.length && d.loja && d.loja.lat != null) {
       const linha = [[d.loja.lat, d.loja.lng]].concat(cam.filter((p) => p.lat != null).map((p) => [p.lat, p.lng]));
       L.polyline(linha, { color: '#e0a81c', weight: 4, dashArray: '8 6' }).addTo(camada);
@@ -284,10 +280,38 @@ function exigirLogin(recado) {
     if (pts.length && chave !== enquadrou) { mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); enquadrou = chave; }
     setTimeout(() => mapa.invalidateSize(), 50);
   }
+  /* 05/12/2026: GPS do app do motoboy em camada própria, atualizada a cada 5 s sem redesenhar a lista nem fechar balões */
+  let camGps = null; const mkGps = {};
+  function desenharGps(lista) {
+    if (!mapa) return;
+    if (!camGps) camGps = L.layerGroup().addTo(mapa);
+    const vistos = {};
+    (lista || []).forEach((g) => {
+      if (g.lat == null || g.lng == null) return;
+      const k = String(g.nome || ''); vistos[k] = 1;
+      const html = '<div class="mp-gps' + (g.min > 5 ? ' velho' : '') + '" style="display:inline-block">🛵 ' + esc(k.split(' ')[0]) + ' · ' + esc(g.em) + '</div>';
+      const pop = '<b>' + esc(k) + '</b><br>Último sinal ' + esc(g.em) + ' (há ' + esc(g.min) + ' min)' + (g.bateria != null ? '<br>Bateria ' + esc(g.bateria) + '%' : '');
+      let m = mkGps[k];
+      if (!m) { m = mkGps[k] = L.marker([g.lat, g.lng], { zIndexOffset: 1500, keyboard: false, icon: L.divIcon({ className: '', iconSize: [130, 22], iconAnchor: [65, 11], html: html }) }).bindPopup(pop).addTo(camGps); m._h = html; }
+      else { m.setLatLng([g.lat, g.lng]); if (m._h !== html) { m.setIcon(L.divIcon({ className: '', iconSize: [130, 22], iconAnchor: [65, 11], html: html })); m._h = html; } m.setPopupContent(pop); }
+    });
+    Object.keys(mkGps).forEach((k) => { if (!vistos[k]) { camGps.removeLayer(mkGps[k]); delete mkGps[k]; } });
+  }
+  let timerGps = null, gpsVoo = false;
+  async function lerGps() {
+    if (gpsVoo || emVoo || !window.ULT_D) return; gpsVoo = true;
+    try {
+      const uni = UNI;
+      const r = await trRpc('mapa_entrega_ifood_tela', { p_unidade: uni, p_horas: 1 });
+      if (!r.ok || uni !== UNI) return;
+      const d = await r.json(); desenharGps(d.gps); window.ULT_D.gps = d.gps;
+    } catch (e) {} finally { gpsVoo = false; }
+  }
+  function agendarGps() { clearTimeout(timerGps); if (document.visibilityState === 'visible') timerGps = setTimeout(async () => { await lerGps(); agendarGps(); }, 5000); }
   function selo(d) {
     const el = document.getElementById('estado');
     const r = d.robo || {};
-    let txt = 'Fonte: iFood direto (robô do ERP de 1 em 1 min) · tela lida às ' + (d.lido_em || '—') + ' · robô ' + (r.status || 'sem sinal') + ' às ' + (r.em || '—') + (r.texto ? ' (' + r.texto + ')' : '') + ' · atualiza a cada 30 s';
+    let txt = 'Fonte: iFood direto (robô do ERP de 1 em 1 min) · tela lida às ' + (d.lido_em || '—') + ' · robô ' + (r.status || 'sem sinal') + ' às ' + (r.em || '—') + (r.texto ? ' (' + r.texto + ')' : '') + ' · pedidos a cada 30 s, GPS do app a cada 5 s';
     let mal = !r.em || r.status === 'falha';
     if (r.em && d.lido_em) {
       const a = (s) => { const p = s.split(':').map(Number); return p[0] * 3600 + p[1] * 60 + (p[2] || 0); };
@@ -311,7 +335,7 @@ function exigirLogin(recado) {
     } finally { emVoo = false; }
   }
   function agendar() { clearTimeout(timer); if (document.visibilityState === 'visible') timer = setTimeout(async () => { await ler(); agendar(); }, 30000); }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { ler(); agendar(); } else clearTimeout(timer); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { ler(); agendar(); agendarGps(); } else { clearTimeout(timer); clearTimeout(timerGps); } });
   document.getElementById('lojas').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-u]'); if (!b) return;
     UNI = b.getAttribute('data-u'); enquadrou = ''; carregarRota(); try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
@@ -364,7 +388,7 @@ function exigirLogin(recado) {
   });
   try { registrarUso('mapaped'); } catch (e) {}
   if (NA_CASCA) avisarCasca({ tipo: 'casca-titulo', nome: 'mapaped' });
-  carregarRota(); chips(); ler(); agendar();
+  carregarRota(); chips(); ler(); agendar(); agendarGps();
 })();
 </script>
 </body>
