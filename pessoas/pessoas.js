@@ -542,7 +542,7 @@ async function ffBaixar(pessoa, mes, parcela, valor) {
   const r = await trRpcSeguro('rh_ff_baixar', { p_pessoa: pessoa, p_mes: mes, p_parcela: parcela, p_pago_em: (dt && dt.value) || trHoje(), p_valor: valor });
   if (!r.ok) { ffAviso('Não deu: ' + await trErroDe(r), false); return; }
   await entrarForaFolha();
-  ffAviso('Marcada como paga — saiu do Fluxo projetado.', true);
+  ffAviso('Marcada como paga — saiu do Fluxo de caixa.', true);
 }
 async function ffConfirmarSaipos(pessoa, mes, parcela) {
   avisoAcao('enviando', 'Gravando…');
@@ -556,7 +556,7 @@ async function ffDesfazer(pessoa, mes, parcela) {
   const r = await trRpcSeguro('rh_ff_desfazer_baixa', { p_pessoa: pessoa, p_mes: mes, p_parcela: parcela });
   if (!r.ok) { ffAviso('Não deu: ' + await trErroDe(r), false); return; }
   await entrarForaFolha();
-  ffAviso('Baixa desfeita — a parcela voltou para o Fluxo projetado.', true);
+  ffAviso('Baixa desfeita — a parcela voltou para o Fluxo de caixa.', true);
 }
 async function ffSalvarPessoa(id) {
   const v = (s) => document.getElementById(s + id).value.trim();

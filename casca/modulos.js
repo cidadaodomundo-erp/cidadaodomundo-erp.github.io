@@ -57,7 +57,7 @@ window.CASCA_MODULOS = [
     lancar: [], acompanhar: ['hoje', 'agenda', 'biblioteca', 'estudos', 'regras', 'compliance', 'vendasagora', 'reuniao'] },   // 16/11: Regras em vigor (só o dono)   // 12/11 16:55: o Controle das atividades virou o bloco Equipe da agenda   // 12/11 16:39: o Plano (Em desenvolvimento) entrou na agenda   // 07/11: Esta semana virou a "Semana em curso" da Hoje
   { id: 'dinheiro', nome: 'Dinheiro', icone: '💰',
     lancar: ['contaspagar', 'contasreceber', 'concbanco', 'caixa', 'cartao', 'reembolsos', 'pagarmoto', 'motoboys'],
-    acompanhar: ['projecao', 'rede'] },   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes)
+    acompanhar: ['projecao', 'rede'] },   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes); 03:55 dono: a tela passa a se chamar "Fluxo de caixa" (menu.js)
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar', 'dre',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 05/12: Semana e Indicadores = abas do Placar; Despesas e Lucro por unidade = abas da DRE; Resumo do iFood = aba da Evolução
   { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',

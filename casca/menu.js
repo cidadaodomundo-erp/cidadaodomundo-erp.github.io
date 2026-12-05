@@ -300,7 +300,7 @@ window.CASCA_MENU = [
    },
    {
     "chave": "projecao",
-    "rotulo": "Fluxo projetado",
+    "rotulo": "Fluxo de caixa",
     "icone": "🔮"
    },
    {

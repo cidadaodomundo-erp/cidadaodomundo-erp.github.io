@@ -42,7 +42,7 @@ window.CASCA_BUSCA = {
   caixa: ['fechamento de caixa', 'quebra de caixa', 'sangria', 'diferenca de caixa', 'maquininha', 'caixa do dia'],
   contaspagar: ['quanto devo', 'contas', 'boletos', 'vencidas', 'pagar', 'fornecedor', 'vencimento', 'a pagar'],
   contasreceber: ['a receber', 'quanto vou receber', 'recebiveis', 'receber'],
-  projecao: ['fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco'],
+  projecao: ['fluxo de caixa', 'fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco'],
   rede: ['taxa da maquininha', 'cartao', 'adquirente', 'stone', 'cielo', 'taxas'],
   pacertos: ['saipos folha', 'acerto da folha'],
   phoje: ['o que fazer hoje', 'rh hoje', 'pendencias do rh', 'tarefas do rh'],
