@@ -626,10 +626,9 @@ async function concbEnviarOfx(inp, bt) {
         body: JSON.stringify({ quem: concbQuem() || 'PAINEL',
                                nome: arquivos[i].name, conteudo }) });
       let r = await envia();
-      // 401 no meio do envio: renova e repete. Se o refresh tambem morreu, a
-      // sessao e apagada e a repeticao sai no anon — que tem permissao de
-      // inserir aqui. Nos dois casos o extrato sobe.
-      if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await envia(); }
+      // 401 no meio do envio: renova e repete. 05/12/2026 (segurança, proposta 2026-12-05-conciliacao-tirar-escrita-sem-login): se o
+      // refresh também morreu, NÃO repete sem login (o anon perdeu a escrita aqui) — avisa que a sessão caiu
+      if (r.status === 401) { if (!(await rmbRenovarSeExpirado(r))) throw new Error('sua sessão caiu — entre de novo'); r = await envia(); }
       if (!r.ok) throw new Error((await r.text()).slice(0, 120));
     }
   } catch (e) {
@@ -657,7 +656,7 @@ async function concbRodarComparador(bt) {
       body: JSON.stringify({ quem: concbQuem() || 'PAINEL' }),
     });
     let r = await pede();
-    if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await pede(); }
+    if (r.status === 401) { if (!(await rmbRenovarSeExpirado(r))) throw new Error('sua sessão caiu — entre de novo'); r = await pede(); }   // 05/12: sem repetir como anon
     if (!r.ok) throw new Error((await r.text()).slice(0, 120));
     const pedido = (await r.json())[0];
 
@@ -7305,7 +7304,7 @@ async function cpAtualizar() {
       body: JSON.stringify({ quem: (rmbSessao() || {}).email || 'PAINEL', tipo: 'SAIPOS_COMPLETO' }),
     });
     let r = await pede();
-    if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await pede(); }
+    if (r.status === 401) { if (!(await rmbRenovarSeExpirado(r))) throw new Error('sua sessão caiu — entre de novo'); r = await pede(); }   // 05/12: sem repetir como anon
     if (!r.ok) throw new Error((await r.text()).slice(0, 120));
     const pedido = (await r.json())[0];
     CP_PEDIDO.estado = 'PENDENTE';
