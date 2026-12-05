@@ -1949,7 +1949,10 @@ async function entrarCaixa() {
     await lojaCarregar();
     if (!CAIXA_OUVE_LOJA) { CAIXA_OUVE_LOJA = true; aoMudarLoja(() => { if (CAIXA_DIAS) renderModuloCaixa(); }); }
   }
-  await cofreCarregar();   // 22/10/2026: o cofre de cada loja, no topo
+  // 05/12 [dono] (02:04, meta de 3 s; caso c140): o cofre, o e-mail do dono e quem confere cada loja saem juntos (antes um depois do outro)
+  const listaJa = CAIXA_DIAS === null && CAIXA_HELLEN === null;
+  await Promise.all([cofreCarregar(),   // 22/10/2026: o cofre de cada loja, no topo
+    listaJa ? carregarEmailDono().then(() => consultarTudo('caixa_responsaveis?select=email,unidade')).then((L) => { CAIXA_RESP = L; }).catch(() => {}) : null]);
   // 04/12/2026 [dono] ("depois desse caso do 126,00... acho melhor que o Diego tenha acesso a contagem do delivery também"; livro
   // caixa-sb-diego-ve-o-delivery, SUPERA a parte "só o Salão" de caixa-sb-abertura-100-contagem-com-abertura; caso c124): ninguém fica só no Salão
   CAIXA_SO_SALAO = false;
@@ -1960,8 +1963,7 @@ async function entrarCaixa() {
   let liberar = null;
   if (CAIXA_DIAS === null && listaHellen) {
     // as lojas da lista dependem de quem confere (caixa_responsaveis) e de ser o dono: lidas antes (~0,2 s)
-    await carregarEmailDono();
-    CAIXA_RESP = await consultarTudo('caixa_responsaveis?select=email,unidade').catch(() => CAIXA_RESP);
+    if (!listaJa) { await carregarEmailDono(); CAIXA_RESP = await consultarTudo('caixa_responsaveis?select=email,unidade').catch(() => CAIXA_RESP); }
     caixaHellenCarregar.espera = new Promise(r => { liberar = r; }); caixaHellenCarregar();
   }
   if (CAIXA_DIAS === null) try {
@@ -1977,7 +1979,8 @@ async function entrarCaixa() {
       // (rede_completa, no detalhe do dia). As réguas de cartão e PIX por dia e por caixa (vw_pix_conciliacao_dia,
       // vw_cartao_conciliacao_caixa_dia, vw_pix_conciliacao_caixa_dia, vw_caixa_fechamento_caixa_dia: ~3 s de banco) alimentavam só a
       // lista antiga, que não aparece mais na tela desde a lista nova dos caixas — saíram da leitura.
-      consultarTudo('vw_cartao_conciliacao_dia?select=unidade,dia,grupo,rede_completa&rede_completa=is.false&dia=gte.' + caixaPerDe() + '&order=dia'),
+      // 05/12 (meta de 3 s; caso c140): as mesmas linhas, de uma view que só olha depois da última entrega da Rede (0,45 s → 0,13 s)
+      consultarTudo('vw_cartao_rede_incompleta?select=unidade,dia,grupo,rede_completa&dia=gte.' + caixaPerDe() + '&order=dia'),
       Promise.resolve([]),
       consultarTudo('vw_fechamento_caixa_turno?select=*&dia=gte.' + caixaPerDe() + '&order=dia'),
       // memoria de validacao (09/09/2026): pendencias explicadas por quem confere
