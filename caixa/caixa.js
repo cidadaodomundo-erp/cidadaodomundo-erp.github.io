@@ -195,8 +195,9 @@ let CAIXA_QDESC = null, CAIXA_QCANC = null, CAIXA_QFALHA = false;
 function caixaQuadrosCarregar(des, un) {
   Promise.all([consultarTudo('vw_caixa_desconto_quadro?select=*&dia=gte.' + des + '&' + un + '&order=dia,hora'),
     consultarTudo('vw_caixa_cancelamento_quadro?select=*&dia=gte.' + des + '&' + un + '&order=dia,hora')])
-    .then(([d, c]) => { CAIXA_QDESC = d || []; CAIXA_QCANC = c || []; CAIXA_QFALHA = false; renderModuloCaixa(); })
-    .catch(e => { CAIXA_QFALHA = true; console.warn('quadros de desconto/cancelamento:', e); renderModuloCaixa(); });
+    // 05/12: a lista agora lê junto com a base; sem a base ainda, não desenha (o desenho da lista vem depois dela)
+    .then(([d, c]) => { CAIXA_QDESC = d || []; CAIXA_QCANC = c || []; CAIXA_QFALHA = false; if (CAIXA_DIAS !== null) renderModuloCaixa(); })
+    .catch(e => { CAIXA_QFALHA = true; console.warn('quadros de desconto/cancelamento:', e); if (CAIXA_DIAS !== null) renderModuloCaixa(); });
 }
 const caixaQD = {
   desc: { L: () => CAIXA_QDESC, tit: '3 · Descontos', bloco: 'desconto', pre: 'DESCONTO', val: x => x.desconto, nome: 'desconto' },
@@ -1943,7 +1944,11 @@ async function entrarCaixa() {
   CAIXA_SO_SALAO = false;
   caixaLeituraCarregar();   // checklist v2 ponto 4 (04/12): a hora da última leitura do robô, no topo
   const listaHellen = CAIXA_HELLEN === null;
-  if (CAIXA_DIAS === null) {
+  // 05/12 [dono] (02:04, "a tela leva uns 15 s"): a leitura da lista dos caixas sai junto com a base, não depois dela; só o desenho
+  // espera a base (caixaHellenCarregar.espera) — caso c136
+  let liberar = null;
+  if (CAIXA_DIAS === null && listaHellen) { caixaHellenCarregar.espera = new Promise(r => { liberar = r; }); caixaHellenCarregar(); }
+  if (CAIXA_DIAS === null) try {
     alvo.innerHTML = '<div class="contexto">Carregando os caixas…</div>';
     await carregarEmailDono();   // o dono tambem pode explicar pendencias
     [CAIXA_DIAS, CAIXA_CONTAGENS, CAIXA_RESP, CAIXA_CARTAO, CAIXA_PIX, CAIXA_TURNOS, CAIXA_VALID, CAIXA_DIAS_CX, CAIXA_CONF, CAIXA_CARTAO_CX, CAIXA_PIX_CX, CAIXA_AVISOS] = await Promise.all([
@@ -1981,9 +1986,9 @@ async function entrarCaixa() {
     CAIXA_CARTAO.forEach(r => { ['saipos', 'rede', 'diferenca', 'saldo_acumulado', 'saipos_madrugada'].forEach(k => { r[k] = Number(r[k]); }); });
     CAIXA_PIX.forEach(r => { ['pdv', 'recebido', 'sem_par', 'aguardando', 'pdv_qr', 'recebido_qr', 'sem_par_qr', 'aguardando_qr',
                               'pdv_chave', 'recebido_chave', 'sem_par_chave', 'aguardando_chave'].forEach(k => { r[k] = Number(r[k]); }); });
-  }
+  } finally { if (liberar) liberar(); }
   renderModuloCaixa();
-  if (listaHellen) caixaHellenCarregar();
+  if (listaHellen && !liberar) caixaHellenCarregar();
 }
 
 // Salva (ou corrige) a contagem do dia. Upsert por (unidade, data): contagem
@@ -2117,17 +2122,18 @@ function caixaFiltrar(campo, valor) {
 let COFRE_DIA = null, COFRE_ENVIOS = null, COFRE_GAVETA_SB = null;
 async function cofreCarregar() {
   try {
-    const [d, e, g] = await Promise.all([
+    // 05/12 [dono] (02:04, "a tela leva uns 15 s"): as 5 leituras do cofre numa leva só (antes 3 + 1 + 1 em fila) — caso c136
+    const [d, e, g, cdia, tdata] = await Promise.all([
       consultarTudo('vw_caixa_cofre_dia?select=*&order=unidade,dia'),
       consultarTudo('vw_caixa_cofre_sb_envios?select=*&order=data_envio.desc,saida_id_titulo'),
       // 11/11/2026 (regra do dono: o dinheiro do SB tem gaveta própria na AV e fica fora da contagem da AV): o saldo dessa gaveta
       consultarTudo('vw_caixa_gaveta_sb_dia?select=unidade,dia,entrou,saiu,saldo_fim_dia&order=dia').catch((x) => { console.warn('gaveta SB:', x.message); return []; }),
+      // 25/11/2026 [dono] (Financeiro ab947ab): a contagem do DIA (o dinheiro do fechamento, um valor só) × o dinheiro do Saipos
+      consultarTudo('vw_caixa_contagem_dia?select=*').catch(() => []),
+      // 02/12 (dono 19:01): lançamento que o robô ainda vai mudar de dia (ex. retirada "taxa gabriel" 27/11 → 26/11)
+      consultarTudo('vw_caixa_troca_data_aguardando?select=*').catch(() => []),
     ]);
-    COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g;
-    // 25/11/2026 [dono] (Financeiro ab947ab): a contagem do DIA (o dinheiro do fechamento, um valor só) × o dinheiro do Saipos
-    COFRE_CDIA = await consultarTudo('vw_caixa_contagem_dia?select=*').catch(() => []);
-    // 02/12 (dono 19:01): lançamento que o robô ainda vai mudar de dia (ex. retirada "taxa gabriel" 27/11 → 26/11)
-    COFRE_TDATA = await consultarTudo('vw_caixa_troca_data_aguardando?select=*').catch(() => []);
+    COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g; COFRE_CDIA = cdia; COFRE_TDATA = tdata;
   } catch (err) { COFRE_DIA = []; COFRE_ENVIOS = []; COFRE_GAVETA_SB = []; console.warn('cofre:', err.message); }
 }
 function cofreHtml() {
@@ -2583,17 +2589,21 @@ async function caixaHellenCarregar() {
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
     // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
-    CAIXA_TFP = await consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + des + '&' + un + '&order=pedido_em').catch(() => []);
+    // 05/12 [dono] (02:04, velocidade; caso c136): as 5 leituras que vinham uma depois da outra agora numa leva só
     // 30/11 (Financeiro 16:50): as formas mudam por loja (ex.: SB "PIX", Ahú "Pago iFood Online"): as da própria loja nos últimos 60 dias
-    CAIXA_FORMAS = {}; (await consultarTudo('vw_saipos_formas_loja?select=unidade,forma&' + un).catch(() => [])).forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
-    CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
-    caixaQuadrosCarregar(des, un);   // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela
     // 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): a passada da maquininha que explica o "Pagamento não cadastrado"/"Pendente"
-    CAIXA_SUGF = await consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []);
     // 30/11/2026 [dono] (16:27/16:37; Financeiro 45e7ab6): passada da maquininha casada pelo banco com venda(s) sem forma
-    CAIXA_CASAUTO = await consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []);
     // r17 (03/12): pedido cancelado e cobrado na entrega; pedido da logística do iFood cobrado pelo iFood — resolvidos pelo banco
-    CAIXA_CASREGRA = await consultarTudo('caixa_casado_regra?select=unidade,dia,caixa,regra,chave,id_sale,valor,hora,texto&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []);
+    caixaQuadrosCarregar(des, un);   // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela
+    const [tfp, formasL, sugf, casauto, casregra] = await Promise.all([
+      consultarTudo('caixa_troca_forma_pedido?select=*&cancelado=is.false&dia=gte.' + des + '&' + un + '&order=pedido_em').catch(() => []),
+      consultarTudo('vw_saipos_formas_loja?select=unidade,forma&' + un).catch(() => []),
+      consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []),
+      consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []),
+      consultarTudo('caixa_casado_regra?select=unidade,dia,caixa,regra,chave,id_sale,valor,hora,texto&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => [])]);
+    CAIXA_TFP = tfp; CAIXA_SUGF = sugf; CAIXA_CASAUTO = casauto; CAIXA_CASREGRA = casregra;
+    CAIXA_FORMAS = {}; formasL.forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
+    CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
     CAIXA_VREF = {};
@@ -2603,6 +2613,7 @@ async function caixaHellenCarregar() {
       const kk = x.unidade + '|' + String(x.dia).slice(0, 10); CAIXA_ABERTO[kk] = !!(CAIXA_ABERTO[kk] || x.aberto); });
     CAIXA_HELLEN = { lojas, des, ate, hoje, trs, pix, cobr, forma, onl, robo, quebras, desc, motos, canc: canc || [] };
   } catch (e) { CAIXA_HELLEN = { lojas, erro: e.message }; }
+  if (caixaHellenCarregar.espera) { const w = caixaHellenCarregar.espera; caixaHellenCarregar.espera = null; await w; }
   CAIXA_HELLEN_CALC = null;
   renderModuloCaixa();
   if (caixaHellenCarregar.ctx) { const f = caixaHellenCarregar.ctx; caixaHellenCarregar.ctx = null; setTimeout(f, 0); }
