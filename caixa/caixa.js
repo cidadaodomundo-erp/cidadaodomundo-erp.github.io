@@ -2573,7 +2573,6 @@ async function caixaHellenCarregar() {
       consultarTudo('vw_caixa_sugestao_forma?select=*&dia=gte.' + des + '&' + un).catch(() => []),
       consultarTudo('caixa_casado_auto?select=unidade,dia,caixa,nsu,hora,valor_maquininha,forma_maquininha,pagamentos,soma,forma_saipos&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => []),
       consultarTudo('caixa_casado_regra?select=unidade,dia,caixa,regra,chave,id_sale,valor,hora,texto&dia=gte.' + caixaHellenMais(des, -1) + '&' + un).catch(() => [])]);
-    caixaQuadrosCarregar(des, un);   // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela
     const [frentes, difsai, trs, pix, cobr, forma, onl, robo, quebras, transito, fechdif, fiado, valeD, valeS, vref, desc, motos, aberto, atual, roboCx, canc, descDet] = await Promise.all([
       // 02/12 22:1x (dono: velocidade): frentes e diferença do Saipos entram na mesma leva
       consultarTudo('caixa_frente_nome?select=unidade,caixa_usuario,nome&order=unidade,caixa_usuario').catch(() => []),
@@ -2627,6 +2626,8 @@ async function caixaHellenCarregar() {
     // 30/11/2026 [dono] (16:20/16:22; Financeiro 366c0a4): a passada da maquininha que explica o "Pagamento não cadastrado"/"Pendente"
     // 30/11/2026 [dono] (16:27/16:37; Financeiro 45e7ab6): passada da maquininha casada pelo banco com venda(s) sem forma
     // r17 (03/12): pedido cancelado e cobrado na entrega; pedido da logística do iFood cobrado pelo iFood — resolvidos pelo banco
+    // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela; 05/12 (c140): só depois da leva principal, para não disputar o banco
+    caixaQuadrosCarregar(des, un);
     const [tfp, formasL, sugf, casauto, casregra] = await leva2;
     CAIXA_TFP = tfp; CAIXA_SUGF = sugf; CAIXA_CASAUTO = casauto; CAIXA_CASREGRA = casregra;
     CAIXA_FORMAS = {}; formasL.forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
