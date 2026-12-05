@@ -120,6 +120,9 @@ window.CASCA_PAGINAS = {
   freelas: 'freelas/index.html?v=20261127a',        // 27/11/2026: Taxas e Freelas por setor (Produção, Salão, Cozinha)
   reuniao: 'reuniao/index.html?v=20261115a',        // Reunião semanal (pauta temporária, separada por loja)
   cozinha: 'cozinha/index.html?v=20261203b',   // 03/12/2026: erros do dia da cozinha (reclamação depois da entrega no iFood, cozinha_erros_dia)
+  tvcozinha: 'tvcozinha/index.html',   // 05/12/2026 (Fábio): TV da Cozinha das lojas trazida do portal antigo sem mudar nada; lê os mesmos dados de hoje
+  sacola: 'sacola/index.html',         // 05/12/2026 (Fábio): Conferência da Sacola (KDS do despacho AV) trazida do portal antigo sem mudar nada
+  kds: 'kds/index.html',               // 05/12/2026 (Fábio): KDS das cozinhas (já existia, entrou no menu)
   temperaturas: 'temperaturas/index.html',   // 19/11/2026 (Organizador 00:03): tela do Fabio, em Produção, para quem vê a Produção
   manutencao: 'manutencao/index.html?v=20261124a#chamados',      // Pedidos de manutenção (abrir, acompanhar, marcar arrumado)
   prestadores: 'manutencao/index.html?v=20261124a#prestadores',  // Quem conserta (diretório de prestador, só consulta)

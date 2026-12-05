@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#111110">
+<title>TV Cozinha · Cidadão do Mundo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* TV da cozinha 05-10-2026 (obra 22, chat-cozinha-ao-vivo-03-10).
+   Pedido do Fabio: "eu vou instalar uma tv na cozinha" + "a tv vai ficar na agua verde".
+   A TV nao faz login do portal (dura 12 h): guarda um codigo proprio, que o banco confere na porta cozinha_tv. */
+:root{--s0:#111110;--s1:#1a1a19;--s2:#232321;--line:#34332f;--text:#fff;--text2:#c3c2b7;--muted:#8a897e;--brand:#E0A81C;--ok:#2fae6a;--bad:#e66767;--warn:#c98500}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--s0);color:var(--text);font-family:'Barlow','Segoe UI',system-ui,sans-serif;font-size:clamp(14px,1.25vw,26px);overflow:hidden;display:flex;flex-direction:column}
+.topo{display:flex;align-items:center;gap:1.2em;padding:.6em 1.2em;border-bottom:2px solid var(--line);background:var(--s1)}
+.topo h1{font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:2em;letter-spacing:.01em;line-height:1}
+.topo h1 b{color:var(--brand);font-weight:400}
+.topo .st{color:var(--muted);font-size:.85em}
+.topo .rt{margin-left:auto;display:flex;align-items:center;gap:1em}
+.relogio{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:2.6em;line-height:1}
+.bt{background:var(--s2);border:1px solid var(--line);color:var(--text);border-radius:.5em;padding:.4em .8em;font:inherit;font-size:.85em;font-weight:700;cursor:pointer}
+.lojas-tv{display:flex;gap:.4em;flex-wrap:wrap}
+.cod-tv{color:var(--brand);font-weight:800;font-size:.85em;align-self:center;white-space:nowrap}
+.bt.on{background:var(--brand);color:#111;border-color:var(--brand)}
+.faixa{display:none;background:var(--bad);color:#fff;font-weight:800;padding:.45em 1.2em;font-size:1.05em}
+.faixa.on{display:block}
+.corpo{display:grid;grid-template-columns:62fr 38fr;gap:1.2em;padding:1em 1.2em;flex:1;min-height:0}
+.col{min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.col h2{font-size:1.25em;font-weight:800;margin-bottom:.5em;display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap}
+.col h2 small{color:var(--muted);font-weight:500;font-size:.7em}
+.num{display:grid;grid-template-columns:repeat(3,1fr);gap:.7em;margin-bottom:.8em}
+.num div{background:var(--s1);border:1px solid var(--line);border-radius:.6em;padding:.5em .8em}
+.num b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:2.4em;line-height:1}
+.num span{color:var(--muted);font-size:.8em}
+.lista{display:grid;gap:.6em;align-content:start;overflow:hidden;min-height:0}
+.e{background:var(--s1);border:1px solid var(--line);border-left:.4em solid var(--warn);border-radius:.6em;padding:.6em .9em;display:grid;grid-template-columns:4.6em 1fr;gap:.8em}
+.e.s-cozinha{border-left-color:var(--bad)}
+.e.s-expedição{border-left-color:var(--muted)}
+.e.grave{border-color:var(--bad);background:#2a1716}
+.e.novo{animation:pisca 1.2s ease-in-out infinite}
+@keyframes pisca{0%,100%{box-shadow:0 0 0 0 rgba(230,103,103,0)}50%{box-shadow:0 0 0 .25em rgba(230,103,103,.6)}}
+.e .hr{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.9em;line-height:1}
+.e .ha{color:var(--muted);font-size:.75em;margin-top:.2em}
+.e .tt{font-size:1.35em;font-weight:800;display:flex;gap:.5em;align-items:center;flex-wrap:wrap}
+.e .lj{color:var(--text2);font-size:.9em;margin-top:.1em}
+.mc{color:var(--brand);font-weight:800;font-size:1.12em}   /* 07/10: nome da marca em destaque (Fabio: "qual cozinha errou") */
+.mc.sem{color:var(--muted);font-weight:600;font-size:1em}
+.e .ds{font-style:italic;margin-top:.3em;font-size:1.05em}
+.e .ds,.e .lj,.p .it{overflow-wrap:anywhere}
+.cam{font-size:.8em;color:var(--text2);margin-top:.35em;line-height:1.35;font-style:normal;overflow-wrap:anywhere}.cam b{color:var(--brand)}.cam small{color:var(--muted)}
+/* 02/11/2026 (chat-tv-pedido-inteiro-02-11): pedido inteiro e separacao por setor nos erros do dia (so versao do dono) */
+.pedbt{margin-top:.25em;font-size:.95em;padding:.2em .6em}.pedbt b{color:var(--brand)}
+.onde{display:block;margin-top:.3em;font-size:.78em;font-weight:700;color:var(--text2);white-space:nowrap;cursor:help}
+.ondef{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;margin:.6em 0 .3em}.ondef .bt b{margin-left:.4em}
+.pdi{border-bottom:1px solid var(--line);padding:.45em 0}.pdi .qn{color:var(--brand);font-weight:800;margin-right:.35em}
+.pdi .es{color:var(--text2);font-size:.9em;margin-left:1.4em}.pdi .ob{color:var(--warn);font-size:.85em;margin-left:1.4em}
+.pdi .cz{float:right;margin-left:.6em;font-size:.75em;font-weight:800;color:var(--muted);text-transform:uppercase}
+.pl{display:inline-block;border-radius:999px;padding:.1em .6em;font-size:.6em;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
+.p-novo{background:var(--bad);color:#fff}
+.p-coz{background:rgba(230,103,103,.18);color:var(--bad)}
+.p-mon{background:rgba(201,133,0,.18);color:var(--warn)}
+.p-exp{background:rgba(138,137,126,.18);color:var(--muted)}
+.vazio{background:var(--s1);border:1px dashed var(--line);border-radius:.6em;padding:1.2em;color:var(--text2);font-size:1.1em}
+.vazio b{color:var(--ok)}
+.mais{color:var(--muted);font-size:.85em;margin-top:.3em}
+.pz{display:grid;gap:.45em;align-content:start;overflow:hidden;min-height:0}
+.lista,.pz{flex:0 1 auto}
+.pz,.lista{grid-template-columns:minmax(0,1fr)}.p,.e{min-width:0}   /* linha comprida nunca empurra o cartao para fora */   /* encolhem para caber na coluna; o que nao cabe vira "+ N" */
+.p{background:var(--s1);border:1px solid var(--line);border-radius:.55em;padding:.45em .8em;display:flex;gap:.8em;align-items:baseline}
+.p.aberto{border-left:.35em solid var(--bad)}
+.p .it{font-weight:800;font-size:1.1em;flex:1;min-width:0}
+.p .it small{display:block;color:var(--muted);font-weight:500;font-size:.72em}
+.p .it small.mk{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* marcas numa linha so; o numero vem antes e nunca some */
+.p .tm{color:var(--text2);font-size:.85em;white-space:nowrap}
+.cinza{color:var(--muted);font-size:.85em;margin-top:.5em;line-height:1.35}
+#pz-ok{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}   /* "de proposito" no maximo 2 linhas: o espaco e dos itens sem explicacao */
+/* META DO CHURRASCO 05-10-2026: dia verde = ate N erros (cozinha + montagem; N vem do banco: 3 ate a semana de 03/10, 2 a partir de 10/10); 5 dias verdes sab-sex = churrasco no sabado */
+.meta{background:var(--s1);border:1px solid var(--line);border-radius:.6em;padding:.5em .8em;margin-bottom:.7em}
+.meta h2{margin-bottom:.15em}
+.meta .rg{color:var(--muted);font-size:.75em;margin-bottom:.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:.35em}
+.dd{border-radius:.45em;padding:.3em .1em;text-align:center;background:var(--s2);border:2px solid transparent}
+.dd .sm{font-size:.7em;font-weight:800;text-transform:uppercase;color:var(--text2)}
+.dd .nn{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.7em;line-height:1.05}
+.dd .dt{font-size:.62em;color:var(--muted)}
+.dd.verde{background:rgba(47,174,106,.2);border-color:var(--ok)}.dd.verde .nn{color:var(--ok)}
+.dd.vermelho{background:rgba(230,103,103,.18);border-color:var(--bad)}.dd.vermelho .nn{color:var(--bad)}
+.dd.hoje{border-color:var(--brand)}.dd.hoje .sm{color:var(--brand)}
+.dd.falta .nn{color:var(--muted)}
+.dd.naoconta{opacity:.45}.dd.naoconta .nn{color:var(--muted);text-decoration:line-through}   /* 25/10: dia antes de a regra comecar */
+.meta .fr{margin-top:.4em;font-weight:800;font-size:.95em}
+.meta .fr.ok{color:var(--ok)}.meta .fr.nao{color:var(--text2)}
+.meta .ant{color:var(--muted);font-size:.75em;margin-top:.2em}
+/* 24/10/2026 Fabio: a meta do churrasco da AV tambem depende de 50 avaliacoes novas no Google (salao). Quadrados embaixo dos dias */
+.dias.goo{margin-top:.3em}
+.dd.g{padding:.12em .1em;background:rgba(224,168,28,.1);border-color:transparent}
+.dd.g .nn{font-size:1.1em;color:var(--brand)}
+.dd.g.zero .nn,.dd.g.falta .nn{color:var(--muted)}
+.gfr{margin-top:.3em;font-weight:700;font-size:.85em;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gfr b{color:var(--brand)}.gfr.ok b{color:var(--ok)}.gfr small{color:var(--muted);font-weight:500}
+/* 14/10/2026 carrossel das fotos dos erros da semana (Fabio: "crie um carrosel passando as fotos dos erros"). Altura fixa:
+   a lista de Fora do ar embaixo nao pula quando a foto troca. */
+.carro{flex:0 0 auto;height:10.5em;margin-bottom:.7em;background:var(--s1);border:1px solid var(--line);border-left:.4em solid var(--bad);border-radius:.6em;padding:.4em .6em;display:grid;grid-template-columns:13em 1fr;gap:.7em;align-items:center;overflow:hidden}
+.carro .ft{height:9.6em;width:13em;border-radius:.4em;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.carro img{max-width:100%;max-height:100%;object-fit:contain}
+.carro .tx{min-width:0;font-size:.85em;line-height:1.3}
+.carro .tx .lbx{color:var(--bad);margin-bottom:.3em}
+.carro .tx .tt{font-weight:800;font-size:1.1em}
+.carro .tx small{display:block;color:var(--muted)}
+/* 13/10/2026 (obra 124, chat-tv-erros-do-dia-13-10) Fabio: "clicar no dia da semana e aparecer a tabela com todos os erros,
+   lembrando que tem que ser erro mesmo". Dia que ja comecou abre a tabela (porta cozinha_tv_dia). */
+.dd.clica{cursor:pointer}.dd.clica:hover,.dd.clica:focus{filter:brightness(1.3);outline:none}
+.meta h2{flex-wrap:nowrap}.meta h2 small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}   /* o cartao da meta nunca cresce */
+.info .box.larga .fecha{position:sticky;top:0;z-index:1}   /* tabela comprida: o Fechar acompanha a rolagem */
+.info .box.larga{max-width:72em}
+.tb{width:100%;border-collapse:collapse;font-size:.92em;margin:.3em 0 1em}
+.tb th{text-align:left;color:var(--muted);font-weight:700;font-size:.85em;text-transform:uppercase;letter-spacing:.03em;padding:.35em .5em;border-bottom:2px solid var(--line)}
+.tb td{padding:.45em .5em;border-bottom:1px solid var(--line);vertical-align:top;color:var(--text);overflow-wrap:break-word}
+.tb .pl{white-space:nowrap}
+.tb td.hr{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.25em;white-space:nowrap}
+.tb td.ds{font-style:italic;color:var(--text2)}
+.tb.fora td{color:var(--muted)}.tb.fora td.mt{color:var(--warn);font-weight:700}
+.info h3{font-size:1.05em;margin:.6em 0 .2em}
+@media (max-width:700px){.tb th{display:none}.tb tr{display:block;border-bottom:1px solid var(--line);padding:.35em 0}
+  .tb td{display:inline-block;border:0;padding:.1em .4em}.tb td.ds{display:block}}   /* celular: cada erro vira um bloco */
+/* ONDE MELHORAR + O CLIENTE DISSE 07-10-2026 (Fabio: "o objetivo é mostrar os erros, e onde podemos melhorar").
+   Altura FIXA nas duas faixas: o rodizio das avaliacoes nao mexe no tamanho das listas (que sao ajustadas a tela). */
+.melhor{display:grid;grid-template-columns:auto 1.3fr 1fr;gap:1.2em;align-items:center;background:var(--s1);border-left:.5em solid var(--brand);border-bottom:2px solid var(--line);padding:.35em 1.2em;height:3.5em;overflow:hidden}
+.melhor.calmo{border-left-color:var(--ok)}
+.lbx{font-weight:800;font-size:.78em;text-transform:uppercase;letter-spacing:.04em;line-height:1.2}
+.melhor .lbx{color:var(--brand)}.melhor.calmo .lbx{color:var(--ok)}
+.lbx small{display:block;color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0}
+.ins{min-width:0}
+.ins .ac{font-size:1.15em;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ins .ev{color:var(--text2);font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cli{margin:0 1.2em .35em;background:var(--s1);border:1px solid var(--line);border-left:.4em solid var(--bad);border-radius:.6em;padding:.35em .9em;height:4.3em;overflow:hidden;display:grid;grid-template-columns:11em 1fr;gap:1em;align-items:center}
+.cli.bom{border-left-color:var(--ok)}.cli.nada{border-left-color:var(--muted)}
+.cli .lbx{color:var(--text2)}
+.cli .q1{font-size:.85em;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cli .q1 .st{color:var(--brand);letter-spacing:.05em}
+.cli .q2{font-style:italic;font-size:1.05em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cli>div:last-child{min-width:0}
+.rodape{padding:.25em 1.2em;color:var(--muted);font-size:.7em;background:var(--s0)}
+.alerta{color:var(--bad);font-weight:800}
+/* tela do codigo */
+.cod{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:var(--s0);z-index:5}
+.cod.on{display:flex}
+.cod .box{background:var(--s1);border:1px solid var(--line);border-radius:1em;padding:2em 2.4em;max-width:34em;width:92%;text-align:center}
+.cod h1{font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:2em;margin-bottom:.4em}
+.cod p{color:var(--text2);margin-bottom:1em}
+.cod input{width:100%;font:inherit;font-size:2em;font-weight:800;letter-spacing:.15em;text-align:center;text-transform:uppercase;background:var(--s0);color:var(--text);border:2px solid var(--line);border-radius:.4em;padding:.3em}
+.cod input:focus{outline:none;border-color:var(--brand)}
+.cod .bt{margin-top:1em;font-size:1.3em;padding:.5em 1.6em;background:var(--brand);color:#111;border-color:var(--brand)}
+.cod .err{color:var(--bad);font-weight:700;margin-top:.8em;min-height:1.2em}
+/* janelas de ajuda da aba do portal: regras, codigos das TVs, como ligar (09/10) */
+.info{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.75);z-index:6;padding:1em}
+.info.on{display:flex}
+.info .box{background:var(--s1);border:1px solid var(--line);border-radius:1em;padding:1.4em 1.8em;max-width:40em;width:100%;max-height:90vh;overflow:auto;font-size:.9em}
+.info h1{font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:1.7em;margin-bottom:.5em}
+.info p,.info li{color:var(--text2);margin-bottom:.5em;line-height:1.35}
+.info ol{padding-left:1.3em}
+.info b{color:var(--text)}
+.info .fecha{float:right;margin-left:1em}
+.info .codl{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:.5em 0;border-bottom:1px solid var(--line)}
+.info .codl .c{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.6em;letter-spacing:.08em;color:var(--brand)}
+/* 14/10/2026 (obra 124, chat-tv-qualidade-fotos-14-10) MODO CARROSSEL. Fabio: "quero que vc rode um carrossel com as infos...
+   a tv vai ficar ligada na cara deles / as infos tem que aparecer maiores". Uma informacao por vez, em letra grande, trocando
+   sozinha. Na TV da parede ja abre assim; na aba do portal liga no botao Carrossel. */
+#slides{display:none}
+#som-aviso{position:fixed;left:1em;right:1em;bottom:2.2em;z-index:4;background:var(--bad);color:#fff;font-weight:800;font-size:1.6em;text-align:center;padding:.4em .8em;border-radius:.5em;animation:pisca 1.2s ease-in-out infinite}
+body.modo-carro .corpo,body.modo-carro .melhor,body.modo-carro .cli{display:none!important}
+body.modo-carro #slides{display:flex;flex-direction:column;flex:1;min-height:0;padding:.8em 1.6em .2em}
+.sl{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;animation:slEntra .5s ease-out}
+@keyframes slEntra{from{opacity:0;transform:translateY(.6em)}to{opacity:1;transform:none}}
+.sl-tit{font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:3.4em;line-height:1.05;margin-bottom:.25em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-tit small{font-family:'Barlow',sans-serif;font-weight:600;font-size:.38em;color:var(--muted);text-transform:none;margin-left:.6em;letter-spacing:0}
+.sl-rodape{display:flex;align-items:center;gap:.8em;padding:.5em 0 .2em}
+.sl-pontos{display:flex;gap:.5em}
+.sl-pontos i{width:.9em;height:.9em;border-radius:50%;background:var(--line);display:block}
+.sl-pontos i.on{background:var(--brand)}
+.sl-barra{flex:1;height:.35em;background:var(--s2);border-radius:1em;overflow:hidden}
+.sl-barra b{display:block;height:100%;width:0;background:var(--brand)}
+.sl-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:1em;margin-bottom:.7em}
+.sl-nums div{background:var(--s1);border:2px solid var(--line);border-radius:.6em;padding:.2em .8em}
+.sl-nums b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:6.5em;line-height:1}
+.sl-nums span{color:var(--text2);font-size:1.6em;font-weight:700}
+.sl-es{display:grid;gap:.6em;min-height:0;overflow:hidden;align-content:start}
+.sl-e{background:var(--s1);border:2px solid var(--line);border-left:.5em solid var(--warn);border-radius:.6em;padding:.4em 1em;display:grid;grid-template-columns:auto 1fr;gap:1em;align-items:start}
+.sl-e.s-cozinha{border-left-color:var(--bad)}
+.sl-e.novo{animation:pisca 1.2s ease-in-out infinite}
+.sl-e .hr{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:3.6em;line-height:1}
+.sl-e .tt{font-size:2.5em;font-weight:800;line-height:1.1}
+.sl-e .lj{font-size:1.8em;color:var(--text2);margin-top:.1em}
+.sl-e .lj .mc{font-size:1em}
+.sl-e .ds{font-size:1.7em;font-style:italic;margin-top:.15em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sl-mais{color:var(--muted);font-size:1.6em;margin-top:.3em}
+.sl-vazio{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:4em;font-weight:800;color:var(--ok);line-height:1.15}
+.sl-big{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:10em;line-height:.95}
+.sl-big small{font-size:.35em;color:var(--text2)}
+.sl-dias{display:grid;grid-template-columns:repeat(7,1fr);gap:.6em;margin:.5em 0}
+.sl-dias .dd{padding:.3em .1em;border-width:3px}
+.sl-dias .dd .sm{font-size:1.6em;font-weight:800}
+.sl-dias .dd .nn{font-family:'Barlow Condensed',sans-serif;font-size:4em;font-weight:700;line-height:1}
+.sl-dias .dd .dt{font-size:1.2em;color:var(--muted)}
+.sl-fr{font-size:2.6em;font-weight:800;line-height:1.15}
+.sl-fr.nao{color:var(--bad)}.sl-fr.ok{color:var(--ok)}
+.sl-ant{font-size:1.6em;color:var(--muted);margin-top:.2em}
+.sl-dias.goo{margin-top:-.2em}.sl-dias .dd.g{padding:.1em}.sl-dias .dd.g .nn{font-size:2.6em}
+.sl-gfr .gfr{font-size:1.9em;margin:0 0 .3em}
+.sl-foto{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.4em;align-items:center}
+.sl-foto .ft{height:100%;min-height:0;background:#000;border-radius:.6em;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.sl-foto img{max-width:100%;max-height:100%;object-fit:contain}
+.sl-foto .tt{font-size:3em;font-weight:800;line-height:1.1}
+.sl-foto .mc{font-size:2.6em;display:block;margin-top:.2em}
+.sl-foto .q{font-size:1.8em;color:var(--text2);margin-top:.3em}
+.sl-ps{display:grid;gap:.5em;overflow:hidden;min-height:0;align-content:start}
+.sl-p{background:var(--s1);border:2px solid var(--line);border-left:.5em solid var(--bad);border-radius:.6em;padding:.3em 1em;display:flex;gap:1em;align-items:baseline}
+.sl-p.exp{border-left-color:var(--line)}
+.sl-p .it{flex:1;min-width:0;font-size:2.6em;font-weight:800;line-height:1.1}
+.sl-p .it small{display:block;font-size:.6em;color:var(--text2);font-weight:600}
+.sl-p .tm{font-size:2em;color:var(--text2);white-space:nowrap}
+.sl-cli .st{color:var(--brand);font-size:4em;letter-spacing:.05em;line-height:1}
+.sl-cli .q{font-size:3.2em;font-style:italic;line-height:1.2;margin:.3em 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.sl-cli .inf{font-size:1.7em;color:var(--text2)}
+.sl-mel .lbx{display:none}
+/* 24/11/2026 (obra 124, thread-rita-tv-quadros-24-11) Fabio: "coloque as coisas que a gente sugeriu a mais... mudar um pouco esse quadro".
+   Erros em lista compacta (todos do dia, nao so 2), Pausados agora, Salao/Goomer, Manutencao e O cliente disse em duas colunas. */
+.sl-rc{flex:1;min-height:0;background:var(--s1);border:3px solid var(--brand);border-radius:.8em;padding:.5em 1.1em;font-size:2.35em;font-weight:700;line-height:1.3;overflow:hidden}
+.sl-rc .as{text-align:right;color:var(--brand);font-weight:800;margin-top:.3em}
+.sl-tit{flex-shrink:0}
+.sl-nums.pq b{font-size:3.8em}.sl-nums.pq span{font-size:1.4em}.sl-nums.pq{margin-bottom:.5em}
+.sl-es2{display:grid;gap:.45em;min-height:0;overflow:hidden;align-content:start}
+.sl-e2{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.9em;background:var(--s1);border:2px solid var(--line);border-left:.5em solid var(--warn);border-radius:.6em;padding:.2em 1em;align-items:baseline}
+.sl-e2.s-cozinha{border-left-color:var(--bad)}
+.sl-e2.novo{animation:pisca 1.2s ease-in-out infinite}
+.sl-e2 .hr{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:2.4em;line-height:1.1}
+.sl-e2 .tt{font-size:2em;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-e2 .tt small{font-size:.72em;color:var(--text2);font-weight:600}
+.sl-e2 .ds{grid-column:2;font-size:1.45em;font-style:italic;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-cx{background:var(--s1);border:2px solid var(--line);border-radius:.6em;padding:.35em 1em;margin-bottom:.6em;min-height:0;overflow:hidden}
+.sl-cx.ruim{border-color:var(--bad)}.sl-cx.bom{border-color:var(--ok)}
+.sl-cx .rt{font-size:1.5em;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.02em}
+.sl-cx.ruim .rt{color:var(--bad)}.sl-cx.bom .rt{color:var(--ok)}
+.sl-cx .ln{display:flex;gap:1em;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:.15em 0;font-size:2.1em}
+.sl-cx .rt+.ln{border-top:0}
+.sl-cx .ln .nm{min-width:0;font-weight:800;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sl-cx .ln .sb{display:block;font-size:.66em;color:var(--text2);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-cx .ln .dir{color:var(--text2);font-size:.8em;white-space:nowrap}
+.sl-cx .ln .dir.bad{color:var(--bad)}
+.sl-aviso{background:var(--brand);color:#111;font-weight:800;font-size:2.4em;line-height:1.2;border-radius:.6em;padding:.45em .9em;margin-bottom:.6em}
+.sl-dica{background:var(--s1);border:2px solid var(--line);border-radius:.6em;padding:.35em 1em;font-size:1.65em;font-weight:800;color:var(--brand);line-height:1.2}
+.sl-nota{font-size:1.25em;color:var(--muted);margin-top:auto;padding-top:.3em}
+.sl-mt{display:grid;grid-template-columns:1fr 1fr;gap:.45em .7em;margin-bottom:.5em}
+.sl-mt .bx{background:var(--s1);border:2px solid var(--line);border-radius:.6em;padding:.2em .8em}
+.sl-mt .ar{font-size:1.35em;color:var(--text2)}
+.sl-mt .ln{display:flex;justify-content:space-between;gap:.6em;align-items:baseline;line-height:1.2}
+.sl-mt .nm{font-size:1.75em;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sl-mt .tf{font-size:1.75em;color:var(--brand);font-weight:700;white-space:nowrap}
+.sl-cd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1em;min-height:0;flex:1}
+.sl-cd .sl-cx{margin:0}
+.sl-cd .q{font-size:1.8em;line-height:1.2;border-top:1px solid var(--line);padding:.25em 0}
+.sl-cd .q .tx{font-style:italic;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sl-cd .rt+.q{border-top:0}
+.sl-cd .q small{display:block;color:var(--muted);font-size:.72em}
+.sl-cd .tg{font-size:1.6em;color:var(--text2);padding-top:.3em;border-top:1px solid var(--line)}
+.sl-cd .tg b{color:var(--ok)}
+/* 20/10/2026 (obra 124) NOTAS DO IFOOD / rumo ao Super Restaurante */
+.sl-nt{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:1.6em}
+.sl-nt .bx{background:var(--s1);border:2px solid var(--line);border-radius:.6em;padding:.5em 1em;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.sl-nt .rt{font-size:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:var(--text2);margin-bottom:.15em}
+.sl-nt .rt small{font-weight:600;color:var(--muted);font-size:.75em}
+.sl-nt .md{display:flex;align-items:baseline;gap:.3em;white-space:nowrap}
+.sl-nt .md b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:5em;line-height:.95}
+.sl-nt .md span{font-size:1.5em;color:var(--text2)}
+.sl-nt .st{color:var(--brand);font-size:2em;letter-spacing:.04em;line-height:1}
+.sl-nt .es{display:grid;gap:.15em;margin-top:.3em}
+.sl-nt .e5{display:grid;grid-template-columns:2.6em 1fr 2em;gap:.5em;align-items:center;font-size:1.6em;font-weight:700}
+.sl-nt .e5 .br{height:.75em;background:var(--s2);border-radius:1em;overflow:hidden}
+.sl-nt .e5 .br i{display:block;height:100%;border-radius:1em;background:var(--brand)}
+.sl-nt .e5.ruim .br i{background:var(--bad)}
+.sl-nt .e5 .q{text-align:right;font-family:'Barlow Condensed',sans-serif}
+.sl-nt .mk{display:grid;grid-template-columns:minmax(0,1fr) 3.1em 4.6em;gap:.5em;align-items:center;font-size:1.4em;padding:.08em 0;border-bottom:1px solid var(--line)}
+.sl-nt .mk:last-child{border-bottom:0}
+.sl-nt .mk .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-nt .mk .nm small{color:var(--muted);font-weight:500;font-size:.7em}
+.sl-nt .mk .v{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.35em;text-align:right}
+.sl-nt .mk .ok{color:var(--ok);font-weight:800;font-size:.85em}
+.sl-nt .mk .no{color:var(--bad);font-weight:800;font-size:.85em}
+.sl-nt .rk{font-size:1.35em;color:var(--text2);margin-top:.35em}
+.sl-nt .rk b{color:var(--text)}
+.sl-nt .rk .eu{color:var(--brand)}
+.sl-nt .obj{font-size:1.55em;font-weight:800;color:var(--brand);margin-top:.35em;line-height:1.15}
+.sl-mel .ins{background:var(--s1);border:2px solid var(--line);border-left:.5em solid var(--brand);border-radius:.6em;padding:.5em 1em;margin-bottom:.7em}
+.sl-mel .ins:empty{display:none}
+.sl-mel .ac{font-size:3em;font-weight:800;line-height:1.15}
+.sl-mel .ev{font-size:1.8em;color:var(--text2);margin-top:.2em}
+/* 31/10/2026 (obra 165, chat-avaliacoes-analise-31-10) O QUE O CLIENTE DIZ DA COMIDA (iFood, ultimos 30 dias) */
+.sl-vz{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.4em;margin-bottom:.6em}
+.sl-vz .bx{background:var(--s1);border:2px solid var(--line);border-top:.4em solid var(--ok);border-radius:.6em;padding:.4em 1em;min-width:0}
+.sl-vz .bx.no{border-top-color:var(--bad)}
+.sl-vz .rt{font-size:1.6em;font-weight:800;color:var(--text2);margin-bottom:.1em}
+.sl-vz .rt small{font-weight:600;color:var(--muted);font-size:.75em}
+.sl-vz .vi{display:flex;justify-content:space-between;align-items:baseline;gap:.5em;border-bottom:1px solid var(--line);padding:.05em 0}
+.sl-vz .vi:last-child{border-bottom:0}
+.sl-vz .vi .tg{font-size:2.6em;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sl-vz .vi .q{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:3em;line-height:1;color:var(--text2)}
+.sl-vtm{font-size:1.8em;color:var(--text2);margin-bottom:.35em;line-height:1.25}
+.sl-vtm b{color:var(--text)}
+.sl-vfr{font-size:2em;font-style:italic;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sl-vfr .st{color:var(--bad);font-style:normal;letter-spacing:.05em}
+.sl-vfr small{font-style:normal;color:var(--muted);font-size:.75em}
+@media (max-width:900px){html,body{height:auto}body{overflow:auto}.corpo{grid-template-columns:1fr}.topo{flex-wrap:wrap}
+  .melhor,.cli{height:auto;grid-template-columns:1fr}.ins .ac,.ins .ev,.cli .q1{white-space:normal}}
+</style>
+</head>
+<body>
+
+<div class="topo">
+  <div><h1>Central Cozinha · <b id="loja">—</b></h1><div class="st" id="st">carregando…</div></div>
+  <div class="rt"><button class="bt" id="bt-som" onclick="som()">🔕 Ligar som</button><div class="relogio" id="relogio">--:--</div></div>
+</div>
+<div class="faixa" id="faixa"></div>
+<div class="melhor" id="melhor" style="display:none"></div>
+<div class="corpo">
+  <div class="col"><h2>🔴 Erros de hoje <small id="dia"></small></h2><div class="num" id="num"></div><div class="lista" id="lista"></div><div class="mais" id="mais"></div></div>
+  <div class="col"><div class="meta" id="meta"></div><div class="carro" id="carro" style="display:none"></div><h2>⏸ Fora do ar no iFood <small id="pz-st"></small></h2><div class="pz" id="pz"></div><div class="cinza" id="pz-ok"></div></div>
+</div>
+<div id="som-aviso" style="display:none">🔇 Som travado pelo navegador — aperte qualquer botão do controle (ou toque na tela) uma vez para o alarme de erro tocar</div>
+<div id="slides"><div class="sl" id="sl"></div><div class="sl-rodape"><div class="sl-pontos" id="sl-pontos"></div><div class="sl-barra"><b id="sl-barra"></b></div></div></div>
+<div class="cli nada" id="cli" style="display:none"></div>
+<div class="rodape" id="rodape"></div>
+
+<div class="info" id="info" onclick="if(event.target===this)fechaInfo()"><div class="box" id="info-box"></div></div>
+
+<div class="cod" id="cod"><div class="box">
+  <h1>📺 TV da cozinha</h1>
+  <p>Digite o código da TV (8 letras e números). Ele fica guardado: só precisa digitar uma vez.</p>
+  <input id="cod-in" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" onkeydown="if(event.key==='Enter')entra()">
+  <div><button class="bt" onclick="entra()">Entrar</button></div>
+  <div class="err" id="cod-err"></div>
+</div></div>
+
+<script>
+const SB='https://kqvoatdprjwxyadhvtdd.supabase.co/rest/v1/';
+const KEY='sb_publishable_tp_dgwYNsZZOC3uNYTuybw_mUDNHEmV';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hhmm=s=>{try{return new Date(s).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return '—';}};
+const ddmm=s=>{try{return new Date(s).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return '—';}};
+const haMin=ts=>{const m=Math.max(0,Math.round((Date.now()-ts)/60000));return m<60?'há '+m+' min':'há '+Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');};
+const tempo=m=>m==null?'':m<60?m+' min':m<1440?Math.floor(m/60)+'h':Math.floor(m/1440)+' dia'+(m>=2880?'s':'');
+const limpa=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const NOVO_MIN=30; /* erro com menos de 30 min ganha NOVO e pisca */
+
+let COD='', DADO=null, VISTOS=null, TIMER=null, ULT_OK=0, SOM=false, BUSCANDO=false;
+/* 09/10/2026 (obra 124, chat-tv-dos-erros-09-10) Fabio: "deixa uma aba no portal com a televisao, todos podem ter acesso a essa aba".
+   Aberta pelo menu do portal (tv/?portal=1) a tela entra com o login do portal (porta cozinha_tv_portal) e a pessoa escolhe a loja.
+   Sem ?portal=1 (TV fisica) continua o codigo proprio da TV, como antes. No modo portal vale a mesma trava das outras telas (cdmGuarda + portal.js). */
+const PTOK=(function(){ try{ return sessionStorage.getItem('cdm_token')||''; }catch(e){ return ''; } })();
+const PORTAL=/[?&]portal=1/.test(location.search);
+/* 28/10/2026 (chat-camera-erros-28-10, obra 146) Fabio: "eu quero que essa tela seja de uso exclusivo minha. crie uma aba nova com
+   a versao proprietario e mantenha essa tv da cozinha com a versao antiga". A versao do dono e esta mesma tela aberta pelo botao
+   tv/?portal=1&dono=1 (modulo tvdono, so o Fabio): so ela mostra a linha da camera. O banco confere (cozinha_camera so do dono). */
+const DONO=PORTAL && /[?&]dono=1/.test(location.search);
+/* 15/10/2026 (obra 124, chat-tv-ahu-saobraz-15-10) Fabio: "no ahu coloque tambem a tv da cozinha e no sao braz tambem"
+   + "coloque somente ahu no ahu e sao braz somente sao braz". Botao do grupo Ahu = tv/?portal=1&loja=ahu (modulo tvahu) e do
+   grupo Sao Braz = &loja=sb (modulo tvsb): a tela fica presa na loja, sem botao das outras. O banco (cozinha_tv_pode) confere. */
+const FIXA=({sb:'São Braz',ahu:'Ahú'})[(new URLSearchParams(location.search).get('loja')||'').toLowerCase()]||'';
+const LOJAS=FIXA?[FIXA]:['Água Verde','São Braz','Ahú'];
+let LOJA='', DE_NOVO=false; if(!FIXA){ try{ LOJA=localStorage.getItem('cdm_tv_loja')||''; }catch(e){} }
+if(LOJAS.indexOf(LOJA)<0) LOJA=LOJAS[0];
+/* 14/10/2026 (chat-tv-qualidade-fotos-14-10) Fabio: "qdo aparecer algum erro ja tem que pular na tv fazendo som".
+   Na TV da parede o som ja nasce LIGADO (antes nascia desligado e ninguem apertava o botao); no portal continua desligado
+   ate a pessoa ligar. Quem desligar no botao, fica desligado (guardado). */
+try{ const v=localStorage.getItem('cdm_tv_som'); SOM = v===null ? !PORTAL : v==='1'; }catch(e){ SOM=!PORTAL; }
+
+function guarda(c){ try{ localStorage.setItem('cdm_tv_codigo',c); }catch(e){} try{ history.replaceState(null,'','#'+c); }catch(e){} }
+function esquece(){ try{ localStorage.removeItem('cdm_tv_codigo'); }catch(e){} try{ history.replaceState(null,'',location.pathname); }catch(e){} }
+function pedeCodigo(msg){ $('cod').classList.add('on'); $('cod-err').textContent=msg||''; setTimeout(function(){ try{$('cod-in').focus();}catch(e){} },50); }
+function entra(){
+  const c=limpa($('cod-in').value);
+  if(c.length!==8){ $('cod-err').textContent='O código tem 8 letras e números.'; return; }
+  COD=c; $('cod-err').textContent='conferindo…'; busca(true);
+}
+
+async function busca(primeira){
+  if(BUSCANDO) return; BUSCANDO=true;   /* nunca duas leituras ao mesmo tempo (timer + volta da tela) */
+  try{
+    const r=PORTAL
+      ? await fetch(SB+'rpc/cozinha_tv_portal',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:PTOK,p_loja:LOJA})})
+      : await fetch(SB+'rpc/cozinha_tv',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_chave:COD})});
+    if(PORTAL && (r.status===401||r.status===403)){ desliga(); const f=$('faixa'); f.textContent='⚠️ Seu login do portal venceu ou você não tem esta aba. Saia e entre de novo no portal.'; f.classList.add('on'); return; }
+    if(r.status===403){ desliga(); esquece(); COD=''; DADO=null; pedeCodigo('Código não aceito. Confira e digite de novo.'); return; }
+    if(!r.ok){ falha('Não consegui ler agora (código '+r.status+'). Tento de novo em 1 minuto.'); return; }
+    const j=await r.json();
+    if(PORTAL && j.loja!==LOJA) return;   /* trocou de loja no meio da leitura: descarta */
+    /* 09/10 Fabio: "ja deixa isso salvo dentro da aba da tv": o codigo da TV da loja escolhida (so a porta do portal manda) */
+    if(PORTAL){ const ct=$('cod-tv'); if(ct) ct.textContent=j.codigo_tv?('📺 código da TV desta loja: '+j.codigo_tv):''; }
+    $('cod').classList.remove('on'); if(!PORTAL) guarda(COD);
+    const lista=j.erros||[];
+    const novos=VISTOS? lista.filter(e=>!VISTOS.has(e.k)) : [];
+    VISTOS=new Set(lista.map(e=>e.k));
+    DADO=j; ULT_OK=Date.now(); $('faixa').classList.remove('on');
+    desenha(novos.map(e=>e.k));
+    erpAvBusca();   /* 03/12: avaliacoes ruins conferidas no ERP novo; so vai a rede a cada 10 min ou quando troca a loja */
+    gooBusca();     /* 24/10: avaliacoes novas do Google da meta do churrasco; so vai a rede a cada 30 min ou quando troca a loja */
+    carroBusca();   /* 14/10: fotos dos erros da semana; ela mesma so vai a rede a cada 10 min ou quando troca a loja */
+    try{ slAtualiza(novos); }catch(e){}   /* 14/10: modo carrossel - erro novo pula para "Erros de hoje"; falha aqui nunca vira "sem internet" */
+    if(novos.length) apito();
+    liga();
+  }catch(e){ falha('SEM INTERNET — tentando de novo a cada 1 minuto.'); }
+  finally{ BUSCANDO=false; if(DE_NOVO){ DE_NOVO=false; busca(true); } }
+}
+function falha(msg){
+  liga();
+  const f=$('faixa'); f.textContent='⚠️ '+msg+(ULT_OK?' Mostrando o que foi lido às '+hhmm(ULT_OK)+'.':''); f.classList.add('on');
+  if($('cod').classList.contains('on')) $('cod-err').textContent=msg;
+  if(DADO) desenha([]);   /* a faixa vermelha ocupa espaco: refaz a lista para nenhum cartao ficar cortado */
+  if(!DADO && !COD) pedeCodigo();
+}
+function liga(){ if(!TIMER) TIMER=setInterval(function(){ busca(false); },60000); }
+function desliga(){ if(TIMER){ clearInterval(TIMER); TIMER=null; } }
+
+/* 28/10/2026 (chat-camera-erros-28-10, obra 139) Fabio: "quero ver se conseguimos sincronizar esses erros de bebidas e
+   sobremesas com as cameras" e escolheu o degrau 1: SO NA VERSAO DO DONO (DONO, obra 146; a TV da parede e a aba de todos ficam como estao) cada erro com numero de
+   pedido ganha a linha "qual camera · de que hora a que hora". Horario do iFood e do TrackEat; as cameras de cada loja e
+   setor moram na tabela camera_ponto, lida pela porta cozinha_camera. Pede so o que ainda nao pediu: 1 chamada por erro novo,
+   sem timer proprio (vai junto com o desenho da lista e com a abertura de um dia). */
+const CAM={}, CAM_PEDIU={};
+function camK(e){ return String(e.k||[e.pedido,e.ts||'',e.dia||'',e.hora||''].join('|')); }
+async function camPede(L){
+  if(!DONO||!PTOK) return false;
+  const falta=(L||[]).filter(e=>e&&e.pedido&&(e.ts||(e.dia&&e.hora))&&!CAM_PEDIU[camK(e)]).slice(0,40);
+  if(!falta.length) return false;
+  falta.forEach(e=>{ CAM_PEDIU[camK(e)]=1; });   /* nao repete o pedido nem se der erro: recarregar a pagina tenta de novo */
+  try{
+    const itens=falta.map(e=>e.ts?{k:camK(e),pedido:e.pedido,setor:e.setor,ts:e.ts}:{k:camK(e),pedido:e.pedido,setor:e.setor,dia:e.dia,hora:e.hora});
+    const r=await fetch(SB+'rpc/cozinha_camera',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_token:PTOK,p_dados:{loja:LOJA,itens:itens}})});
+    if(!r.ok) return false;
+    const j=await r.json();
+    (j.itens||[]).forEach(x=>{ if(x&&x.k) CAM[x.k]=x; });
+    return true;
+  }catch(err){ return false; }
+}
+function camLinha(e){
+  if(!DONO||!e||!e.pedido) return '';
+  const x=CAM[camK(e)]; if(!x) return '';
+  if(!x.achou) return '<div class="cam">🎥 Não achei este pedido no iFood perto desse horário, então não sei a hora em que saiu.</div>';
+  const cams=(x.cams||[]).map(c=>esc(c.camera)+' <small>('+esc(c.gravador)+')</small>').join(' · ');
+  const quem=x.quem||'motoboy', hs=['entrou '+x.entrou];
+  if(x.pronto) hs.push('marcado pronto '+x.pronto);
+  if(x.chegou) hs.push(quem+' chegou '+x.chegou);
+  if(x.saiu) hs.push((x.chegou?'pegou ':quem+' pegou ')+x.saiu);
+  return '<div class="cam">🎥 '+(cams||'câmera desta loja ainda não cadastrada')
+    +' · olhe '+(x.ate?'de <b>'+esc(x.entrou)+'</b> a <b>'+esc(x.ate)+'</b>':'a partir de <b>'+esc(x.entrou)+'</b> (a saída ainda não foi marcada)')
+    +'<br><small>'+esc(hs.join(' · '))+'</small></div>';
+}
+/* 02/11/2026 (chat-tv-pedido-inteiro-02-11), dois pedidos do Fabio na tabela de erros do dia (so na versao do dono):
+   "qdo clicar em cima do pedido ja abri o que foi pedido inteiro" e "um botao de separacao pra ver qual setor esta errando:
+   cozinha 1, cozinha 2 pratos, delivery". Porta cozinha_tv_pedidos: os itens do pedido no Saipos (sem preco, sem nome de
+   cliente) e de onde veio o erro, pelo lugar onde o Saipos imprime cada item (tabela cozinha_impressora). Erro de montagem
+   ou de sacola = Delivery. Baixa e Famosa contam como Cozinha 2 pratos (decisao do Fabio). Uma chamada por dia aberto,
+   sem timer. */
+let PED={}, PED_META=null, ONDE_F='todos';
+const ONDE_TX={c1:'🍔 Cozinha 1',c2:'🍲 Cozinha 2 pratos',delivery:'🛍 Delivery',frio:'🧊 Chegou frio',duas:'Cozinha 1 e 2',cozinha:'🍳 Cozinha',nao_sei:'❓ Não sei'};   /* frio: botao proprio, decisao do Fabio 02/11 */
+const COZ_TX={c1:'Cozinha 1',c2:'Cozinha 2 pratos',copa:'Copa',nao:'não imprime',caixa:'Caixa'};
+async function pedPede(L,iso){
+  if(!DONO||!PTOK) return false;
+  const itens=(L||[]).filter(e=>e).slice(0,60).map(e=>({k:camK(e),pedido:String(e.pedido||''),hora:String(e.hora||''),setor:String(e.setor||'cozinha'),cat:String(e.cat||'')}));
+  if(!itens.length) return false;
+  try{
+    const r=await fetch(SB+'rpc/cozinha_tv_pedidos',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_token:PTOK,p_dados:{loja:LOJA,dia:iso,itens:itens}})});
+    if(!r.ok) return false;
+    const j=await r.json();
+    PED_META=j; (j.itens||[]).forEach(x=>{ if(x&&x.k) PED[x.k]=x; });
+    return true;
+  }catch(err){ return false; }
+}
+function ondeDe(e){ const x=e?PED[camK(e)]:null; return x&&x.onde?x.onde:''; }
+function ondeLinha(e){ const x=e?PED[camK(e)]:null; if(!x||!x.onde) return '';
+  return '<span class="onde" title="'+esc(x.porque||'')+'">'+esc(ONDE_TX[x.onde]||x.onde)+'</span>'; }
+function ondeTr(e){ const o=ondeDe(e); return o?' data-onde="'+esc(o)+'"':''; }
+function ondeBarra(L){
+  if(!PED_META) return '';
+  const n={}; let tot=0; (L||[]).forEach(e=>{ const o=ondeDe(e); if(!o) return; n[o]=(n[o]||0)+1; tot++; });
+  if(!tot) return '';
+  const temMapa=!!(PED_META.mapa&&Number(PED_META.mapa.regras)>0);
+  const fixos=temMapa?['c1','c2','delivery']:['cozinha','delivery'];
+  const bt=(o,tx,k)=>'<button class="bt'+(ONDE_F===o?' on':'')+'" data-onde-f="'+o+'" onclick="filtraOnde(\''+o+'\')">'+tx+'<b>'+k+'</b></button>';
+  let h='<div class="ondef"><span style="color:var(--muted);font-size:.85em">Separar por setor:</span>'+bt('todos','Todos',tot);
+  ['c1','c2','delivery','frio','duas','cozinha','nao_sei'].forEach(o=>{ if(n[o]||fixos.indexOf(o)>=0) h+=bt(o,ONDE_TX[o],n[o]||0); });
+  h+='</div><p style="font-size:.8em;color:var(--muted);margin:.2em 0 .6em">'
+    +(temMapa?'De onde veio o erro: o lugar onde o Saipos imprime cada item do pedido (mapa das impressoras lido em '+esc(PED_META.mapa.lido_em)+'). '
+             :'Esta loja ainda não tem o mapa das impressoras do Saipos lido, então a cozinha ainda não se separa em 1 e 2. ')
+    +'Erro de montagem, de sacola ou de expedição entra em Delivery; reclamação de comida que chegou fria tem botão próprio. Passe o mouse no setor de cada linha para ver o motivo.</p>';
+  return h;
+}
+function filtraOnde(o){
+  ONDE_F=o;
+  document.querySelectorAll('#info-box tr[data-onde]').forEach(tr=>{ tr.style.display=(o==='todos'||tr.getAttribute('data-onde')===o)?'':'none'; });
+  document.querySelectorAll('#info-box [data-onde-f]').forEach(b=>b.classList.toggle('on',b.getAttribute('data-onde-f')===o));
+}
+function verPedidoTV(k){
+  const x=PED[k]; if(!x) return;
+  let cx=document.getElementById('__ped'); if(cx) cx.remove();
+  cx=document.createElement('div'); cx.id='__ped';
+  cx.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.8);overflow:auto;padding:16px;display:flex;align-items:flex-start;justify-content:center';
+  const fecha=function(){ cx.remove(); document.removeEventListener('keydown',tecla,true); };
+  const tecla=function(ev){ if(ev.key==='Escape'){ ev.stopPropagation(); fecha(); } };
+  document.addEventListener('keydown',tecla,true);
+  cx.onclick=function(ev){ if(ev.target===cx) fecha(); };
+  const it=Array.isArray(x.itens)?x.itens:[], M2=PED_META||{}, temMapa=!!(M2.mapa&&Number(M2.mapa.regras)>0);
+  let h='<div style="background:var(--s1);border:1px solid var(--line);border-radius:1em;padding:1.2em 1.5em;max-width:36em;width:100%;font-size:.95em;color:var(--text)">'
+    +'<button class="bt" data-fecha="1" style="float:right">✕ Fechar</button>'
+    +'<h2 style="margin:0 0 .2em">Pedido '+esc(x.ifood||x.venda||'')+'</h2>'
+    +'<p style="margin:0 0 .6em;color:var(--text2);font-size:.9em">'+(x.ifood?'número do iFood '+esc(x.ifood)+' · ':'')+'Saipos nº '+esc(x.venda||'—')
+    +(x.hora?' · feito às '+esc(x.hora):'')+(x.cancelada?' · <b style="color:var(--bad)">cancelado</b>':'')+'</p>';
+  if(x.onde) h+='<p style="margin:0 0 .6em"><b>'+esc(ONDE_TX[x.onde]||x.onde)+'</b> <span style="color:var(--muted);font-size:.85em">— '+esc(x.porque||'')+'</span></p>';
+  if(!it.length) h+=x.cancelada?'<p>Pedido cancelado: o Saipos não tem nenhum item ativo nele.</p>':'<p>Os itens deste pedido ainda não chegaram do Saipos.</p>';
+  else h+=it.map(function(i){
+      const q=Number(i.q), qt=isFinite(q)?(q%1===0?String(q):String(q).replace('.',','))+'×':'';
+      return '<div class="pdi">'+(temMapa?'<span class="cz">'+esc(i.cozinha?(COZ_TX[i.cozinha]||i.cozinha):'cozinha: não sei')+'</span>':'')
+        +'<span class="qn">'+esc(qt)+'</span>'+esc(i.nome||'')
+        +(i.obs?'<div class="ob">obs: '+esc(i.obs)+'</div>':'')
+        +(Array.isArray(i.escolhas)?i.escolhas:[]).map(c=>'<div class="es">+ '+esc(c.nome||'')+'</div>'+(c.obs?'<div class="ob">obs: '+esc(c.obs)+'</div>':'')).join('')
+        +'</div>';
+    }).join('');
+  h+='<p style="font-size:.8em;color:var(--muted);margin-top:.8em">Itens do Saipos'+(M2.saipos_lido?', última leitura '+esc(M2.saipos_lido):'')+'. Sem preço.'
+    +(temMapa?' Cozinha de cada item: mapa das impressoras do Saipos lido em '+esc(M2.mapa.lido_em)+'.':' Esta loja ainda não tem o mapa das impressoras lido.')+'</p></div>';
+  cx.innerHTML=h;
+  cx.querySelector('[data-fecha]').onclick=fecha;
+  document.body.appendChild(cx);
+}
+
+function desenha(novos){
+  const j=DADO; if(!j) return;
+  novos=novos||[];
+  $('loja').textContent=j.loja||'—';
+  $('dia').textContent='dia '+(j.dia||'—')+' · das 6h às 6h';
+  $('st').textContent='atualiza sozinho a cada 1 minuto · lido às '+hhmm(j.agora)+(DONO?' · versão do dono, com as câmeras':'');
+  try{ melhor(j.melhorar); }catch(e){ $('melhor').style.display='none'; }   /* antes das listas: as faixas ocupam altura */
+  try{ cli(j.avaliacoes); }catch(e){ CLI=null; $('cli').style.display='none'; }
+  /* de quando e cada fonte */
+  const f=j.frescor||{};
+  const fx=[['Gestor Web',f.gestor_web],['Chat iFood',f.chat_ifood],['SAC',f.sac],['Grupos',f.grupos],['Negociação',f.negociacao]];
+  $('rodape').textContent='Última novidade de cada fonte: '+fx.map(x=>x[0]+' '+(x[1]?(ddmm(x[1])===ddmm(Date.now())?'':ddmm(x[1])+' ')+hhmm(x[1]):'—')).join(' · ')
+    +' · Avaliações iFood até '+((j.avaliacoes&&j.avaliacoes.ultima)||'—')+((j.avaliacoes&&j.avaliacoes.lido_em)?' (lido '+j.avaliacoes.lido_em+')':'')
+    +((j.melhorar&&j.melhorar.calculado)?' · Onde melhorar calculado '+j.melhorar.calculado:'')+' · '+(j.tv||'');   /* antes das listas: o rodape tambem ocupa altura */
+  const L=j.erros||[];
+  const n=s=>L.filter(e=>e.setor===s).length;
+  $('num').innerHTML='<div><b>'+L.length+'</b><span>erros hoje</span></div>'
+    +'<div><b style="color:var(--bad)">'+n('cozinha')+'</b><span>cozinha · comida</span></div>'
+    +'<div><b style="color:var(--warn)">'+n('montagem')+'</b><span>montagem · sacola</span></div>';
+  if(!L.length){
+    $('lista').innerHTML='<div class="vazio"><b>Nenhum erro registrado hoje até agora.</b></div>';
+    $('mais').textContent='';
+  }else{
+    const MAX=12;
+    $('lista').innerHTML=L.slice(0,MAX).map(function(e){
+      const nv=novos.indexOf(e.k)>=0 || (Date.now()-e.ts)<NOVO_MIN*60000;
+      const pc=e.setor==='cozinha'?'p-coz':e.setor==='montagem'?'p-mon':'p-exp';
+      return '<div class="e s-'+esc(e.setor)+(e.grave?' grave':'')+(nv?' novo':'')+'">'
+        +'<div><div class="hr">'+esc(e.hora)+'</div><div class="ha">'+haMin(e.ts)+'</div></div><div>'
+        +'<div class="tt">'+esc(e.titulo)+(nv?' <span class="pl p-novo">novo</span>':'')+' <span class="pl '+pc+'">'+esc(e.setor)+'</span></div>'
+        +'<div class="lj">'+(marcaLoja(e.marca)?'<span class="mc">'+esc(marcaLoja(e.marca))+'</span>':'<span class="mc sem">marca não informada</span>')+' · '+(e.pedido?'pedido <b>'+esc(e.pedido)+'</b>':'sem nº de pedido')+(e.item?' · '+esc(e.item):'')+'</div>'
+        +(e.disse?'<div class="ds">“'+esc(e.disse)+'”</div>':'')
+        +camLinha(e)
+        +'</div></div>';
+    }).join('');
+    /* so os cartoes que cabem inteiros na tela; o resto vira "+ N mais cedo" (a linha do "+ N" ja ocupa lugar antes de medir) */
+    $('mais').textContent='+';
+    const el=$('lista'); while(el.children.length>1 && el.scrollHeight>el.clientHeight+2) el.removeChild(el.lastElementChild);
+    const sobra=L.length-el.children.length;
+    $('mais').textContent=sobra>0? '+ '+sobra+' erro'+(sobra>1?'s':'')+' mais cedo — lista completa no portal › Central Cozinha' : '';
+    if(DONO) camPede(L.slice(0,MAX)).then(function(n){ if(n) desenha(novos); });   /* 28/10: a linha da camera chega depois e redesenha 1 vez (sem perder o selo "novo") */
+  }
+  meta(j.semana, j.regra_proxima);   /* antes da lista de fora do ar: o cartao ocupa espaco na mesma coluna */
+  /* fora do ar: junta o mesmo item de varias marcas; sem resposta da loja primeiro */
+  const pz=(j.pausados&&j.pausados.itens)||[], g={};
+  pz.forEach(function(p){
+    const k=String(p.item||'').trim().toLowerCase(); if(!k) return;
+    if(!g[k]) g[k]={item:p.item, marcas:0, min:0, aberto:false, o_que:'', nomes:[]};
+    g[k].marcas++; const mn=marcaCurta(p.marca); if(mn&&g[k].nomes.indexOf(mn)<0) g[k].nomes.push(mn); g[k].min=Math.max(g[k].min,p.minutos||0);
+    if(!p.resolvido) g[k].aberto=true;
+    if(!g[k].o_que && p.o_que) g[k].o_que=p.o_que;   /* a loja pode ter respondido ("acabou, vai voltar") sem ser pausa de proposito */
+  });
+  const ab=Object.values(g).filter(x=>x.aberto).sort((a,b)=>(a.o_que?1:0)-(b.o_que?1:0) || a.min-b.min);   /* sem resposta da loja primeiro */
+  const ok=Object.values(g).filter(x=>!x.aberto);
+  const lm=j.pausados&&j.pausados.lido_min;
+  $('pz-st').innerHTML=(lm==null||lm>30)? '<span class="alerta">⚠️ iFood sem leitura '+(lm==null?'há mais de 2 dias':'há '+tempo(lm))+' — lista pode estar velha</span>' : 'iFood lido há '+lm+' min';
+  $('pz').innerHTML=ab.length? ab.slice(0,12).map(function(x){
+      return '<div class="p'+(x.o_que?'':' aberto')+'"><div class="it">'+esc(x.item)+'<small>'+(x.o_que?'loja disse: '+esc(x.o_que):'<b style="color:var(--bad)">loja ainda não explicou</b>')+'</small>'
+        +'<small class="mk">'+(lojaTv()?esc(lojaTv())+' · ':'')+((x.nomes.length||x.marcas)>1?(x.nomes.length||x.marcas)+' marcas':'1 marca')+(x.nomes.length?': '+esc(x.nomes.join(', ')):'')+'</small></div><div class="tm">fora há '+tempo(x.min)+'</div></div>';
+    }).join('')
+    : '<div class="vazio"><b>Nada fora do ar</b> além do que é de propósito.</div>';
+  $('pz-ok').innerHTML=ok.length? '<b>Fora do ar de propósito</b> ('+ok.length+(ok.length>1?' itens':' item')+', a loja já explicou): '+ok.slice(0,14).map(x=>esc(x.item)).join(' · ') : '';
+  /* so os itens que cabem inteiros; o resto vira "+ N outros" (a lista do portal tem todos) */
+  const pe=$('pz'); if(ab.length){
+    /* a linha do "+ N" ja ocupa o lugar dela antes de medir; depois tira so os itens que nao cabem */
+    pe.insertAdjacentHTML('beforeend','<div class="cinza" id="pz-mais">+</div>');
+    while(pe.children.length>2 && pe.scrollHeight>pe.clientHeight+2) pe.removeChild(pe.children[pe.children.length-2]);
+    const so=ab.length-(pe.children.length-1), pm=$('pz-mais');
+    if(so>0) pm.textContent='+ '+so+' outros fora do ar — lista completa no portal › Central Cozinha'; else pm.remove();
+  }
+}
+
+/* 24/10/2026 Fabio: "a meta do churrasco tambem estara atrelada a 50 avaliacoes 5 estrelas no google conseguidas pelo pessoal
+   do salao" e "vc olha no google as avaliacoes novas a partir de hj, e coloca junto com o placar do churrasco, talvez os quadrados
+   em baixo". A regra (loja, desde, total do Google no dia de inicio, alvo) mora no banco (tv_meta_google); loja sem linha = sem
+   meta do Google. O robo do Google le 1 vez por dia (~12h20) e so ve a NOTA e o TOTAL da loja, nao a estrela de cada avaliacao:
+   conta-se toda avaliacao nova. Cada quadrado = quantas novas a leitura daquele dia achou.
+   24/10 Fabio: "zera toda semana sabado" - o placar e a soma dos quadrados da semana (sab a sex), como os erros. */
+let GOO=null, GOO_T=0, GOO_LOJA='', GOO_BUSCANDO=false;
+async function gooBusca(){
+  /* 25/10 (chat-meta-churrasco-sb-24-10): na TV da parede a loja vem do banco (lojaTv), nao do botao (que fica na 1a da lista,
+     Agua Verde): sem isso a TV do Sao Braz buscava o Google da Agua Verde e nunca mostrava o dela. */
+  const LJ=lojaTv()||LOJA;
+  if(GOO_BUSCANDO) return;
+  if(Date.now()-GOO_T<30*60000 && GOO_LOJA===LJ) return;
+  if(GOO_LOJA!==LJ) GOO=null;   /* trocou de loja: nunca mostra o Google da loja anterior */
+  GOO_BUSCANDO=true;
+  const loja=LJ, h={apikey:KEY,Authorization:'Bearer '+KEY};
+  try{
+    const r=await fetch(SB+'tv_meta_google?select=loja,desde,base_total,alvo&loja=eq.'+encodeURIComponent(loja),{headers:h});
+    if(!r.ok) return;
+    const mt=(await r.json())[0]||null;
+    let lei=[];
+    if(mt){
+      const d10=new Date(Date.now()-10*86400000).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+      const de=mt.desde>d10?mt.desde:d10;
+      const r2=await fetch(SB+'google_fato_avaliacao?select=data_coleta,num_avaliacoes,created_at&unidade=eq.'+encodeURIComponent(loja)+'&data_coleta=gte.'+de+'&order=data_coleta.asc,created_at.asc',{headers:h});
+      if(!r2.ok) return;
+      lei=await r2.json();
+    }
+    if(loja!==(lojaTv()||LOJA)) return;
+    GOO=mt?{loja:loja,desde:mt.desde,base:Number(mt.base_total),alvo:Number(mt.alvo),lei:lei}:{loja:loja,nada:true};
+    GOO_T=Date.now(); GOO_LOJA=loja;
+    if(DADO) desenha([]);
+  }catch(e){}
+  finally{ GOO_BUSCANDO=false; }
+}
+/* devolve null quando a loja nao tem meta do Google; senao os quadrados (alinhados com os dias) e a frase */
+function gooCalc(m){
+  const g=GOO; if(!g||g.nada||g.loja!==lojaTv()||!g.alvo) return null;
+  const tot={}; let ult=null;
+  (g.lei||[]).forEach(function(x){ tot[x.data_coleta]=Number(x.num_avaliacoes); ult=x; });   /* mesmo dia lido 2 vezes: vale a ultima */
+  const dias=Object.keys(tot).sort(), nov={};
+  dias.forEach(function(d,i){
+    if(d<g.desde) return;
+    const ant=d===g.desde||(i>0&&dias[i-1]<g.desde)?g.base:(i>0?tot[dias[i-1]]:null);   /* sem leitura no dia de inicio: a base vale como a leitura dele */
+    if(ant!=null) nov[d]=tot[d]-ant;
+  });
+  const y0=Number(String(g.desde).slice(0,4)), m0=Number(String(g.desde).slice(5,7));
+  const iso=function(dm){ const p=String(dm).split('/'), mm=Number(p[1]); return (mm<m0-6?y0+1:y0)+'-'+p[1]+'-'+p[0]; };
+  let y=0;
+  const cx=m.dias.map(function(d){
+    const k=iso(d.dia);
+    if(k>=g.desde&&d.quando!=='falta'&&nov[k]!=null) y+=nov[k];
+    if(k<g.desde||d.quando==='falta') return '<div class="dd g falta"><div class="nn">–</div></div>';
+    if(nov[k]==null) return '<div class="dd g falta" title="O Google ainda não foi lido neste dia (lê 1 vez por dia, perto do meio-dia)"><div class="nn">…</div></div>';
+    const n=nov[k];
+    return '<div class="dd g'+(n>0?'':' zero')+'" title="Avaliações novas no Google achadas na leitura de '+esc(d.dia)+'"><div class="nn">⭐'+(n>0?'+':'')+esc(n)+'</div></div>';
+  }).join('');
+  const falta=Math.max(0,g.alvo-y);
+  const velho=!ult||(Date.now()-new Date(ult.created_at).getTime())>36*3600000;
+  const fr='<div class="gfr'+(falta?'':' ok')+'">⭐ Google (salão): <b>'+esc(y)+' de '+esc(g.alvo)+'</b> novas nesta semana'
+    +(falta?' · falta'+(falta>1?'m ':' ')+falta:' — 🎉 meta do Google batida!')
+    +(velho?' <span class="alerta">⚠️ Google sem leitura '+(ult?'desde '+esc(ddmm(ult.created_at)):'')+' — robô pode estar parado</span>'
+           :' <small>· lido '+esc(ddmm(ult.created_at))+' '+esc(hhmm(ult.created_at))+'</small>')+'</div>';
+  return {html:'<div class="dias goo">'+cx+'</div>'+fr, cx:cx, fr:fr, y:y, falta:falta, alvo:g.alvo};
+}
+
+/* META DO CHURRASCO (05/10/2026, Fabio escolheu "dias verdes"): o banco manda os 7 dias de sabado a sexta.
+   Meta UNICA da cozinha e do delivery (Fabio: "os dois setores caminham juntos... se complementassem"): bebida conta.
+   Dia que passou: verde se ficou ate o limite. Hoje: ja fica vermelho se passou do limite; senao esta valendo. */
+/* 24/10/2026 (obra 124, chat-meta-churrasco-sb-24-10) Fabio: "vamos mudar a meta do churrasco deles" (Sao Braz) e "e pra deixar
+   dificil": a regra de erros de cada loja e semana vem do banco (cozinha_tv_meta_regra) e a proxima ja marcada vem em
+   regra_proxima, para a equipe ver o aviso antes de comecar. O Google segue o tv_meta_google (gooCalc). */
+function pxLinha(px){
+  if(!px||!px.a_partir) return '';
+  return '<div class="ant" style="color:var(--warn);font-weight:700">📢 A partir de '+esc(px.a_partir)+': '
+    +(px.teto!=null?'até '+esc(px.teto)+' erros na semana':'dia verde = até '+esc(px.verde_ate)+' erros')
+    +(px.google_meta!=null?' E pelo menos '+esc(px.google_meta)+' avaliações novas no Google':'')+' = churrasco</div>';
+}
+function meta(m, px){
+  const el=$('meta'); if(!m||!m.dias){ el.style.display='none'; return; } el.style.display='';
+  const lim=m.verde_ate, alvo=m.meta_dias;
+  let verdes=0, aindaPode=0;
+  const cx=m.dias.map(function(d){
+    /* 25/10/2026 (chat-meta-churrasco-sb-24-10) Fabio: "começa a valar a partir de hj": dia antes de semana.conta_desde
+       aparece apagado, com o numero riscado e "não conta", e fica fora da soma (o banco manda d.conta=false) */
+    if(d.conta===false) return '<div class="dd naoconta'+(d.quando!=='falta'?' clica':'')+'"'+(d.quando!=='falta'?' data-dia="'+esc(d.dia)+'" title="Este dia não conta: a regra começou depois" tabindex="0" role="button"':'')+'><div class="sm">'+esc(d.sem)+'</div><div class="nn">'+esc(d.erros==null?'–':d.erros)+'</div><div class="dt">não conta</div></div>';
+    let cl='falta', nn='–';
+    if(d.quando==='passou'){ cl=d.erros<=lim?'verde':'vermelho'; nn=d.erros; if(d.erros<=lim) verdes++; }
+    else if(d.quando==='hoje'){ nn=d.erros; if(d.erros>lim) cl='vermelho hoje'; else { cl='hoje'; aindaPode++; } }
+    else aindaPode++;
+    if(d.quando!=='falta') cl+=' clica';   /* 13/10: dia que ja comecou abre a tabela dos erros */
+    return '<div class="dd '+cl+'"'+(d.quando!=='falta'?' data-dia="'+esc(d.dia)+'" title="Ver os erros deste dia" tabindex="0" role="button"':'')+'><div class="sm">'+(d.quando==='hoje'?'hoje':esc(d.sem))+'</div><div class="nn">'+esc(nn)+'</div><div class="dt">'+esc(d.dia)+'</div></div>';
+  }).join('');
+  /* 14/10/2026 (obra 124, chat-tv-qualidade-fotos-14-10) Fabio: "quero que conste 2 erros por dia ou 14 erros no total" e,
+     nas opcoes, "Ate 14 na semana": ganha a semana (sab a sex) quem fechar com ate 14 erros. O dia verde (ate 2) fica so
+     como guia. O teto vem do banco (semana.teto_semana); sem ele, a tela volta a regra antiga dos dias verdes. */
+  const teto=Number(m.teto_semana)||0, G=gooCalc(m), gH=G?G.html:'';
+  if(teto){
+    let tot=0, sobram=0;
+    m.dias.forEach(function(d){ if(d.quando!=='falta'&&d.conta!==false) tot+=Number(d.erros)||0; if(d.quando!=='passou') sobram++; });
+    const resta=teto-tot;
+    let fr2, cf2='';
+    if(tot>teto){ fr2='Passou de '+teto+': esta semana não dá mais ('+tot+' erros). Sábado começa outra.'; cf2='nao'; }
+    else if(!sobram&&G&&G.falta){ fr2='Erros dentro da meta ('+tot+' de '+teto+'), mas falta'+(G.falta>1?'m ':' ')+G.falta+' avaliações no Google para o churrasco'; cf2=''; }
+    else if(!sobram){ fr2='🎉 Meta batida: churrasco no sábado! '+tot+' de '+teto+' erros'; cf2='ok'; }
+    else fr2=tot+' de '+teto+' erros · '+(resta===0?'nenhum erro a mais até sexta!':'sobra'+(resta>1?'m ':' ')+resta+' até sexta');
+    const a2=m.anterior, at=a2&&a2.total!=null?Number(a2.total):null, tt2=a2&&a2.teto!=null?Number(a2.teto):teto;   /* 24/10: a semana passada com o teto dela */
+    el.innerHTML='<h2>🍖 Meta do churrasco <small>cozinha + delivery juntos'+(PORTAL?' · toque no dia':'')+'</small></h2><div class="rg">'+(G?'até '+esc(teto)+' erros de sáb a sex + '+esc(G.alvo)+' avaliações no Google na semana = churrasco':'até '+esc(teto)+' erros de sáb a sex = churrasco · guia: até '+esc(lim)+' por dia')+(m.conta_desde?' · contando desde '+esc(m.conta_desde):'')+'</div>'
+      +'<div class="dias">'+cx+'</div>'+gH+'<div class="fr '+cf2+'">'+esc(fr2)+'</div>'
+      +(a2&&at!=null?'<div class="ant">Semana passada ('+esc(a2.de)+' a '+esc(a2.ate)+'): '+esc(at)+' erro'+(at===1?'':'s')+(at<=tt2?' — 🎉 dentro dos '+esc(tt2):'')+'</div>':'')
+      +pxLinha(px);
+    return;
+  }
+  const falta=Math.max(0,alvo-verdes);
+  let fr, cf='';
+  if(verdes>=alvo){ fr='🎉 Meta batida: churrasco no sábado! '+verdes+' dias verdes'; cf='ok'; }
+  else if(verdes+aindaPode<alvo){ fr='Esta semana não dá mais ('+verdes+' de '+alvo+'). Sábado começa outra.'; cf='nao'; }
+  else if(falta===aindaPode){ fr=(falta>1?'Faltam ':'Falta ')+falta+' dia'+(falta>1?'s':'')+' verde'+(falta>1?'s':'')+' — precisa de todos os que sobram!'; }
+  else fr=verdes+' de '+alvo+' dias verdes · '+(falta>1?'faltam ':'falta ')+falta+' · ainda dá!';
+  const a=m.anterior;
+  el.innerHTML='<h2>🍖 Meta do churrasco <small>cozinha + delivery juntos'+(PORTAL?' · toque no dia':'')+'</small></h2><div class="rg">dia verde = até '+esc(lim)+' erros · '+esc(alvo)+' verdes de sáb a sex = churrasco</div>'
+    +'<div class="dias">'+cx+'</div>'+gH+'<div class="fr '+cf+'">'+esc(fr)+'</div>'
+    +(a?'<div class="ant">Semana passada ('+esc(a.de)+' a '+esc(a.ate)+'): '+esc(a.verdes)+' dia'+(a.verdes==1?'':'s')+' verde'+(a.verdes==1?'':'s')+(a.verdes>=alvo?' — 🎉 ganharam o churrasco!':'')+'</div>':'');
+}
+
+/* ONDE MELHORAR (07/10/2026): o banco manda os numeros crus dos 7 dias que ja fecharam; a regra de amostra minima fica
+   aqui, para a TV nunca afirmar nada com 1 ou 2 casos. Frases de acao sao fixas da tela (nunca texto do banco). */
+const FAM={sacola:['Faltou item','Conferir a comanda item por item (e adicionais)'],
+  errado:['Item trocado ou errado','Conferir a comanda antes de montar'],
+  ponto:['Ponto da carne','Conferir o ponto antes de tirar da chapa'],
+  frio:['Pedido chegou frio','Pedido pronto: despachar na hora'],
+  embalagem:['Embalagem vazou ou abriu','Fechar bem e lacrar a sacola'],
+  sabor:['Sabor ou porção','Seguir a ficha técnica: porção e tempero'],
+  grave:['Corpo estranho ou estragado','Touca, luva e bancada limpa sempre'],
+  acabou:['Item acabou sem pausar no iFood','Acabou? Avisar na hora para pausar no iFood']};
+const TEMA={frio:['comida fria/temperatura','Pedido pronto: despachar na hora'],
+  ponto:['ponto da carne','Conferir o ponto antes de tirar da chapa'],
+  sabor:['sabor ou tempero','Seguir a ficha técnica: tempero e sal'],
+  faltou:['item faltando ou errado','Conferir a comanda item por item'],
+  porcao:['pouca comida','Porção certa: seguir a ficha técnica'],
+  embalagem:['embalagem','Fechar bem e lacrar a sacola']};
+const TEMA_FAM={frio:['frio'],ponto:['ponto'],faltou:['sacola','errado'],embalagem:['embalagem'],sabor:['sabor'],porcao:['sabor']};   /* tema do cliente que e a mesma coisa que a familia de erro: mostra uma frase so */
+const MIN_FAM={n:5,dias:3,pct:35}, MIN_ITEM={n:3,dias:2}, MIN_TEMA={n:3,dias:2};
+function melhor(m){
+  const el=$('melhor'); if(!m){ el.style.display='none'; return; } el.style.display='';
+  const num=x=>({...x, n:Number(x.n)||0, dias:Number(x.dias)||0});   /* numero que chegar como texto vira numero */
+  const fams=(Array.isArray(m.familias)?m.familias.filter(x=>x&&typeof x==='object').map(num):[]).sort((x,y)=>(y.n-x.n)||(y.dias-x.dias)), tm=m.tema, per=(m.de&&m.ate)?esc(m.de)+' a '+esc(m.ate):'';
+  const ne=Math.max(Number(m.erros)||0, fams.reduce((t,x)=>t+x.n,0));   /* o total nunca fica menor que a soma dos tipos */
+  const junta=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
+  const passa=x=>x&&FAM[x.fam]&&x.n>=MIN_FAM.n&&x.dias>=MIN_FAM.dias&&x.n*100>=MIN_FAM.pct*ne;
+  const L=fams.find(passa)||null, okF=!!L;   /* a primeira familia que passa na regra, nao so a primeira da lista */
+  /* item mais esquecido: o grupo do topo (empatados) so aparece se TODOS passam na regra; senao nao afirma nada */
+  const its=(Array.isArray(m.itens)?m.itens:(m.item?[m.item]:[])).filter(x=>x&&typeof x==='object').map(num).sort((x,y)=>(y.n-x.n)||(y.dias-x.dias));
+  const grp=its.length?its.filter(x=>x.n===its[0].n):[];
+  const top=grp.length&&grp.every(x=>x.n>=MIN_ITEM.n&&x.dias>=MIN_ITEM.dias)?grp:[];
+  const okT=tm&&TEMA[tm.tema]&&tm.n>=MIN_TEMA.n&&tm.dias>=MIN_TEMA.dias;
+  const evF=okF? esc(FAM[L.fam][0])+': '+esc(L.n)+' de '+esc(ne)+' erros'
+    +(L.fam==='sacola'&&top.length? (top.length>1?' · mais esquecidos: '+junta(top.slice(0,2).map(x=>esc(x.nome)))+(top.length>2?' +'+(top.length-2):'')+' ('+esc(top[0].n)+'x cada)'
+                                                 :' · mais esquecido: '+esc(top[0].nome)+' ('+esc(top[0].n)+'x)') : '') : '';
+  const evT=okT? 'iFood: '+esc(tm.n)+' de '+esc(m.aval_ruins)+' avaliações ruins sobre '+esc(TEMA[tm.tema][0]) : '';
+  let a='', b='';
+  if(okF) a='<div class="ins"><div class="ac">'+esc(FAM[L.fam][1])+'</div><div class="ev">'+evF+'</div></div>';
+  if(okT){
+    if(okF && (TEMA_FAM[tm.tema]||[]).indexOf(L.fam)>=0) b='<div class="ins"><div class="ac" style="color:var(--text2)">O cliente confirma no iFood</div><div class="ev">'+evT+'</div></div>';   /* mesma acao: nao repete a frase */
+    else b='<div class="ins"><div class="ac">'+esc(TEMA[tm.tema][1])+'</div><div class="ev">'+evT+'</div></div>';
+  }
+  /* nenhum tipo passou na regra: o texto sai dos numeros, nunca de um "nada aconteceu" generico */
+  const nome=x=>FAM[x.fam]?FAM[x.fam][0]:'outro tipo';
+  const topN=fams.length?Number(fams[0].n)||0:0, topG=fams.filter(x=>x.n===topN), f0=topG[0];
+  const nomes=junta(topG.slice(0,3).map(x=>esc(nome(x))))+(topG.length>3?' +'+(topG.length-3):'');
+  const forte=!a&&!b&&topN>=3&&topN*3>=ne;                      /* algum tipo com 1/3 ou mais (em poucos dias ou poucos casos) */
+  const concentrado=forte&&topG.length===1;                    /* um so no topo */
+  const empate=forte&&topG.length>1;                           /* empate no topo: nunca escolhe um */
+  const espalhado=!a&&!b&&!forte&&ne>=2*MIN_FAM.n;              /* todos abaixo de 1/3 (topN*3<ne) e muitos erros */
+  el.classList.toggle('calmo',!a&&!b&&!forte&&!espalhado);
+  if(concentrado) a='<div class="ins"><div class="ac">Mais comum: '+esc(nome(f0))+'</div><div class="ev">'+esc(topN)+' de '+esc(ne)+' erros em '+esc(f0.dias)+(f0.dias==1?' dia':' dias')+(FAM[f0.fam]?' · '+esc(FAM[f0.fam][1]):'')+'</div></div>';
+  else if(empate) a='<div class="ins"><div class="ac">Empate: '+nomes+'</div><div class="ev">'+esc(topN)+' erros cada, de '+esc(ne)+' nos últimos 7 dias</div></div>';
+  else if(espalhado) a='<div class="ins"><div class="ac">Erros espalhados: nenhum tipo chegou a 1/3</div><div class="ev">'+esc(ne)+' erros nos últimos 7 dias'+(f0?(topG.length>1?' · os mais comuns: '+nomes+' ('+esc(topN)+' cada)':' · o mais comum: '+esc(nome(f0))+' ('+esc(topN)+')'):'')+'</div></div>';
+  else if(!a&&!b) a='<div class="ins"><div class="ac">Nenhum erro se repetiu o bastante para virar alerta</div><div class="ev">'+esc(ne)+(ne===1?' erro':' erros')+' nos últimos 7 dias · continuem conferindo cada pedido</div></div>';
+  el.innerHTML='<div class="lbx">🎯 Onde melhorar<small>últimos 7 dias · '+per+'</small></div>'+a+(b||'<div></div>');
+}
+
+/* O CLIENTE DISSE (07/10/2026): o iFood libera a avaliacao ~1 dia depois, entao nada aqui e "de hoje":
+   cada avaliacao mostra a data dela e a do pedido. Uma por vez, troca a cada 15 s; ruins primeiro, depois 1 elogio. */
+let CLI=null, CLI_I=0;
+function cli(av){ CLI=av||null; cliMostra(); }
+/* 03/12/2026 (Fabio, chat TV da cozinha no ERP): o quadro de avaliacoes confere as ruins no ERP novo (funcao tv_cozinha_ler,
+   mesma regra da tela Cozinha). Desde 26/11 o iFood nao entrega avaliacao de 1 a 3 estrelas: sem ruim ha mais de 3 dias,
+   a TV avisa em amarelo em vez de "nenhuma ruim". So le nota/data; nada do banco pessoal vai ao ERP. */
+const ERP_URL='https://rtmgzsikwglsvpopbfbw.supabase.co', ERP_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const ERP_LOJA={'Água Verde':'AGUA VERDE','São Braz':'SÃO BRAZ','Ahú':'AHU','Boqueirão':'BOQUEIRAO'};
+let ERPAV=null, ERPAV_T=0, ERPAV_LOJA='';
+async function erpAvBusca(){
+  const lj=ERP_LOJA[lojaTv()||LOJA]; if(!lj) { ERPAV=null; return; }
+  if(Date.now()-ERPAV_T<10*60000 && ERPAV_LOJA===lj) return;
+  ERPAV_T=Date.now(); ERPAV_LOJA=lj;
+  try{
+    const r=await fetch(ERP_URL+'/rest/v1/rpc/tv_cozinha_ler',{method:'POST',cache:'no-store',headers:{apikey:ERP_KEY,Authorization:'Bearer '+ERP_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_loja:lj})});
+    if(!r.ok) throw 0; const j=await r.json(); ERPAV=j&&j.loja===lj?j:null;
+  }catch(e){ ERPAV=null; }
+  try{ cliMostra(); }catch(e){}
+}
+function avisoRuim(){
+  const j=ERPAV; if(!j||(j.avaliacoes&&j.avaliacoes.length)||!j.ultima_ruim) return '';
+  const m=String(j.ultima_ruim).match(/^(\d{2})\/(\d{2})$/); if(!m) return '';
+  const hoje=new Date(); let d=new Date(hoje.getFullYear(),Number(m[2])-1,Number(m[1])); if(d>hoje) d.setFullYear(d.getFullYear()-1);
+  if((hoje-d)/864e5<=3) return '';
+  return '⚠️ O iFood não manda avaliação de 1 a 3 estrelas desde '+j.ultima_ruim+'. Estamos conferindo.';
+}
+function curta(m){ return String(m||'').replace(/\s*-?\s*[ÁA]GUA VERDE\s*$/i,'').replace(/\s+AV$/i,''); }
+/* 07/10: nome curto e sempre igual de cada marca (o iFood e o Saipos escrevem cada uma de um jeito) */
+function marcaCurta(m){
+  const t=String(m||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(!t.trim()) return '';
+  if(/vegan burger|cidadao vegan/.test(t)) return 'Vegan Burger';
+  if(/veganete/.test(t)) return 'Veganete';
+  if(/comida brasileira/.test(t)) return 'Comida Brasileira';
+  if(/\bufo\b/.test(t)) return 'UFO Burger';
+  if(/jane/.test(t)) return 'Marmita da Jane';
+  if(/baixa gastronomia/.test(t)) return 'Baixa Gastronomia';
+  if(/famosa marmita/.test(t)) return 'A Famosa Marmita';
+  if(/cidadao do mundo burger/.test(t)) return 'Cidadão Burger';
+  const c=curta(m).trim(); return c===c.toUpperCase()? c.toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase()) : c;
+}
+/* 15/10/2026 (obra 124, chat-tv-ahu-saobraz-15-10) Fabio: "colocar o nome completo da loja por gentileza pra nao gerar duvidas":
+   a marca vem sempre com a loja ("Cidadão Burger · São Braz"). A loja e a que o banco devolveu (so tem dado dela na tela). */
+function lojaTv(){ return (DADO&&DADO.loja)||(PORTAL?LOJA:''); }
+function marcaLoja(m){ const c=marcaCurta(m), l=lojaTv(); return c? c+(l?' · '+l:'') : ''; }
+function cliMostra(){
+  const el=$('cli'); const av=CLI; if(!av){ el.style.display='none'; return; } el.style.display='';
+  const h=av.hoje||{}, hn=Number(h.n)||0;
+  /* dado parado se declara: a avaliacao do iFood chega ~1 dia depois; mais de 2 dias sem nenhuma = robo parado ou iFood atrasado */
+  const velho=av.atraso_dias==null||Number(av.atraso_dias)>2;
+  const lb='<div class="lbx">⭐ O cliente disse<small>iFood · '+(hn?(hn===1?'chegou hoje: 1':'chegaram hoje: '+esc(hn))+(h.media!=null?' · média '+esc(String(h.media).replace('.',',')):'')+(h.ruins?' · <b style="color:var(--bad)">'+esc(h.ruins)+(h.ruins>1?' ruins':' ruim')+'</b>':' · nenhuma ruim'):'nenhuma chegou hoje ainda')+'</small></div>';
+  const fila=(Array.isArray(av.ruins)?av.ruins:[]).slice(); if(av.elogio) fila.push(Object.assign({elogio:true,nota:5},av.elogio));
+  /* 14/10/2026 (chat-tv-qualidade-fotos-14-10) Fabio: "avaliacoes nao somente do ifood, tambem do google qdo tiver". O robo do
+     Google traz a nota, o total e so as avaliacoes que o Google mostra em destaque (sem data exata). Entra na roda: a nota e
+     quantas chegaram em 7 dias e, quando houver, a avaliacao recente ("dias atras"). Sem ruim no iFood, a roda alterna com o aviso. */
+  const go=av.google||null, gfila=[];
+  if(go&&go.total!=null){
+    (Array.isArray(go.recentes)?go.recentes:[]).forEach(function(g){ gfila.push({google:true,disse:g.disse,quando:g.quando,autor:g.autor}); });
+    gfila.push({google:true,resumo:true});
+  }
+  if(!velho && !fila.length && gfila.length) fila.push({nada:true});
+  if(!velho) gfila.forEach(function(g){ fila.push(g); });
+  if(velho){ el.className='cli nada'; el.innerHTML=lb+'<div><div class="q2 alerta" style="font-style:normal">⚠️ '+(av.ultima?'Nenhuma avaliação nova do iFood desde '+esc(av.ultima):'Nenhuma avaliação do iFood nos últimos 7 dias')+' — o robô pode estar parado.</div></div>'; return; }
+  if(!fila.length){ el.className='cli nada'; el.innerHTML=lb+'<div><div class="q2'+(avisoRuim()?' alerta':'')+'" style="font-style:normal">'+(avisoRuim()||'Nenhuma avaliação ruim nos últimos 3 dias. 👏')+'</div></div>'; return; }
+  const r=fila[CLI_I%fila.length], nt=Math.max(0,Math.min(5,Number(r.nota)|0)), pos=(fila.length>1?((CLI_I%fila.length)+1)+'/'+fila.length+' · ':'');
+  if(r.nada){ el.className='cli nada'; el.innerHTML=lb+'<div><div class="q1">'+pos+'iFood</div><div class="q2'+(avisoRuim()?' alerta':'')+'" style="font-style:normal">'+(avisoRuim()||'Nenhuma avaliação ruim nos últimos 3 dias. 👏')+'</div></div>'; return; }
+  if(r.google){
+    const gn=go.novas7==null?null:Number(go.novas7), gnota=String(go.nota).replace('.',',');
+    const gq1=pos+'<span class="st">Google</span> · nota '+esc(gnota)+' · '+esc(Number(go.total).toLocaleString('pt-BR'))+' avaliações'
+      +(gn==null?'':' · '+(gn>0?gn+(gn>1?' novas':' nova')+' em 7 dias':'nenhuma nova em 7 dias'))+' · leitura de '+esc(go.coleta||'');
+    el.className='cli bom';
+    el.innerHTML=lb+'<div><div class="q1">'+gq1+'</div><div class="q2">'+(r.resumo?'<span style="font-style:normal">Nota da loja no Google: <b>'+esc(gnota)+' ★</b>. O Google não mostra o texto de cada avaliação nova — quando mostrar, ela aparece aqui.</span>'
+      :'“'+esc(r.disse||'')+'” <small style="font-style:normal;color:var(--muted)">— '+esc(r.autor||'')+', '+esc(r.quando||'')+'</small>')+'</div></div>';
+    return;
+  }
+  const st='★'.repeat(nt)+'☆'.repeat(5-nt);
+  /* so as etiquetas que o PROPRIO cliente marcou no iFood (o classificador de erro da cozinha dava nome errado a texto de avaliacao) */
+  const sobre=r.elogio?'nota máxima':(Array.isArray(r.tags)&&r.tags.length?esc(r.tags.slice(0,2).join(', '))+(r.tags.length>2?' +'+(r.tags.length-2):''):'');
+  el.className='cli'+(r.elogio?' bom':'');
+  el.innerHTML=lb+'<div><div class="q1">'+(fila.length>1?((CLI_I%fila.length)+1)+'/'+fila.length+' · ':'')+'<span class="st">'+st+'</span> · avaliou '+esc(r.dia)+(r.pedido?' · pedido '+esc(r.pedido)+(r.pedido_dia?' de '+esc(r.pedido_dia):''):'')+(marcaLoja(r.marca)?' · <b>'+esc(marcaLoja(r.marca))+'</b>':'')+(sobre?' · '+sobre:'')+'</div>'
+    +'<div class="q2">'+(r.disse&&String(r.disse).trim()?'“'+esc(r.disse)+'”':'<span style="font-style:normal;color:var(--muted)">(sem comentário escrito)</span>')+'</div></div>';
+}
+
+/* som: o navegador so deixa tocar depois de um clique; o botao liga e guarda a escolha */
+let AC=null;
+function som(){
+  SOM=!SOM; try{ localStorage.setItem('cdm_tv_som',SOM?'1':'0'); }catch(e){}
+  botaoSom(); if(SOM) apito();
+}
+function botaoSom(){ const b=$('bt-som'); b.textContent=SOM?'🔔 Som ligado':'🔕 Ligar som'; b.classList.toggle('on',SOM); somAviso(); }
+/* 14/10: o navegador da TV so deixa tocar som depois de alguem apertar um botao do controle ou tocar na tela, e isso volta a
+   valer cada vez que a pagina recarrega. Entao: qualquer tecla/toque destrava o som, e enquanto estiver travado aparece
+   um aviso grande na tela pedindo para apertar um botao (sem isso o alarme ficaria mudo sem ninguem saber). */
+function somPronto(){ return !!(AC && AC.state==='running'); }
+function somAviso(){
+  const el=$('som-aviso'); if(!el) return;
+  el.style.display=(SOM && !somPronto())?'':'none';
+}
+function somDestrava(){
+  try{ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; if(!AC) AC=new C();
+    if(AC.state!=='running') AC.resume().then(somAviso,somAviso); }catch(e){}
+  somAviso();
+}
+['pointerdown','keydown','touchstart','click'].forEach(function(ev){ document.addEventListener(ev, somDestrava, true); });
+function apito(){
+  if(!SOM) return;
+  try{ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; if(!AC) AC=new C(); if(AC.state==='suspended') AC.resume();
+    [0,0.35,0.7,1.4,1.75,2.1].forEach(function(t){   /* 14/10: duas rodadas de 3 bipes */ const o=AC.createOscillator(), g=AC.createGain(); o.type='square'; o.frequency.value=880;
+      g.gain.value=0.18; o.connect(g); g.connect(AC.destination); o.start(AC.currentTime+t); o.stop(AC.currentTime+t+0.22); });
+  }catch(e){}
+}
+
+function relogio(){ $('relogio').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); }
+/* tela nao apaga (quando o navegador da TV deixa) */
+async function acordada(){ try{ if(navigator.wakeLock && document.visibilityState==='visible') await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ acordada(); if(COD||PORTAL) busca(false); } });
+/* so no modo portal: botoes de loja e tela cheia no topo */
+function montaLojas(){
+  const rt=document.querySelector('.topo .rt'); if(!rt) return;
+  const d=document.createElement('div'); d.className='lojas-tv';
+  d.innerHTML=(LOJAS.length<2?'':LOJAS.map(function(l){ return '<button class="bt'+(l===LOJA?' on':'')+'" data-l="'+esc(l)+'">'+esc(l)+'</button>'; }).join(''))
+    +'<button class="bt" data-cheia="1">⛶ Tela cheia</button><button class="bt'+(MODO_CARRO?' on':'')+'" data-carro="1">📺 Carrossel</button>'
+    +'<button class="bt" data-info="regras">📖 Regras</button><button class="bt" data-info="codigos">🔑 Códigos das TVs</button><button class="bt" data-info="ligar">📲 Como ligar a TV</button>'
+    +'<span class="cod-tv" id="cod-tv"></span>';
+  rt.insertBefore(d, rt.firstChild);
+  d.addEventListener('click',function(ev){
+    const b=ev.target.closest('button'); if(!b) return;
+    if(b.getAttribute('data-cheia')){ telaCheia(); return; }
+    if(b.getAttribute('data-carro')){ modoCarro(!MODO_CARRO); return; }
+    if(b.getAttribute('data-info')){ abreInfo(b.getAttribute('data-info')); return; }
+    const l=b.getAttribute('data-l'); if(!l||l===LOJA) return;
+    LOJA=l; try{ localStorage.setItem('cdm_tv_loja',l); }catch(e){}
+    [].forEach.call(d.querySelectorAll('button[data-l]'),function(x){ x.classList.toggle('on', x.getAttribute('data-l')===l); });
+    DADO=null; VISTOS=null; $('loja').textContent=l; $('st').textContent='carregando…';
+    SL_FOTO=0; SL_CLI=0; RC_VISTOS=null; if(MODO_CARRO){ clearTimeout(SL_T); SL_T=null; $('sl').innerHTML=''; }
+    if(BUSCANDO) DE_NOVO=true; else busca(true);
+  });
+}
+/* trava de entrada do modo portal: a mesma das outras telas (copia da Central Cozinha) */
+const CDMMODS=DONO?['tvdono']:FIXA?['tv',FIXA==='Ahú'?'tvahu':'tvsb']:['tv'];   /* 15/10: botao da loja aceita o modulo da loja */
+function cdmTok(){try{return sessionStorage.getItem('cdm_token')||''}catch(e){return ''}}
+function cdmSaia(m){try{sessionStorage.setItem('cdm_aviso',m||'')}catch(e){}
+  try{var w=(window.top&&window.top!==window)?window.top:window;w.location.replace('/index.html')}catch(e){location.replace('/index.html')}}
+async function cdmGuarda(){
+  const t=cdmTok();
+  if(!t){cdmSaia('Entre no portal para acessar esta tela');return false}
+  let j=null;
+  try{
+    const r=await fetch('https://kqvoatdprjwxyadhvtdd.supabase.co/rest/v1/rpc/portal_eu',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:t,p_tela:'tv'})});
+    if(r.ok)j=await r.json();
+  }catch(e){j=null}
+  if(!j||!j.usuario){cdmSaia('Entre no portal para acessar esta tela');return false}
+  const ms=Array.isArray(j.modulos)?j.modulos:[];
+  try{sessionStorage.setItem('cdm_nome',j.nome||'');sessionStorage.setItem('cdm_admin',j.admin?'1':'0');sessionStorage.setItem('cdm_modulos',JSON.stringify(ms))}catch(e){}
+  if(!ms.some(function(m){return m&&CDMMODS.indexOf(m.id)>=0})){cdmSaia('Você não tem acesso a este módulo');return false}
+  return true;
+}
+/* 09/10 Fabio: "colocar mais alguns botoes... um botao explicando as regras, outro botao com as senhas das tvs etc" (so no modo portal).
+   Os numeros da regra vem do banco (semana.verde_ate, semana.meta_dias, regra_proxima) e os codigos da porta (codigos_tv). */
+function abreInfo(q){
+  const j=DADO||{}, m=j.semana||{};
+  let h='';
+  if(q==='regras'){
+    const px=j.regra_proxima;
+    h='<h1>📖 Regras da TV</h1>'
+     +'<p><b>O que aparece:</b> os erros do dia que o cliente reclamou, de cozinha e de montagem da sacola, com a marca do pedido; os itens fora do ar no iFood; e as avaliações dos clientes. A tela se atualiza sozinha. Erro novo aparece com NOVO.</p>'
+     +'<p><b>De onde vem o erro:</b> chat do iFood, WhatsApp do SAC, grupos do WhatsApp, reembolso do iFood e cancelamento no Gestor Web.</p>'
+     +'<p><b>O dia</b> vai das 6h às 6h, como no topo da lista de erros.</p>'
+     +(m.teto_semana?'<p><b>🍖 Meta do churrasco:</b> até '+esc(m.teto_semana)+' erros de sábado a sexta = churrasco no sábado. Guia: até '+esc(m.verde_ate==null?'—':m.verde_ate)+' erros por dia (dia verde). Para a meta contam os erros de cozinha, de montagem e o pedido que chegou frio; as avaliações não contam.</p>'
+       :'<p><b>🍖 Meta do churrasco:</b> dia verde = até '+esc(m.verde_ate==null?'—':m.verde_ate)+' erros. '+esc(m.meta_dias==null?'—':m.meta_dias)+' dias verdes de sábado a sexta = churrasco no sábado. Para a meta contam os erros de cozinha e de montagem; as avaliações não contam.</p>')
+     +((GOO&&!GOO.nada&&GOO.loja===lojaTv()&&GOO.alvo)?'<p><b>⭐ Google (salão):</b> o churrasco também depende de '+esc(GOO.alvo)+' avaliações novas no Google na semana (sábado a sexta; zera todo sábado, como os erros). Os quadrados embaixo dos dias mostram quantas avaliações novas o Google achou em cada dia. O Google é lido 1 vez por dia, perto do meio-dia, e só mostra o total da loja — não dá para ver a estrela de cada avaliação, então conta toda avaliação nova.</p>':'')
+     +'<p><b>Só conta o que é erro mesmo.</b> Não contam: a mesma reclamação repetida; a equipe repetindo no grupo ou no SAC um erro que já está na lista; relatório de fechamento da equipe; pedido ou observação do cliente ("não esquece de…"); assunto só de entrega ou endereço; pedido que não chegou; erro do próprio cliente ("pedi da unidade errada"); e o mesmo pedido que caiu em outra loja. Toque no dia da meta para ver a lista: o que não contou aparece embaixo, com o motivo.</p>'
+     +'<p><b>🍳 Problema de qualidade:</b> na lista do dia (toque no dia da meta) há um quadro só para cru, queimado, estragado, frio e sem sabor, junto com as avaliações do iFood que reclamam da comida. Cru, queimado, estragado e frio contam na meta; avaliação não. Quando o cliente mandou foto, aparece 📷, e as fotos dos erros da semana passam no carrossel da tela.</p>'
+     +(px&&px.a_partir?'<p><b>Regra nova:</b> a partir de '+esc(px.a_partir)+', '+(px.teto!=null?'até '+esc(px.teto)+' erros na semana (guia: até '+esc(px.verde_ate)+' por dia)':'dia verde = até '+esc(px.verde_ate)+' erros')+(px.google_meta!=null?' e pelo menos '+esc(px.google_meta)+' avaliações novas no Google':'')+'.</p>':'')   /* 24/10: regra_proxima vem da cozinha_tv_meta_regra */
+     +'<p><b>Sem valor em R$ e sem nome de cliente</b> na TV.</p>';
+  } else if(q==='codigos'){
+    const cs=Array.isArray(j.codigos_tv)?j.codigos_tv:[];
+    h='<h1>🔑 '+(FIXA?'Código da TV · '+esc(FIXA):'Códigos das TVs')+'</h1><p>Cada loja tem o seu. Digite na TV uma vez só: ela guarda.</p>'
+     +(cs.length? cs.map(function(c){ return '<div class="codl"><span>'+esc(c.loja)+'</span><span class="c">'+esc(c.codigo)+'</span></div>'; }).join('')
+                : '<p>Ainda não carregou. Feche e abra de novo daqui a pouco.</p>')
+     +'<p style="margin-top:1em">Quem tem o código vê só a TV da cozinha daquela loja. Perdeu ou vazou? Peça para criar outro e desligar o antigo.</p>';
+  } else {
+    h='<h1>📲 Como ligar a TV</h1><ol>'
+     +'<li>Na TV, abra o navegador e entre em <b>cidadaodomundo.github.io/tv/</b></li>'
+     +'<li>Aparece uma tela preta escrita <b>📺 TV da cozinha</b>, com uma caixa no meio.</li>'
+     +'<li>Digite o código da loja (botão <b>🔑 Códigos das TVs</b>) e aperte <b>Entrar</b>.</li>'
+     +'<li>Pronto: o código fica guardado. Se a TV desligar, é só abrir o mesmo endereço de novo.</li>'
+     +'<li>Para ouvir o aviso de erro novo, aperte <b>🔕 Ligar som</b> no canto de cima.</li>'
+     +'<li>Se aparecer a faixa vermelha <b>SEM INTERNET</b>, confira o Wi-Fi da TV.</li></ol>'
+     +'<p>Na TV da parede use o código, não o login do portal: o login vence e a TV para de atualizar.</p>';
+  }
+  $('info-box').innerHTML='<button class="bt fecha" onclick="fechaInfo()">✕ Fechar</button>'+h;
+  $('info').classList.add('on');
+}
+/* 13/10/2026: tabela dos erros de um dia da meta. O banco (cozinha_tv_dia) separa o que CONTA do que chegou como erro mas
+   nao e erro mesmo (repetido, pedido do cliente, assunto de entrega...), com o motivo, para ninguem ter que adivinhar. */
+let DIA_PEDIDO=0;
+function isoDoDia(dm){   /* "10/10" -> "2026-10-10"; a semana nunca passa de hoje, entao data no futuro e do ano passado */
+  const p=String(dm||'').split('/'); if(p.length!==2) return '';
+  const hoje=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo'}));
+  let y=hoje.getFullYear(); const d=new Date(y,Number(p[1])-1,Number(p[0]));
+  if(d.getTime()>hoje.getTime()+86400000) y--;
+  return y+'-'+String(p[1]).padStart(2,'0')+'-'+String(p[0]).padStart(2,'0');
+}
+async function abreDia(dm){
+  const iso=isoDoDia(dm); if(!iso) return;
+  const eu=++DIA_PEDIDO, bx=$('info-box');
+  bx.classList.add('larga');
+  bx.innerHTML='<button class="bt fecha" onclick="fechaInfo()">✕ Fechar</button><h1>Erros de '+esc(dm)+'</h1><p>carregando…</p>';
+  $('info').classList.add('on');
+  /* TV da parede: o controle nao tem Esc; a tabela fecha sozinha em 2 min para nao tampar a lista ao vivo */
+  if(!PORTAL) setTimeout(function(){ if(eu===DIA_PEDIDO) fechaInfo(); },120000);
+  let j=null, msg='';
+  try{
+    const r=await fetch(SB+'rpc/cozinha_tv_dia',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},
+      body:JSON.stringify(PORTAL?{p_chave:null,p_token:PTOK,p_loja:LOJA,p_dia:iso}:{p_chave:COD,p_token:null,p_loja:null,p_dia:iso})});
+    if(r.ok) j=await r.json(); else msg='Não consegui ler agora (código '+r.status+'). Feche e tente de novo.';
+  }catch(e){ msg='Sem internet. Feche e tente de novo.'; }
+  if(eu!==DIA_PEDIDO || !$('info').classList.contains('on')) return;   /* fechou ou clicou em outro dia no meio */
+  if(!j){ bx.innerHTML='<button class="bt fecha" onclick="fechaInfo()">✕ Fechar</button><h1>Erros de '+esc(dm)+'</h1><p class="alerta">⚠️ '+esc(msg)+'</p>'; return; }
+  const C=Array.isArray(j.conta)?j.conta:[], F=Array.isArray(j.fora)?j.fora:[], lim=Number(j.verde_ate);
+  /* 14/10/2026 (chat-tv-qualidade-fotos-14-10) Fabio: "mais um quadro que e qdo tem problema de qualidade", "queremos fotos" e
+     "avaliacoes nao somente do ifood, tambem do google qdo tiver". O quadro de qualidade junta o que veio cru/queimado/estragado/
+     frio/ruim e as avaliacoes do iFood (nota ate 3) que reclamam da comida. A META NAO MUDOU: conta o mesmo de antes. */
+  const X=Array.isArray(j.expedicao)?j.expedicao:[], AV=j.avaliacoes||{}, IF=AV.ifood||{}, GO=AV.google||null;
+  const RU=Array.isArray(IF.ruins)?IF.ruins:[], AQ=RU.filter(r=>r.qual), AO=RU.filter(r=>!r.qual);
+  const M=C.filter(e=>!e.qual), Q=C.filter(e=>e.qual).concat(X).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
+  /* 28/10/2026 (chat-camera-erros-28-10): na versao do dono, a linha da camera em cada erro do dia. A porta do dia nao manda a hora
+     exata do pedido: vai o dia da cozinha + a hora do cartao, e o banco acha o pedido no iFood ate 5 min dela. */
+  PED={}; PED_META=null; ONDE_F='todos';
+  if(DONO){
+    M.concat(Q).forEach(e=>{ if(e && !e.ts) e.dia=iso; });
+    await Promise.all([camPede(M.concat(Q)), pedPede(M.concat(Q).concat(RU),iso)]);   /* 02/11: pedido inteiro + setor */
+    if(eu!==DIA_PEDIDO || !$('info').classList.contains('on')) return;
+  }
+  DIA_ISO=iso;
+  const cor=j.hoje?(C.length>lim?'var(--bad)':'var(--brand)'):(C.length<=lim?'var(--ok)':'var(--bad)');
+  const situ=j.hoje?(C.length>lim?'já passou do limite de '+lim:'até agora (limite '+lim+')'):(C.length<=lim?'dia verde (limite '+lim+')':'dia vermelho (limite '+lim+')');
+  const n=s=>C.filter(e=>e.setor===s).length;
+  const resolveu=t=>{ t=String(t||''); return /^SEM REGISTRO/i.test(t)?'<span style="color:var(--muted)">sem registro</span>':esc(t); };
+  const foto=e=>{ const k=Number(e.fotos)||0; if(!k||!e.pedido) return '';
+    return PORTAL?'<br><button class="bt" style="margin-top:.3em" onclick="verFotoTV(\''+esc(String(e.pedido).replace(/[^0-9A-Za-z-]/g,''))+'\')">📷 ver '+(k===1?'a foto':'as '+k+' fotos')+' do cliente</button>'
+                 :'<br><span class="pl p-exp" style="font-size:.75em">📷 '+k+(k===1?' foto':' fotos')+' do cliente · veja no portal</span>'; };
+  const pedTx=e=>{ if(!e.pedido) return 'sem nº de pedido'; const k=camK(e), x=PED[k];   /* 02/11: no dono, o numero abre o pedido inteiro */
+    if(x&&x.achou) return '<button class="bt pedbt" data-pk="'+esc(k)+'" onclick="verPedidoTV(this.getAttribute(\'data-pk\'))">pedido <b>'+esc(e.pedido)+'</b> · ver o pedido inteiro</button>';
+    return 'pedido <b>'+esc(e.pedido)+'</b>'; };
+  const mp=e=>{ const mc=marcaLoja(e.marca);
+    return (mc?'<span class="mc" style="font-size:1em">'+esc(mc)+'</span>':'<span style="color:var(--muted)">marca não informada</span>')+'<br>'+pedTx(e)+foto(e); };
+  const linha=e=>'<tr'+ondeTr(e)+'><td class="hr">'+esc(e.hora)+'</td><td><span class="pl '+(e.setor==='cozinha'?'p-coz':e.setor==='montagem'?'p-mon':'p-exp')+'">'+esc(e.setor)+'</span>'
+          +(e.qual?'<br><small style="color:'+(e.na_meta?'var(--bad)':'var(--muted)')+'">'+(e.na_meta?'conta na meta':'não conta na meta')+'</small>':'')+ondeLinha(e)+'</td>'
+          +'<td><b>'+esc(e.titulo)+'</b>'+(e.item?'<br><small style="color:var(--text2)">'+esc(e.item)+'</small>':'')+'</td>'
+          +'<td>'+mp(e)+camLinha(e)+'</td>'
+          +'<td class="ds">'+(e.disse?'“'+esc(e.disse)+'”':'—')+(e.fontes?'<br><small style="font-style:normal;color:var(--muted)">'+esc(e.fontes)+'</small>':'')+'</td>'
+          +'<td>'+resolveu(e.resolveu)+'</td></tr>';
+  const est=v=>{ const k=Math.max(0,Math.min(5,Number(v)|0)); return '★'.repeat(k)+'☆'.repeat(5-k); };
+  const linhaAv=r=>'<tr'+ondeTr(r)+'><td class="hr">'+esc(r.hora||'')+'</td><td><span class="pl p-coz">avaliação</span><br><small style="color:var(--muted)">não conta na meta</small>'+ondeLinha(r)+'</td>'
+          +'<td><b style="color:var(--brand)">'+est(r.nota)+'</b> nota '+esc(r.nota)+(Array.isArray(r.tags)&&r.tags.length?'<br><small style="color:var(--text2)">o cliente marcou: '+esc(r.tags.join(', '))+'</small>':'')+'</td>'
+          +'<td>'+mp(r)+'</td><td class="ds">'+(r.disse?'“'+esc(r.disse)+'”':'<span style="font-style:normal;color:var(--muted)">não escreveu nada</span>')+'<br><small style="font-style:normal;color:var(--muted)">iFood · avaliou '+esc(r.avaliou||'')+'</small></td><td>—</td></tr>';
+  const cab='<tr><th>Hora</th><th>Setor</th><th>O que foi</th><th>Marca · pedido</th><th>O que chegou</th><th>O que a loja fez</th></tr>';
+  let h='<button class="bt fecha" onclick="fechaInfo()">✕ Fechar</button>'
+    +'<h1>'+esc(j.sem||'')+' '+esc(j.dia||dm)+' · '+esc(j.loja||'')+'</h1>'
+    +'<p><b style="color:'+cor+';font-size:1.3em">'+C.length+' erro'+(C.length===1?'':'s')+'</b> · '+esc(situ)
+    +' · cozinha '+n('cozinha')+' · montagem '+n('montagem')+' · qualidade '+(Q.length+AQ.length)+' · dia das 6h às 6h'+(j.hoje?' · <b>hoje, ainda contando</b>':'')+'</p>'
+    +'<p style="font-size:.85em">'+(j.lido_em?'Lido em '+esc(j.lido_em)+'.':'')+(j.ontem?' Reclamação do iFood às vezes chega com 1 dia de atraso: este número ainda pode subir.':'')+'</p>';
+  h+=ondeBarra(M.concat(Q).concat(RU));   /* 02/11: botoes Cozinha 1 / Cozinha 2 pratos / Delivery (so dono) */
+  h+='<h3>🛍 Erros de cozinha e montagem ('+M.length+')</h3>';
+  if(M.length) h+='<table class="tb" data-cdm-sem-nota>'+cab+M.map(linha).join('')+'</table>';
+  else h+='<div class="vazio"><b>Nenhum erro de cozinha ou montagem neste dia.</b></div>';
+  h+='<h3>🍳 Problema de qualidade ('+(Q.length+AQ.length)+')</h3><p style="font-size:.85em">Cru, queimado, estragado, frio, sem sabor — e as avaliações do iFood que reclamam da comida. Reclamação conta na meta (inclusive frio); avaliação não conta.</p>';
+  if(Q.length||AQ.length) h+='<table class="tb" data-cdm-sem-nota>'+cab+Q.map(linha).join('')+AQ.map(linhaAv).join('')+'</table>';
+  else h+='<div class="vazio"><b>Nenhum problema de qualidade neste dia'+(IF.n?'':' (as avaliações do iFood ainda não chegaram)')+'.</b></div>';
+  /* avaliacoes: iFood (dos pedidos deste dia) e Google (o robo so traz nota e total; avaliacao com data so quando o Google mostra "dias atras") */
+  let av='<h3>⭐ Avaliações dos clientes</h3>';
+  if(IF.n) av+='<p><b>iFood:</b> '+esc(IF.n)+' avaliaç'+(IF.n==1?'ão':'ões')+' dos pedidos deste dia'+(IF.media!=null?' · média '+esc(String(IF.media).replace('.',',')):'')+' · '+(RU.length?'<b style="color:var(--bad)">'+RU.length+(RU.length>1?' ruins':' ruim')+'</b> (nota até 3)':'nenhuma ruim')+'.</p>';
+  else av+='<p><b>iFood:</b> nenhuma avaliação dos pedidos deste dia ainda — o iFood libera cerca de 1 dia depois.</p>';
+  if(AO.length) av+='<table class="tb" data-cdm-sem-nota>'+cab+AO.map(linhaAv).join('')+'</table>';
+  if(GO&&GO.total!=null){
+    const nv=GO.novas==null?null:Number(GO.novas);
+    av+='<p><b>Google:</b> nota '+esc(String(GO.nota).replace('.',','))+' · '+esc(Number(GO.total).toLocaleString('pt-BR'))+' avaliações'
+      +(nv==null?'':nv>0?' · <b>'+nv+(nv>1?' novas':' nova')+'</b> na leitura de '+esc(GO.coleta):nv<0?' · o total caiu '+(-nv)+' na leitura de '+esc(GO.coleta):' · nenhuma nova na leitura de '+esc(GO.coleta))
+      +'. <small>O Google não diz quem escreveu nem o texto de cada avaliação nova; aparece abaixo só a que ele mostra com data de dias atrás.</small></p>';
+    const gr=Array.isArray(GO.recentes)?GO.recentes:[];
+    if(gr.length) av+=gr.map(g=>'<p class="ds" style="font-style:italic">“'+esc(g.disse||'')+'” <small style="font-style:normal;color:var(--muted)">— '+esc(g.autor||'')+' · Google · '+esc(g.quando||'')+'</small></p>').join('');
+  } else av+='<p><b>Google:</b> sem leitura do Google para este dia.</p>';
+  h+=av;
+  if(F.length){
+    h+='<h3>🚫 Chegou como erro, mas não conta ('+F.length+')</h3><p style="font-size:.85em">Não entra na conta da meta. Se algum destes foi erro de verdade, avise.</p>'
+      +'<table class="tb fora"><tr><th>Hora</th><th>Por que não conta</th><th>O que chegou</th><th>Pedido</th></tr>'
+      +F.map(function(e){
+        return '<tr><td class="hr">'+esc(e.hora)+'</td><td class="mt">'+esc(e.nao_conta)+'</td><td class="ds">'+(e.disse?'“'+esc(e.disse)+'”':esc(e.titulo))+'</td><td>'+(e.pedido?esc(e.pedido):'—')+'</td></tr>';
+      }).join('')+'</table>';
+  }
+  bx.innerHTML=h;
+}
+/* 14/10/2026: a foto que o cliente mandou na reclamacao. Mesmo guardador das telas Resolver e Cancelados (guardar-foto-chat,
+   acao ver): links que valem 10 minutos, so para quem tem a tela Resolver. So no portal: a foto pode ter nome e endereco
+   do cliente, entao a TV da parede so avisa que tem foto. */
+let DIA_ISO='';
+async function verFotoTV(ped){
+  let cx=document.getElementById('__fotos'); if(cx) cx.remove();
+  cx=document.createElement('div'); cx.id='__fotos';
+  cx.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);overflow:auto;padding:16px;text-align:center';
+  const fecha=function(){ cx.remove(); document.removeEventListener('keydown',tecla,true); };
+  const tecla=function(ev){ if(ev.key==='Escape'){ ev.stopPropagation(); fecha(); } };
+  document.addEventListener('keydown',tecla,true);
+  cx.onclick=function(ev){ if(ev.target.tagName!=='IMG') fecha(); };
+  document.body.appendChild(cx);
+  cx.innerHTML='<div style="color:#fff">Buscando as fotos do pedido '+esc(ped)+'…</div>';
+  try{
+    const r=await fetch('https://kqvoatdprjwxyadhvtdd.supabase.co/functions/v1/guardar-foto-chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({acao:'ver',token_portal:PTOK,pedido_curto:ped,unidade:LOJA,dia:DIA_ISO})});
+    let j=null; try{ j=await r.json(); }catch(e){}
+    if(!document.body.contains(cx)) return;
+    if(r.status===401){ cx.innerHTML='<div style="color:#fff">'+(j&&/sess/.test(j.erro||'')?'Seu login venceu. Saia e entre de novo no portal.':'Você não tem acesso às fotos (só quem vê a tela Resolver).')+'<div style="color:#bbb;font-size:12px;margin-top:6px">Toque para fechar.</div></div>'; return; }
+    if(!r.ok||!j||!j.ok||!j.fotos||!j.fotos.length){ cx.innerHTML='<div style="color:#fff">Não achei foto guardada deste pedido.<div style="color:#bbb;font-size:12px;margin-top:6px">Toque para fechar.</div></div>'; return; }
+    cx.innerHTML='<div style="color:#fff;margin-bottom:8px">Pedido '+esc(ped)+' · foto que o cliente mandou</div>'
+      +j.fotos.map(function(f){ return '<img src="'+esc(f.link)+'" alt="foto do cliente" style="max-width:96%;max-height:80vh;margin:8px auto;display:block;border-radius:8px">'; }).join('')
+      +'<div style="color:#bbb;font-size:12px;margin-top:6px">Toque fora da foto ou aperte Esc para fechar.</div>';
+  }catch(e){ if(document.body.contains(cx)) cx.innerHTML='<div style="color:#fff">Não deu para buscar as fotos. Toque para fechar.</div>'; }
+}
+/* 14/10/2026 (obra 124, chat-tv-qualidade-fotos-14-10) CARROSSEL das fotos que o cliente mandou nos erros que CONTAM da
+   semana da meta (sab a sex). Quem escolhe as fotos e confere o acesso e o banco (cozinha_tv_fotos); a Edge Function
+   guardar-foto-chat (acao carrossel) devolve links que valem 1 h. A TV pede de novo a cada 10 min, junto com a leitura
+   normal (nenhum timer de rede novo); a troca de foto a cada 8 s nao faz rede. Sem foto na semana, o quadro some. */
+let CARRO=[], CARRO_I=0, CARRO_T=0, CARRO_LOJA='', CARRO_BUSCANDO=false;
+/* 14/10 (aviso do supervisor sobre egress): o link de cada foto vale 24 h. A mesma foto (id) REUSA o link ja guardado por
+   ate 20 h e a imagem fica guardada na memoria (Image), entao o navegador baixa cada foto uma vez so, nao a cada 10 min. */
+const CARRO_LINK={};
+function carroLink(f){
+  const id=String(f.id||f.link||''), v=CARRO_LINK[id];
+  if(v && Date.now()-v.t<20*3600000) return v.link;
+  const im=new Image(); im.src=f.link;
+  CARRO_LINK[id]={link:f.link,t:Date.now(),im:im};
+  return f.link;
+}
+async function carroBusca(){
+  if(CARRO_BUSCANDO) return;
+  if(Date.now()-CARRO_T<10*60000 && CARRO_LOJA===LOJA) return;
+  if(CARRO_LOJA!==LOJA){ CARRO=[]; carroMostra(); }   /* trocou de loja: nunca mostra foto da loja anterior */
+  CARRO_BUSCANDO=true;
+  try{
+    const r=await fetch('https://kqvoatdprjwxyadhvtdd.supabase.co/functions/v1/guardar-foto-chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(PORTAL?{acao:'carrossel',token_portal:PTOK,loja:LOJA}:{acao:'carrossel',chave_tv:COD})});
+    const j=r.ok?await r.json():null;
+    if(j&&j.ok&&(!PORTAL||j.loja===LOJA)){
+      CARRO=(Array.isArray(j.fotos)?j.fotos:[]).map(function(f){ return Object.assign({},f,{link:carroLink(f)}); });
+      const vivos={}; CARRO.forEach(function(f){ vivos[String(f.id||f.link)]=1; });
+      Object.keys(CARRO_LINK).forEach(function(k){ if(!vivos[k]) delete CARRO_LINK[k]; });   /* foto que saiu da semana sai da memoria */
+      CARRO_I=0; CARRO_T=Date.now(); CARRO_LOJA=LOJA; carroMostra();
+    }
+  }catch(e){}
+  finally{ CARRO_BUSCANDO=false; }
+}
+function carroMostra(){
+  const el=$('carro'); if(!el) return;
+  if(!CARRO.length){ el.style.display='none'; return; }
+  const f=CARRO[CARRO_I%CARRO.length], mc=marcaLoja(f.marca);
+  el.style.display='';
+  el.innerHTML='<div class="ft"><img src="'+esc(f.link)+'" alt="foto que o cliente mandou" onerror="this.style.display=\'none\'"></div>'
+    +'<div class="tx"><div class="lbx">📷 Foto do cliente'+(CARRO.length>1?' · '+((CARRO_I%CARRO.length)+1)+'/'+CARRO.length:'')+'<small>erros da semana que contam na meta</small></div>'
+    +'<div class="tt">'+esc(f.titulo||'')+'</div>'+(mc?'<div class="mc">'+esc(mc)+'</div>':'')
+    +'<small>pedido '+esc(f.pedido||'—')+' · '+esc(f.quando||'')+'</small></div>';
+}
+setInterval(function(){ if(CARRO.length>1){ CARRO_I++; carroMostra(); } },8000);   /* so troca a foto: nao faz rede */
+/* ===== MODO CARROSSEL (14/10/2026, chat-tv-qualidade-fotos-14-10) =====
+   Monta UMA tela por vez a partir do mesmo dado da leitura normal (DADO, CLI, CARRO e o "Onde melhorar" ja desenhado).
+   Nenhuma chamada de rede nova: o timer so troca a tela. Tela sem nada para mostrar (fora do ar vazio, sem foto) e pulada.
+   Erro novo: volta na hora para "Erros de hoje". */
+let MODO_CARRO=!PORTAL;
+try{ if(PORTAL) MODO_CARRO=localStorage.getItem('cdm_tv_carro')==='1'; }catch(e){}
+const TV_VERSAO='2026-12-03b';   /* tem que ser igual ao tv/versao.txt publicado junto */
+const SL_ORDEM=['erros','recado','meta','fotos','pz','goomer','cli','notas','voz','manut','mel'];   /* 31/10: 'voz' = O que o cliente diz da comida · 24/11: 'goomer' (Salao) e 'manut' (Manutencao) */
+let SL_I=-1, SL_T=null, SL_FOTO=0, SL_CLI=0, SL_ATUAL='';
+function slErros(){
+  const j=DADO; if(!j) return null;
+  const L=j.erros||[], n=s=>L.filter(e=>e.setor===s).length;
+  let h='<div class="sl-tit">🔴 Erros de hoje <small>dia '+esc(j.dia||'')+' · das 6h às 6h</small></div>'
+    +'<div class="sl-nums'+(L.length>2?' pq':'')+'"><div><b>'+L.length+'</b><span>erros hoje</span></div><div><b style="color:var(--bad)">'+n('cozinha')+'</b><span>cozinha · comida</span></div><div><b style="color:var(--warn)">'+n('montagem')+'</b><span>montagem · sacola</span></div></div>';
+  if(!L.length) return {html:h+'<div class="sl-vazio">Nenhum erro hoje até agora 👏</div>', dur:12};
+  /* 24/11: todos os erros do dia em lista compacta (antes so os 2 ultimos); o que nao couber vira "+ N mais cedo" */
+  const MX=L.length>5?4:5;
+  h+='<div class="sl-es2">'+L.slice(0,MX).map(function(e){
+      const nv=(Date.now()-e.ts)<NOVO_MIN*60000, mc=marcaCurta(e.marca);
+      return '<div class="sl-e2 s-'+esc(e.setor)+(nv?' novo':'')+'"><div class="hr">'+esc(e.hora)+'</div>'
+        +'<div class="tt">'+esc(e.titulo)+(nv?' <span class="pl p-novo">novo</span>':'')+' <small>· '+(mc?esc(mc)+' · ':'')+(e.pedido?'pedido '+esc(e.pedido):'sem nº de pedido')+'</small></div>'
+        +(e.disse?'<div class="ds">“'+esc(e.disse)+'”</div>':'')+'</div>';
+    }).join('')+'</div>'+(L.length>MX?'<div class="sl-mais">+ '+(L.length-MX)+' erro'+(L.length-MX>1?'s':'')+' mais cedo</div>':'');
+  return {html:h, dur:L.length>2?20:15};
+}
+function slMeta(){
+  const m=DADO&&DADO.semana; if(!m||!m.dias) return null;
+  const teto=Number(m.teto_semana)||0, lim=m.verde_ate;
+  let tot=0, sobram=0;
+  const cx=m.dias.map(function(d){
+    if(d.conta===false) return '<div class="dd naoconta"><div class="sm">'+esc(d.sem)+'</div><div class="nn">'+esc(d.erros==null?'–':d.erros)+'</div><div class="dt">não conta</div></div>';   /* 25/10: antes de conta_desde */
+    let cl='falta', nn='–';
+    if(d.quando==='passou'){ cl=d.erros<=lim?'verde':'vermelho'; nn=d.erros; }
+    else if(d.quando==='hoje'){ nn=d.erros; cl=d.erros>lim?'vermelho hoje':'hoje'; }
+    if(d.quando!=='falta'&&d.conta!==false) tot+=Number(d.erros)||0;
+    if(d.quando!=='passou') sobram++;
+    return '<div class="dd '+cl+'"><div class="sm">'+(d.quando==='hoje'?'HOJE':esc(d.sem))+'</div><div class="nn">'+esc(nn)+'</div><div class="dt">'+esc(d.dia)+'</div></div>';
+  }).join('');
+  if(!teto) return null;
+  const passou=tot>teto, resta=teto-tot, a=m.anterior, G=gooCalc(m);   /* 24/10: meta do Google do salao, quando a loja tem */
+  const fr=passou?'Passou de '+teto+': esta semana não dá mais. Sábado começa outra.'
+    :(!sobram&&G&&G.falta?'Erros dentro da meta, mas falta'+(G.falta>1?'m ':' ')+G.falta+' avaliações no Google':!sobram?'🎉 Meta batida: churrasco no sábado!':(resta===0?'Nenhum erro a mais até sexta!':'Sobra'+(resta>1?'m ':' ')+resta+' erro'+(resta>1?'s':'')+' até sexta'));
+  return {html:'<div class="sl-tit">🍖 Meta do churrasco <small>até '+esc(teto)+' erros de sábado a sexta'+(G?' + '+esc(G.alvo)+' no Google':' · guia: até '+esc(lim)+' por dia')+'</small></div>'
+    +'<div class="sl-big" style="color:'+(passou?'var(--bad)':'var(--ok)')+(G?';font-size:6.5em':'')+'">'+tot+' <small>de '+esc(teto)+' erros na semana</small></div>'
+    +'<div class="sl-dias dias">'+cx+'</div>'
+    +(G?'<div class="sl-dias dias goo">'+G.cx+'</div><div class="sl-gfr">'+G.fr+'</div>':'')
+    +'<div class="sl-fr '+(passou?'nao':(!sobram&&!(G&&G.falta)?'ok':''))+'">'+esc(fr)+'</div>'
+    +(a&&a.total!=null?'<div class="sl-ant">Semana passada ('+esc(a.de)+' a '+esc(a.ate)+'): '+esc(a.total)+' erros</div>':'')
+    +(DADO.regra_proxima&&DADO.regra_proxima.a_partir?'<div class="sl-ant">'+pxLinha(DADO.regra_proxima)+'</div>':''), dur:12};
+}
+function slFotos(){
+  if(!CARRO.length) return null;
+  const f=CARRO[SL_FOTO%CARRO.length], mc=marcaLoja(f.marca);
+  return {html:'<div class="sl-tit">📷 Foto do cliente <small>erros da semana que contam na meta'+(CARRO.length>1?' · '+((SL_FOTO%CARRO.length)+1)+' de '+CARRO.length:'')+'</small></div>'
+    +'<div class="sl-foto"><div class="ft"><img src="'+esc(f.link)+'" alt="foto que o cliente mandou" onerror="this.style.display=\'none\'"></div>'
+    +'<div><div class="tt">'+esc(f.titulo||'')+'</div>'+(mc?'<span class="mc">'+esc(mc)+'</span>':'')+'<div class="q">pedido '+esc(f.pedido||'—')+' · '+esc(f.quando||'')+'</div></div></div>',
+    dur:10, depois:function(){ SL_FOTO++; }};
+}
+/* 24/11: Pausados agora (os sem explicacao E os que a loja explicou) + Salao/Goomer. Mesmo dado da porta (pausados): sem rede nova.
+   "resolvido" = a loja explicou a pausa; o item continua fora do ar (a porta so manda o que ainda nao voltou). */
+function pzGrupos(){
+  const pz=(DADO&&DADO.pausados&&DADO.pausados.itens)||[], g={};
+  pz.forEach(function(p){
+    const k=String(p.item||'').trim().toLowerCase(); if(!k) return;
+    if(!g[k]) g[k]={item:p.item, nomes:[], min:0, desde:'', aberto:false, o_que:''};
+    const mn=marcaCurta(p.marca); if(mn&&g[k].nomes.indexOf(mn)<0) g[k].nomes.push(mn);
+    if((p.minutos||0)>=g[k].min){ g[k].min=p.minutos||0; g[k].desde=p.desde||''; }
+    if(!p.resolvido) g[k].aberto=true; if(!g[k].o_que&&p.o_que) g[k].o_que=p.o_que;
+  });
+  return Object.values(g).sort((a,b)=>a.min-b.min);
+}
+function pzLido(){ const m=DADO&&DADO.pausados&&DADO.pausados.lido_min; return m==null?'':'Fonte: cardápio do iFood, lido há '+tempo(m)+'.'; }
+function slPz(){
+  const G=pzGrupos(); if(!G.length) return null;
+  const sem=G.filter(x=>x.aberto), exp=G.filter(x=>!x.aberto);
+  const ln=function(x,bad){ return '<div class="ln"><div class="nm">'+esc(x.item)+'<span class="sb">'+(x.o_que?'loja disse: '+esc(x.o_que):'loja ainda não explicou')+(x.nomes.length?' · '+esc(x.nomes.slice(0,3).join(', ')):'')+'</span></div><div class="dir'+(bad?' bad':'')+'">desde '+esc(x.desde)+'</div></div>'; };
+  const cx=function(L,tit,cl,mx){ return L.length?'<div class="sl-cx '+cl+'"><div class="rt">'+tit+'</div>'+L.slice(0,mx).map(x=>ln(x,cl==='ruim')).join('')+(L.length>mx?'<div class="sl-mais" style="font-size:1.4em">+ '+(L.length-mx)+' outros</div>':'')+'</div>':''; };
+  return {html:'<div class="sl-tit">⏸ Pausados agora <small>iFood'+(lojaTv()?' · '+esc(lojaTv()):'')+' · '+G.length+(G.length>1?' itens fora do ar':' item fora do ar')+'</small></div>'
+    +cx(sem,'Fora do ar · alguém precisa resolver','ruim',3)+cx(exp,'Pausados · loja já respondeu','',sem.length?2:4)
+    +'<div class="sl-dica">Acabou algum item? Pausa em TODAS as marcas e avisa o salão. Voltou? Despausa na hora: cliente não pode ficar sem.</div>'
+    +'<div class="sl-nota">'+esc(pzLido())+'</div>', dur:14};
+}
+function slGoomer(){
+  const G=pzGrupos(); if(!G.length) return null;
+  return {html:'<div class="sl-tit">🍽 Salão · Goomer <small>o que está pausado no iFood</small></div>'
+    +'<div class="sl-aviso">Pessoal, verifiquem com o salão se estes itens já voltaram. Se o produto já está pronto e no ar de novo, liberem no Goomer e no iFood!</div>'
+    +'<div class="sl-cx">'+G.slice(0,3).map(function(x){ return '<div class="ln"><div class="nm">'+esc(x.item)+'</div><div class="dir bad">pausado desde '+esc(x.desde)+'</div></div>'; }).join('')
+      +(G.length>3?'<div class="sl-mais" style="font-size:1.4em">+ '+(G.length-3)+' outros</div>':'')+'</div>'
+    +'<div class="sl-dica" style="color:var(--text)">✅ Liberou? Avisem no grupo da loja para todo mundo saber que voltou.</div>'
+    +'<div class="sl-nota">A lista vem do iFood. Confiram o Goomer no tablet. '+esc(pzLido())+'</div>', dur:12};
+}
+/* 24/11/2026 RECADO DO FABIO para a cozinha e o delivery. Texto aprovado por ele no chat ("pode colocar na tela por favor").
+   Para tirar: RECADO.texto=''. Para trocar: mudar o texto e publicar. */
+const RECADO={de:'Fábio', dia:'24/11', texto:'Pessoal, preciso falar com vocês de coração. Faz tempo que a gente não bate as metas, e isso me deixa triste, porque eu sei do que essa equipe é capaz. Não é falta de gente boa. Então eu pergunto de verdade: o que está faltando? Se é material, processo ou ajuda, me falem, que a gente resolve junto. Atenção em cada pedido, conferir antes de fechar a sacola, um cobrindo o outro. A gente consegue, e eu quero comemorar essa meta com vocês. Bora! 💪'};
+/* 24/11 (2a parte) Fabio: "quero transformar aquela TV como uma TV de recados" e "que as coisas que a gente coloque cheguem
+   imediatamente". Os recados vem do banco (tabela cozinha_tv_recado, chave 'recados' da porta), na mesma leitura de 60 s: sem rede nova.
+   Recado novo pula na hora para a tela de recado (30 s). A constante RECADO acima so vale se a porta nao mandar a chave. */
+let SL_RC=0, RC_VISTOS=null;
+function recadosLista(){
+  if(DADO&&Array.isArray(DADO.recados)) return DADO.recados.filter(r=>r&&r.texto);
+  return RECADO.texto?[{id:'fixo', texto:RECADO.texto, de:RECADO.de, quando:RECADO.dia}]:[];
+}
+function slRecado(){
+  const R=recadosLista(); if(!R.length) return null;
+  const r=R[SL_RC%R.length], de=r.de||'';
+  return {html:'<div class="sl-tit">📣 Recado'+(de?' do '+esc(de):'')+' <small>'+esc(r.quando||'')+(R.length>1?' · '+((SL_RC%R.length)+1)+' de '+R.length:'')+'</small></div>'
+    +'<div class="sl-rc">“'+esc(r.texto)+'”'+(de?'<div class="as">— '+esc(de)+'</div>':'')+'</div>', dur:22, depois:function(){ SL_RC++; }};
+}
+/* contatos de trabalho dos prestadores: tabela prestador do portal antigo (lida em 24/11) */
+const MANUT=[
+  {ar:'❄️ Refrigeração e câmara fria', c:[['JL Refrigeração · Negote','41 98811-4039'],['Ruan · câmara fria','41 99593-2112']]},
+  {ar:'⚡ Elétrica', c:[['Franciel Gomes','41 99720-1607'],['Israel · vai depois das 22h','41 99667-9466']]},
+  {ar:'🔥 Fogão, chapa e broiler', c:[['Kazuo','41 99181-6368']]},
+  {ar:'🍟 Fritadeira a gás', c:[['CWB Técnica · Eduardo','41 99975-7205']]},
+  {ar:'💨 Coifa', c:[['Técnico IFAS','41 99713-5553']]},
+  {ar:'🚰 Pia, torneira e consertos', c:[['Israel','41 99667-9466']]},
+  {ar:'🥣 Banho-maria, pão, UFO, moedor', c:[['Eder Manutenção','41 99149-0210']]},
+  {ar:'📦 Seladora', c:[['RCM Seladora Técnica','41 99228-9857']]}
+];
+function slManut(){
+  return {html:'<div class="sl-tit">🔧 Manutenção <small>quem chamar</small></div>'
+    +'<div class="sl-mt">'+MANUT.map(function(m){ return '<div class="bx"><div class="ar">'+esc(m.ar)+'</div>'
+      +m.c.map(function(x){ return '<div class="ln"><span class="nm">'+esc(x[0])+'</span><span class="tf">'+esc(x[1])+'</span></div>'; }).join('')+'</div>'; }).join('')+'</div>'
+    +'<div class="sl-dica">Quebrou ou parou de funcionar? Avise a gerência na hora, com foto, no grupo da loja.</div>', dur:16};
+}
+function slCli(){
+  const av=CLI; if(!av) return null;
+  /* mesmo aviso da faixa antiga: mais de 2 dias sem avaliacao nova = robo parado ou iFood atrasado (dado velho se declara) */
+  if(av.atraso_dias==null||Number(av.atraso_dias)>2)
+    return {html:'<div class="sl-tit">⭐ O cliente disse <small>iFood</small></div><div class="sl-fr nao">⚠️ '+(av.ultima?'Nenhuma avaliação nova do iFood desde '+esc(av.ultima):'Nenhuma avaliação do iFood nos últimos 7 dias')+' — o robô pode estar parado.</div>', dur:8};
+  /* 24/11: duas colunas, como na previa aprovada - os melhores (elogio + o que mais elogiam em 30 dias) e os 3 ruins mais recentes */
+  const ruins=(Array.isArray(av.ruins)?av.ruins:[]).filter(r=>r.disse&&String(r.disse).trim()), go=av.google, vz=DADO&&DADO.voz;
+  const el=av.elogio, tg=(vz&&Array.isArray(vz.elogios)&&vz.atraso_dias!=null&&Number(vz.atraso_dias)<=3)?vz.elogios.slice(0,3):[];
+  if(!ruins.length&&!el&&!avisoRuim()) return null;
+  const fm=x=>Number(x).toLocaleString('pt-BR');
+  const esq='<div class="sl-cx bom"><div class="rt">👏 Os melhores</div>'
+    +(el&&el.disse?'<div class="q"><div class="tx">“'+esc(el.disse)+'”</div><small>'+esc(marcaCurta(el.marca))+' · 5★ · '+esc(el.dia||'')+'</small></div>':'')
+    +(tg.length?'<div class="tg">Quem deu 5★ mais marcou ('+esc(vz.de||'')+' a '+esc(vz.ate||'')+'): '+tg.map(t=>'<b>'+esc(t.tag)+'</b> ('+fm(t.n)+')').join(' · ')+'</div>':'')
+    +(go&&go.total!=null?'<div class="tg">Google: <b>'+esc(String(go.nota).replace('.',','))+'★</b> · '+fm(go.total)+' avaliações · leitura de '+esc(go.coleta||'—')+'</div>':'')+'</div>';
+  const dir='<div class="sl-cx ruim"><div class="rt">⚠️ Pra não repetir</div>'+(!ruins.length&&avisoRuim()?'<div class="q"><div class="tx">'+esc(avisoRuim())+'</div></div>':'')+ruins.slice(0,3).map(function(r){
+      const nt=Math.max(0,Math.min(5,Number(r.nota)|0)), t=Array.isArray(r.tags)&&r.tags.length?' · '+r.tags.slice(0,2).join(', '):'';
+      return '<div class="q"><div class="tx">“'+esc(r.disse)+'”</div><small>'+esc(marcaCurta(r.marca))+' · '+nt+'★ · '+esc(r.dia||'')+esc(t)+'</small></div>'; }).join('')+'</div>';
+  return {html:'<div class="sl-tit">💬 O cliente disse <small>iFood · últimas avaliações</small></div><div class="sl-cd">'+esq+dir+'</div>'
+    +'<div class="sl-nota">Fonte: avaliações do iFood, última de '+esc(av.ultima||'—')+'.</div>', dur:16};
+}
+function slMel(){
+  const el=$('melhor'); if(!el||el.style.display==='none'||!el.innerHTML) return null;
+  const per=(DADO&&DADO.melhorar&&DADO.melhorar.de)?esc(DADO.melhorar.de)+' a '+esc(DADO.melhorar.ate):'';
+  return {html:'<div class="sl-tit">🎯 Onde melhorar <small>últimos 7 dias'+(per?' · '+per:'')+'</small></div><div class="sl-mel">'+el.innerHTML+'</div>', dur:12};
+}
+/* 20/10/2026 (obra 124, chat-revisor-erros-tv-15-10) Fabio: "no carrosel da tv quero acrescentar tambem o ranking de notas...
+   um resumo de todas as notas do dia de 1 a 5, mostrar a media da loja e mostrar o objetivo que e crescer os indices para que
+   todos virem super restaurante". Dado vem pronto da porta (notas = cozinha_tv_notas): o "dia" e o ultimo dia que o iFood ja
+   liberou inteiro (a nota chega 1 a 2 dias depois); media da loja, marcas e ranking das lojas = ultimos 30 dias. Meta do Super: 4,7. */
+function slNotas(){
+  const n=DADO&&DADO.notas; if(!n||!n.loja_n) return null;
+  const meta=Number(n.meta)||4.7, f2=v=>Number(v).toFixed(2).replace('.',','), f1=v=>Number(v).toFixed(1).replace('.',',');
+  if(n.atraso_dias==null||Number(n.atraso_dias)>3)
+    return {html:'<div class="sl-tit">⭐ Notas do iFood <small>rumo ao Super Restaurante</small></div><div class="sl-fr nao">⚠️ Nenhuma nota nova do iFood desde '+esc(n.ultima||'—')+' — o robô pode estar parado.</div>', dur:8};
+  const de=n.dia_estrelas||{}, tot=Number(n.dia_n)||0, mx=Math.max(1,...[1,2,3,4,5].map(k=>Number(de[k])||0));
+  const dm=n.dia_media==null?null:Number(n.dia_media), cor=v=>v>=meta?'var(--ok)':'var(--bad)';
+  const esq=tot
+    ? '<div class="md"><b style="color:'+cor(dm)+'">'+f2(dm)+'</b><span>média do dia · '+tot+' nota'+(tot>1?'s':'')+'</span></div>'
+      +'<div class="st">'+'★'.repeat(Math.floor(dm))+'☆'.repeat(5-Math.floor(dm))+'</div>'
+      +'<div class="es">'+[5,4,3,2,1].map(function(k){ const q=Number(de[k])||0;
+        return '<div class="e5'+(k<=3?' ruim':'')+'"><span>'+k+' ★</span><div class="br"><i style="width:'+(q?Math.max(3,Math.round(q/mx*100)):0)+'%"></i></div><span class="q">'+q+'</span></div>'; }).join('')+'</div>'
+    : '<div class="sl-fr" style="margin-top:.5em">Nenhuma nota do iFood nesse dia.</div>';
+  const lm=Number(n.loja_media), mk=(n.marcas||[]).slice(0,7);
+  const dir='<div class="md"><b style="color:'+cor(lm)+'">'+f2(lm)+'</b><span>média da loja · meta '+f1(meta)+'</span></div>'
+    +mk.map(function(m){ const v=Number(m.media);
+      return '<div class="mk"><div class="nm">'+esc(marcaCurta(m.marca))+' <small>'+esc(m.n)+' notas</small></div><div class="v" style="color:'+cor(v)+'">'+f2(v)+'</div>'
+        +(v>=meta?'<span class="ok">✔ Super</span>':'<span class="no">falta '+f2(meta-v)+'</span>')+'</div>'; }).join('');
+  const lj=(n.lojas||[]), md=['🥇','🥈','🥉'];
+  const rk=lj.length>1?'<div class="rk">Ranking das lojas: '+lj.map(function(x,i){ return '<span'+(x.loja===((DADO&&DADO.loja)||LOJA)?' class="eu"':'')+'>'+(md[i]||(i+1)+'º')+' <b>'+esc(x.loja)+'</b> '+f2(x.media)+'</span>'; }).join(' · ')+'</div>':'';
+  const falta=mk.filter(m=>Number(m.media)<meta).length;
+  const obj=falta?'🎯 Objetivo: todas as marcas com '+f1(meta)+' ou mais = Super Restaurante. Falta'+(falta>1?'m '+falta+' marcas':' 1 marca')+'.'
+    :'🏆 Todas as marcas da loja com '+f1(meta)+' ou mais. Agora é segurar e subir!';
+  return {html:'<div class="sl-tit">⭐ Notas do iFood <small>rumo ao Super Restaurante</small></div>'
+    +'<div class="sl-nt"><div class="bx"><div class="rt">Notas de '+esc(n.dia||'')+' <small>· o iFood libera depois</small></div>'+esq+'</div>'
+    +'<div class="bx"><div class="rt">🏆 Últimos 30 dias <small>· '+esc(n.loja_n)+' notas</small></div>'+dir+rk+'<div class="obj">'+esc(obj)+'</div></div></div>', dur:16};
+}
+/* 31/10/2026 (obra 165, chat-avaliacoes-analise-31-10) Fabio: "...e depois vamos transmitir pra tv da cozinha".
+   O que o cliente diz da comida no iFood, ultimos 30 dias: os 3 elogios e as 3 criticas que o cliente mais marca, os 3 assuntos
+   que mais escreve (notas 1 a 3) e o ultimo comentario de nota 1 a 3. Dado vem pronto da porta (voz = avaliacoes_voz, guardado
+   30 min): nenhuma chamada de rede nova. Sem nome de cliente; dinheiro do comentario ja vem escondido. Loja sem dado: tela pulada. */
+function slVoz(){
+  const v=DADO&&DADO.voz; if(!v||!v.n) return null;
+  if(v.atraso_dias==null||Number(v.atraso_dias)>3)
+    return {html:'<div class="sl-tit">🗣 O que o cliente diz da comida <small>iFood</small></div><div class="sl-fr nao">⚠️ Nenhuma avaliação nova do iFood desde '+esc(v.ultima||'—')+' — o robô pode estar parado.</div>', dur:8};
+  const fm=x=>Number(x).toLocaleString('pt-BR');
+  const lista=function(arr){ const L=Array.isArray(arr)?arr:[];
+    return L.length? L.map(function(x){ return '<div class="vi"><span class="tg">'+esc(x.tag)+'</span><span class="q">'+fm(x.n)+'</span></div>'; }).join('')
+      : '<div class="vi"><span class="tg" style="color:var(--muted)">nenhuma</span></div>'; };
+  const o=v.oficial, f=v.frase, nt=f?Math.max(0,Math.min(5,Number(f.nota)|0)):0, tm=Array.isArray(v.temas)?v.temas:[];
+  return {html:'<div class="sl-tit">🗣 O que o cliente diz da comida <small>iFood · '+esc(v.de||'')+' a '+esc(v.ate||'')+'</small></div>'
+    +'<div class="sl-vz"><div class="bx"><div class="rt">👍 Mais elogiado <small>· quem deu 5 estrelas marcou</small></div>'+lista(v.elogios)+'</div>'
+    +'<div class="bx no"><div class="rt">👎 Pra melhorar <small>· quem deu 1 a 4 estrelas marcou</small></div>'+lista(v.criticas)+'</div></div>'
+    +'<div class="sl-vtm">⭐ '+fm(v.n)+' avaliações no período, '+fm(v.n13||0)+' com nota 1 a 3'
+      +(o&&o.score!=null?' · nota que o iFood mostra: <b>'+esc(Number(o.score).toFixed(1).replace('.',','))+'</b> ('+esc(marcaCurta(o.marca))+')':'')+'</div>'
+    +(tm.length?'<div class="sl-vtm">✍️ O que mais escrevem nas notas 1 a 3: '+tm.map(function(t){ return '<b>'+esc(t.tema)+'</b> ('+fm(t.n)+')'; }).join(' · ')+'</div>':'')
+    +(f&&f.texto?'<div class="sl-vfr"><span class="st">'+'★'.repeat(nt)+'☆'.repeat(5-nt)+'</span> <small>'+esc(marcaLoja(f.marca))+' · '+esc(f.dia||'')+'</small> “'+esc(f.texto)+'”</div>':''),
+    dur:16};
+}
+const SL_FAZ={erros:slErros, recado:slRecado, meta:slMeta, fotos:slFotos, pz:slPz, goomer:slGoomer, cli:slCli, notas:slNotas, voz:slVoz, manut:slManut, mel:slMel};
+function slPontos(nome){
+  const vivos=SL_ORDEM.filter(function(k){ try{ return k===nome || !!SL_FAZ[k](); }catch(e){ return false; } });
+  $('sl-pontos').innerHTML=vivos.map(function(k){ return '<i'+(k===nome?' class="on"':'')+'></i>'; }).join('');
+}
+function slMostra(nome, durMin){
+  if(!MODO_CARRO) return;
+  clearTimeout(SL_T); SL_T=null;
+  let r=null, i=SL_ORDEM.indexOf(nome), tent=0;
+  while(!r && tent<SL_ORDEM.length){ try{ r=SL_FAZ[SL_ORDEM[i]](); }catch(e){ r=null; } if(!r){ i=(i+1)%SL_ORDEM.length; tent++; } }
+  if(!r){ SL_T=setTimeout(function(){ slMostra('erros'); },5000); return; }   /* ainda sem dado: tenta de novo em 5 s */
+  if(durMin && r.dur<durMin) r.dur=durMin;
+  SL_I=i; SL_ATUAL=SL_ORDEM[i];
+  $('sl').innerHTML=r.html; const sl=$('sl'); sl.style.animation='none'; void sl.offsetWidth; sl.style.animation='';
+  slPontos(SL_ATUAL);
+  const b=$('sl-barra'); b.style.transition='none'; b.style.width='0'; void b.offsetWidth; b.style.transition='width '+r.dur+'s linear'; b.style.width='100%';
+  SL_T=setTimeout(function(){ if(r.depois) r.depois(); slMostra(SL_ORDEM[(SL_I+1)%SL_ORDEM.length]); }, r.dur*1000);
+}
+/* leitura nova: so redesenha na hora a tela de erros ou da meta (as outras esperam a vez delas) */
+function slAtualiza(novos){
+  if(!MODO_CARRO) return;
+  const rcIds=recadosLista().map(r=>String(r.id)), rcNovo=RC_VISTOS!==null&&rcIds.some(i=>RC_VISTOS.indexOf(i)<0); RC_VISTOS=rcIds;   /* 24/11: recado novo */
+  if(novos&&novos.length){ slMostra('erros', 30); return; }   /* 14/10: erro novo fica 30 s na tela, com o alarme */
+  if(rcNovo){ SL_RC=0; slMostra('recado', 30); return; }
+  if(!SL_T){ slMostra('erros'); return; }
+  if(SL_ATUAL==='erros'||SL_ATUAL==='meta'){ const r=SL_FAZ[SL_ATUAL](); if(r){ $('sl').innerHTML=r.html; slPontos(SL_ATUAL); } }
+}
+function modoCarro(on){
+  MODO_CARRO=!!on; document.body.classList.toggle('modo-carro',MODO_CARRO);
+  try{ if(PORTAL) localStorage.setItem('cdm_tv_carro',MODO_CARRO?'1':'0'); }catch(e){}
+  const b=document.querySelector('button[data-carro]'); if(b) b.classList.toggle('on',MODO_CARRO);
+  clearTimeout(SL_T); SL_T=null;   /* nunca sobra relogio do carrossel anterior */
+  if(MODO_CARRO) slMostra('erros'); else if(DADO) desenha([]);
+}
+function fechaInfo(){ DIA_PEDIDO++; $('info').classList.remove('on'); $('info-box').classList.remove('larga'); }
+document.addEventListener('keydown',function(ev){ if(ev.key==='Escape') fechaInfo(); });
+$('meta').addEventListener('click',function(ev){ const d=ev.target.closest('.dd.clica'); if(d) abreDia(d.getAttribute('data-dia')); });
+$('meta').addEventListener('keydown',function(ev){ if(ev.key!=='Enter'&&ev.key!==' ') return; const d=ev.target.closest('.dd.clica'); if(d){ ev.preventDefault(); abreDia(d.getAttribute('data-dia')); } });
+function telaCheia(){ try{ if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }catch(e){} }
+
+
+(function(){
+  somDestrava(); botaoSom(); relogio(); setInterval(relogio,15000); acordada();
+  document.body.classList.toggle('modo-carro',MODO_CARRO);   /* 14/10: TV da parede ja abre no carrossel */
+  setInterval(function(){ if(DADO) desenha([]); },60000);           /* "ha X min" e NOVO andam mesmo sem dado novo */
+  setInterval(function(){ if(CLI){ CLI_I++; try{ cliMostra(); }catch(e){} } },15000);  /* troca a avaliacao; a faixa tem altura fixa */
+  /* pega versao nova da tela a cada 6 h, so com internet e leitura boa (senao a TV ficaria presa na pagina de erro) */
+  setInterval(function(){ if(performance.now()>6*3600*1000 && navigator.onLine!==false && Date.now()-ULT_OK<5*60000) location.reload(); }, 10*60000);
+  /* 24/11/2026 (thread-rita-tv-quadros-24-11) Fabio: "atualize voce sozinho ela". Versao nova sem F5: a cada 10 min le o arquivo
+     minusculo tv/versao.txt (GitHub Pages, nao e o banco) e, se o numero for diferente do TV_VERSAO desta pagina, recarrega.
+     So recarrega com internet e leitura boa, igual a regra das 6 h. Ao publicar mudanca na TV: subir TV_VERSAO e versao.txt juntos. */
+  const TV_VT=setInterval(function(){
+    if(document.hidden || navigator.onLine===false || Date.now()-ULT_OK>5*60000) return;   /* aba escondida: nao le nada */
+    fetch('/tvcozinha/versao.txt?cb='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.text():''; })
+      .then(function(t){ t=String(t||'').trim(); if(t && /^[0-9a-z-]{4,40}$/i.test(t) && t!==TV_VERSAO) location.reload(); }).catch(function(){});
+  }, 10*60000);
+  addEventListener('pagehide',function(){ clearInterval(TV_VT); });   /* saiu da pagina: o timer morre junto */
+  if(PORTAL){
+    $('loja').textContent=LOJA; $('st').textContent='conferindo o login…';
+    try{ const ps=document.createElement('script'); ps.src='/assets/portal.js?v=3'; document.body.appendChild(ps); }catch(e){}
+    cdmGuarda().then(function(ok){ if(ok){ montaLojas(); busca(true); } });
+    return;
+  }
+  let c=''; try{ c=limpa(decodeURIComponent((location.hash||'').replace(/^#(k=)?/i,''))); }catch(e){ c=''; }
+  if(c.length!==8){ try{ c=limpa(localStorage.getItem('cdm_tv_codigo')); }catch(e){ c=''; } }
+  if(c.length===8){ COD=c; busca(true); } else pedeCodigo();
+})();
+</script>
+</body>
+</html>
