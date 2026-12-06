@@ -599,9 +599,92 @@ function exigirLogin(recado) {
       });
       h += '</tbody></table></div>';
     }
+    h += '<div id="acPeriodo" style="margin-top:22px"></div>';
     $('painelObra').innerHTML = h;
     $('acLancar').onclick = () => lancarAcerto(mot);
+    apDesenhar();
   }
+
+  // 03/12/2026 (Fábio: "levar exatamente o que tem no pagar motoboys do velho"): igual ao portal antigo, a lista do
+  // período no formato da planilha "Acerto Motoboys" — soma por motoboy o que o Quanto pagar mostra em cada dia.
+  // Só leitura: usa as mesmas funções do Quanto pagar (pagar_motoboys_dia + pagar_motoboys_conferencia), dia por dia.
+  const AP = { q: 'sem', de: '', ate: '', dados: null, chave: '', seq: 0 };
+  function apPer(q) {
+    const hoje = hojeSP(), ontem = somaDias(hoje, -1);
+    if (q === 'mes') { AP.de = somaDias(ontem, -29); AP.ate = ontem; }
+    else if (q === 'ant') { const dow = new Date(hoje + 'T12:00:00').getDay(); const seg = somaDias(hoje, -((dow === 0 ? 6 : dow - 1) + 7)); AP.de = seg; AP.ate = somaDias(seg, 6); }
+    else if (q === 'sem') { AP.de = somaDias(ontem, -6); AP.ate = ontem; }
+    AP.q = q;
+  }
+  function apDias() { const out = []; for (let d = AP.de; d <= AP.ate && out.length < 31; d = somaDias(d, 1)) out.push(d); return out; }
+  async function apCarregar() {
+    const seq = ++AP.seq, dias = apDias(), linhas = [];
+    let feitos = 0;
+    const umDia = async (d) => {
+      let cheg = null; try { cheg = await lerChegadas(d); } catch (e) {}
+      let dd = null, cf = null;
+      try { const r = await trRpc('pagar_motoboys_dia', { p_dia: d, p_chegadas: cheg || [] }); if (r.ok) dd = await r.json(); } catch (e) {}
+      try { const r = await trRpc('pagar_motoboys_conferencia', { p_dia: d }); if (r.ok) cf = await r.json(); } catch (e) {}
+      const m = {}; ((cf && cf.linhas) || []).forEach((x) => { m[x.loja + '|' + x.id_entregador] = x; });
+      ((dd && dd.linhas) || []).forEach((l) => { const x = m[l.loja + '|' + l.id_entregador] || {}; linhas.push(Object.assign({ dia: d }, l, { planilha: x.planilha, pix_pago: x.pix_pago })); });
+      feitos++; if (seq === AP.seq && $('apMsg')) $('apMsg').textContent = 'Somando o período… ' + feitos + ' de ' + dias.length + ' dias';
+    };
+    for (let i = 0; i < dias.length; i += 4) { await Promise.all(dias.slice(i, i + 4).map(umDia)); if (seq !== AP.seq) return; }
+    AP.dados = linhas; AP.chave = AP.de + '|' + AP.ate; apDesenhar();
+  }
+  function apSoma() {
+    const P = {};
+    (AP.dados || []).filter((l) => LOJA === 'todas' || l.loja === LOJA).forEach((l) => {
+      const k = l.id_entregador != null ? 'id' + l.id_entregador : 'n' + (l.nome || '');
+      const p = P[k] || (P[k] = { nome: l.nome || l.nome_te || '?', lojas: {}, chave_pix: null, dias: 0, ent: 0, tax: 0, gar: 0, lan: 0, aju: 0, pagar: 0, plan: 0, temPlan: false, pix: 0, temPix: false });
+      const t = Number(l.taxas || 0), la = Number(l.cobrar_refeicao || 0), aj = Number(l.ajustes || 0), pg = Number(l.pagar || 0);
+      p.lojas[l.loja] = 1; p.dias++; p.ent += Number(l.entregas || 0); p.tax += t; p.lan += la; p.aju += aj; p.pagar += pg;
+      p.gar += Math.max(0, pg - t + la - aj); if (l.chave_pix) p.chave_pix = l.chave_pix;
+      if (l.planilha != null) { p.plan += Number(l.planilha); p.temPlan = true; }
+      if (l.pix_pago != null) { p.pix += Number(l.pix_pago); p.temPix = true; }
+    });
+    return Object.keys(P).map((k) => P[k]).sort((a, b) => b.ent - a.ent || b.pagar - a.pagar);
+  }
+  function apDesenhar() {
+    const box = $('acPeriodo'); if (!box) return;
+    if (!AP.de) apPer('sem');
+    const bt = (q, t) => '<button type="button" class="pm-btn" data-ap="' + q + '"' + (AP.q === q ? ' style="border-color:var(--brand);font-weight:800"' : '') + '>' + t + '</button>';
+    let h = '<h3 style="margin:0 0 6px;font-size:16px">📒 Acerto dos motoboys</h3>' +
+      '<p class="pm-nota" style="margin:0 0 8px">A lista de pagamentos do período, no formato da planilha "Acerto Motoboys": soma, por motoboy, o que o Quanto pagar mostra em cada dia. No máximo 31 dias por vez.</p>' +
+      '<div class="pm-dia" style="margin-bottom:8px">' + bt('sem', 'Últimos 7 dias') + bt('ant', 'Semana passada (seg a dom)') + bt('mes', 'Últimos 30 dias') +
+      '<input type="date" id="apDe" value="' + esc(AP.de) + '"> <span class="pm-nota">até</span> <input type="date" id="apAte" value="' + esc(AP.ate) + '"> ' +
+      '<button type="button" class="pm-btn" data-ap="ver">ver</button>' +
+      '<button type="button" class="pm-btn" data-ap="copiar" style="margin-left:auto">📋 Copiar a lista</button></div><div id="apMsg" class="pm-nota"></div>';
+    if (AP.chave !== AP.de + '|' + AP.ate) { box.innerHTML = h; apCarregar(); return; }
+    const P = apSoma();
+    if (!P.length) { box.innerHTML = h + '<div class="pm-vazio">Nenhum pagamento de motoboy neste período' + (LOJA !== 'todas' ? ' nesta loja' : '') + '.</div>'; return; }
+    const tot = P.reduce((s, p) => s + p.pagar, 0);
+    h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Entregador</th><th>Loja</th><th>Dias</th><th>Entregas</th><th>Valor entregas</th><th>Garantido</th><th>Consumo</th><th>Ajustes</th><th>A pagar (sistema)</th><th>Planilha deles</th><th>Pago no Pix</th><th>Pix</th></tr></thead><tbody>';
+    P.forEach((p) => {
+      h += '<tr><td data-rot="Entregador"><span class="pm-nome">' + esc(p.nome) + '</span></td><td data-rot="Loja">' + esc(Object.keys(p.lojas).join(' + ')) + '</td><td data-rot="Dias">' + p.dias + '</td><td data-rot="Entregas">' + p.ent +
+        '</td><td data-rot="Valor entregas">' + brl(p.tax) + '</td><td data-rot="Garantido">' + brl(p.gar) + '</td><td data-rot="Consumo">' + (p.lan ? '− ' + brl(p.lan) : '—') + '</td><td data-rot="Ajustes">' + (p.aju ? brl(p.aju) : '—') +
+        '</td><td data-rot="A pagar"><b>' + brl(p.pagar) + '</b></td><td data-rot="Planilha deles">' + (p.temPlan ? brl(p.plan) : '—') + '</td><td data-rot="Pago no Pix">' + (p.temPix ? brl(p.pix) : '—') +
+        '</td><td data-rot="Pix">' + (p.chave_pix ? esc(p.chave_pix) : '<span class="pm-nao">sem chave</span>') + '</td></tr>';
+    });
+    h += '</tbody></table></div><p class="pm-nota">' + P.length + ' motoboy(s) · total a pagar pelo sistema <b>' + brl(tot) + '</b> · de ' + esc(AP.de.split('-').reverse().join('/')) + ' a ' + esc(AP.ate.split('-').reverse().join('/')) + '</p>';
+    box.innerHTML = h;
+  }
+  function apCopiar() {
+    const f = (v) => Number(v || 0).toFixed(2).replace('.', ',');
+    const t = ['Entregador\tLoja\tDias\tEntregas\tValor entregas\tGarantido\tConsumo\tAjustes\tA pagar (sistema)\tPlanilha deles\tPago no Pix'].concat(apSoma().map((p) =>
+      [p.nome, Object.keys(p.lojas).join(' + '), p.dias, p.ent, f(p.tax), f(p.gar), f(p.lan), f(p.aju), f(p.pagar), p.temPlan ? f(p.plan) : '', p.temPix ? f(p.pix) : ''].join('\t'))).join('\n');
+    const ok = () => { if ($('apMsg')) $('apMsg').textContent = 'Lista copiada. Cole no Excel ou no Google Planilhas.'; };
+    const nao = () => { if ($('apMsg')) $('apMsg').textContent = 'Não deu para copiar sozinho. Selecione a tabela e copie na mão.'; };
+    try { navigator.clipboard.writeText(t).then(ok, nao); } catch (e) { nao(); }
+  }
+  $('painelObra').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-ap]'); if (!b) return;
+    const q = b.dataset.ap;
+    if (q === 'copiar') { apCopiar(); return; }
+    if (q === 'ver') { const a = $('apDe').value, z = $('apAte').value; if (!a || !z) return; AP.de = a <= z ? a : z; AP.ate = a <= z ? z : a; const lim = somaDias(AP.ate, -30); if (AP.de < lim) AP.de = lim; AP.q = ''; }
+    else apPer(q);
+    apDesenhar();
+  });
 
   async function lancarAcerto(mot) {
     const msg = (t, ruim) => { $('acMsg').innerHTML = '<span class="' + (ruim ? 'pm-ruim' : 'pm-ok') + '">' + esc(t) + '</span>'; };
