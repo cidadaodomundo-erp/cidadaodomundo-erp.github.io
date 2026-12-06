@@ -4,6 +4,9 @@
 // em painel_telas.responde já entram sozinhos). Sem acento e sem maiúscula não importa: a casca normaliza.
 // Tela nova no menu: acrescentar uma linha aqui com o jeito que a equipe fala.
 window.CASCA_BUSCA = {
+  tvcozinha: ['tv da cozinha', 'tv cozinha', 'televisao da cozinha', 'erros de hoje', 'meta do churrasco'],
+  sacola: ['sacola', 'conferencia da sacola', 'kds do despacho', 'expedicao', 'despacho', 'conferir sacola'],
+  kds: ['kds', 'kds da cozinha', 'comanda', 'tela da cozinha', 'pedidos na cozinha'],
   hoje: ['hoje', 'semana em curso', 'como esta a semana', 'resumo da semana', 'dia da rede'],
   estasemana: ['semana atual', 'como esta a semana', 'resumo da semana'],
   placar: ['fechamento do mes', 'fechar o mes', 'mes fechado', 'mes em uma pagina', 'faturamento', 'vendas do mes', 'resultado', 'quanto vendemos', 'meta do mes', 'receita'],
@@ -42,7 +45,7 @@ window.CASCA_BUSCA = {
   caixa: ['fechamento de caixa', 'quebra de caixa', 'sangria', 'diferenca de caixa', 'maquininha', 'caixa do dia'],
   contaspagar: ['quanto devo', 'contas', 'boletos', 'vencidas', 'pagar', 'fornecedor', 'vencimento', 'a pagar'],
   contasreceber: ['a receber', 'quanto vou receber', 'recebiveis', 'receber'],
-  projecao: ['fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco'],
+  projecao: ['fluxo de caixa', 'fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco'],
   rede: ['taxa da maquininha', 'cartao', 'adquirente', 'stone', 'cielo', 'taxas'],
   pacertos: ['saipos folha', 'acerto da folha'],
   phoje: ['o que fazer hoje', 'rh hoje', 'pendencias do rh', 'tarefas do rh'],
@@ -58,6 +61,7 @@ window.CASCA_BUSCA = {
   presc: ['rescisao', 'demissao', 'demitir', 'desligamento', 'aviso previo', 'simulador de rescisao', 'trct'],
   cargos: ['salario', 'salarios', 'cargo', 'funcionarios', 'equipe', 'custo da folha', 'quanto custa a equipe', 'quadro de pessoal', 'cadastro de pessoas'],
   orcamentos: ['orcamento', 'atacado', 'pedido de empresa', 'burger cpf'],
+  pedidosgrupo: ['grupo estoque', 'pedido do fabio', 'separar pedido', 'atacado'],
   lojaempresas: ['lojinha', 'empresa', 'atacado'],
   contagem: ['contar estoque', 'inventario', 'contagem', 'foto da contagem'],
   processos: ['processo', 'modo de preparo', 'producao'],
@@ -91,6 +95,7 @@ window.CASCA_BUSCA = {
   rotinas: ['rotina', 'robo', 'mini pc', 'automacao'],
   telas: ['telas', 'menu', 'uso do painel'],
   reembolsos: ['reembolso', 'pedir reembolso', 'gastei do meu bolso', 'nota fiscal de gasto'],
+  escalaequipe: ['escala', 'escala da equipe', 'escala funcionarios', 'quem trabalha', 'folga', 'buraco', 'pedir taxa'],
   freelas: ['freela', 'freelas', 'ponto freela', 'taxa', 'valor-hora', 'valor hora', 'extra', 'diarista'],
   manutencao: ['manutencao', 'chamado', 'conserto', 'pedido de manutencao', 'quebrou', 'arrumar', 'estragou', 'consertar'],   // 24/11: pedidos
   prestadores: ['quem conserta', 'prestador', 'tecnico', 'tecnicos', 'eletricista', 'encanador', 'refrigeracao'],

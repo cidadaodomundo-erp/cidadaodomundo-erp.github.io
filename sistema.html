@@ -522,10 +522,15 @@ function visivel(chave) {
   if (chave === 'avaldel') return visivel('delivery');
   // 22/11/2026 (Fábio): Qualidade e avaliações do Delivery só para os donos (Neto e Fábio); o banco confere de novo (eh_dono)
   if (chave === 'qualidel') return ehDono();
+  // 04/12/2026 (Fábio): Mapa de Pedidos direto do iFood (backup do TrackEat) — só quem vê pessoal; o banco confere de novo (pode_ver_pessoal)
+  // 04/12/2026 (Fábio): equipe do delivery vê o mapa (login com 'mapaped' ou 'chegada'); mexer só com modo emergência — o banco confere (mapa_entrega_pode)
+  if (chave === 'mapaped') return VE_PESSOAL === true || (Array.isArray(PODE) && (PODE.includes('mapaped') || PODE.includes('chegada')));
   // 17/11/2026: Escala e Clima usa a permissão do Delivery do dia; o banco filtra as lojas (painel_minhas_lojas)
   if (chave === 'escalaclima') return visivel('delivery');
   // 17/11/2026: Ponto dos taxas (QR) abre para quem vê Taxas e Freelas; o banco confere o papel (DONO, FINANCEIRO, FILIAL ou pessoal)
   if (chave === 'taxaponto') return visivel('freelas');
+  // 04/12/2026 (Fábio): Escala da equipe só para quem vê pessoal (dono, Fábio, Hellen); o banco confere de novo (pode_ver_pessoal)
+  if (chave === 'escalaequipe') return VE_PESSOAL === true;
   if (chave === 'avalsalao') return visivel('salao');
   // 19/11/2026 (Organizador 00:03): Temperaturas das câmaras (tela do Fabio) abre para quem vê a Produção (Apontar produção)
   if (chave === 'temperaturas') return visivel('producao');

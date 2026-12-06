@@ -13,7 +13,7 @@
 <!-- PAGAR MOTOBOYS (16/11/2026). Trazida do portal antigo com a cara do portal novo. Lê só o banco do ERP, pela função
      pagar_motoboys_dia(dia), que só responde para o dono e quem cuida do pessoal (pode_ver_pessoal). Entregas e taxas vêm do
      TrackEat, horários combinados da escala do Jaison, lanches da comanda Z Motoboys do Saipos, a régua de motoboy_param.
-     Chegada = hora no pátio (fila do TrackEat/GPS, robô do Escritório 2); sem ela, 1ª coleta só avisa. Tolerância 15 min corta garantido e refeição do dia (Fábio 16/11). Esta página não grava nada. -->
+     Chegada = hora no pátio (fila do TrackEat/GPS, robô do Escritório 2); sem ela, 1ª coleta só avisa. Tolerância 15 min corta garantido e refeição só do turno atrasado (Fábio 13/11 e 06/12). Esta página não grava nada. -->
 <script>
   const NA_CASCA = window.parent !== window;
   if (NA_CASCA) document.documentElement.classList.add('na-casca');
@@ -128,6 +128,18 @@
     .pm-tab td::before { content:attr(data-rot); color:var(--tx-3); font-size:12px; text-align:left; }
     .pm-tab td:first-child::before { content:''; }
   }
+  /* 06/12/2026 FABIO: janela da conta turno a turno ao clicar no motoboy */
+  .pm-jan-fundo { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9000; display:flex; align-items:flex-start; justify-content:center; overflow:auto; padding:24px 10px; }
+  .pm-jan { background:var(--surface,#fff); color:inherit; border:2px solid #e0a800; border-radius:12px; max-width:860px; width:100%; padding:16px 18px; box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  .pm-jan h3 { margin:0 0 4px; font-size:18px; }
+  .pm-jan .sub { font-size:13px; color:var(--tx-3); margin-bottom:10px; }
+  .pm-jan table { border-collapse:collapse; width:100%; font-size:14px; }
+  .pm-jan th { background:#f3e3a0; color:#222; text-align:left; padding:6px; }
+  .pm-jan td { padding:7px 6px; border-bottom:1px solid var(--line-2); vertical-align:top; }
+  .pm-jan tr.tot td { background:#f3e3a0; color:#222; font-weight:700; }
+  .pm-jan .fonte { font-size:12px; color:var(--tx-3); margin-top:10px; }
+  .pm-jan .fechar { float:right; }
+  .pm-jan ul { font-size:12px; color:var(--tx-3); margin:8px 0 0; padding-left:18px; }
 </style>
 </head>
 <body>
@@ -424,6 +436,76 @@ function exigirLogin(recado) {
     return h;
   }
 
+  // 06/12/2026 FABIO ("separa por turno bonitinho"): ao clicar no motoboy abre uma janela com a conta turno a turno.
+  // Cada turno recebe o MAIOR entre as entregas do turno e o garantido do turno; quem atrasa perde só o garantido daquele turno.
+  let JANELA = null;
+  function turnoDet(l, alm) {
+    return (Array.isArray(l.turnos_det) ? l.turnos_det : []).find((t) => alm ? String(t.combinado || '') < '15:00' : String(t.combinado || '') >= '15:00') || null;
+  }
+  function chegouTxt(td, tol) {
+    if (!td) return '<span class="pm-fraco">sem hora de chegada deste turno — não corta</span>';
+    const a = Number(td.atraso_min);
+    if (td.furou) return '<b>' + esc(td.chegada || '?') + '</b> <span class="pm-nao">(' + a + ' min atrasado)</span>';
+    return '<b>' + esc(td.chegada || '?') + '</b>' + (a > 0 ? ' (' + a + ' min, dentro da tolerância de ' + esc(tol) + ' min)' : ' (no horário)');
+  }
+  function escTxt(l, r, td) {
+    const e = turnosEsc(l).find((x) => x.r === r);
+    if (e) return esc(e.ini) + ' às ' + esc(e.fim || 'fechar') + (e.h != null ? ' (' + horasTxt(e.h) + ')' : '');
+    if (td && td.combinado) return 'a partir das ' + esc(td.combinado);
+    if (l.por_turno && r === 'jan') return 'a partir das ' + esc(l.por_turno.corte);
+    if (l.por_turno && r === 'alm') return 'até as ' + esc(l.por_turno.corte);
+    return '<span class="pm-tarde">fora da escala</span>';
+  }
+  function contaJanela(l) {
+    const tol = DADOS.tolerancia_min, P = l.por_turno, vh = brl(l.valor_hora);
+    const lan = Array.isArray(l.lanches_det) ? l.lanches_det : [];
+    const dir = Number(l.direito_refeicoes || 0), cob = Number(l.cobrar_refeicao || 0), aj = Number(l.ajustes || 0);
+    let h = '<div class="pm-jan" role="dialog" aria-modal="true"><button type="button" class="pm-btn fechar" data-jan-fechar>✕ Fechar</button>' +
+      '<h3>' + esc(l.nome) + '</h3><div class="sub">' + esc(l.loja) + ' · ' + esc(DADOS.dia_semana) + ', ' + esc(DADOS.dia_texto) + ' · hora a ' + vh + '</div>' +
+      '<table><tr><th>Turno</th><th>Escala</th><th>Chegou</th><th>Entregas</th><th>Valor das entregas</th><th>Garantido</th><th>Recebe</th></tr>';
+    const partes = [];
+    if (P && P.t1 && P.t2) {
+      [['t1', 'alm', '1º turno · almoço'], ['t2', 'jan', '2º turno · jantar']].forEach(([k, r, nome]) => {
+        const t = P[k], td = turnoDet(l, r === 'alm');
+        const gTxt = t.perdeu ? '<span class="pm-nao">Perdeu</span> (atraso passou de ' + esc(tol) + ' min)' : Number(t.garantido) > 0 ? brl(t.garantido) : '<span class="pm-nao">Não tem</span>';
+        const vale = (!t.perdeu && Number(t.garantido) > Number(t.taxas)) ? '(garantido é maior)' : t.perdeu ? '(só as entregas)' : '(entregas são maiores)';
+        h += '<tr><td><b>' + nome + '</b></td><td>' + escTxt(l, r, td) + '</td><td>' + chegouTxt(td, tol) + '</td><td>' + esc(t.n) + '</td><td>' + brl(t.taxas) + '</td><td>' + gTxt + '</td><td><b>' + brl(t.recebe) + '</b> ' + vale + '</td></tr>';
+        partes.push(brl(t.recebe).replace('R$ ', ''));
+      });
+    } else {
+      const td = turnoDet(l, true) || turnoDet(l, false);
+      const r = td && String(td.combinado) >= '15:00' ? 'jan' : (turnosEsc(l)[0] || {}).r || 'alm';
+      const g = Number(l.garantido || 0), tx = Number(l.taxas || 0), rec = Math.max(g, tx);
+      h += '<tr><td><b>Turno único · ' + (r === 'jan' ? 'jantar' : 'almoço') + '</b></td><td>' + escTxt(l, r, td) + '</td><td>' + chegouTxt(td, tol) + '</td><td>' + esc(l.entregas) + '</td><td>' + brl(tx) + '</td><td>' +
+        (g > 0 ? brl(g) : '<span class="pm-nao">Não tem</span>') + '</td><td><b>' + brl(rec) + '</b> ' + (g > tx ? '(garantido é maior)' : '(entregas)') + '</td></tr>';
+      partes.push(brl(rec).replace('R$ ', ''));
+    }
+    const comeu = lan.length ? lan.map((x) => esc(x.produto) + (x.preco ? ' ' + brl(x.preco) : '')).join(', ') : 'nada na comanda Z Motoboys';
+    h += '<tr><td><b>Refeição</b></td><td colspan="5">Tinha direito a ' + dir + ' (uma por turno sem atraso). Comeu ' + lan.length + ': ' + comeu + '.' + (cob > 0 ? ' Desconta o que passou do direito.' : ' Nada a descontar.') + '</td><td><b>' + (cob > 0 ? '− ' + brl(cob) : 'R$ 0,00') + '</b></td></tr>';
+    if (cob > 0) partes.push('− ' + brl(cob).replace('R$ ', ''));
+    if (Math.abs(aj) > 0.004) { h += '<tr><td><b>Acerto à mão</b></td><td colspan="5">' + esc(l.ajuste_motivos || 'combinado pela loja') + '</td><td><b>' + (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) + '</b></td></tr>'; partes.push((aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)).replace('R$ ', '')); }
+    h += '<tr class="tot"><td>Total a pagar</td><td colspan="5">' + partes.join(' + ').replace(/\+ −/g, '−').replace(/\+ \+/g, '+') + '</td><td>' + brl(l.pagar) + '</td></tr></table>';
+    if (l.planilha != null) {
+      const d = Math.round((Number(l.pagar || 0) - Number(l.planilha)) * 100) / 100;
+      h += '<p>Planilha da loja: <b>' + brl(l.planilha) + '</b> · ' + (Math.abs(d) < 0.005 ? '<span class="pm-sim">bateu</span>' : 'diferença de <b>' + (d > 0 ? '+ ' : '− ') + brl(Math.abs(d)) + '</b>') + '</p>';
+    }
+    h += '<div class="fonte">Entregas: TrackEat (aprovadas; reprovadas ficam fora)' + (P ? ', as entregues antes das ' + esc(P.corte) + ' contam no 1º turno' : '') + '. Escala: grupo do Jaison. Chegada: o menor entre a entrada no pátio (tela Chegada) e a 1ª entrega do turno. Lanches: Saipos, comanda Z Motoboys. Atraso acima de ' + esc(tol) + ' min tira o garantido e a refeição só daquele turno.</div>';
+    h += etiquetas(l) + veredito(l, JANELA) + pixBox(l);
+    const itens = String(l.detalhe || '').split(' · ').filter(Boolean);
+    if (itens.length) h += '<details><summary class="pm-fraco">Detalhes do sistema</summary><ul>' + itens.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></details>';
+    return h + '</div>';
+  }
+  function desenharJanela() {
+    let f = document.getElementById('pmJanela');
+    if (!JANELA || !DADOS) { if (f) f.remove(); return; }
+    const l = (DADOS.linhas || []).find((x) => x.loja + '|' + x.id_entregador === JANELA || x.loja + '|' + x.nome === JANELA);
+    if (!l) { if (f) f.remove(); return; }
+    if (!f) { f = document.createElement('div'); f.id = 'pmJanela'; f.className = 'pm-jan-fundo'; document.body.appendChild(f);
+      f.addEventListener('click', (ev) => { if (ev.target === f || ev.target.closest('[data-jan-fechar]')) { JANELA = null; desenharJanela(); } }); }
+    f.innerHTML = contaJanela(l);
+  }
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && JANELA) { JANELA = null; desenharJanela(); } });
+
   function linhaHtml(l, i) {
     const k = l.loja + '|' + l.id_entregador;
     const tarde = !!l.coleta_tarde;
@@ -439,7 +521,7 @@ function exigirLogin(recado) {
     const dob = DOBRO[k];
     let h = '<tr class="lin" data-k="' + esc(k) + '">' +
       '<td data-rot="Motoboy"><span class="pm-nome">' + esc(l.nome) + (l.conferir ? '<span class="pm-conf">⚠ conferir</span>' : '') + (dob && dob.pen ? '<span class="pm-conf" title="Corrida pendente no TrackEat: veja a aba Corrida em dobro">🔎 ' + dob.pen + ' em dobro?</span>' : '') +
-        (l.turnos > 1 ? '<small>2 turnos</small>' : '') + (l.corta_dia ? '<small class="pm-nao">✂ atrasou: sem garantido e refeição</small>' : '') + '</span></td>' +
+        (l.turnos > 1 ? '<small>2 turnos</small>' : '') + (l.corta_dia ? '<small class="pm-nao">✂ atrasou: perde garantido e refeição do turno</small>' : '') + '</span></td>' +
       '<td data-rot="Chegada" class="' + (tarde ? 'pm-tarde' : '') + '" title="Entrada no pátio (ou 1ª coleta no TrackEat)">' + celReal(l, 'ch') + '</td>' +
       '<td data-rot="Saída" title="Última entrega no TrackEat">' + celReal(l, 'sai') + '</td>' +
       '<td data-rot="Horas" class="' + (curta ? 'pm-tarde' : '') + '"' + (curta ? ' title="Rodou menos que o combinado na escala"' : '') + '><b>' + horasTxt(l.horas) + '</b></td>' +
@@ -453,8 +535,8 @@ function exigirLogin(recado) {
         l.pix_segunda_somado != null ? '<span class="pm-fraco" title="Pix de sexta a domingo cai somado na segunda: ' + esc(brl(l.pix_segunda_somado)) + ' nos 3 dias">somado na seg</span>' :
         l.pix_sem_mapa ? '<span class="pm-nao" title="Pix sem nome ligado a este motoboy">sem mapa</span>' : l.chave_pix ? '<span class="pm-fraco" title="tem chave Pix; o Pix feito ainda não chega a esta tela">—</span>' : '<span class="pm-nao">sem chave</span>') + '</td>' +
       '<td data-rot="Diferença">' + (difv == null ? din(null) : Math.abs(difv) < 0.005 ? '<span class="pm-sim">bateu</span>' : '<span class="pm-nao">' + (difv < 0 ? '− ' : '+ ') + brl(Math.abs(difv)) + '</span>') + '</td>' +
-      '<td class="pm-fraco">' + (ABERTO[k] ? '▾' : '▸') + '</td></tr>';
-    if (ABERTO[k]) {
+      '<td class="pm-fraco">▸</td></tr>';
+    if (false) {
       const itens = String(l.detalhe || '').split(' · ').filter(Boolean);
       itens.unshift('Taxas das entregas ' + brl(l.taxas) + ' × garantido ' + brl(l.garantido) + ': paga o maior' +
         (Number(l.ajustes) ? ', ' + (l.ajustes > 0 ? '+ ' : '− ') + brl(Math.abs(l.ajustes)) + ' de acerto' : '') +
@@ -479,7 +561,7 @@ function exigirLogin(recado) {
     if (d.dia >= hojeSP()) av += '<div class="pm-aviso">⏳ <b>Este dia ainda está em andamento.</b> Pague pelo dia que já fechou.</div>';
     av += '<div class="pm-aviso info">De onde vêm os números: entregas e taxas do <b>TrackEat</b> (carregado ' + esc(f.trackeat_carregado_em || '—') +
       '), horário combinado da <b>escala</b> (gravada ' + esc(f.escala_gravada_em || '—') + '), lanches do <b>Saipos</b> (carregado ' + esc(f.saipos_carregado_em || '—') +
-      '). A <b>chegada</b> é a hora em que entrou no pátio, da mesma fonte da tela Chegada (fila do TrackEat, GPS do pátio ou anotado no balcão)' + (CHEG_OK ? '' : ' <b>— indisponível agora, ninguém foi cortado</b>') + '. Passou de ' + esc(d.tolerancia_min) + ' min da escala, perde garantido e refeição do dia (em vermelho). Quando ainda não há hora do pátio, vale a 1ª coleta só como aviso, em laranja, sem cortar.</div>';
+      '). A <b>chegada</b> é a hora em que entrou no pátio, da mesma fonte da tela Chegada (fila do TrackEat, GPS do pátio ou anotado no balcão)' + (CHEG_OK ? '' : ' <b>— indisponível agora, ninguém foi cortado</b>') + '. Passou de ' + esc(d.tolerancia_min) + ' min da escala, perde garantido e refeição só daquele turno (em vermelho). Quando ainda não há hora do pátio, vale a 1ª coleta só como aviso, em laranja, sem cortar.</div>';
     const conf = ls.filter((l) => l.conferir).length;
     if (conf) av += '<div class="pm-aviso"><b>Conferir antes de pagar:</b> ' + conf + ' motoboy(s) com escala incompleta ou lanche sem preço. O total inclui prévias.</div>';
     $('avisos').innerHTML = av;
@@ -501,7 +583,7 @@ function exigirLogin(recado) {
     if (sd.length) h += '<div class="pm-aviso" style="margin-top:12px">🍔 <b>' + sd.length + ' lanche(s) sem dono</b> na comanda Z Motoboys — ninguém está sendo cobrado: ' +
       sd.map((x) => esc(x.loja) + ' venda ' + esc(x.numero_venda) + ' (' + esc(x.produto) + ')').join(' · ') + '. Falta o nome do motoboy na observação do lanche.</div>';
     const cf = d.conf || {};
-    h += '<p class="pm-nota">Clique na linha para ver a conta daquele motoboy. A escala combinada aparece no clique. ' +
+    h += '<p class="pm-nota">Clique no motoboy para abrir a conta dele turno a turno. ' +
       (d.conf ? 'Planilha = "Fechamento Motoboys" da Hellen, lida ' + esc(cf.planilha_lida_em || '—') + ', vai até ' + esc(cf.planilha_ate || '—') + '. Diferença = a pagar − planilha. Pix em branco: o dia do Pix ainda não acabou' + (cf.pix_somado_fds ? '; de sexta a domingo o Pix cai somado na segunda' : '') + '.' : 'Planilha, Pix feito e diferença não chegaram agora.') + '</p>';
     $('conteudo').innerHTML = h;
   }
@@ -509,7 +591,8 @@ function exigirLogin(recado) {
   function regras() {
     $('painelRegras').innerHTML = '<div class="pm-caixa pm-regras">' +
       '<h3>Quanto cada motoboy recebe</h3><ul>' +
-      '<li>Recebe o <b>maior</b> entre a soma das taxas das entregas e o <b>garantido</b> do dia, mais acertos à mão, menos lanche além do direito.</li>' +
+      '<li><b>Conta turno a turno</b> (desde 05/12/2026): em cada turno recebe o <b>maior</b> entre as entregas daquele turno e o <b>garantido</b> daquele turno. Depois soma os turnos, mais acertos à mão, menos lanche além do direito.</li>' +
+      '<li>Atrasou mais que a tolerância num turno: perde o garantido e a refeição <b>só daquele turno</b>; o outro turno continua com garantido.</li>' +
       '<li><b>Garantido</b> = horas da escala de cada turno × valor da hora. Turno conta quando ele estava na escala e rodou, ou rodou mais de 1h fora da escala.</li>' +
       '<li><b>Valor da hora</b>: R$ 20 de segunda a sexta e R$ 25 no fim de semana na Água Verde; R$ 20 no São Braz; no Ahú, R$ 25 no jantar e no almoço R$ 25 com 1 motoboy ou R$ 20 com 2.</li>' +
       '<li>Escala sem hora de saída: usa o piso do turno da loja e marca <b>conferir</b>.</li>' +
@@ -795,12 +878,12 @@ function exigirLogin(recado) {
     if (!$('painelObra').hidden) carregarAbas();
   });
   $('lojas').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-loja]'); if (!b || !DADOS) return; LOJA = b.dataset.loja; desenhar(); desenharAba(); });
-  $('conteudo').addEventListener('click', (ev) => {
+  document.addEventListener('click', (ev) => {
     const th = ev.target.closest('th[data-ord]'); if (th) { const k = th.dataset.ord; ORD = ORD.k === k ? { k, dir: -ORD.dir } : { k, dir: k === 'nome' || k === 'chegada' || k === 'saida' ? 1 : -1 }; desenhar(); return; }
     const pb = ev.target.closest('button[data-pix]'); if (pb) { const ok = () => { pb.textContent = 'Pix copiado ✓'; setTimeout(() => { pb.textContent = 'Copiar a chave Pix'; }, 1800); };
       try { navigator.clipboard.writeText(pb.dataset.pix).then(ok, () => {}); } catch (e) {} }
   });
-  $('conteudo').addEventListener('click', (ev) => { const tv = ev.target.closest('button[data-tva]'); if (tv) { TURNO_VER[tv.dataset.tv] = tv.dataset.tva; desenhar(); return; } if (ev.target.closest('th[data-ord],button[data-pix],tr.pm-det')) return; const tr = ev.target.closest('tr.lin'); if (!tr) return; ABERTO[tr.dataset.k] = !ABERTO[tr.dataset.k]; desenhar(); });
+  $('conteudo').addEventListener('click', (ev) => { const tv = ev.target.closest('button[data-tva]'); if (tv) { TURNO_VER[tv.dataset.tv] = tv.dataset.tva; desenhar(); return; } if (ev.target.closest('th[data-ord],button[data-pix]')) return; const tr = ev.target.closest('tr.lin'); if (!tr) return; JANELA = tr.dataset.k; desenharJanela(); });
   $('btnAntes').onclick = () => { $('dia').value = somaDias($('dia').value, -1); carregar(); };
   $('btnDepois').onclick = () => { $('dia').value = somaDias($('dia').value, 1); carregar(); };
   $('dia').onchange = carregar;

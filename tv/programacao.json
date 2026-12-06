@@ -26,6 +26,16 @@
       "nome": "Transmissão do Escritório 1 (jogo do Premiere, surf, o que estiver passando nele)",
       "tipo": "pagina",
       "url": "http://192.168.100.210:8889/central/?controls=false&muted=false&autoplay=true"
+    },
+    "cozinha-av": {
+      "nome": "TV da cozinha Água Verde (reclamações e avaliações ruins, do ERP)",
+      "tipo": "pagina",
+      "url": "https://cidadaodomundo-erp.github.io/tv/cozinha.html?loja=AGUA%20VERDE"
+    },
+    "producao-av": {
+      "nome": "TV da produção Água Verde (plano do dia, relógio das ordens, ordens esquecidas, do ERP)",
+      "tipo": "pagina",
+      "url": "https://cidadaodomundo-erp.github.io/tv/producao.html?loja=AGUA%20VERDE"
     }
   },
   "tvs": [
@@ -66,7 +76,7 @@
         "recado"
       ],
       "som": false,
-      "fonte": "telas"
+      "fonte": "cozinha-av"
     },
     {
       "codigo": "r4",
@@ -89,6 +99,19 @@
       ],
       "som": false,
       "fonte": "telas"
+    },
+    {
+      "codigo": "kds",
+      "nome": "KDS da produção (cozinha)",
+      "loja": "Água Verde",
+      "fonte": "producao-av",
+      "som": false,
+      "telas": [
+        "marca",
+        "relogio"
+      ],
+      "volume_musica": 80,
+      "volume_videos": 0
     }
   ],
   "_placar": "TV com 'placar' (nome da loja como no login, ex.: AGUA VERDE) mostra PREPARANDO / PRONTO na direita. A equipe marca em tvs/placar.html.",

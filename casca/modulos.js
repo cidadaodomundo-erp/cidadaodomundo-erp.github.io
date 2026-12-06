@@ -25,7 +25,7 @@ window.CASCA_MODULOS_CFG = {
     notaschegou: { rotulo: 'Notas que chegaram', icone: '📬' },   // 17/11: conferir a chegada da nota de compra e ensinar o item novo (Estoque)
     cartao: { rotulo: 'Compra no cartão', icone: '💳' },
     compliance: { rotulo: 'Documentos e renovações', icone: '📑' },   // 13/11: alvarás, licenças, limpezas, extintores (Compliance)   // 13/11: compra no cartão + anexar a fatura (Hellen)   // 12/11: onde a Rita resolve as tarefas 30 e 82
-    saiposcod: { rotulo: 'Código que falhou no Saipos', icone: '⚠️' },   // 16/11: item que cai no Diversos (Cardápio)
+    // 05/12: saiposcod (Código que falhou no Saipos) em quarentena — o aviso do vigia_diversos.py já avisa (ver menu.js)
     regras: { rotulo: 'Regras em vigor', icone: '✅' },
     biblioteca: { rotulo: 'Biblioteca', icone: '📚' },
     estudos: { rotulo: 'Estudos', icone: '🗂️' },   // 19/11: cópia dos artefatos do Neto, só Neto e Fabio (pode_ver_plano)
@@ -38,6 +38,13 @@ window.CASCA_MODULOS_CFG = {
   juncoes: {
     cancelamentos: { abas: [['cancelamentos', 'Cancelamentos'], ['contestacoes', 'Contestações']] },
     motoboys: { abas: [['logfin', 'Financeiro da logística'], ['macertos', 'Acertos']] },
+    // 05/12/2026 (dono 03:31: "para o juntar a mesma coisa, o que for nosso pode fazer"; destinos do CHECKLIST-TELAS.md):
+    // cada aba é a tela que já existia (mesma chave, mesma página, mesmo cálculo) — nada de função ou coluna sai.
+    placar: { abas: [['placar', 'Placar'], ['semana', 'A semana'], ['indicadores', 'Indicadores e metas']] },
+    dre: { abas: [['dre', 'DRE'], ['despesas', 'Análise de despesas'], ['lucrouni', 'Lucro por unidade']] },
+    projecao: { abas: [['projecao', 'Projetado'], ['fluxo', 'Realizado']] },
+    evolucao: { abas: [['evolucao', 'Evolução de vendas'], ['resumo', 'Resumo do iFood']] },
+    ordens: { abas: [['ordens', 'Ordens'], ['prodhist', 'Históricos']] },
   },
 };
 // 18/11/2026 23:20 (dono: "tem como já ordenar o menu com a sugestão do artefato da junção? ele ficou bom e vai ser melhor pra irmos
@@ -50,28 +57,28 @@ window.CASCA_MODULOS = [
     lancar: [], acompanhar: ['hoje', 'agenda', 'biblioteca', 'estudos', 'regras', 'compliance', 'vendasagora', 'reuniao'] },   // 16/11: Regras em vigor (só o dono)   // 12/11 16:55: o Controle das atividades virou o bloco Equipe da agenda   // 12/11 16:39: o Plano (Em desenvolvimento) entrou na agenda   // 07/11: Esta semana virou a "Semana em curso" da Hoje
   { id: 'dinheiro', nome: 'Dinheiro', icone: '💰',
     lancar: ['contaspagar', 'contasreceber', 'concbanco', 'caixa', 'cartao', 'reembolsos', 'pagarmoto', 'motoboys'],
-    acompanhar: ['projecao', 'fluxo', 'rede'] },
+    acompanhar: ['projecao', 'rede'] },   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes); 03:55 dono: a tela passa a se chamar "Fluxo de caixa" (menu.js)
   { id: 'resultado', nome: 'Resultado', icone: '📊',
-    lancar: [], acompanhar: ['placar', 'semana', 'dre',   /* 07/11: Fechamento virou aba do Placar */ 'indicadores', 'evolucao', 'lucrouni', 'despesas'] },
+    lancar: [], acompanhar: ['placar', 'dre',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 05/12: Semana e Indicadores = abas do Placar; Despesas e Lucro por unidade = abas da DRE; Resumo do iFood = aba da Evolução
   { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',
-    lancar: [], acompanhar: ['resumo', 'promocoes', 'link:promos.html', 'cancelamentos', 'cardapio', 'site', 'frete'] },
+    lancar: [], acompanhar: ['promocoes', 'link:promos.html', 'cancelamentos', 'cardapio', 'site', 'frete'] },
   { id: 'entrega', nome: 'Entrega', icone: '🏍️',   // 18/11: as telas do delivery do Fabio + as nossas que a junção propõe juntar nelas
-    lancar: [], acompanhar: ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'atendimento', 'cozinha', 'tvs'] },
+    lancar: [], acompanhar: ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds'] },
   { id: 'salao', nome: 'Salão', icone: '🍽️',
     lancar: [], acompanhar: ['reservas', 'pausados', 'avalsalao', 'salao'] },   // 12/11: Contestações é aba de Cancelamentos; Motoboys junta logfin + macertos (juncoes)
   { id: 'estoque', nome: 'Estoque', icone: '📦',
     lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle', 'posicao'] },
   { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou', 'notasfaltam'], acompanhar: ['comprateto', 'mercadolivre'] },
   { id: 'producao', nome: 'Produção', icone: '🍳',
-    lancar: ['processos', 'plprod', 'separacao', 'ordens', 'producao', 'fechaturno'], acompanhar: ['prodhist'] },   // o ciclo, na ordem (dono, 27/10)
+    lancar: ['processos', 'plprod', 'separacao', 'ordens', 'producao', 'fechaturno'], acompanhar: [] },   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
   // 24/11/2026: Manutenção virou módulo próprio (saiu da Produção): pedidos de manutenção, técnicos e temperaturas das câmaras.
   { id: 'manutencao', nome: 'Manutenção', icone: '🔧',
     lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },
   { id: 'listas', nome: 'Listas', icone: '🧺', lancar: ['listas'], acompanhar: ['listasfin'] },
-  { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard', 'rateio', 'saiposcod'] },
-  { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'lojaempresas'], acompanhar: [] },
+  { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard', 'rateio'] },
+  { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'pedidosgrupo', 'lojaempresas'], acompanhar: [] },
   { id: 'pessoas', nome: 'Pessoas', icone: '👥',
-    lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro', 'pacertos'], acompanhar: ['pcartao', 'pao', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
+    lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro', 'pacertos'], acompanhar: ['pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
   // 22/11/2026 (Fábio): saiu o cartão 'Portal da operação' que abria o portal antigo. Nenhum atalho para o portal antigo.
   { id: 'sistema', nome: 'Sistema', icone: '⚙️',
     lancar: ['usuarios'], acompanhar: ['rotinas', 'conciliacao'] },

@@ -1,7 +1,7 @@
 // GESTÃO (05/11/2026, bloco 7 da migração): MOVIDO do docs/dashboard.html, sem mudar nada.
 // Esta semana, Hoje na rede, O Placar, Indicadores e metas, A semana, Fechamento do mês, Evolução de vendas, DRE,
 // Fluxo de caixa realizado, Análise de despesas, Lucro por unidade, Conciliação bancária, Contas a pagar e a receber,
-// Fluxo projetado e Taxas da maquininha. Quem carrega: o painel antigo e docs/gestao/index.html. Lê o núcleo e o
+// Fluxo de caixa e Taxas da maquininha. Quem carrega: o painel antigo e docs/gestao/index.html. Lê o núcleo e o
 // canal.js (a Esta semana usa avaliações e negociações). Quem mexe: o chat "Telas do painel".
 
 // 18/11/2026 (dono, pelo Financeiro): o REGIME vai no subtítulo cinza de cada bloco de dinheiro (competência × caixa),
@@ -472,7 +472,7 @@ async function entrarConcbanco() {
     // 12/11/2026 (usabilidade 07/11): sairam as 4 consultas sem uso na tela (saldo do dia, maturidade,
     // avisos da rotina e conferencia SALDO NAO FECHA) — a tela abre mais rapido; nada delas era desenhado.
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
-           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat] = await Promise.all([
+           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -498,9 +498,13 @@ async function entrarConcbanco() {
       consultarTudo('vw_fin_ofx_ontem_faltando?select=conta,falta').catch(() => null),
       // 23/11/2026 (dono pelo Boletim): a nota que um chat deixou na linha aparece junto dela
       consultarTudo('vw_fin_conciliacao_nota_chat?select=conta,data,valor,nota').catch(() => []),
+      // 04/12/2026 (dono, proposta 2026-12-04-conciliacao-bloco-sispag): um bloco por SISPAG, lido de fin_sispag_lote (a tela só desenha)
+      consultarTudo('fin_sispag_lote?select=fitid,conta,data,tipo,valor_banco,valor_previsto,diferenca,situacao,titulo,frase,itens').catch(() => []),
+      // 05/12/2026 (dono, pelo Organizador: "só vira pendencia pra Hellen depois de validarmos"): o que nós já validamos
+      consultarTudo('vw_fin_conciliacao_validacao?select=conta,fitid,vai_para,o_que_fazer').catch(() => []),
     ]);
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
-              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat };
+              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao };
   } catch (e) {
     alvo.innerHTML = '<div class="contexto">Não consegui carregar a conciliação: ' + e.message + '</div>';
     return;
@@ -541,17 +545,49 @@ function concbQuem() {
 // justamente o registro que importa: precisa dar para distinguir o que a Hellen
 // fez do que o robo fez, e hoje nao dava. O dono nao quer exigir login para
 // conciliar, entao pergunta-se UMA vez e guarda-se no proprio navegador.
+// 04/12/2026 (rodada 3, cliques; dono: "menos cliques"): o painel inteiro já pede login, então quem concilia vem do
+// LOGIN (concbQuem: pessoa cadastrada ou o e-mail) e a janela "Quem está conciliando?" saiu.
 async function concbGarantirQuem() {
-  if (rmbSessao()) return concbQuem();
-  const guardado = localStorage.getItem('concbQuem');
-  if (guardado) return guardado;
-  const pessoas = ((CONCB && CONCB.pessoas) || []).map(p => p.pessoa).filter(Boolean);
-  const opcoes = pessoas.length ? pessoas.join(', ') : 'seu nome';
-  const nome = prompt('Quem está conciliando?\n\n(' + opcoes + ')');
-  if (!nome || !nome.trim()) return null;
-  const limpo = nome.trim().toUpperCase().slice(0, 40);
-  localStorage.setItem('concbQuem', limpo);
-  return limpo;
+  return concbQuem();
+}
+
+// 04/12/2026 (rodada 3, cliques): motivo em BOTÕES, no lugar de digitar numa janela do navegador (no celular, o pior
+// caso). "outro…" abre o campo de texto de antes. Devolve o texto escolhido ou null (cancelou).
+function concbVerFechadas() {
+  document.querySelectorAll('#tabelaConcbOntem tr[data-concb-ok]').forEach(r => { r.style.display = r.style.display === 'none' ? '' : 'none'; });
+}
+function concbEscolherMotivo(titulo, motivos, pergunta) {
+  return new Promise(resolve => {
+    const seguro = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const cx = document.createElement('div');
+    cx.id = 'concbMotivo';
+    cx.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;'
+      + 'display:flex;align-items:center;justify-content:center';
+    cx.innerHTML = '<div style="background:var(--surface);color:var(--tx-1);padding:16px 18px;border-radius:8px;'
+      + 'max-width:420px;width:92%;border:1px solid var(--line-2)">'
+      + '<div style="font-size:13px;margin-bottom:12px;white-space:pre-line">' + seguro(titulo) + '</div>'
+      // 04/12/2026 (GPT v2 §3): botões de 44 px, um por linha; "Outro motivo" abre o campo aqui mesmo (obrigatório)
+      + motivos.map((m, i) => '<button class="preset-btn concb-mot" data-i="' + i + '" style="display:block;width:100%;min-height:44px;'
+        + 'text-align:left;margin:0 0 6px">' + seguro(m) + '</button>').join('')
+      + '<button class="preset-btn concb-mot" data-i="outro" style="display:block;width:100%;min-height:44px;text-align:left;margin:0 0 10px">Outro motivo</button>'
+      + '<div id="concbMotOutro" style="display:none;margin:0 0 10px"><input id="concbMotTx" placeholder="' + seguro(pergunta || 'Escreva o motivo') + '" style="width:100%;box-sizing:border-box;min-height:44px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:8px">'
+      + '<div id="concbMotErro" style="font-size:12px;color:var(--tx-3);margin-top:4px"></div>'
+      + '<button class="preset-btn active" id="concbMotOk" style="min-height:44px;margin-top:6px">Gravar</button></div>'
+      + '<div style="text-align:right"><button class="preset-btn" id="concbMotCancela">Cancelar</button></div></div>';
+    document.body.appendChild(cx);
+    const fim = (v) => { cx.remove(); resolve(v); };
+    cx.addEventListener('click', e => { if (e.target === cx) fim(null); });
+    cx.querySelector('#concbMotCancela').addEventListener('click', () => fim(null));
+    cx.querySelectorAll('.concb-mot').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.i !== 'outro') { fim(motivos[Number(b.dataset.i)]); return; }
+      cx.querySelector('#concbMotOutro').style.display = ''; cx.querySelector('#concbMotTx').focus();
+    }));
+    cx.querySelector('#concbMotOk').addEventListener('click', () => {
+      const t = cx.querySelector('#concbMotTx').value.trim();
+      if (t.length < 3) { cx.querySelector('#concbMotErro').textContent = 'Escreva em poucas palavras o motivo.'; return; }
+      fim(t);
+    });
+  });
 }
 
 // ATUALIZAR DE VERDADE: o painel e um HTML estatico no GitHub Pages e nao tem
@@ -590,10 +626,9 @@ async function concbEnviarOfx(inp, bt) {
         body: JSON.stringify({ quem: concbQuem() || 'PAINEL',
                                nome: arquivos[i].name, conteudo }) });
       let r = await envia();
-      // 401 no meio do envio: renova e repete. Se o refresh tambem morreu, a
-      // sessao e apagada e a repeticao sai no anon — que tem permissao de
-      // inserir aqui. Nos dois casos o extrato sobe.
-      if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await envia(); }
+      // 401 no meio do envio: renova e repete. 05/12/2026 (segurança, proposta 2026-12-05-conciliacao-tirar-escrita-sem-login): se o
+      // refresh também morreu, NÃO repete sem login (o anon perdeu a escrita aqui) — avisa que a sessão caiu
+      if (r.status === 401) { if (!(await rmbRenovarSeExpirado(r))) throw new Error('sua sessão caiu — entre de novo'); r = await envia(); }
       if (!r.ok) throw new Error((await r.text()).slice(0, 120));
     }
   } catch (e) {
@@ -621,7 +656,7 @@ async function concbRodarComparador(bt) {
       body: JSON.stringify({ quem: concbQuem() || 'PAINEL' }),
     });
     let r = await pede();
-    if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await pede(); }
+    if (r.status === 401) { if (!(await rmbRenovarSeExpirado(r))) throw new Error('sua sessão caiu — entre de novo'); r = await pede(); }   // 05/12: sem repetir como anon
     if (!r.ok) throw new Error((await r.text()).slice(0, 120));
     const pedido = (await r.json())[0];
 
@@ -686,8 +721,8 @@ async function concbRodarComparador(bt) {
 async function concbAvisaLista(nome, r) {
   const detalhe = await r.text().catch(() => '');
   console.error('lista ' + nome + ' falhou', r.status, detalhe);
-  avisoAcao('erro', '✗ Não carregou a lista de ' + nome + ' (erro ' + r.status + '). '
-      + 'Quase sempre é a sessão que expirou: recarregue a página (F5) e entre de novo.');
+  avisoAcao('erro', '✗ Não foi possível carregar a lista de ' + nome + ' (erro ' + r.status + '). '
+      + 'Recarregue a página. Se for preciso, entre de novo.');
 }
 
 let CONCB_CATEGORIAS = null;
@@ -785,7 +820,7 @@ async function concbFormEnsinar(d) {
     + 'display:flex;align-items:center;justify-content:center';
   cx.innerHTML = '<div style="background:var(--surface);color:var(--tx-1);padding:18px 20px;'
     + 'border-radius:8px;max-width:460px;width:92%;max-height:92vh;overflow-y:auto;border:1px solid var(--line-2)">'
-    + '<div style="font-weight:700;margin-bottom:4px">Ensinar esta linha</div>'
+    + '<div style="font-weight:700;margin-bottom:4px">Ensinar para a próxima vez</div>'
     + '<div style="font-size:12px;opacity:.8;margin-bottom:14px">No banco: <b>'
     + seguro(d.nome || d.memo || '') + '</b>'
     // O CPF/CNPJ QUE O OFX TRAZ (01/09/2026, ideia do dono: "o que não casar por
@@ -860,6 +895,11 @@ async function concbFormEnsinar(d) {
       .replace(/\b\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\b|\b\d{4}\b/g, ' ')
       .replace(/\s+/g, ' ').trim();
   });
+  // 04/12/2026 (rodada 3, cliques): TIPO pelo sinal da linha (entrada = RECEITA, saída = DESPESA) e "Robô lança?" já
+  // em SIM — o caso de quase toda linha nova; quem ensina troca se for transferência, sem lançamento ou provisão.
+  const vLinha = Number(d.valor);
+  if (vLinha) document.getElementById('ensTipo').value = vLinha > 0 ? 'RECEITA' : 'DESPESA';
+  document.getElementById('ensRobo').value = 'SIM';
   arruma();
   document.getElementById('ensNome').value = d.nome || d.memo || '';
   document.getElementById('ensDoc').value = docLinha;
@@ -936,7 +976,7 @@ async function concbFormEnsinar(d) {
       tipo_lancamento: tipoLanc || null, metodo_pagamento: met || null,
       conta_origem: contas.origem || null, conta_destino: contas.destino || null,
       agrupa: agrupa, palavra_chave: palavra || null, robo_lanca: robo === 'SIM',
-      acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null });
+      acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null }, true);
   });
 }
 
@@ -966,11 +1006,10 @@ async function concbResponsavel() {
 
 // Registrar a duvida sem exigir explicacao: quem nao sabe o que e a linha
 // tambem nao sabe descrever o problema. O texto e opcional de proposito.
-async function concbDuvida(d) {
-  const texto = prompt('Vou avisar ' + (await concbResponsavel()) + ' sobre esta linha.\n\n'
-    + 'No banco: ' + (d.nome || d.memo || '') + '\n\n'
-    + 'Quer dizer alguma coisa? (pode deixar em branco)');
-  if (texto === null) return;
+// 04/12/2026 (GPT v2 #63, corte de clique): "Não sei" envia na hora, sem janela; o recado é opcional pelo "Adicionar recado"
+async function concbDuvida(d, texto) {
+  texto = texto || '';
+  await concbResponsavel();
   await concbGravarLicao({ tipo: 'DUVIDA', conta: d.conta, fitid: d.fitid,
     memo_banco: d.memo || null, nome_banco: d.nome || null,
     texto: texto.trim() || 'sem observação' });
@@ -980,13 +1019,12 @@ async function concbDuvida(d) {
 // leitura humana de proposito — regra em texto livre virando codigo sozinha e
 // como se inventa erro caro.
 async function concbRecado() {
-  const texto = prompt('Escreva a regra ou o recado. '
-    + 'Ele fica guardado até alguém aplicar — não é interpretado automaticamente.');
+  const texto = prompt('Escreva a regra ou o recado. Alguém vai ler e aplicar a regra.');
   if (!texto || !texto.trim()) return;
   await concbGravarLicao({ tipo: 'RECADO', texto: texto.trim() });
 }
 
-async function concbGravarLicao(corpo) {
+async function concbGravarLicao(corpo, atualizar) {
   corpo.quem = (await concbGarantirQuem()) || 'PAINEL';
   let r;
   // try/catch em volta: sem ele, qualquer erro daqui morre como promessa
@@ -1004,8 +1042,12 @@ async function concbGravarLicao(corpo) {
   }
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), deNovo); return; }
   avisoAcao('ok', corpo.tipo === 'NOME'
-    ? '✓ Guardado às ' + concbHora() + ' · na próxima atualização essa linha já casa sozinha'
-    : '✓ Guardado às ' + concbHora() + ' · vai ser lido e aplicado (não é automático)');
+    ? '✓ Regra guardada às ' + concbHora() + ' · O sistema usa a regra na próxima atualização.'
+    : corpo.tipo === 'DUVIDA' ? '✓ Avisei ' + (concbRespCache || 'o responsável financeiro') + ' às ' + concbHora() + '.'
+    : '✓ Recado guardado às ' + concbHora() + ' · Aguardando leitura.');
+  // 04/12/2026 (rodada 3, cliques): guardar a regra já pede a atualização — sem o clique a mais em "atualizar"
+  const btAt = document.getElementById('concbAtualizar');
+  if (atualizar && corpo.tipo === 'NOME' && btAt && !btAt.disabled) await concbRodarComparador(btAt);
 }
 
 // CONCILIAR EM LOTE: uma chamada com todas as linhas marcadas, e um recarregar
@@ -1015,7 +1057,7 @@ async function concbConciliarMarcadas(bt) {
   const tab = document.getElementById(bt.dataset.alvo);
   if (!tab) return;
   const marcadas = [...tab.querySelectorAll('.concb-check')].filter(x => x.checked);
-  if (!marcadas.length) { avisoAcao('atencao', 'Nenhuma linha marcada: marque as que você já conciliou no Saipos.'); return; }
+  if (!marcadas.length) { avisoAcao('atencao', 'Nenhuma linha marcada. Marque as que já estão conciliadas.'); return; }
   const quem = await concbGarantirQuem();
   if (!quem) return;
   const s = rmbSessao();
@@ -1044,7 +1086,9 @@ async function concbJaExplicado(bt) {
   const d = bt.dataset;
   // 26/11/2026 [conserto] (dono 14:37: "já explicado" não funcionava para a Hellen): `rs` só existe dentro do render; aqui quebrava calado
   const rs = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const obs = prompt('O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?\n\nEx.: pago por outra conta, cai no próximo dia, lançamento duplicado já excluído.');
+  const obs = await concbEscolherMotivo('O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?',
+    ['pago por outra conta', 'cai no próximo dia', 'lançamento duplicado já excluído'],
+    'O que explica "' + d.desc + '" (R$ ' + rs(Math.abs(Number(d.valor))) + ')?\n\nEx.: pago por outra conta, cai no próximo dia, lançamento duplicado já excluído.');
   if (obs === null) return;
   if (!obs.trim()) { avisoAcao('atencao', 'Escreva em poucas palavras o que explica a linha.'); return; }
   const quem = await concbGarantirQuem();
@@ -1059,7 +1103,7 @@ async function concbJaExplicado(bt) {
   if (await rmbRenovarSeExpirado(r)) r = await ir();
   bt.disabled = false; bt.textContent = 'já explicado';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), () => concbJaExplicado(bt)); return; }
-  avisoAcao('ok', '✓ Explicado às ' + concbHora() + ' · a linha saiu da tela');
+  avisoAcao('ok', '✓ Motivo registrado às ' + concbHora() + ' · A linha saiu da lista.');
   CONCB = null;
   await entrarConcbanco();
 }
@@ -1077,21 +1121,27 @@ async function concbRpc(fn, corpo) {
   let msg = t; try { msg = JSON.parse(t).message || t; } catch (e) {}
   return { ok: false, msg: String(msg).slice(0, 160) };
 }
+const ddmmSug = (iso) => String(iso || '').split('-').reverse().slice(0, 2).join('/');
 const concbDescRes = (d) => '"' + d.desc + '" de ' + d.data.split('-').reverse().join('/') + ' (R$ ' + Math.abs(Number(d.valor)).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ')';
 async function concbResExcluir(bt) {
   const d = bt.dataset;
-  const motivo = prompt('Excluir do Saipos ' + concbDescRes(d) + '?\n\nA Hellen recebe o pedido no aviso dela. Escreva o motivo (ex.: lançado em dobro, não foi pago).');
+  const motivo = await concbEscolherMotivo('Excluir do Saipos ' + concbDescRes(d) + '?\n\nA Hellen recebe o pedido no aviso dela.',
+    ['lançado em dobro', 'não foi pago'],
+    'Excluir do Saipos ' + concbDescRes(d) + '?\n\nA Hellen recebe o pedido no aviso dela. Escreva o motivo (ex.: lançado em dobro, não foi pago).');
   if (motivo === null) return;
   if (!motivo.trim()) { avisoAcao('atencao', 'Escreva o motivo da exclusão.'); return; }
   bt.disabled = true; bt.textContent = 'gravando...';
   const r = await concbRpc('fin_conc_pedir_exclusao', { p_id_residuo: Number(d.id), p_motivo: motivo.trim() });
   bt.disabled = false; bt.textContent = 'excluir';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + r.msg, () => concbResExcluir(bt)); return; }
-  avisoAcao('ok', '✓ Pedido de exclusão enviado à Hellen às ' + concbHora() + ' · a linha sai quando ela excluir');
+  avisoAcao('ok', '✓ Pedido de exclusão enviado à Hellen às ' + concbHora() + '. A linha sai da lista quando ela excluir.');
 }
 async function concbResTrocarData(bt) {
   const d = bt.dataset;
-  const txt = prompt('Trocar a data de ' + concbDescRes(d) + ' no Saipos.\n\nQual a data em que aparece no extrato? (dd/mm)');
+  // 04/12/2026 (rodada 3, cliques): com a data do extrato achada (mesmo valor, mesma conta, linha em aberto), o botão
+  // já diz "trocar para dd/mm" e um clique basta; sem ela, pergunta a data como antes.
+  const txt = d.sug ? d.sug.split('-').reverse().slice(0, 2).join('/')
+    : prompt('Trocar a data de ' + concbDescRes(d) + ' no Saipos.\n\nQual a data em que aparece no extrato? (dd/mm)');
   if (txt === null) return;
   const m = String(txt).trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
   if (!m) { avisoAcao('atencao', 'Data no formato dd/mm, ex.: 17/11.'); return; }
@@ -1099,9 +1149,9 @@ async function concbResTrocarData(bt) {
   const nova = ano + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
   bt.disabled = true; bt.textContent = 'gravando...';
   const r = await concbRpc('fin_conc_trocar_data', { p_id_residuo: Number(d.id), p_data_nova: nova, p_motivo: 'data do extrato' });
-  bt.disabled = false; bt.textContent = 'trocar data';
+  bt.disabled = false; bt.textContent = d.sug ? 'trocar para ' + ddmmSug(d.sug) : 'trocar data';
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + r.msg, () => concbResTrocarData(bt)); return; }
-  avisoAcao('ok', '✓ Troca para ' + nova.split('-').reverse().join('/') + ' na fila do robô às ' + concbHora() + ' · a linha sai quando ele trocar no Saipos');
+  avisoAcao('ok', '✓ Troca para ' + nova.split('-').reverse().join('/') + ' solicitada às ' + concbHora() + '. O robô vai mudar a data no Saipos.');
 }
 
 async function concbDesmarcar(conta, fitid) {
@@ -1109,8 +1159,8 @@ async function concbDesmarcar(conta, fitid) {
     + `?conta=eq.${encodeURIComponent(conta)}&fitid=eq.${encodeURIComponent(fitid)}`;
   let r = await fetch(url, { method: 'DELETE', headers: rmbHeaders() });
   if (await rmbRenovarSeExpirado(r)) r = await fetch(url, { method: 'DELETE', headers: rmbHeaders() });
-  if (!r.ok) { avisoAcao('erro', '✗ Não desfez: ' + (await r.text()).slice(0, 140), () => concbDesmarcar(conta, fitid)); return; }
-  avisoAcao('ok', '✓ Marcação desfeita às ' + concbHora() + ' · a linha voltou para a fila');
+  if (!r.ok) { avisoAcao('erro', '✗ Não foi possível desfazer: ' + (await r.text()).slice(0, 140), () => concbDesmarcar(conta, fitid)); return; }
+  avisoAcao('ok', '✓ Marcação desfeita às ' + concbHora() + ' · Linha de volta à lista.');
   CONCB = null;
   await entrarConcbanco();
 }
@@ -1157,6 +1207,42 @@ function memoLimpo(memo) {
   return (rotulo ? rotulo + ' — ' : '') + quem;
 }
 
+// 04/12/2026 (dono, print do celular à 01:37: "tem que tirar esses vermelhos"): o extrato de ontem só está ATRASADO
+// depois das 10:00 de Curitiba — a hora em que o atendedor avisa a Hellen. Antes disso o aviso não aparece.
+function concbOfxAtrasado() {
+  if (!(CONCB.ofxFalta || []).some((x) => x.falta)) return false;
+  const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(new Date()));
+  return h >= 10;
+}
+
+// 04/12/2026 (dono, print das SAÍDAS de 30/11 FF AV: "a tela deveria mostrar o valor do sispag separado e as linhas que sobraram pra compor ele";
+// "o sispag pode ser visto individualmente pela API, então esse deve bater sempre"): um bloco por linha de fin_sispag_lote. Só lê e desenha.
+function concbSispagHtml(l) {
+  const rsA = v => 'R$ ' + Math.abs(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const it = l.itens || [], bate = l.situacao === 'BATE', sal = l.tipo === 'SALARIOS';
+  const dd = String(l.data || '').slice(8, 10) + '/' + String(l.data || '').slice(5, 7);
+  const soma = a => a.reduce((s, x) => s + Math.abs(Number(x.valor) || 0), 0);
+  const nomes = a => a.map(x => e(x.nome) + ' ' + rsA(x.valor)).join(' · ');
+  const abre = (rot, a) => !a.length ? '' : `<details style="margin-top:3px;"><summary style="cursor:pointer;">${rot} · ${rsA(soma(a))}</summary><div style="font-size:12px;color:var(--tx-3);padding:3px 0 0 12px;">${nomes(a)}</div></details>`;
+  const lote = it.filter(x => x.situacao === 'NO_LOTE'), pix = it.filter(x => x.situacao === 'PAGO_PIX'), comp = it.filter(x => x.situacao === 'COMPROVANTE');
+  // 04/12 (Organizador 15:41): a diferença explicada por desconto em folha (rh_descontos) vem do banco como item DESCONTO_FOLHA {nome, valor, motivo}; fecha o lote em verde
+  const desc = it.filter(x => x.situacao === 'DESCONTO_FOLHA');
+  const descHtml = desc.map(x => `<div style="margin-top:4px;color:var(--farol-ok);">${rsA(x.valor)} = desconto ${e(x.nome ? 'do ' + String(x.nome).split(' ')[0] : '')}${x.motivo ? ' (' + e(x.motivo) + ')' : ''} ✓</div>`).join('');
+  let corpo = '';
+  if (sal) {
+    corpo = (l.titulo ? `<div style="color:var(--tx-3);">${e(l.titulo)}</div>` : '')
+      + (bate ? (desc.length ? (lote.length ? `<div style="margin-top:3px;">Folha (quem ficou no lote): ${lote.length} ${lote.length === 1 ? 'pessoa' : 'pessoas'} · ${rsA(soma(lote))}</div>` : '') + descHtml + abre(pix.length + ' ' + (pix.length === 1 ? 'pago por Pix' : 'pagos por Pix'), pix) : '<div style="color:var(--farol-ok);">Bate com a folha ✓</div>')
+        : (lote.length ? `<div style="margin-top:3px;">Folha (quem ficou no lote): ${lote.length} ${lote.length === 1 ? 'pessoa' : 'pessoas'} · ${rsA(soma(lote))}</div><div style="font-size:12px;color:var(--tx-3);padding-left:12px;">${nomes(lote)}</div>` : '')
+          + abre(pix.length + ' ' + (pix.length === 1 ? 'pago por Pix' : 'pagos por Pix'), pix)
+          + `<div style="margin-top:4px;color:var(--tx-2);">Diferença: o banco pagou ${rsA(l.diferenca)} ${Number(l.diferenca) > 0 ? 'a menos' : 'a mais'} que a folha · Com a Hellen (comprovante do lote)</div>`);
+  } else {
+    corpo = bate ? `<div style="color:var(--farol-ok);">= ${comp.length} ${comp.length === 1 ? 'pagamento' : 'pagamentos'} (comprovantes do Itaú) ✓</div>` + abre('Ver os pagamentos', comp)
+      : `<div style="color:var(--farol-perto);">${e(l.frase || 'Falta o comprovante de algum pagamento.')}</div>` + abre('Pagamentos achados', comp);
+  }
+  return `<div class="concb-sispag" data-fitid="${e(l.fitid)}" style="margin:10px 0 6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;text-align:left;">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><b>SISPAG ${sal ? 'SALÁRIOS' : 'FORNECEDORES'} · ${dd}</b><b>${rsA(l.valor_banco)}</b></div>${corpo}</div>`;
+}
 function renderConcbanco() {
   const alvo = document.getElementById('view-concbanco');
   if (!alvo || !CONCB) return;
@@ -1185,8 +1271,8 @@ function renderConcbanco() {
   // lugares e um deles envelheceu. Uma so.
   if (!placar.length) {
     alvo.innerHTML = seletorLojaFin() +
-      '<div class="contexto">Sem conciliação para <b>' + nomeLojaFin() + '</b> ainda. ' +
-      'A conciliação roda de 10 em 10 minutos nos dias úteis e alimenta esta tela.</div>';
+      '<div class="contexto">Sem dados de conciliação para <b>' + nomeLojaFin() + '</b> · ' +
+      'Atualização a cada 10 minutos nos dias úteis.</div>';
     return;
   }
 
@@ -1286,8 +1372,12 @@ function renderConcbanco() {
     c.ontemGap = Math.max(Math.abs(c.gapEnt), Math.abs(c.gapSai));
   });
 
-  const abertas = soDoDia(pend.filter(p => p.classe === 'ABERTA' && n(p.dias) >= CONCB_TOLERANCIA_DIAS));
-  const ruido = soDoDia(pend.filter(p => p.classe === 'AGREGACAO'));
+  // 04/12/2026 [conserto] (dono, lista da Hellen, item 6: "não achei onde ver isso"): a linha AGREGACAO que segue para lançar e não
+  // tem regra (acao LANCAR sem descricao_lancar) — ex.: ITAU AV 30/11 SISPAG PIX QR-CODE MERCADO PAGO −216,84, que a API do Itaú traz
+  // sozinha — é pendência da Hellen como no aviso dela; antes caía em "linhas já explicadas pelo sistema" e sumia da tela (c14)
+  const agregaPendente = (p) => p.classe === 'AGREGACAO' && p.acao === 'LANCAR' && !String(p.descricao_lancar || '').trim();
+  const abertas = soDoDia(pend.filter(p => (p.classe === 'ABERTA' || agregaPendente(p)) && n(p.dias) >= CONCB_TOLERANCIA_DIAS));
+  const ruido = soDoDia(pend.filter(p => p.classe === 'AGREGACAO' && !agregaPendente(p)));
   const porConta = {};
   abertas.forEach(p => (porConta[p.conta] || (porConta[p.conta] = [])).push(p));
 
@@ -1335,7 +1425,7 @@ function renderConcbanco() {
       if (!c.temOntem || Math.abs(v) < CONCB_TOL_CENTAVOS)
         return '<span style="opacity:.4">—</span>';
       const difTxt = Math.abs(dif || 0) >= CONCB_TOL_CENTAVOS
-        ? '<div style="font-size:11px;color:var(--farol-fora)">Saipos difere ' + rs(Math.abs(dif)) + '</div>'
+        ? '<div style="font-size:11px;color:var(--tx-3)">Diferença no Saipos: R$ ' + rs(Math.abs(dif)) + '</div>'
         : '';
       return '<span style="color:' + cor + '">' + rs(Math.abs(v)) + '</span>' + difTxt;
     };
@@ -1392,7 +1482,7 @@ function renderConcbanco() {
         // dia já coberto pelo extrato mostra o saldo dele; só o dia depois do coberto_ate fica "parado"
         semExtratoDe = atrasado && (!cob.coberto_ate || diaAlvo > cob.coberto_ate) ? (cob.coberto_ate ? ddmm(cob.coberto_ate) : 'nunca') : null;
         faltouMov = cob.situacao === 'FALTA O MOVIMENTO ESPERADO' && (!cob.esperado_em || diaAlvo >= cob.esperado_em) ? (cob.esperado_em ? ddmm(cob.esperado_em) : '') : null;
-        notaNormal = cob.situacao === 'EM DIA' && cob.nota ? String(cob.nota).replace(/: normal para esta conta$/, ' — normal') : null;
+        notaNormal = cob.situacao === 'EM DIA' && cob.nota ? String(cob.nota).replace(/: normal para esta conta$/, '') : null;
         ultimoMov = null;
       } else {
         semExtratoDe = !sd.extrato_ate ? 'nunca'
@@ -1417,9 +1507,9 @@ function renderConcbanco() {
         saldoTxt = '<span style="color:var(--farol-perto)">extrato parado'
           + (semExtratoDe === 'nunca' ? '' : ' em ' + semExtratoDe) + '</span>';
       } else if (faltouMov !== null) {
-        saldoTxt = '<span style="color:var(--farol-perto)">faltou o movimento' + (faltouMov ? ' de ' + faltouMov : '') + '</span>';
+        saldoTxt = '<span style="color:var(--farol-perto)">Falta o movimento' + (faltouMov ? ' de ' + faltouMov : '') + ' no extrato</span>';
       } else if (parcialDia && parcialDia === diaAlvo) {
-        saldoTxt = '<span style="color:var(--farol-perto)">extrato parcial de ' + ddmm(parcialDia) + '</span>';
+        saldoTxt = '<span style="color:var(--farol-perto)">Extrato de ' + ddmm(parcialDia) + ' incompleto</span>';
         if (marca === '✗' || !c.temOntem) { marca = '?'; cor = 'var(--farol-perto)'; }
         contaParcial.add(conta);
       } else {
@@ -1447,11 +1537,11 @@ function renderConcbanco() {
         // é aproximada por natureza; a PARTICIPAÇÕES tinha saldo igual e R$ 0,55
         // de resto, e a tela pintava de vermelho uma conta fechada).
         saldoTxt = (notaNormal ? '<span style="opacity:.7">' + esc(notaNormal) + '</span> · '
-            : ultimoMov ? '<span style="opacity:.7">último movimento ' + ultimoMov + '</span> · ' : '')
+            : ultimoMov ? '<span style="opacity:.7">Último movimento em ' + ultimoMov + '</span> · ' : '')
           + '<b>' + rs(sd.saldo_banco) + '</b> · '
           + (bateu ? '<span style="color:var(--farol-ok)">Saipos igual</span>'
              : Math.abs(sobra) >= TOL_SALDO
-               ? '<span style="color:var(--farol-fora)">Saipos ' + rs(sd.saldo_saipos)
+               ? '<span style="color:var(--tx-2)">Saipos ' + rs(sd.saldo_saipos)
                  + ', R$ ' + rs(Math.abs(sobra))
                  + (temDecomposicao ? ' sem explicação' : ' de diferença') + '</span>'
                : '<span style="color:var(--farol-ok)">conferido</span>');
@@ -1470,11 +1560,11 @@ function renderConcbanco() {
     // clique que nao leva a lugar nenhum nao chega a ser oferecido.
     const irPara = (porConta[conta] || []).length
       ? ' class="concb-ir" data-conta="' + esc(conta)
-        + '" title="ver as linhas desta conta" style="cursor:pointer"' : '';
+        + '" title="Ver as linhas desta conta" style="cursor:pointer"' : '';
     return '<tr' + irPara + '><td style="text-align:left;font-size:18px;color:' + cor + '">' + marca + '</td>'
       + '<td style="text-align:left"><b>' + esc(nomeConta(conta)) + '</b></td>'
       + '<td ' + td + '>' + lado(c.entrou, 'var(--farol-ok)', c.difEnt) + '</td>'
-      + '<td ' + td + '>' + lado(c.saiu, 'var(--farol-fora)', c.difSai) + '</td>'
+      + '<td ' + td + '>' + lado(c.saiu, 'var(--tx-1)', c.difSai) + '</td>'
       + '<td ' + td + ' title="' + esc(saldoTitulo) + '">' + saldoTxt + '</td></tr>';
   };
 
@@ -1499,17 +1589,34 @@ function renderConcbanco() {
     const srTot = srSai.reduce((s, r) => s + n(r.valor), 0);
     const notaDe = (r) => (cru.notaChat || []).filter(x => x.conta === conta
       && (!x.data || x.data === r.data) && Math.abs(Math.abs(n(x.valor)) - Math.abs(n(r.valor))) < 0.005).map(x => x.nota);
+    // 04/12/2026 (rodada 3, cliques): a data do extrato para "trocar para dd/mm" = linha do banco EM ABERTO na mesma
+    // conta, mesmo sinal e mesmo valor no centavo, em outro dia, até 10 dias de distância; a mais perto. Sem ela, sem sugestão.
+    const sugData = (r) => {
+      const alvo = n(r.valor), t0 = Date.parse(r.data);
+      const c = pend.filter(p => p.classe === 'ABERTA' && p.conta === conta && p.data !== r.data && n(p.valor) * alvo > 0
+          && Math.abs(Math.abs(n(p.valor)) - Math.abs(alvo)) < 0.005 && Math.abs(Date.parse(p.data) - t0) <= 10 * 864e5)
+        .sort((a, b) => Math.abs(Date.parse(a.data) - t0) - Math.abs(Date.parse(b.data) - t0));
+      return c.length ? c[0].data : '';
+    };
     const linhaSr = srSai.map(r => {
-      const ent = n(r.valor) > 0, notas = notaDe(r);
+      const ent = n(r.valor) > 0, notas = notaDe(r), sug = sugData(r);
+      // 05/12/2026 (dono): resíduo do Saipos também só ganha botão depois que nós validamos ('saipos:<id_titulo>')
+      if (((cru.validacao || []).find(v => v.conta === r.conta && v.fitid === 'saipos:' + r.id_titulo) || {}).vai_para !== 'HELLEN') {
+        return '<tr style="color:var(--tx-3)"><td style="text-align:left;white-space:nowrap;font-size:12px">' + ddmm(r.data) + '</td>' +
+          '<td style="text-align:left;white-space:normal">' + esc(r.descricao || '') + '</td><td style="text-align:left">' + esc(r.subtipo || '') + '</td>' +
+          '<td style="text-align:left;white-space:nowrap">' + (ent ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>' +
+          '<td style="text-align:left;font-size:12px">🔎 Em conferência</td></tr>';
+      }
       return '<tr><td style="text-align:left;white-space:nowrap;font-size:12px">' + ddmm(r.data) + '</td>' +
       '<td style="text-align:left;white-space:normal">' + esc(r.descricao || '') +
         notas.map(t => '<div class="caption-label" style="color:var(--info);white-space:normal">nota: ' + esc(t) + '</div>').join('') + '</td>' +
       '<td style="text-align:left">' + esc(r.subtipo || '') + '</td>' +
-      '<td style="text-align:left;white-space:nowrap;color:' + (ent ? 'var(--farol-ok)' : 'var(--farol-fora)') + '">' + (ent ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>' +
+      '<td style="text-align:left;white-space:nowrap;color:' + (ent ? 'var(--farol-ok)' : 'var(--tx-1)') + '">' + (ent ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>' +
       '<td style="text-align:left">' + (r.id_titulo ? '<button class="preset-btn concb-res-excluir" style="margin:2px 4px 2px 0" data-id="' + r.id +
         '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-desc="' + esc(r.descricao || '') + '">excluir</button>' +
         '<button class="preset-btn concb-res-data" style="margin:2px 4px 2px 0" data-id="' + r.id +
-        '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-desc="' + esc(r.descricao || '') + '">trocar data</button>' : '') +
+        '" data-valor="' + n(r.valor) + '" data-data="' + esc(r.data) + '" data-sug="' + esc(sug) + '" data-desc="' + esc(r.descricao || '') + '">' +
+        (sug ? 'trocar para ' + ddmmSug(sug) : 'trocar data') + '</button>' : '') +
         (r.chave ? '<button class="preset-btn concb-explica" style="margin:2px 0" data-conta="' + esc(r.conta) + '" data-chave="' + esc(r.chave) +
         '" data-valor="' + n(r.valor) + '" data-desc="' + esc(r.descricao || '') + '">já explicado</button>' : '') + '</td></tr>'; }).join('');
     // Dono, 03/09/2026: o titulo "A conta da diferenca" e a frase de somas
@@ -1524,21 +1631,30 @@ function renderConcbanco() {
           '<tr class="liq"><td></td><td style="text-align:left"><b>Total</b></td><td></td><td style="text-align:left"><b>' +
           (srTot < 0 ? '− ' : '+ ') + rs(Math.abs(srTot)) + '</b></td><td></td></tr></tbody></table></div>' +
           // 12/11/2026 (T4): legenda de uma linha
-          '<div class="caption-label" style="text-align:left">Não lance de novo: confira o lançamento no Saipos. Se já está explicado, clique <b>já explicado</b> e a linha sai da tela.</div>'
+          '<div class="caption-label" style="text-align:left">Não lance de novo. Confira no Saipos. Se já souber o motivo, escolha <b>Já explicado</b>.</div>'
         : '');
   }).join('');
 
   // A grade roda ANTES do resumo: e ela que descobre as contas com o saldo fora
   // (saldoNaoBate) — sem isso o topo dizia "Tudo certo" com o saldo vermelho embaixo.
-  const linhasGrade = nomes.map(cartao).join('');
+  // 04/12/2026 (GPT v2 §3, celular): contas ✗ primeiro; as ✓ recolhidas em "N contas fecharam" (um toque abre)
+  const linhasGrade = (() => {
+    const L = nomes.map(cartao), ok = L.filter(h => h.includes('">✓</td>')), resto = L.filter(h => !h.includes('">✓</td>'));
+    resto.sort((a, b) => (b.includes('">✗</td>') ? 1 : 0) - (a.includes('">✗</td>') ? 1 : 0));
+    if (!ok.length) return resto.join('');
+    return resto.join('') + '<tr class="concb-ok-res"><td colspan="5" style="text-align:left"><a href="javascript:void(0)" style="color:var(--farol-ok)" '
+      + 'onclick="concbVerFechadas()">✓ '
+      + ok.length + (ok.length === 1 ? ' conta fechou' : ' contas fecharam') + ' · Ver</a></td></tr>'
+      + ok.map(h => h.replace(/^<tr/, '<tr data-concb-ok style="display:none"')).join('');
+  })();
   const ruins = [...new Set(naoFecharam.concat([...saldoNaoBate]))].filter(c => !contaParcial.has(c));
   const resumo = ruins.length
-    ? '<b style="color:var(--farol-fora)">' + ruins.length
+    ? '<b>' + ruins.length
       + (ruins.length === 1 ? ' conta não fechou ' : ' contas não fecharam ')
-      + quando + '.</b> Confira as linhas abaixo.'
+      + quando + '.</b> Veja abaixo.'
     : contaParcial.size
-      ? '<b style="color:var(--farol-perto)">Extrato parcial ' + quando + '.</b> O saldo fecha quando chegar o extrato do dia inteiro.'
-    : '<b style="color:var(--farol-ok)">Tudo certo ' + quando + '.</b> Nada a fazer nesta loja.';
+      ? '<b style="color:var(--farol-perto)">Extrato ' + (quando === 'nestes dias' ? 'destes dias' : quando === 'ontem' ? 'de ontem' : quando.replace(/^em /, 'de ')) + ' incompleto.</b> Aguarde o extrato do dia inteiro para conferir o saldo.'
+    : '<b style="color:var(--farol-ok)">' + (quando === 'nestes dias' ? 'Dias fechados' : quando === 'ontem' ? 'Ontem fechado' : 'Dia ' + quando.replace(/^em /, '') + ' fechado') + '</b> · Saldos iguais até o centavo.';
 
   // O quadro "O QUE CORRIGIR NO SAIPOS" (25/09) saiu em 29/09 a pedido do dono:
   // era redundante com as tabelas de ensinar/conciliar abaixo, e confundia.
@@ -1569,6 +1685,7 @@ function renderConcbanco() {
        + '" data-fitid="' + String(p.fitid).replace(/"/g, '&quot;')
        + '" data-nome="' + String(p.nome || '').replace(/"/g, '&quot;')
        + '" data-memo="' + String(p.memo || '').replace(/"/g, '&quot;')
+       + '" data-valor="' + Number(p.valor || 0)
        + '" style="margin:2px 4px 2px 0">'
        + 'ensinar</button>'
        // NAO SEI: a alternativa era deixar a linha na fila em silencio. Funciona
@@ -1580,7 +1697,8 @@ function renderConcbanco() {
        + '" data-nome="' + String(p.nome || '').replace(/"/g, '&quot;')
        + '" data-memo="' + String(p.memo || '').replace(/"/g, '&quot;')
        + '" style="margin:2px 0">'
-       + 'não sei</button>');
+       + 'Não sei</button>'
+       + '<button class="preset-btn concb-duvida-recado" style="margin:2px 0 2px 4px">Adicionar recado</button>');
 
   // ENTRADA primeiro, SAIDA depois — ordem de trabalho definida pelo dono. Sao
   // duas tarefas diferentes: entrada e conferir recebimento, saida e conferir
@@ -1607,7 +1725,8 @@ function renderConcbanco() {
     // precisa saber de relance em qual esta — o titulo sozinho perde a briga
     // quando a lista e longa e a pessoa rolou a tela.
     const ent = lado === 'ent';
-    const cor = ent ? 'var(--farol-ok)' : 'var(--farol-fora)';
+    // 04/12/2026 (dono, celular: "tirar esses vermelhos"): saída é valor normal, em cor neutra; o vermelho fica só no ✗ da conta.
+    const cor = ent ? 'var(--farol-ok)' : 'var(--tx-2)';
     const idTabela = 'tabelaConcbFila' + conta.replace(/[^A-Za-z]/g, '') + lado
       + (temProv ? 'P' : 'S');
     // 12/11/2026: "ver todas as N" no lugar do corte mudo em 30
@@ -1616,10 +1735,10 @@ function renderConcbanco() {
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid ' + cor + ';'
       + 'background:' + (ent ? 'rgba(46,125,50,.07)' : 'rgba(200,16,46,.07)') + '">'
       + '<b style="color:' + cor + ';font-size:13px">'
-      + (ent ? '↓ ENTRADAS' : '↑ SAÍDAS') + '</b>'
+      + (ent ? 'Entradas' : 'Saídas') + '</b>'
       + '<span style="font-size:12px;opacity:.85"> · '
-      + (temProv ? '<b>só conciliar</b> — a previsão já está no Saipos'
-                 : '<b>precisa lançar</b>')
+      + (temProv ? '<b>Só conciliar</b> · Já está previsto no Saipos'
+                 : '<b>Precisa lançar</b>')
       + ' · ' + lista.length + ' linha' + (lista.length === 1 ? '' : 's')
       + ' · R$ ' + rs(total) + '</span></div>' +
       // table-layout fixo com larguras declaradas: sem isso a coluna "Descrição"
@@ -1665,7 +1784,7 @@ function renderConcbanco() {
       + 'conciliar as marcadas</button>'
       + (lista.length > 30
           ? '<button class="preset-btn concb-ver-todas" data-alvo="' + idTabela + '">'
-            + (verTodas ? 'mostrar só 30' : 'ver todas as ' + lista.length) + '</button>'
+            + (verTodas ? 'Mostrar só 30' : 'Ver todas as ' + lista.length) + '</button>'
           : '')
       + '</div>';
   };
@@ -1675,31 +1794,64 @@ function renderConcbanco() {
   // sem caixa de marcar e sem botão. Sem a view (falhou), nada muda.
   const roboDe = {};
   (cru.robo || []).forEach(r => { roboDe[r.conta + '|' + r.fitid] = r; });
+  // 04/12/2026 [conserto] (dono, print do R$ 3,60 "DEBORAH29/11": "Entra na regra de pix avulso que já existe"): linha
+  // com regra (acao LANCAR + descricao_lancar) é do robô — a rodada da conciliação lança, como o aviso da Hellen já
+  // dizia (texto_aviso_hellen.py). A tela mostrava "ensinar / não sei" nela; agora vai para o bloco do robô.
+  const roboLanca = (p) => p.acao === 'LANCAR' && !!(p.descricao_lancar || '').trim();
+  const doRoboP = (p) => !!roboDe[p.conta + '|' + p.fitid] || roboLanca(p);
+  // 05/12/2026 (dono: "só vira pendencia pra Hellen depois de validarmos"): linha que não é do robô só ganha caixa e
+  // botão depois que nós validamos (fin_conciliacao_validacao, vai_para HELLEN); antes disso fica cinza, sem ação.
+  const valDe = {};
+  (cru.validacao || []).forEach(v => { valDe[v.conta + '|' + v.fitid] = v; });
+  const validadaP = (p) => (valDe[p.conta + '|' + p.fitid] || {}).vai_para === 'HELLEN';
+  const blocoConferencia = (lista) => !lista.length ? '' :
+    '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
+    + '<b style="color:var(--tx-3);font-size:13px">🔎 Em conferência (' + lista.length + ') · R$ '
+    + rs(lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '</b>'
+    + '<span style="font-size:12px;color:var(--tx-3)"> · Não precisa fazer nada agora.</span></div>'
+    + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
+    + lista.map(p => '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
+        + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
+        + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td></tr>').join('')
+    + '</tbody></table></div>';
   const blocoRobo = (lista) => {
     if (!lista.length) return '';
     const total = lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0);
     const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
-      + '<b style="color:var(--tx-3);font-size:13px">🤖 O robô está dando a baixa (' + lista.length + ') · R$ ' + rs(total)
-      + '</b><span style="font-size:12px;color:var(--tx-3)"> — não precisa fazer nada</span></div>'
+      + '<b style="color:var(--tx-3);font-size:13px">🤖 ' + (lista.some(p => !roboDe[p.conta + '|' + p.fitid]) ? 'Com o robô' : 'O robô está dando a baixa')
+      + ' (' + lista.length + ') · R$ ' + rs(total)
+      + '</b><span style="font-size:12px;color:var(--tx-3)"> · Não precisa fazer nada.</span></div>'
       + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
       + lista.map(p => {
           const r = roboDe[p.conta + '|' + p.fitid];
+          if (!r) {
+            return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
+              + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
+              + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
+              + '<td style="text-align:left;font-size:12px;white-space:normal">o robô lança: ' + esc(p.descricao_lancar)
+              + (p.categoria ? ' · ' + esc(p.categoria) : '') + '</td></tr>';
+          }
           const feito = r.estado === 'BAIXADO_AGUARDA_CARGA';
           return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
             + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
             + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
             + '<td style="text-align:left;font-size:12px;white-space:normal">'
-            + (feito ? '✓ baixado pelo robô' + (r.feito_em ? ' às ' + hhmm(r.feito_em) : '') + ' — some na próxima carga do Saipos'
-                     : 'na fila do robô') + '</td></tr>';
+            + (feito ? '✓ Baixa feita pelo robô' + (r.feito_em ? ' às ' + hhmm(r.feito_em) : '') + ' · Aguardando atualização do Saipos.'
+                     : 'Aguardando o robô · Não precisa fazer nada.') + '</td></tr>';
         }).join('')
       + '</tbody></table></div>';
   };
   const blocosConferir = Object.entries(porConta).sort((a, b) => concbOrdem(a[0], b[0])).map(([conta, todas]) => {
-    const doRobo = todas.filter(p => roboDe[p.conta + '|' + p.fitid]);
-    const lista = todas.filter(p => !roboDe[p.conta + '|' + p.fitid]);
+    const doRobo = todas.filter(doRoboP);
+    const emConf = todas.filter(p => !doRoboP(p) && !validadaP(p));
+    const lista = todas.filter(p => !doRoboP(p) && validadaP(p))
+      .map(p => { const v = valDe[p.conta + '|' + p.fitid]; return v && v.o_que_fazer ? Object.assign({}, p, { pista: v.o_que_fazer }) : p; });
     const ent = lista.filter(p => n(p.valor) > 0);
-    const sai = lista.filter(p => n(p.valor) < 0);
+    // 04/12/2026 (bloco SISPAG, c13): a linha paga por Pix que compõe um SISPAG (itens PAGO_PIX de fin_sispag_lote) sai da lista e fica no bloco
+    const lotes = soDoDia(cru.sispag).filter(l => l.conta === conta);
+    const noLote = new Set(lotes.flatMap(l => (l.itens || []).filter(i => i.situacao === 'PAGO_PIX' && i.fitid).map(i => String(i.fitid))));
+    const sai = lista.filter(p => n(p.valor) < 0 && !noLote.has(String(p.fitid)));
     // O nome da conta e o titulo do bloco inteiro: tudo abaixo dele e daquela
     // conta ate o proximo. Antes era um rotulo do mesmo tamanho dos subtitulos e
     // se perdia no meio.
@@ -1708,7 +1860,8 @@ function renderConcbanco() {
       + 'letter-spacing:.3px;border-bottom:2px solid currentColor;padding-bottom:3px">'
       + esc(nomeConta(conta)) + '</div>' +
       tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
-      tabela(conta, 'sai', sai, true) + tabela(conta, 'sai', sai, false) + blocoRobo(doRobo);
+      tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false) + blocoRobo(doRobo)
+      + blocoConferencia(emConf);
   }).join('');
 
   // DUVIDA REGISTRADA E DUVIDA QUE APARECE. Quem concilia clicou "nao sei" e
@@ -1720,9 +1873,9 @@ function renderConcbanco() {
     '<div style="margin:16px 0;padding:10px 14px;border-left:3px solid var(--farol-perto);'
     + 'background:var(--surface-2)">'
     + '<b style="color:var(--farol-perto)">' + duvidas.length
-    + (duvidas.length === 1 ? ' linha esperando você' : ' linhas esperando você')
+    + (duvidas.length === 1 ? ' linha aguarda sua resposta' : ' linhas aguardam sua resposta')
     + '</b><div style="font-size:12px;opacity:.85;margin-top:5px">'
-    + duvidas.slice(0, 6).map(d => esc(d.quem || '?') + ' não soube o que fazer com '
+    + duvidas.slice(0, 6).map(d => esc(d.quem || '?') + ' pediu ajuda com '
         + '<b>' + esc(d.nome_banco || d.memo_banco || '(linha)') + '</b>'
         + (n(d.valor) ? ' (' + rs(d.valor) + ')' : '')
         + (d.texto && d.texto !== 'sem observação' ? ' — “' + esc(d.texto) + '”' : ''))
@@ -1734,8 +1887,8 @@ function renderConcbanco() {
   const trava = naoConfDia.length
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
     // "desfazer" como botão de verdade numa coluna com título
-    ? '<div class="section-label" style="color:var(--farol-fora)">Marcado como lançado, mas ainda não apareceu</div>' +
-      '<div class="contexto">Valor ou data diferente do extrato? Confira no Saipos; marcou por engano, <b>desfazer</b>.</div>' +
+    ? '<div class="section-label">Marcado como lançado · Aguardando aparecer no Saipos</div>' +
+      '<div class="contexto">Confira o valor e a data no Saipos. Se marcou por engano, desfaça a marcação.</div>' +
       '<div id="tabelaConcbTrava"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th>' +
       '<th>O que o banco diz</th><th>Quem marcou</th><th>Ação</th></tr></thead><tbody>' +
       naoConfDia.map(x => '<tr><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>' +
@@ -1759,8 +1912,8 @@ function renderConcbanco() {
   const detalhe =
     (ruido.length
       ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">' +
-        ruido.length + ' linhas que o sistema já explicou sozinho (lote e repasse de maquininha)</summary>' +
-        '<div class="contexto">O banco lista várias linhas e o Saipos lança uma só: nada a fazer.</div></details>'
+        ruido.length + ' linhas já explicadas pelo sistema</summary>' +
+        '<div class="contexto">Várias linhas no banco viram um lançamento no Saipos. Nada a fazer.</div></details>'
       : '');
 
   // Em 12/09/2026 sairam daqui dois blocos que ja estavam desligados por decisao
@@ -1794,10 +1947,10 @@ function renderConcbanco() {
       // arquivo para o banco e a rotina daqui o escreve na pasta do Drive, no
       // mesmo lugar em que ela salvaria a mao. Um so caminho de importacao.
       '<input type="file" id="concbArquivo" accept=".ofx" multiple style="display:none">' +
-      '<button id="concbEnviarOfx" class="preset-btn">enviar extrato (OFX)</button>' +
+      '<button id="concbEnviarOfx" class="preset-btn">Enviar extrato</button>' +
       // o extrato de ontem que ainda não chegou: aviso ao lado do botão (o WhatsApp à Hellen sai sozinho do atendedor)
-      ((CONCB.ofxFalta || []).some((x) => x.falta) ? '<span style="color:var(--farol-fora);font-weight:700;font-size:13px;">Os extratos de ontem do Itaú ainda não chegaram (' +
-        (CONCB.ofxFalta || []).filter((x) => x.falta).map((x) => trEscH(typeof nomeConta === 'function' ? nomeConta(x.conta) : x.conta)).join(', ') + '). A conciliação só roda depois do envio.</span>' : '') +
+      (concbOfxAtrasado() ? '<span style="color:var(--tx-3);font-size:12px;">Extrato de ontem ainda não chegou · Itaú (' +
+        (CONCB.ofxFalta || []).filter((x) => x.falta).map((x) => trEscH(typeof nomeConta === 'function' ? nomeConta(x.conta) : x.conta)).join(', ') + ').</span>' : '') +
       '<button id="concbRecado" class="preset-btn">mandar uma regra</button></div>' +
 
     '<div class="contexto">' + resumo + '</div>' + blocoDuvidas +
@@ -1815,8 +1968,7 @@ function renderConcbanco() {
     (blocosConferir
       ? '<div class="section-label">O que conferir no Saipos</div>' +
         // 12/11/2026 (lote 3 dinheiro-21 e T4): uma linha; a ordem entradas → saídas já é a dos blocos
-        '<div class="contexto">Entradas primeiro · marque o que achou no Saipos e clique <b>conciliar as marcadas</b>' +
-        (quem ? ' · você está como <b>' + esc(quem) + '</b>' : '') + '</div>' +
+        '<div class="contexto">Marque o que já está no Saipos e toque em <b>Conciliar as marcadas</b>.</div>' +
         blocosConferir
       : '') +
     detalhe;
@@ -1831,6 +1983,14 @@ function renderConcbanco() {
     concbEnsinar(b.dataset)));
   alvo.querySelectorAll('.concb-duvida').forEach(b => b.addEventListener('click', () =>
     concbDuvida(b.dataset)));
+  // "Adicionar recado": abre o campo na própria linha; Enviar manda o "Não sei" com o recado
+  alvo.querySelectorAll('.concb-duvida-recado').forEach(b => b.addEventListener('click', () => {
+    const nd = b.previousElementSibling; if (!nd || b.nextElementSibling && b.nextElementSibling.classList.contains('concb-recado-campo')) return;
+    const w = document.createElement('div'); w.className = 'concb-recado-campo'; w.style.cssText = 'display:flex;gap:4px;margin-top:4px;';
+    w.innerHTML = '<input placeholder="Recado (opcional)" style="flex:1;min-width:0;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"><button class="preset-btn active">Enviar</button>';
+    b.after(w); const i = w.querySelector('input'); i.focus();
+    w.querySelector('button').addEventListener('click', () => concbDuvida(nd.dataset, i.value.trim()));
+  }));
   const btRec = document.getElementById('concbRecado');
   if (btRec) btRec.addEventListener('click', () => concbRecado());
   const btOfx = document.getElementById('concbEnviarOfx');
@@ -3189,7 +3349,7 @@ function farolMetasSemanaFechada(titulo) {
 //  NAO TEM CONTA PROPRIA. Cada bloco le o que outra tela ja calcula:
 //    alertas  -> alertasAgora()           (07/11: a faixa de alertas mora so aqui; saiu da Esta semana e do Placar)
 //    venda    -> EVOL / evolLer()          (a base da Evolucao de vendas: total = venda cheia, total_pdv = caixa)
-//    caixa    -> projCalc('')              (os cartoes do Fluxo projetado, mesmos nomes)
+//    caixa    -> projCalc('')              (os cartoes do Fluxo de caixa, mesmos nomes)
 //    rumo     -> plcAgrega / plcMeta       (o Placar = a DRE, por loja e Rede) + fin_meta_venda_loja
 //    metas    -> farolMetasSemanaFechada() (so o farol; a tabela mora nos Indicadores, dono 07/11)
 //  07/11/2026 (dono, Reorganizacao do menu): a Esta semana entrou aqui como "semana em curso" (o
@@ -3231,7 +3391,7 @@ async function entrarHoje() {
   ]);
   HOJE_ERROS = erros;
   HOJE_CONFERIDO = new Date();
-  // 07/11/2026: o caixa (motor do Fluxo projetado + o Fluxo limpo, ~15 s com o servidor cheio) NÃO segura mais a tela:
+  // 07/11/2026: o caixa (motor do Fluxo de caixa + o Fluxo limpo, ~15 s com o servidor cheio) NÃO segura mais a tela:
   // ela sai já com "lendo o caixa…" e o bloco entra quando os dois chegam. O Fluxo limpo é lido aqui (antes a Hoje só
   // tinha o número dele se outra tela o tivesse carregado — e voltava à conta antiga sem avisar)
   HOJE_CAIXA_LENDO = true;
@@ -3371,7 +3531,7 @@ function hojeVendaSemana() {
 // Feriado dentro de um dos dois periodos explica o salto antes de alguem ler como
 // crescimento: em 12/10/2026 (segunda, feriado) a Agua Verde vendeu R$ 30,2 mil contra
 // R$ 11,8 mil na segunda anterior, e a semana "subiu 52%". Aviso curto e so quando acontece.
-// Os feriados vem da tabela `feriados`, a mesma que o Fluxo projetado le (PROJ_FERIADOS).
+// Os feriados vem da tabela `feriados`, a mesma que o Fluxo de caixa le (PROJ_FERIADOS).
 function hojeFeriadoNota(V) {
   const F = (typeof PROJ_FERIADOS === 'object' && PROJ_FERIADOS) || {};
   const menos7 = (s) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() - 7); return d.toISOString().slice(0, 10); };
@@ -3503,7 +3663,7 @@ function renderHoje() {
   else if (HOJE_ERROS.caixa || !PROJ_PAGAR || !PROJ_RECEB) b3 = '<div class="section-label">Caixa da rede</div>' + aviso('Não consegui ler o caixa' + (HOJE_ERROS.caixa ? ': ' + HOJE_ERROS.caixa : '.'));
   else {
     // 07/11/2026 (auditoria resultado-17, dinheiro-0, dinheiro-4): o caixa de hoje e o menor saldo vêm do
-    // Fluxo projetado (fxlResumo, o mesmo numero do quadro e do grafico de la). O projCalc fica so para o
+    // Fluxo de caixa (fxlResumo, o mesmo numero do quadro e do grafico de la). O projCalc fica so para o
     // "A pagar (30 dias)" e a regua da cor. Sem o Fluxo, a conta de antes.
     const comFluxo = (u, Q) => {
       const F = fxlResumo(u || 'REDE');
@@ -3511,11 +3671,11 @@ function renderHoje() {
                                         dataExtrato: F.dataPartida, temAncora: true, doFluxo: true }) : Q;
     };
     const P = comFluxo(PROJ_RECEB_LOJA ? finVazio() : '', projCalc(PROJ_RECEB_LOJA ? finVazio() : ''));
-    // a MESMA cor do cartao do Fluxo projetado: negativo = fora; abaixo de uma semana de receita = perto
+    // a MESMA cor do cartao do Fluxo de caixa: negativo = fora; abaixo de uma semana de receita = perto
     const corDe = (Q) => Q.menorSaldo < 0 ? 'var(--farol-fora)' : Q.menorSaldo < Q.mediaSemana ? 'var(--farol-perto)' : 'var(--farol-ok)';
     const corMenor = corDe(P);
     // POR LOJA (dono, 15/10/2026: "o Caixa de Rede é importante, mas eu ver diariamente o caixa por
-    // loja também"). O mesmo projCalc, com a loja — é o que o "Saldo dia a dia" do Fluxo projetado
+    // loja também"). O mesmo projCalc, com a loja — é o que o "Saldo dia a dia" do Fluxo de caixa
     // usa no seletor de loja. Só existe quando a receita por loja fecha com a da rede
     // (PROJ_RECEB_LOJA); se não fechar, a tabela some e fica só a rede, como lá.
     // O menor saldo da Rede NÃO é a soma das lojas: cada uma tem o seu pior dia, e o que as filiais
@@ -3542,13 +3702,13 @@ function renderHoje() {
       ' <button class="preset-btn" onclick="hojeAtualizarAgora(true)" title="Ler o caixa de novo agora">↻ atualizar agora</button></div>';
     b3 = '<div class="section-label">Caixa · ' + (finVazio() ? lojaNome(finVazio()) : 'Rede e lojas') + rgSub(RG_CAIXA) + '</div>' + finSoRede() + frescor + '<div class="cards">' +
       '<div class="card blue"><div class="card-lbl">' + (P.doFluxo ? 'Caixa hoje · saldo inicial' : 'Caixa operacional hoje') + '</div><div class="card-val">R$ ' + fmt(P.caixaOper) + '</div>' +
-        '<div class="card-pct">' + (P.doFluxo ? 'fim de ' + ddmm(P.dataExtrato) + ' (último extrato completo) · o mesmo do Fluxo projetado'
+        '<div class="card-pct">' + (P.doFluxo ? 'fim de ' + ddmm(P.dataExtrato) + ' (último extrato completo) · o mesmo do Fluxo de caixa'
           : P.temAncora && P.dataExtrato ? 'extrato do banco de ' + ddmm(P.dataExtrato) : 'pelo Saipos') + '</div></div>' +
       '<div class="card ' + (P.vencidas > 0.005 ? 'neg' : '') + '"><div class="card-lbl">A pagar (30 dias)</div><div class="card-val">R$ ' + fmt(P.pagar30) + '</div>' +
         (P.vencidas > 0.005 ? '<div class="card-pct" style="color:var(--farol-fora);">R$ ' + fmt(P.vencidas) + ' vencidas de verdade!</div>' : '<div class="card-pct">nada vencido</div>') + '</div>' +
       '<div class="card" style="border-color:' + corMenor + ';"><div class="card-lbl">Menor saldo projetado</div>' +
         '<div class="card-val" style="color:' + corMenor + ';">R$ ' + fmt(P.menorSaldo) + '</div><div class="card-pct">em ' + diaRot(P.menorDia) + '</div></div>' +
-      '</div>' + tabLojas + '<div style="text-align:center; margin-top:8px;">' + botao('projecao', 'Fluxo projetado') + ' ' + botao('contaspagar', 'Contas a pagar') + '</div>';
+      '</div>' + tabLojas + '<div style="text-align:center; margin-top:8px;">' + botao('projecao', 'Fluxo de caixa') + ' ' + botao('contaspagar', 'Contas a pagar') + '</div>';
   }
 
   // ---------- 4. INDICADORES DE RUMO, por loja e Rede ----------
@@ -3859,7 +4019,7 @@ async function entrarIndicadores() {
   ${corpo}`;
 }
 
-const finVazio = () => (lojaFin() === 'REDE' ? '' : lojaFin());   // Fluxo projetado e Contas: '' = Rede
+const finVazio = () => (lojaFin() === 'REDE' ? '' : lojaFin());   // Fluxo de caixa e Contas: '' = Rede
 
 // a ordem que o dono pediu em 22/10 (Água Verde, São Braz, Ahú e, por último, a Rede); numa loja, só ela
 const FIN_ORDEM = ['AGUA VERDE', 'SÃO BRAZ', 'AHU'];
@@ -4248,7 +4408,7 @@ const PLC_TILES = [
     def: 'Caixa = quanto subiu ou caiu na conta, pela ponte que fecha contra o banco. ',
     // lucrouni entra aqui tambem porque ele e' o caixa POR LOJA — a revisao pediu a
     // quebra por loja de Resultado E de Caixa, e e' a unica tela que mostra as duas juntas.
-    telas: [['fluxo', 'Fluxo de caixa'], ['lucrouni', 'Caixa por loja'], ['projecao', 'Fluxo projetado'], ['concbanco', 'Conciliação bancária']] },
+    telas: [['fluxo', 'Fluxo de caixa realizado'], ['lucrouni', 'Caixa por loja'], ['projecao', 'Fluxo de caixa'], ['concbanco', 'Conciliação bancária']] },
 ];
 
 function plcGrao(g) { PLC_GRAO = g; PLC_SEL = null; renderPlacar(); }
@@ -4327,8 +4487,7 @@ function plcCabecalhoQuebra(modulo) {
   if (c) return plcChip(modulo);
   const nums = plcNumerosDaTela(modulo);
   if (!nums.length) return '';
-  return `<div class="caption-label" style="text-align:center;">Detalha <b>${nums.join('</b> e <b>')}</b>
-    <button class="preset-btn" onclick="mostrarModulo('placar')">ver no Placar →</button></div>`;
+  return `<div class="caption-label" style="text-align:center;"><button class="preset-btn" onclick="mostrarModulo('placar')">Ver no Placar</button></div>`;   // 04/12 (GPT v2 #2): sem "Detalha …"
 }
 
 // O aviso que a tela de quebra mostra no topo quando veio do Placar. Vazio quando
@@ -4985,7 +5144,7 @@ async function entrarSemana() {
     ]);
     FX_S = { hoje, segAtual, vendas, itens, ifood, anuncios, funil, compras, listas, despesas, recebido, recDia, caixa, contas, parcial, outras, custoSem,
              metasGerais, metasMes: metasMes || [] };
-    // 07/11/2026 (auditoria resultado-17, dinheiro-0): o saldo de hoje vem do Fluxo projetado (fxlResumo)
+    // 07/11/2026 (auditoria resultado-17, dinheiro-0): o saldo de hoje vem do Fluxo de caixa (fxlResumo)
     if (!FXL) await fxlCarregar();
     const fechadas = [...new Set(vendas.map(r => r.semana))].sort().filter(s => s < segAtual);
     FX_SEM_SEL = fechadas[fechadas.length - 1];
@@ -5025,7 +5184,7 @@ function fxSemCalc(w) {
     compras, compMP, compUC, enviadas, recebidas, margem: fat + outras - compras - custoIfood };
 }
 
-// 18/11/2026 ~23:20 (Financeiro; dono pediu para hoje): o bloco 5 lê o PRÓPRIO Fluxo projetado (FXL), o mesmo número da tela Fluxo:
+// 18/11/2026 ~23:20 (Financeiro; dono pediu para hoje): o bloco 5 lê o PRÓPRIO Fluxo de caixa (FXL), o mesmo número da tela Fluxo:
 // sobra até domingo = saldo_final do domingo; as partes = a composição de HOJE a DOMINGO por origem. O Fluxo já sabe do que caiu
 // no banco sem lançamento (EXTRATO: na AV, o repasse do iFood), do pago no Saipos depois do extrato e do feriado (sem cartão).
 const FX_VENDA_ORIG = ['MEDIA', 'PROVISAO_RECEITA'];
@@ -5047,7 +5206,7 @@ function fxCaixaFluxo(u, fim) {
 function fxCaixaLoja(u) {
   const cx = FX_S.caixa.filter(r => r.unidade === u);
   const cofre = fxSoma(cx.filter(r => r.tipo === 'COFRE'), 'saldo');
-  // 07/11/2026 (auditoria resultado-17, dinheiro-0): bancos + cofre = o SALDO INICIAL do Fluxo projetado
+  // 07/11/2026 (auditoria resultado-17, dinheiro-0): bancos + cofre = o SALDO INICIAL do Fluxo de caixa
   // (fim do ultimo dia com extrato completo), o mesmo numero da Hoje e do Fluxo. Sem o Fluxo, a view de antes.
   const F = fxlResumo(u);
   const banco = F ? F.saldoInicial - cofre : fxSoma(cx.filter(r => r.tipo === 'BANCO'), 'saldo');
@@ -5065,7 +5224,7 @@ function fxCaixaLoja(u) {
   // espalhava o repasse do iFood (cai só na quarta) e somava o atacado duas vezes (AV quinta a domingo: 91 mil × 14,3 mil certo).
   const dowHoje = ((new Date(FX_S.hoje + 'T12:00:00').getDay() + 6) % 7) + 1;
   const recDiaU = (FX_S.recDia || []).filter(r => r.unidade === u && Number(r.dia_semana) >= dowHoje);
-  // 25/11/2026 [regra] (Financeiro, prova semana-regime-em-cada-bloco): o caixa até domingo vem do Fluxo projetado — FXL,
+  // 25/11/2026 [regra] (Financeiro, prova semana-regime-em-cada-bloco): o caixa até domingo vem do Fluxo de caixa — FXL,
   // saldo_final do domingo (fxCaixaFluxo, abaixo). A média semanal × dias ÷ 7 saiu; sem o Fluxo, só a média por dia da semana.
   const esperado = FX_S.recDia ? fxSoma(recDiaU, 'media_4sem') : 0, recLanc = fxSoma(receberAte, 'credito'), pagar = fxSoma(pagarAte, 'debito');
   // o que esta loja recebe de OUTRA loja da Rede ate domingo: conta para ela, nao para a soma da Rede (07/10/2026)
@@ -5145,25 +5304,25 @@ function renderSemana() {
     <div class="fx-tile"><div class="fx-rotulo">Sobra, semana a semana</div><div class="fx-valor" style="font-size:20px">${SEM.slice(-3).map(w => fxMil(S[w].margem).replace('R$ ', '')).join(' · ')}</div><div class="fx-extra">últimas três semanas</div>${fxSpark(serieM, rots, fxMil)}<div class="fx-extra" style="margin-top:8px">Melhor: ${fxSemRot(SEM[serieM.indexOf(Math.max(...serieM))])} (${fxMil(Math.max(...serieM))}). Pior: ${fxSemRot(SEM[serieM.indexOf(Math.min(...serieM))])} (${fxMil(Math.min(...serieM))}).</div></div></div>`;
   // 5 caixa
   const us = fxLojas(), cxs = us.map(fxCaixaLoja), fim = cxs[0].fim;
-  h += `<div class="fx-secao"><h3>5. O caixa desta semana</h3><span>pelo caixa: o que entra e sai do banco até domingo${cxs.every(c => c.fluxo) ? ', o mesmo número do Fluxo projetado' : ' · estimativa (o Fluxo projetado não carregou)'} · hoje ${fxDM(FX_S.hoje)} · semana de ${fxDM(FX_S.segAtual)} a ${fxDM(fim)} · saldo do banco = o do Fluxo projetado</span></div><div class="fx-tiles">`;
+  h += `<div class="fx-secao"><h3>5. O caixa desta semana</h3><span>pelo caixa: o que entra e sai do banco até domingo${cxs.every(c => c.fluxo) ? ', o mesmo número do Fluxo de caixa' : ' · estimativa (o Fluxo de caixa não carregou)'} · hoje ${fxDM(FX_S.hoje)} · semana de ${fxDM(FX_S.segAtual)} a ${fxDM(fim)} · saldo do banco = o do Fluxo de caixa</span></div><div class="fx-tiles">`;
   cxs.forEach(c => { const nome = lojaNome(c.u);
     h += `<div class="fx-caixa"><h4>${nome}</h4><ul>
-      <li><span>Nas contas do banco<small>${c.dataPartida ? `fim de ${fxDM(c.dataPartida)}, último extrato completo — o mesmo do Fluxo projetado` : 'pelo último extrato importado'}</small></span><b>${fxMil(c.banco)}</b></li>
+      <li><span>Nas contas do banco<small>${c.dataPartida ? `fim de ${fxDM(c.dataPartida)}, último extrato completo — o mesmo do Fluxo de caixa` : 'pelo último extrato importado'}</small></span><b>${fxMil(c.banco)}</b></li>
       <li><span>No cofre</span><b>${fxMil(c.cofre)}</b></li>
       ${c.fluxo && Math.abs(c.fluxo.extrato) > 0.5 ? `<li><span>Já caiu no banco, falta lançar<small>no extrato e ainda sem título no Saipos${c.u === 'AGUA VERDE' ? ' (inclui o repasse do iFood)' : ''}</small></span><b>${c.fluxo.extrato >= 0 ? '+' : '−'} ${fxMil(Math.abs(c.fluxo.extrato))}</b></li>` : ''}
       ${c.fluxo && Math.abs(c.fluxo.saiposPago) > 0.5 ? `<li><span>Pago no Saipos depois do extrato</span><b>${c.fluxo.saiposPago >= 0 ? '+' : '−'} ${fxMil(Math.abs(c.fluxo.saiposPago))}</b></li>` : ''}
       <li><span>A receber até domingo, já lançado</span><b>+ ${fxMil(c.recLanc)}</b></li>
-      <li><span>Vendas que ainda devem cair no banco até domingo<small>${c.fluxo ? 'as do Fluxo projetado: média de cada dia, sem banco nos feriados' : `estimativa: média de cada dia da semana nas 4 últimas · ${c.diasRest} dia(s)`}</small></span><b>+ ${fxMil(c.esperado)}</b></li>
+      <li><span>Vendas que ainda devem cair no banco até domingo<small>${c.fluxo ? 'as do Fluxo de caixa: média de cada dia, sem banco nos feriados' : `estimativa: média de cada dia da semana nas 4 últimas · ${c.diasRest} dia(s)`}</small></span><b>+ ${fxMil(c.esperado)}</b></li>
       <li><span>A pagar até domingo<small>${c.nVenc ? `inclui ${c.nVenc} conta(s) vencida(s): ${fxMil(c.vencidas)}` : 'nenhuma vencida'}</small></span><b>− ${fxMil(c.pagar)}</b></li>
       <li class="res ${c.sobra >= 0 ? 'pos' : 'neg'}"><span>${c.sobra >= 0 ? 'Vai sobrar' : 'Vai faltar'}</span><b>${fxMil(Math.abs(c.sobra))}</b></li></ul>
       <div class="fx-mandar">${c.u !== 'AGUA VERDE' ? (c.sobra > 0 ? `Pode mandar para a Água Verde esta semana: <b>até ${fxMil(c.sobra)}</b>` : `Não pode mandar nada esta semana — faltam ${fxMil(Math.abs(c.sobra))}`) : `Próxima semana já tem <b>${fxMil(c.pagarProx)}</b> a pagar lançados.`}</div></div>`; });
   // com o Fluxo, a Rede é a conta REDE dele (o que uma loja paga à outra já se anula); sem ele, a soma das lojas menos o entre lojas
   const fxRede = cxs.every(c => c.fluxo) ? fxCaixaFluxo('REDE', fim) : null;
   if (us.length > 1) { const entreL = fxRede ? 0 : cxs.reduce((s, c) => s + (c.recEntre || 0), 0); const sT = fxRede ? fxRede.sobra : cxs.reduce((s, c) => s + c.sobra, 0) - entreL;
-    if (fxRede) h += `<div class="fx-caixa"><h4>Rede</h4><ul><li><span>Banco + cofres<small>saldo inicial do Fluxo projetado</small></span><b>${fxMil(fxRede.partida)}</b></li>`
+    if (fxRede) h += `<div class="fx-caixa"><h4>Rede</h4><ul><li><span>Banco + cofres<small>saldo inicial do Fluxo de caixa</small></span><b>${fxMil(fxRede.partida)}</b></li>`
       + (Math.abs(fxRede.extrato + fxRede.saiposPago) > 0.5 ? `<li><span>Já caiu no banco ou foi pago depois do extrato<small>ainda sem lançamento no Saipos</small></span><b>${fxRede.extrato + fxRede.saiposPago >= 0 ? '+' : '−'} ${fxMil(Math.abs(fxRede.extrato + fxRede.saiposPago))}</b></li>` : '')
       + `<li><span>A receber até domingo (lançado + vendas)<small>sem o que uma loja recebe da outra</small></span><b>+ ${fxMil(fxRede.recTit + fxRede.vendas)}</b></li><li><span>A pagar até domingo</span><b>− ${fxMil(fxRede.pagar)}</b></li><li class="res ${sT >= 0 ? 'pos' : 'neg'}"><span>${sT >= 0 ? 'Vai sobrar' : 'Vai faltar'}</span><b>${fxMil(Math.abs(sT))}</b></li></ul><div class="fx-mandar">Filiais podem mandar para a AV: <b>${fxMil(cxs.filter(c => c.u !== 'AGUA VERDE' && c.sobra > 0).reduce((s, c) => s + c.sobra, 0))}</b> · próxima semana a pagar na rede: <b>${fxMil(cxs.reduce((s, c) => s + c.pagarProx, 0))}</b></div></div>`;
-    else h += `<div class="fx-caixa"><h4>Rede</h4><ul><li><span>Banco + cofres<small>saldo inicial do Fluxo projetado</small></span><b>${fxMil(cxs.reduce((s, c) => s + c.banco + c.cofre, 0))}</b></li><li><span>A receber até domingo (lançado + vendas esperadas)${entreL > 0.005 ? `<small>sem ${fxMil(entreL)} que a Água Verde recebe das filiais</small>` : ''}</span><b>+ ${fxMil(cxs.reduce((s, c) => s + c.recLanc + c.esperado, 0) - entreL)}</b></li><li><span>A pagar até domingo</span><b>− ${fxMil(cxs.reduce((s, c) => s + c.pagar, 0))}</b></li><li class="res ${sT >= 0 ? 'pos' : 'neg'}"><span>${sT >= 0 ? 'Vai sobrar' : 'Vai faltar'}</span><b>${fxMil(Math.abs(sT))}</b></li></ul><div class="fx-mandar">Filiais podem mandar para a AV: <b>${fxMil(cxs.filter(c => c.u !== 'AGUA VERDE' && c.sobra > 0).reduce((s, c) => s + c.sobra, 0))}</b> · próxima semana a pagar na rede: <b>${fxMil(cxs.reduce((s, c) => s + c.pagarProx, 0))}</b></div></div>`; }
+    else h += `<div class="fx-caixa"><h4>Rede</h4><ul><li><span>Banco + cofres<small>saldo inicial do Fluxo de caixa</small></span><b>${fxMil(cxs.reduce((s, c) => s + c.banco + c.cofre, 0))}</b></li><li><span>A receber até domingo (lançado + vendas esperadas)${entreL > 0.005 ? `<small>sem ${fxMil(entreL)} que a Água Verde recebe das filiais</small>` : ''}</span><b>+ ${fxMil(cxs.reduce((s, c) => s + c.recLanc + c.esperado, 0) - entreL)}</b></li><li><span>A pagar até domingo</span><b>− ${fxMil(cxs.reduce((s, c) => s + c.pagar, 0))}</b></li><li class="res ${sT >= 0 ? 'pos' : 'neg'}"><span>${sT >= 0 ? 'Vai sobrar' : 'Vai faltar'}</span><b>${fxMil(Math.abs(sT))}</b></li></ul><div class="fx-mandar">Filiais podem mandar para a AV: <b>${fxMil(cxs.filter(c => c.u !== 'AGUA VERDE' && c.sobra > 0).reduce((s, c) => s + c.sobra, 0))}</b> · próxima semana a pagar na rede: <b>${fxMil(cxs.reduce((s, c) => s + c.pagarProx, 0))}</b></div></div>`; }
   h += '</div><div class="fx-nota" title="&quot;Vendas que ainda devem cair&quot; soma a média de cada dia da semana (de hoje a domingo) do que caiu nas contas nas últimas 4 semanas: o repasse do iFood entra na quarta, não espalhado. Conta a pagar só aparece se está lançada no Saipos.">Caixa do dia a dia: sem XP, Participações e cartões de crédito.</div>';
   // 6 despesas
   const L = fxLojas(), at = FX_S.despesas.filter(r => r.semana === W && L.includes(r.unidade));
@@ -5484,7 +5643,7 @@ function renderModuloDFC() {
   if (ajusteCorteMes.some(v => Math.abs(v) > 0.005))
     corpo += `<tr class="dfc-conta" title="Caixa do Saipos regravado antes do corte de 21/10: não muda o saldo de hoje (trava do corte)"><td>Ajuste da trava do corte</td>${ajusteCorteMes.map(v => celRS(v)).join('')}${celRS(ajusteCorteMes.reduce((s, x) => s + x, 0))}</tr>`;
 
-  // 28/09/2026: o saldo final soma a XP (regra do dono: fora do Fluxo projetado, pode entrar
+  // 28/09/2026: o saldo final soma a XP (regra do dono: fora do Fluxo de caixa, pode entrar
   // nos demais calculos) — o rotulo diz, e as linhas logo abaixo separam em conta x aplicado.
   const temAplic = contas.some(c => c.conta === 'XP INVESTIMENTOS' || c.conta === 'PARTICIPACOES');
   const temCartaoSaldo = !DFC_SEM_CARTAO && contas.some(c => c.conta.startsWith('CREDITO'));   // 07/11/2026 (auditoria dinheiro-23): o rótulo diz que o cartão soma
@@ -5822,7 +5981,7 @@ function blocoBeneficioIfood({ f, semanas }) {
       cada pedido (itens + entrega − desconto que a loja banca), do jeito que o iFood cobra a comissão
       nas lojas que pagam, desde 02/04/2026. <b>Não é o que foi enviado para a XP:</b> até 04/10/2026 o
       envio foi calculado sobre o valor que o iFood depositou, que dá uns 12% a menos, e não será refeito
-      (o quadro do envio está no Fluxo projetado).
+      (o quadro do envio está no Fluxo de caixa).
       <b>O número oficial é o do portal do iFood:</b> conferir lá antes de decidir pela data.
     </div>
     <table style="width:100%; font-size:12px; margin-top:8px;">
@@ -6419,7 +6578,7 @@ function renderModuloDRE() {
     <b>${rotuloMes(cols[cols.length - 1])} está em curso:</b> as despesas do mês entram quase todas de uma vez
     (competência já lançada), mas as vendas ainda estão acontecendo — <b>o mês fecha melhor do que aparece aqui</b>.
     Por isso a coluna <b>Total</b> soma só os meses fechados, como o Placar.
-    Compromissos já lançados para os próximos meses não entram nesta tabela: estão no <b>Fluxo projetado</b>.</div>` : ''}
+    Compromissos já lançados para os próximos meses não entram nesta tabela: estão no <b>Fluxo de caixa</b>.</div>` : ''}
   <div id="tabelaDRE">
     <table>
       <tr><th></th>${cols.map(m => {
@@ -6430,7 +6589,7 @@ function renderModuloDRE() {
     </table>
   </div>
   ${ponteHtml}
-  <div class="caption-label" title="Investimentos, retiradas e aportes ficam fora do resultado (são o destino do lucro). Meses futuros já lançados ficam no Fluxo projetado. A bolinha âmbar aparece a até 10% da meta e a vermelha além disso. Desde 12/09/2026 as taxas de canais saem cobrança a cobrança da conciliação.">
+  <div class="caption-label" title="Investimentos, retiradas e aportes ficam fora do resultado (são o destino do lucro). Meses futuros já lançados ficam no Fluxo de caixa. A bolinha âmbar aparece a até 10% da meta e a vermelha além disso. Desde 12/09/2026 as taxas de canais saem cobrança a cobrança da conciliação.">
   Lançamentos e vendas do Saipos desde jan/2026.</div>`;
   encaixarColunaFixa('tabelaDRE');
   dreGuiaNasLinhas();
@@ -6585,7 +6744,7 @@ let PROJ_FORA_MEDIA = null;   // { subtipos: Set, rede: { dia: R$ }, porLoja: { 
 
 const projForaDaMedia = (sub) => !!(PROJ_FORA_MEDIA && PROJ_FORA_MEDIA.subtipos.has(sub));
 
-// A frase — UMA, para o Fluxo projetado e o Contas a receber. loja '' = Rede (todas); loja = so a que recebe.
+// A frase — UMA, para o Fluxo de caixa e o Contas a receber. loja '' = Rede (todas); loja = so a que recebe.
 function projProvisaoFrase(loja) {
   if (!PROJ_FORA_MEDIA || !PROJ_FORA_MEDIA.prov.length) return '';
   const dm = (s) => String(s || '').slice(8, 10) + '/' + String(s || '').slice(5, 7);
@@ -6612,7 +6771,7 @@ function projProvisaoFrase(loja) {
 const PROJ_FORA_CAIXA = ['XP INVESTIMENTOS', 'PARTICIPACOES', 'FABIO PESSOAL'];
 
 // ------------------------------------------------------------------
-// CAIXA DE HOJE — o topo do Fluxo projetado (dono, 21/10/2026: "me mostre de forma fácil quanto tem de saldo, o que tem
+// CAIXA DE HOJE — o topo do Fluxo de caixa (dono, 21/10/2026: "me mostre de forma fácil quanto tem de saldo, o que tem
 // pra pagar, o que tem pra receber e quanto vai sobrar, simples assim"; "essa tabela pode ir pra tela de fluxo projetado").
 // O saldo vale "após conciliação": por isso, ANTES da tabela, o que falta conciliar (vw_fin_conciliacao_a_fazer).
 // NÃO FAZ CONTA: lê o motor (projCalc) por loja e na Rede. Sobra = saldo − a pagar + a receber, a mesma linha do Saldo
@@ -6723,7 +6882,7 @@ async function entrarProjecao() {
   renderModuloProjecao();
 }
 
-// A CARGA DO MOTOR, sem desenhar nada (16/10/2026). Fluxo projetado, Contas a pagar, Contas a receber
+// A CARGA DO MOTOR, sem desenhar nada (16/10/2026). Fluxo de caixa, Contas a pagar, Contas a receber
 // e Hoje na rede leem o MESMO motor (projCalc): o que entra e o que sai nos proximos dias e' um numero
 // so nas quatro telas.
 async function projCarregar() {
@@ -6880,7 +7039,7 @@ function projJanela(P, de, ate) {
 
 // ------------------------------------------------------------------
 // Modulo CONTAS A PAGAR (30/09/2026, pedido do dono) — UMA lista de tudo que esta
-// em aberto, da mesma base que o Fluxo projetado le (vw_fin_contas_pagar): Saipos,
+// em aberto, da mesma base que o Fluxo de caixa le (vw_fin_contas_pagar): Saipos,
 // Pagamento fora da folha, cobrancas das listas e boletos do ePadoca. O projetado
 // continua sendo o saldo dia a dia; aqui e' a lista para agir. A baixa de cada
 // origem continua onde sempre foi (coluna "Baixa" diz onde) — o fora da folha
@@ -6897,7 +7056,7 @@ const CP_ORIGEM = {
   'PROVISAO':      { rot: 'Provisão',      baixa: 'some sozinha quando o pagamento entra' },
 };
 
-// A CARGA dos titulos, igual para as duas telas (16/10/2026). O motor do Fluxo projetado vem junto:
+// A CARGA dos titulos, igual para as duas telas (16/10/2026). O motor do Fluxo de caixa vem junto:
 // Contas a pagar le dele o "pagar hoje, conta a conta", as maiores contas ate o aperto, a comissao e o
 // bonus; Contas a receber, o que vai entrar por origem — os mesmos numeros do Fluxo.
 const cpFiltroVazio = () => ({ situacao: '', origem: '', unidade: '', faixa: null });
@@ -6925,11 +7084,16 @@ async function cpCarregar() {
   (venc || []).filter(v => v.achou_no_banco).forEach(v => { saiu[`${v.vencimento}|${Number(v.debito)}|${v.descricao || ''}`] = v.data_debito_banco; });
   // 16/10/2026 (dono): "conta que ainda aguarda o extrato aparece como 'aguardando o extrato', não
   // como vencida". A regra e' do banco (vw_fin_vencidas_status.aguarda_extrato): o extrato daquela
-  // conta ainda nao cobre o dia do vencimento — a mesma do Fluxo projetado e da Hoje na rede.
+  // conta ainda nao cobre o dia do vencimento — a mesma do Fluxo de caixa e da Hoje na rede.
   const aguarda = {};
   (venc || []).filter(v => v.aguarda_extrato).forEach(v => { aguarda[`${v.vencimento}|${Number(v.debito)}|${v.descricao || ''}`] = true; });
   const impSaipos = (imp || []).find(i => i.fonte === 'SAIPOS_PREV');
   const itens = cpTitulos(linhas || [], saiu, aguarda);
+  // 04/12/2026 (Telas: Conciliação, item 7): a lista que a filial já pagou (o débito saiu do banco dela) não é atraso na AV —
+  // fica "pago em DD/MM · fecha quando a AV conciliar", a mesma regra do lado de pagar (c11)
+  const pagoLista = {};
+  itens.forEach(t => { if (t.sentido === 'PAGAR' && t.origem === 'LISTAS' && t.saiuBanco) pagoLista[`${t.vencimento}|${t.valor}`] = t.saiuBanco; });
+  itens.forEach(t => { if (t.sentido === 'RECEBER' && t.origem === 'LISTAS' && t.situacao === 'VENCIDA') { const p = pagoLista[`${t.vencimento}|${t.valor}`]; if (p) t.pagoEm = p; } });
   // título com id_titulo em vw_fin_robo_baixando: sai das vencidas e fica cinza, na faixa do "aguardando conciliação"
   itens.forEach(t => {
     const r = t.origem === 'SAIPOS' && t.idTitulo != null ? roboTit[String(t.idTitulo)] : null;
@@ -6985,7 +7149,9 @@ async function sispagCard() {
   const selo = (t) => t === 'PRODUCAO'
     ? `<span style="display:inline-block;border:2px solid var(--farol-fora);color:var(--farol-fora);border-radius:8px;padding:2px 8px;font-weight:800;">PRODUÇÃO — subir na Transmissão de produção</span><div class="caption-label" style="text-align:left;">Os pagamentos ficam esperando a sua aprovação no Bankline.</div>`
     : `<span style="display:inline-block;border:2px solid var(--marca-laranja);color:var(--marca-laranja);border-radius:8px;padding:2px 8px;font-weight:800;">TESTE — subir em Transmissão (Teste)</span><div class="caption-label" style="text-align:left;">Em teste o Itaú só confere o arquivo: não paga nada.</div>`;
-  box.innerHTML = `<div class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;">Arquivos do SISPAG (pagamentos pelo Itaú)</div>
+  // 04/12/2026 (Telas: Conciliação, item 5): sem arquivo novo o card fica numa linha (no celular ocupava a 1ª tela inteira)
+  const novos = (L || []).filter(x => !x.baixado_em).length;
+  box.innerHTML = `<details${novos ? ' open' : ''}><summary class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;cursor:pointer;">Arquivos do SISPAG (pagamentos pelo Itaú) · ${novos ? `<b style="color:var(--marca-laranja);">${novos} novo(s) para baixar</b>` : `${(L || []).length} arquivo(s), todos baixados · abrir`}</summary>
     <div class="caption-label" style="text-align:left;">Baixe o arquivo e suba no Bankline: Mais… → Transmissão de Arquivo. Os pagamentos ficam para aprovar no Bankline.</div>
     ${(L || []).length ? `<div id="tabelaSispag" style="overflow-x:auto;"><table><thead><tr><th>Gerado em</th><th>Conta</th><th>Tipo</th><th>Pagamentos</th><th>Resumo</th><th>Baixado</th><th>Retorno</th><th>Ação</th></tr></thead><tbody>
       ${L.map((x) => `<tr><td style="white-space:nowrap;">${dh(x.gerado_em)}</td><td>${trEscH(x.conta || x.empresa || '')}</td><td style="white-space:normal;min-width:190px;">${selo(x.tipo)}</td>
@@ -6993,7 +7159,7 @@ async function sispagCard() {
         <td style="white-space:nowrap;">${x.baixado_em ? `${dh(x.baixado_em)}${x.baixado_por ? ' · ' + trEscH(String(x.baixado_por).split('@')[0]) : ''}` : '<span style="color:var(--tx-4);">ainda não</span>'}</td>
         <td style="white-space:normal;">${x.retorno_status ? trEscH(x.retorno_status) + (x.retorno_em ? `<div class="caption-label">${dh(x.retorno_em)}</div>` : '') : '<span style="color:var(--tx-4);">aguardando retorno</span>'}</td>
         <td><button class="preset-btn active" onclick="sispagBaixar(${Number(x.id)}, this)">Baixar</button></td></tr>`).join('')}</tbody></table></div>`
-    : '<div class="caption-label" style="text-align:left;">Nenhum arquivo gerado ainda.</div>'}
+    : '<div class="caption-label" style="text-align:left;">Nenhum arquivo gerado ainda.</div>'}</details>
     <div style="height:14px;"></div>`;
 }
 async function sispagBaixar(id, bt) {
@@ -7138,7 +7304,7 @@ async function cpAtualizar() {
       body: JSON.stringify({ quem: (rmbSessao() || {}).email || 'PAINEL', tipo: 'SAIPOS_COMPLETO' }),
     });
     let r = await pede();
-    if (r.status === 401) { await rmbRenovarSeExpirado(r); r = await pede(); }
+    if (r.status === 401) { if (!(await rmbRenovarSeExpirado(r))) throw new Error('sua sessão caiu — entre de novo'); r = await pede(); }   // 05/12: sem repetir como anon
     if (!r.ok) throw new Error((await r.text()).slice(0, 120));
     const pedido = (await r.json())[0];
     CP_PEDIDO.estado = 'PENDENTE';
@@ -7237,7 +7403,7 @@ function cpCartoes(sentido) {
     const saiuBanco = k === 'VENCIDA' ? l.filter(r => r.saiuBanco) : [];
     h += `<div class="card ${cls}" style="cursor:pointer; ${f.situacao === k ? 'outline:2px solid var(--brand);' : ''}" onclick="cpFiltro('situacao','${k}')">
       <div class="card-lbl">${rot}</div><div class="card-val">R$ ${fmt(cpSoma(l))}</div>
-      <div class="card-pct">${l.length} título(s)${saiuBanco.length ? ` · <span style="color:var(--amber-2);">${saiuBanco.length} já ${saiuBanco.length === 1 ? 'saiu' : 'saíram'} do banco · robô dá a baixa</span>` : ''}</div></div>`;
+      <div class="card-pct">${l.length} título(s)${saiuBanco.length ? ` · <span style="color:var(--amber-2);">${saiuBanco.length} já ${saiuBanco.length === 1 ? 'saiu' : 'saíram'} do banco · ${saiuBanco.every(r => r.origem === 'LISTAS') ? 'fecha quando a AV conciliar' : saiuBanco.some(r => r.origem === 'LISTAS') ? 'robô dá a baixa (listas: fecham quando a AV conciliar)' : 'robô dá a baixa'}</span>` : ''}</div></div>`;
   }
   return h + '</div>';
 }
@@ -7278,7 +7444,7 @@ function cpTabela(sentido) {
     : (CP_ORIGEM[r.origem] || { rot: r.origem || '—' }).rot;
   const rotuloDe = (k) => agr !== 'dia' ? trEscH(k)
     // 12/11/2026: "Antes de hoje" (vencidas + aguardando conciliação), para não brigar com o cartão "Vencidas"
-    : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Atrasados')
+    : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Antes de hoje (atrasados e aguardando conciliação)')
     : `${ffDdmm(k)} (${SEM[new Date(k + 'T12:00:00').getDay()]})${k === hoje ? ' · hoje' : ''}`;
   const grupos = new Map();
   lista.forEach(r => { const k = chaveDe(r); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
@@ -7294,8 +7460,9 @@ function cpTabela(sentido) {
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);" title="a conciliação do banco deste dia ainda não terminou (regra de 09/11)">aguardando a conciliação</span>' : '';
     // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
     const baixa = r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
+      : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
       : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
-      ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · robô dá a baixa</span>`
+      ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
       : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
       : `<span style="color:var(--tx-3);">${og.baixa}</span>`;
     const jaNoTitulo = r.fornecedor && String(r.descricao || '').toUpperCase().includes(String(r.fornecedor).toUpperCase());
@@ -7352,11 +7519,11 @@ const CP_GRUPOS = [
 ];
 
 // ---- CONTAS A PAGAR NA CONTA DO FLUXO LIMPO (dono, 23/10/2026: as telas ficam, "usarem os mesmos cálculos do projetado").
-// O que é saldo, a pagar e a receber do dia sai de FXL (o mesmo do Fluxo projetado); a lista de títulos continua a de sempre.
+// O que é saldo, a pagar e a receber do dia sai de FXL (o mesmo do Fluxo de caixa); a lista de títulos continua a de sempre.
 const cpFxlLoja = () => CP.loja || 'REDE';
 
 function cpHojeLimpo() {
-  // 07/11/2026 (auditoria dinheiro-11): a tabela "Hoje — pela conta do Fluxo projetado" repetia o Fluxo
+  // 07/11/2026 (auditoria dinheiro-11): a tabela "Hoje — pela conta do Fluxo de caixa" repetia o Fluxo
   // projetado número a número. Fica uma linha com o saldo final de hoje da loja escolhida e o atalho para lá.
   if (!FXL || !FXL.dias.length) return '';
   const d0 = FXL.dias[0];
@@ -7379,8 +7546,8 @@ function cpHojeLimpo() {
   const linhaAtras = atras.map(p => `<span style="color:var(--farol-perto);font-weight:700;">${trEscH(nomeCt(p.conta))} sem extrato desde ${ffDdmm(p.data_partida)}</span>`).join(' · ');
   const linhaBanco = banco != null && dataBanco
     ? ` · <span style="color:var(--tx-3);">banco conciliado em ${ffDdmm(dataBanco)}: ${banco < 0 ? '' : '+'}${mil(banco)}</span>${linhaAtras ? ' · ' + linhaAtras : ''}` : '';
-  return `<div class="contexto" style="border-color:${v < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'}; cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo projetado">
-    Previsão para o fim de hoje (${String(d0.dia).slice(8, 10)}/${String(d0.dia).slice(5, 7)}) · ${lojaNome(cpFxlLoja())}: <b style="color:${v < 0 ? 'var(--farol-fora)' : 'inherit'};">${mil(v)}</b>${linhaBanco} · <b>ver no Fluxo projetado →</b></div>`
+  return `<div class="contexto" style="border-color:${v < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'}; cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo de caixa">
+    Previsão para o fim de hoje (${String(d0.dia).slice(8, 10)}/${String(d0.dia).slice(5, 7)}) · ${lojaNome(cpFxlLoja())}: <b style="color:${v < 0 ? 'var(--farol-fora)' : 'inherit'};">${mil(v)}</b>${linhaBanco} · <b>ver no Fluxo de caixa →</b></div>`
     + finConciliadoAteHtml(CP.partida, CP.loja);
 }
 
@@ -7438,10 +7605,10 @@ function cpProximosDias() {
   return `
   <div class="section-label">Os próximos dias, por grupo de conta</div>
   <div id="tabelaCpDias" class="cel-cartao"><table>
-    <thead><tr><th>Vence</th><th>Contas</th><th title="soma dos títulos a pagar (fora o que já saiu do banco e só falta a baixa)">Com título (R$)</th>${CP_GRUPOS.map(g => `<th${g[0] === 'Pessoas' ? ' title="folha, pró-labore e retiradas"' : ''}>${g[0]} (R$)</th>`).join('')}${FXL ? '<th title="o que o Fluxo prevê e ainda não virou título: mercadoria por fornecedor, motoboys, diaristas, bônus">Previsto sem título (R$)</th><th title="o mesmo A pagar do Fluxo projetado nesses dias (hoje inclui o que já venceu e o que foi pago hoje no Saipos)">A pagar no Fluxo (R$)</th>' : ''}</tr></thead>
+    <thead><tr><th>Vence</th><th>Contas</th><th title="soma dos títulos a pagar (fora o que já saiu do banco e só falta a baixa)">Com título (R$)</th>${CP_GRUPOS.map(g => `<th${g[0] === 'Pessoas' ? ' title="folha, pró-labore e retiradas"' : ''}>${g[0]} (R$)</th>`).join('')}${FXL ? '<th title="o que o Fluxo prevê e ainda não virou título: mercadoria por fornecedor, motoboys, diaristas, bônus">Previsto sem título (R$)</th><th title="o mesmo A pagar do Fluxo de caixa nesses dias (hoje inclui o que já venceu e o que foi pago hoje no Saipos)">A pagar no Fluxo (R$)</th>' : ''}</tr></thead>
     <tbody>${linhas}
     <tr class="liq"><td><b>Até ${ffDdmm(d(45))}</b></td><td></td><td><b>${cpR0(total)}</b></td>${tot.map(x => `<td><b>${cpR0(x)}</b></td>`).join('')}${FXL ? `<td><b>${cpR0(totPrev)}</b></td><td></td>` : ''}</tr></tbody></table></div>
-  <div class="caption-label" style="text-align:left;">Clique numa linha para ver as contas dela na lista.${FXL ? '' : ' Mercadoria, motoboys e diaristas sem título estão no Fluxo projetado.'}</div>`;
+  <div class="caption-label" style="text-align:left;">Clique numa linha para ver as contas dela na lista.${FXL ? '' : ' Mercadoria, motoboys e diaristas sem título estão no Fluxo de caixa.'}</div>`;
 }
 
 // as maiores contas ate o dia mais apertado do caixa: cada uma e' uma decisao (adiar, renegociar, conferir)
@@ -7484,7 +7651,7 @@ function renderContasPagar() {
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar — o que pagar hoje e nos próximos dias · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpBarra()}
   ${cpCartoes('PAGAR')}
-  ${CP.temMotor ? (FXL ? `<div id="cpHojeWrap">${cpHojeLimpo()}</div>` : `<div id="projCaixaWrap">${blocoCaixaDoDia()}</div>`) : ''}
+  ${CP.temMotor ? (FXL ? `<div id="cpHojeWrap">${cpHojeLimpo()}</div>` : cpFxlFalhou('pagar')) : ''}
   <div class="section-label">Todas as contas a pagar${rgSub(RG_CAIXA)}</div>
   ${cpTabela('PAGAR')}
   ${(() => {
@@ -7495,7 +7662,7 @@ function renderContasPagar() {
     return plano ? `<details class="detalhes-extra"${f.faixa ? ' open' : ''}><summary>Planejar a semana — os próximos dias por grupo de conta e as maiores contas <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span></summary>${plano}</details>` : '';
   })()}
   ${comissao ? `<details class="detalhes-extra"><summary>Comissão do atacado — ${(() => { const pend = (PROJ_COM_PAG || []).filter(x => ['EM_ABERTO', 'PAGO_DIFERENTE', 'PAGO_SEM_BANCO'].includes(x.situacao)).length;
-        return !PROJ_COM_PAG ? 'o valor da semana para lançar no Saipos' : pend ? `<span style="color:var(--amber-2);">${pend} pendência${pend > 1 ? 's' : ''}</span>` : '<span style="color:var(--farol-ok);">✓ tudo pago até a última semana fechada</span>'; })()}</summary>${comissao}</details>` : ''}
+        return !PROJ_COM_PAG ? 'carregando o valor da semana' : pend ? `<span style="color:var(--amber-2);">${pend} pendência${pend > 1 ? 's' : ''}</span>` : '<span style="color:var(--farol-ok);">✓ tudo pago até a última semana fechada</span>'; })()}</summary>${comissao}</details>` : ''}
   ${bonus ? `<details class="detalhes-extra"><summary>Bônus do iFood — o que vai para a aplicação, semana a semana</summary>${bonus}</details>` : ''}
   ${sobraFilialHtml()}`;
   // só depois do motor do Fluxo (a tela já desenhada): as duas views da sobra levam ~5 s cada e, junto com a carga da tela,
@@ -7597,7 +7764,7 @@ const sobraR = (v) => 'R$ ' + fmt(Number(v || 0));
 const agDmSobra = (d) => { const [a, m, dd] = String(d || '').slice(0, 10).split('-'); return dd ? `${dd}/${m}` : ''; };
 
 // ---- CONTAS A RECEBER — "o que vai entrar, de quem, e quem está atrasado?" (dono, 16/10/2026).
-// O que vai entrar vem do MESMO motor do Fluxo projetado (projCalc): a media do que cai na conta, aberta
+// O que vai entrar vem do MESMO motor do Fluxo de caixa (projCalc): a media do que cai na conta, aberta
 // pelo tipo de receita, mais o que esta lancado a receber — a coluna "hoje ate D+7" fecha ao centavo
 // com o cartao "Entra" do Fluxo. As cobrancas da Agua Verde contra o Ahu e o Sao Braz ficam numa linha
 // a parte: na Rede nao e' dinheiro novo (projEntreLojas).
@@ -7660,7 +7827,22 @@ function crPorOrigem(P, porTipo) {
   return { JAN, linhas, entre };
 }
 
-let CR_FXL = null;   // 24/10/2026: a tabela "de onde" do Contas a receber, lida do Fluxo limpo
+let CR_FXL = null;
+// 04/12/2026 (Telas: Conciliação, item 3; Organizador: "número errado na tela é pior que tela lenta"): sem o Fluxo limpo (FXL), Contas a
+// pagar e a receber NUNCA mostram o quadro antigo (outra fonte: vw_fin_saldo_banco_atual / projCalc, que contou o 13º já pago). Mostram
+// "a previsão não carregou — tentar de novo" e tentam uma vez sozinhas depois que a lista desenhou.
+const CP_MOSTRA_QUADRO_VELHO = false;   // o quadro antigo (outra fonte) não aparece mais
+function cpFxlFalhou(qual) {
+  if (!CP.fxlAuto) { CP.fxlAuto = true; setTimeout(() => cpFxlTentarDeNovo(qual, true), 0); }
+  return `<div class="contexto" id="cpFxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ A previsão não carregou${FXL_ERRO ? ` (${trEscH(FXL_ERRO)})` : ''} — os números de hoje não aparecem para não mostrar valor errado. <button class="preset-btn" onclick="cpFxlTentarDeNovo('${qual}')">Tentar de novo</button></div>`;
+}
+async function cpFxlTentarDeNovo(qual, auto) {
+  const a = document.getElementById('cpFxlErro');
+  if (a) a.innerHTML = 'Lendo a previsão de novo…';
+  await fxlCarregar();
+  if (FXL || !auto) { (qual === 'receber' ? renderContasReceber : renderContasPagar)(); return; }
+  if (a) a.innerHTML = `✗ A previsão não carregou (${trEscH(FXL_ERRO || 'sem motivo')}). <button class="preset-btn" onclick="cpFxlTentarDeNovo('${qual}')">Tentar de novo</button>`;
+}   // 24/10/2026: a tabela "de onde" do Contas a receber, lida do Fluxo limpo
 
 function crFxlAbrir(k) { CP.crAberto = CP.crAberto === k ? null : k; renderContasReceber(); }
 
@@ -7672,12 +7854,13 @@ function renderContasReceber() {
   const reais = (v) => 'R$ ' + fmt(v);
   let topo = '', tabela = '';
   // o que esta atrasado: titulo a receber com o vencimento ja passado (um numero so: cartao e tabela)
-  const atrasados = CP.itens.filter(r => r.sentido === 'RECEBER' && r.valor > 0 && r.situacao === 'VENCIDA' && cpDaLoja(r));
+  const atrasados = CP.itens.filter(r => r.sentido === 'RECEBER' && r.valor > 0 && r.situacao === 'VENCIDA' && !r.pagoEm && cpDaLoja(r));
+  const pagosAguardando = CP.itens.filter(r => r.sentido === 'RECEBER' && r.valor > 0 && r.situacao === 'VENCIDA' && r.pagoEm && cpDaLoja(r));
   const totAtr = cpSoma(atrasados);
   const filial = (r) => r.origem === 'LISTAS' && /^Filial /.test(r.fornecedor || '');
   const atrFilial = cpSoma(atrasados.filter(filial));
   // 07/11/2026 (auditoria lote 1, dinheiro-13): os cartões mostram só a cobrança LANÇADA; a provisão das listas
-  // que ainda não existem (origem PROVISAO) fica no Fluxo projetado.
+  // que ainda não existem (origem PROVISAO) fica no Fluxo de caixa.
   const entreLancado = (r) => projEntreLojas(r) && r.origem !== 'PROVISAO';
   const entreAberto = (PROJ_PAGAR || []).filter(entreLancado).reduce((s, r) => s + r.credito, 0);
   // a filial: o que ela deve a Agua Verde (o titulo mora na Agua Verde; do lado da filial e' conta a pagar)
@@ -7716,7 +7899,7 @@ function renderContasReceber() {
     const rotJ = JAN.map(([de, ate]) => de === 0 ? `Hoje a ${ffDdmm(ds[Math.min(ate, ds.length - 1)].dia)}` : `${ffDdmm(ds[Math.min(de, ds.length - 1)].dia)} a ${ffDdmm(ds[Math.min(ate, ds.length - 1)].dia)}`);
     const cel = (k, v) => Math.abs(v) < 0.5 ? '<td>—</td>' : `<td><a href="javascript:void(0)" data-fxl="1" onclick="crFxlAbrir('${k}')" style="color:inherit; text-decoration:underline dotted;">${cpMil(v)}</a></td>`;
     topo = `<div class="cards cards-3">
-      <div class="card pos" style="cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo projetado"><div class="card-lbl">A receber até ${ffDdmm(ate7)}</div><div class="card-val">${reais(entra7)}</div></div>
+      <div class="card pos" style="cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo de caixa"><div class="card-lbl">A receber até ${ffDdmm(ate7)}</div><div class="card-val">${reais(entra7)}</div></div>
       <div class="card ${totAtr > 0.005 ? 'neg' : 'pos'}" style="cursor:pointer;" onclick="cpFiltro('situacao','VENCIDA')"><div class="card-lbl">Atrasado</div><div class="card-val">${reais(totAtr)}</div>
         <div class="card-pct">${atrasados.length ? `${atrasados.length} título(s)${atrFilial > 0.005 ? ` · ${reais(atrFilial)} das filiais` : ''}` : 'ninguém atrasado'}</div></div>
       ${SUB_FILIAL[CP.loja]
@@ -7741,18 +7924,20 @@ function renderContasReceber() {
       ${u === 'REDE' && fora.v.some(v => v > 0.005) ? `<tr style="opacity:.75;"><td>Filiais pagam à Água Verde <span style="color:var(--tx-5); font-size:11px;">fora da Rede</span></td>${fora.v.map((v, j) => cel(`__fora|${j}`, v)).join('')}
         <td style="text-align:left; white-space:normal; color:var(--tx-3); font-size:12px;">cobrança das listas e do bônus</td></tr>` : ''}</tbody></table></div>
     <div id="crFxlDet">${det}</div>
-    <div class="caption-label" style="text-align:left;" title="A primeira coluna é o mesmo A receber do Fluxo projetado, hoje até ${ffDdmm(ate7)}.">Em R$ mil · clique num valor para ver o que o compõe.</div>`;
-  } else if (CP.temMotor) {
+    <div class="caption-label" style="text-align:left;" title="A primeira coluna é o mesmo A receber do Fluxo de caixa, hoje até ${ffDdmm(ate7)}.">Em R$ mil · clique num valor para ver o que o compõe.</div>`;
+  } else if (CP.temMotor && !CP_MOSTRA_QUADRO_VELHO) {
+    topo = cpFxlFalhou('receber');
+  } else if (CP.temMotor) {   // 04/12: desligado — o quadro antigo usa outra fonte (o número podia não bater com o Fluxo)
     const lj = PROJ_RECEB_LOJA ? CP.loja : '';
     const P = projCalc(lj);
     const j7 = projJanela(P, 0, 7);
     const O = crPorOrigem(P, !lj);
     const ordem = Object.entries(O.linhas).filter(([, x]) => x.v.some(v => Math.abs(v) > 0.5)).sort((a, b) => (b[1].v[0] + b[1].v[1] + b[1].v[2]) - (a[1].v[0] + a[1].v[1] + a[1].v[2]));
     const totJ = [0, 1, 2].map(j => ordem.reduce((s, [, x]) => s + x.v[j], 0));
-    console.assert(Math.abs(totJ[0] - j7.entra) < 0.05, 'Contas a receber: a 1a coluna nao fecha com o Entra do Fluxo projetado');
+    console.assert(Math.abs(totJ[0] - j7.entra) < 0.05, 'Contas a receber: a 1a coluna nao fecha com o Entra do Fluxo de caixa');
     const rotJ = O.JAN.map(([de, ate]) => de === 0 ? `Hoje a ${ffDdmm(P.dias[ate])}` : `${ffDdmm(P.dias[de])} a ${ffDdmm(P.dias[ate])}`);
     topo = `<div class="cards cards-3">
-      <div class="card pos" style="cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo projetado"><div class="card-lbl">Entra até ${ffDdmm(j7.ate)}</div><div class="card-val">${reais(j7.entra)}</div>
+      <div class="card pos" style="cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo de caixa"><div class="card-lbl">Entra até ${ffDdmm(j7.ate)}</div><div class="card-val">${reais(j7.entra)}</div>
         <div class="card-pct">${reais(j7.media)} pela média + ${reais(j7.lancado)} lançado</div></div>
       <div class="card ${totAtr > 0.005 ? 'neg' : 'pos'}" style="cursor:pointer;" onclick="cpFiltro('situacao','VENCIDA')"><div class="card-lbl">Atrasado</div><div class="card-val">${reais(totAtr)}</div>
         <div class="card-pct">${atrasados.length ? `${atrasados.length} título(s)${atrFilial > 0.005 ? ` · ${reais(atrFilial)} das filiais` : ''}` : 'ninguém atrasado'}</div></div>
@@ -7771,7 +7956,7 @@ function renderContasReceber() {
       <tr style="border-top:2px solid var(--line);"><td><b>Total${lj ? '' : ' na Rede'}</b></td>${totJ.map(v => `<td><b>${cpMil(v)}</b></td>`).join('')}<td></td></tr>
       ${!lj && O.entre.some(v => v > 0.005) ? `<tr style="opacity:.75;"><td>Filiais pagam à Água Verde <span style="color:var(--tx-5); font-size:11px;">fora da Rede</span></td>${O.entre.map(v => `<td>${cpMil(v)}</td>`).join('')}
         <td style="text-align:left; white-space:normal; color:var(--tx-3); font-size:12px;">cobrança das listas e do bônus</td></tr>` : ''}</tbody></table></div>
-    <div class="caption-label" style="text-align:left;">Em R$ mil. A primeira coluna é o mesmo "Entra" do Fluxo projetado. <b>Média</b> = o que caiu na conta naquele dia da semana nas últimas 4 semanas —
+    <div class="caption-label" style="text-align:left;">Em R$ mil. A primeira coluna é o mesmo "Entra" do Fluxo de caixa. <b>Média</b> = o que caiu na conta naquele dia da semana nas últimas 4 semanas —
       é estimativa; lançado e boleto têm data e valor.${projEntraFrase() ? ` Hoje a conta é: ${projEntraFrase()}.` : ''} O boleto do atacado conta no dia em que o dinheiro cai (vencimento + 2 dias).</div>
     ${projProvisaoFrase(lj) ? `<div class="caption-label" style="text-align:left;">${projProvisaoFrase(lj)}</div>` : ''}`;
   }
@@ -7790,8 +7975,9 @@ function renderContasReceber() {
     <tbody>${quem.map(([k, g]) => { const og = CP_ORIGEM[g.origem] || { rot: g.origem, baixa: '—' };
       return `<tr><td style="text-align:left; white-space:normal;"><b>${trEscH(k)}</b> <span style="color:var(--tx-5); font-size:11px;">${og.rot}</span></td>
       <td class="negativo"><b>${fmt(g.v)}</b></td><td>${g.n}</td><td>${ffDdmm(g.desde)} · ${g.dias}d</td>
-      <td style="text-align:left;">${og.tela ? `<a href="javascript:void(0)" style="color:var(--brand);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>` : og.baixa}</td></tr>`; }).join('')}</tbody></table></div>`
-    : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}`;
+      <td style="text-align:left;">${og.tela ? `<a href="javascript:void(0)" style="color:var(--brand);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>` : g.origem === 'SAIPOS' ? 'lançado no Saipos' : og.baixa}</td></tr>`; }).join('')}</tbody></table></div>`
+    : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}
+  ${pagosAguardando.length ? `<div class="caption-label" style="text-align:left;">Já pago, não é atraso: ${pagosAguardando.map(r => `<b>${trEscH(r.fornecedor || r.descricao)}</b> ${fmt(r.valor)} — <span style="color:var(--amber-2);">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`).join(' · ')}</div>` : ''}`;
   alvo.innerHTML = `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber — o que vai entrar, de quem, e quem está atrasado · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpBarra()}
@@ -8922,7 +9108,7 @@ async function fxlMarcas(par) {
       : await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,data_partida,partida_parcial,extrato_atrasado,fonte_partida,hora_extrato,ultimo_extrato_parcial_dia');
     FXL.parcial = (m || []).filter((p) => !fxlConta(p.conta) && p.fonte_partida !== 'SAIPOS' && (p.partida_parcial || p.extrato_atrasado));
   } catch (e) { FXL.parcial = null; }
-  FXL.conc = await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
+  FXL.conc = await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
   // 17/11/2026 (Financeiro; dono 26/10, 03/11, 16/11): conta EM DIA na cobertura (sem movimento é normal nela) não leva "Extrato atrasado"
   const cob = await consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null);
   if (cob && FXL.parcial) { const emDia = new Set(cob.filter((c) => c.situacao === 'EM DIA').map((c) => c.conta)); FXL.parcial = FXL.parcial.filter((p) => !(p.extrato_atrasado && emDia.has(p.conta))); }
@@ -8935,18 +9121,19 @@ function finConciliadoAteHtml(rows, loja) {
   if (!L.length) return '';
   const dd = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
   const nomeCt = (c) => (typeof nomeConta === 'function' ? nomeConta(c) : c);
-  const g = {}; L.forEach((p) => { const k = p.conciliado_ate || ''; (g[k] = g[k] || []).push(p); });
-  const partes = Object.keys(g).sort().reverse().map((k) => `${k ? 'até ' + dd(k) : 'nenhum dia'}: ${g[k].map((p) => trEscH(nomeCt(p.conta))).join(', ')}`);
+  // 04/12/2026 (Telas: Conciliação, item 4): conciliado_ate vazio = o dia da partida ainda não bateu (não "nenhum dia")
+  const g = {}; L.forEach((p) => { const k = p.conciliado_ate || ('x' + (p.data_partida || '')); (g[k] = g[k] || []).push(p); });
+  const partes = Object.keys(g).sort().reverse().map((k) => `${k[0] !== 'x' ? 'até ' + dd(k) : 'ainda não bateu' + (k.length > 1 ? ' em ' + dd(k.slice(1)) : '')}: ${g[k].map((p) => trEscH(nomeCt(p.conta))).join(', ')}`);
   const atr = L.filter((p) => p.ultimo_dia_extrato && (!p.conciliado_ate || p.conciliado_ate < p.ultimo_dia_extrato));
   return `<div class="caption-label" style="text-align:left;">Conciliado ${partes.join(' · ')}.</div>`
     + (atr.length ? `<div class="contexto" style="text-align:left; border-color:var(--amber-2);"><b style="color:var(--amber-2);">Conciliação atrasada — partindo do último saldo bom:</b> `
-      + atr.map((p) => `${trEscH(nomeCt(p.conta))} (bateu até ${p.conciliado_ate ? dd(p.conciliado_ate) : 'nenhum dia'}; extrato até ${dd(p.ultimo_dia_extrato)})`).join(' · ')
+      + atr.map((p) => `${trEscH(nomeCt(p.conta))} (${p.conciliado_ate ? 'bateu até ' + dd(p.conciliado_ate) : 'ainda não bateu' + (p.data_partida ? ' em ' + dd(p.data_partida) : '')}; extrato até ${dd(p.ultimo_dia_extrato)})`).join(' · ')
       + `. O que o Saipos mostra depois disso entra no número.</div>` : '');
 }
 function fxlConta(c) { return c && (String(c).startsWith('CREDITO') || PROJ_FORA_CAIXA.includes(c)); }
 
 // 07/11/2026 (auditoria dos numeros, lote 1 — resultado-17, dinheiro-0, dinheiro-4): o "caixa de hoje" e o
-// "menor saldo projetado" das outras telas (Hoje, A semana) saem DAQUI, do mesmo Fluxo projetado — antes
+// "menor saldo projetado" das outras telas (Hoje, A semana) saem DAQUI, do mesmo Fluxo de caixa — antes
 // cada tela tinha a sua conta (R$ 112,3 mil na Hoje, R$ 112,0 mil na A semana, R$ 106,2 mil no Fluxo, e o
 // menor saldo da Rede +R$ 11,3 mil na Hoje contra −R$ 27,8 mil no grafico do Fluxo). Null sem o Fluxo.
 function fxlResumo(u) {
@@ -9374,7 +9561,7 @@ function renderModuloProjecao() {
   const cartao = (cls, rot, val, sub, tela, estilo) => `<div class="card ${cls}"${tela ? ` style="cursor:pointer;${estilo || ''}" onclick="mostrarModulo('${tela}')" title="abrir ${tela === 'contaspagar' ? 'Contas a pagar' : 'Contas a receber'}"` : (estilo ? ` style="${estilo}"` : '')}>
       <div class="card-lbl">${rot}</div><div class="card-val"${cls === '' && estilo ? ` style="color:${corMenor};"` : ''}>${val}</div><div class="card-pct">${sub}</div></div>`;
   alvo.innerHTML = plcCabecalhoQuebra('projecao') + `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo projetado</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de caixa</div>
   <div class="caption-label" style="text-align:center;">Pelo caixa: o que entra e sai do banco · quanto tem, o que sai e o que entra, por loja e na Rede.</div>
   ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `${blocoCaixaHoje()}
   <div id="projDiaWrap">${blocoSaldoDiaADia()}</div>`}

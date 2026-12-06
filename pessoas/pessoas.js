@@ -542,7 +542,7 @@ async function ffBaixar(pessoa, mes, parcela, valor) {
   const r = await trRpcSeguro('rh_ff_baixar', { p_pessoa: pessoa, p_mes: mes, p_parcela: parcela, p_pago_em: (dt && dt.value) || trHoje(), p_valor: valor });
   if (!r.ok) { ffAviso('Não deu: ' + await trErroDe(r), false); return; }
   await entrarForaFolha();
-  ffAviso('Marcada como paga — saiu do Fluxo projetado.', true);
+  ffAviso('Marcada como paga — saiu do Fluxo de caixa.', true);
 }
 async function ffConfirmarSaipos(pessoa, mes, parcela) {
   avisoAcao('enviando', 'Gravando…');
@@ -556,7 +556,7 @@ async function ffDesfazer(pessoa, mes, parcela) {
   const r = await trRpcSeguro('rh_ff_desfazer_baixa', { p_pessoa: pessoa, p_mes: mes, p_parcela: parcela });
   if (!r.ok) { ffAviso('Não deu: ' + await trErroDe(r), false); return; }
   await entrarForaFolha();
-  ffAviso('Baixa desfeita — a parcela voltou para o Fluxo projetado.', true);
+  ffAviso('Baixa desfeita — a parcela voltou para o Fluxo de caixa.', true);
 }
 async function ffSalvarPessoa(id) {
   const v = (s) => document.getElementById(s + id).value.trim();
@@ -658,9 +658,13 @@ function cgMesIso(delta) { const h = new Date(); const d = new Date(h.getFullYea
 let PES_OUVE_LOJA = false;
 function pesComSeletor() { return typeof lojaAtual === 'function' && typeof LOJA_INFO !== 'undefined' && !!LOJA_INFO; }
 function pesLojaVista() { if (!pesComSeletor()) return null; const l = lojaAtual(); return l && l !== 'REDE' ? l : null; }
+// 04/12/2026: se o banco não responde, a loja não pode prender a tela em branco — espera no máximo 10 s
+function pesComPrazo(promessa, ms, seVencer) {
+  return Promise.race([promessa, new Promise((ok) => setTimeout(() => ok(seVencer), ms))]);
+}
 async function pesLojaPreparar() {
   if (typeof lojaCarregar !== 'function') return;
-  await lojaCarregar();
+  await pesComPrazo(lojaCarregar().catch(() => null), 10000, null);
   if (PES_OUVE_LOJA) return;
   PES_OUVE_LOJA = true;
   aoMudarLoja(() => { if (typeof window.reentrarTela === 'function') window.reentrarTela(); else if (CARGOS) renderModuloCargos(); });
@@ -673,19 +677,24 @@ async function entrarCargos() {
   alvo.innerHTML = '<div class="contexto">Carregando a folha...</div>';
   try {
     const desde = cgMesIso(-5);
+    // 04/12/2026: cada tela lê só o que usa. As leituras lentas (acertos no Saipos ~40 s, bonificação ~3 s, cargos x
+    // salários ~3 s, férias fora do cadastro ~2,5 s) só entram na tela que as mostra; nas outras ficam vazias.
+    const tl = CARGOS_F.tela || 'cargos', usa = (...t) => t.includes(tl);
     const [pessoas, tabela, custo, setor, conf, vtva, adt, flash, saipos, bonif, cs, faltasFF, foraCadastro, adm, comb] = await Promise.all([
       consultarTudo('vw_rh_pessoas?select=*&order=unidade,nome'),
       consultarTudo('vw_rh_cargos_tabela?select=*&order=unidade,familia,nivel,horas'),
+      // 04/12/2026: as leituras complementares têm prazo de 20 s — uma view lenta (ex.: acertos no Saipos, que vem do
+      // Financeiro) não pode mais deixar a folha inteira presa em "Carregando a folha..."
       // 06/11/2026 (RH): o custo (a consulta mais pesada) não carrega mais com toda tela de Pessoas — só quando a aba usa (cgCustoCarregar)
       undefined, undefined, undefined,
       consultarTudo(`vw_rh_vt_va_mes?select=*&mes=gte.${cgMesIso(-1)}&order=unidade,nome`),
       consultarTudo(`vw_rh_adiantamento_mes?select=*&mes=gte.${cgMesIso(-1)}&order=unidade,nome`),
       consultarTudo('vw_rh_flash_pendencias?select=*&order=unidade,nome,ordem'),
-      consultarTudo('vw_rh_saipos_acertos?select=*&order=vencimento,tipo,unidade_pagadora,quem').catch(() => []),
-      consultarTudo('vw_rh_bonificacao_ciclo?select=*&order=unidade,nome').catch(() => []),
-      consultarTudo('vw_rh_cargos_salarios?select=*').catch(() => []),
-      consultarTudo('vw_rh_faltas_flash_folha?select=*&order=mes.desc,unidade,nome').catch(() => []),
-      consultarTudo('vw_rh_ferias?select=nome&situacao=like.fora%20do%20cadastro*&order=nome').catch(() => []),
+      usa('pacertos') ? pesComPrazo(consultarTudo('vw_rh_saipos_acertos?select=*&order=vencimento,tipo,unidade_pagadora,quem').catch(() => null), 20000, null) : [],
+      usa('pcalc') ? pesComPrazo(consultarTudo('vw_rh_bonificacao_ciclo?select=*&order=unidade,nome').catch(() => []), 20000, []) : [],
+      usa('cargos', 'phoje') ? pesComPrazo(consultarTudo('vw_rh_cargos_salarios?select=*').catch(() => []), 20000, []) : [],
+      [],   // vw_rh_faltas_flash_folha: nenhuma tela mostra hoje (cgFaltasFFHtml não é chamada)
+      usa('cargos') ? pesComPrazo(consultarTudo('vw_rh_ferias?select=nome&situacao=like.fora%20do%20cadastro*&order=nome').catch(() => []), 20000, []) : [],
       consultarTudo('rh_admissao?select=*&order=criado_em.desc').catch(() => []),
       // 05/11/2026 (dono, chat RH): o combinado além da folha se muda na ficha da pessoa, não na conferência
       consultarTudo('rh_folha_combinado?select=*&order=pessoa_id').catch(() => []),
@@ -1754,12 +1763,15 @@ async function cgFolhaCarregar() {
       consultarTudo('vw_rh_pagamento_mes?select=*&order=competencia.desc,empresa,nome,pessoa_id').catch(() => null),
       consultarTudo('rh_folha_validada?select=*&order=competencia').catch(() => [])]);
     // 05/11/2026 (dono, chat RH): correções para a contabilidade (lista + mensagem pronta) e horas base de cada um
-    const [corr, corrTxt, hbase] = await Promise.all([
+    // 04/12/2026 [dono] ("da pra incluir o PL do AV o PL + 10% do SB da Jane e do Fabio na impressão da Hellen? pode ser a partir dessa
+    // agora de novembro"; livro chat-frente-rh/respostas/pl-socios-na-impressao-da-hellen): plSocios = pró-labore dos sócios, do Saipos
+    const [corr, corrTxt, hbase, plSocios] = await Promise.all([
       consultarTudo('vw_rh_folha_correcao?select=*&order=competencia.desc,empresa_cod,nome,chave').catch(() => null),
       // 05/11/2026 (dono): UMA mensagem só, separada por empresa, curta e dizendo o que fazer
       consultarTudo('vw_rh_folha_correcao_mensagem?select=*&order=competencia.desc').catch(() => null),
-      consultarTudo('vw_rh_folha_horas_base?select=competencia,empresa_cod,matricula,carga,horas_normais,horas_ferias_afastamento,mes_cheio&order=competencia.desc,empresa_cod,matricula').catch(() => null)]);
-    CARGOS.folha = { emp, pes, rub: {}, previa, quadro, pag, valid, corr, corrTxt, hbase };
+      consultarTudo('vw_rh_folha_horas_base?select=competencia,empresa_cod,matricula,carga,horas_normais,horas_ferias_afastamento,mes_cheio&order=competencia.desc,empresa_cod,matricula').catch(() => null),
+      consultarTudo('vw_rh_pl_socios_impressao?select=*&order=competencia.desc,empresa,nome').catch(() => [])]);
+    CARGOS.folha = { emp, pes, rub: {}, previa, quadro, pag, valid, corr, corrTxt, hbase, plSocios };
   } catch (e) { CARGOS.folha = { erro: e.message }; }
   if (CARGOS_F.aba === 'folha') renderModuloCargos();
 }
@@ -3751,6 +3763,15 @@ function cgImprimirFolha(comp) {
   const quando = ff ? 'pagamento ' + cgData(ff.vence_saldo) : mp ? 'paga em ' + cgMesRot(mp) : '';
   const grupos = [...new Set(Q.map((x) => cgEmpresaCurta(x.empresa)))].map((g) => ({ nome: g, linhas: Q.filter((x) => cgEmpresaCurta(x.empresa) === g).map((x) => ({ nome: x.nome, valor: x.valor_a_pagar })) }));
   if (R.length) grupos.push({ nome: 'Sem registro (por fora)', linhas: R.map((x) => ({ nome: x.nome, valor: x.valor_a_pagar })) });
+  // 04/12/2026 [dono]: desde novembro/2026, o grupo "Sócios — pró-labore" (Jane e Fabio): AV = PL; SB = PL + o 10% do garçom (não é 10% do PL)
+  // — valores do Saipos (vw_rh_pl_socios_impressao); os diretores seguem fora das linhas de cada empresa (o filtro /diretor/ acima)
+  if (comp >= '2026-11-01') {
+    const uniDe = (emp) => /S.O BRAZ/i.test(emp) ? 'SÃO BRAZ' : /AHU/i.test(emp) ? 'AHU' : 'AGUA VERDE';
+    const S = (CARGOS.folha.plSocios || []).filter((x) => String(x.competencia).slice(0, 10) === comp && (!F.unidade || uniDe(x.empresa) === F.unidade));
+    if (S.length) grupos.push({ nome: 'Sócios — pró-labore', linhas: S.map((x) => ({ nome: x.nome, valor: x.valor,
+      obs: (uniDe(x.empresa) === 'SÃO BRAZ' ? 'SB' : 'AV') + ' · PL ' + cgN(x.pro_labore).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+        + (cgN(x.dez_por_cento) > 0 ? ' + 10% ' + cgN(x.dez_por_cento).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '') })) });
+  }
   cgImprimirPagamento(`Folha de ${cgMesRot(comp)}${quando ? ' — ' + quando : ''}`, grupos);
 }
 function cgAbaAdt() {
@@ -3988,6 +4009,7 @@ const cgSaiposAchar = (s) => [s.conta, cgData(s.vencimento), String(s.descricao 
 function cgSaiposFiltrar(k) { CARGOS_F.saiposFiltro = CARGOS_F.saiposFiltro === k ? 'todas' : k; renderModuloCargos(); }
 function cgAbaSaipos() {
   const F = CARGOS_F;
+  if (CARGOS.saipos === null) return '<div class="contexto">✗ Não consegui ler os acertos no Saipos agora (o banco demorou ou deu erro). O resto da folha abriu normal; recarregue a página (F5) daqui a pouco.</div>';
   const todas = (CARGOS.saipos || []).filter(s => !F.unidade || s.unidade_pagadora === F.unidade);
   const nCerto = todas.filter(s => s.acao === 'JA_CERTO').length;
   const linhas = todas.filter(s => s.acao !== 'JA_CERTO');   // "já certo" não pede nada: só a contagem embaixo
@@ -4103,7 +4125,7 @@ async function entrarRh() {
       consultarTudo('vw_rh_desconto_por_folha?select=*&order=data_desconto,nome_completo').catch(() => []),
     ]);
     const [emp, pagos, novos, pesAtivas] = await Promise.all([
-      consultarTudo('vw_rh_emprestimos?select=chave,valor_total,descontado,data_concessao,credor').catch(() => []),
+      consultarTudo('vw_rh_emprestimos?select=chave,colaborador,descricao,valor_total,descontado,data_concessao,credor').catch(() => []),
       consultarTudo('rh_descontos?select=emprestimo,parcela,parcelas_no_plano,valor,data_desconto&status=eq.PAGO&order=data_desconto').catch(() => []),
       consultarTudo('vw_rh_emprestimo_novo?select=*&situacao=eq.A_PARCELAR&order=data').catch((e) => ({ erro: e.message })),
       consultarTudo('rh_pessoa?select=id,nome&ativo=is.true&order=nome').catch(() => [])]);
@@ -4214,6 +4236,29 @@ async function rhNovoDescartar(id) {
 }
 // 03/12/2026 [dono] (13:24, rodada 1 de contexto/ajustes/pessoas-descontos.md): parcela por parcela — nº/total, valor, data, status e a
 // folha em que foi descontada; a soma das parcelas tem de dar o emprestado (teste script/testes/pessoas_casos.py)
+// 04/12/2026 [dono] (proposta 2026-12-04-descontos-historico, chat Transição): na pessoa escolhida, o que JÁ foi descontado —
+// uma linha por parcela paga, da mais nova para a mais velha; últimos 6 meses e "Ver tudo" (o antigo é só consulta); por empréstimo, "pago X de Y"
+let RH_JA_TUDO = false;
+function rhJaDescontadoHtml(col) {
+  const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v));
+  // a mesma pessoa pode ter dois nomes na base (VINICIUS e VINICIUS EVANGELISTA, pessoa 32): casa pelo pessoa_id
+  const c0 = RH.colab.find((c) => c.colaborador === col) || {}, nomes = new Set([col, ...RH.colab.filter((c) => c0.pessoa_id && c.pessoa_id === c0.pessoa_id).map((c) => c.colaborador)]);
+  const E = new Map([...((RH && RH.emp) || new Map()).values()].filter((e) => nomes.has(e.colaborador)).map((e) => [e.chave, e]));
+  const L = (RH.pagos || []).filter((x) => E.has(x.emprestimo))
+    .sort((a, b) => String(b.data_desconto).localeCompare(String(a.data_desconto)) || n(b.parcela) - n(a.parcela));
+  if (!L.length) return '';
+  const d6 = new Date(cgHojeIso() + 'T12:00:00'); d6.setMonth(d6.getMonth() - 6);
+  const corte = d6.toISOString().slice(0, 10), V = RH_JA_TUDO ? L : L.filter((x) => String(x.data_desconto).slice(0, 10) >= corte);
+  const tot = L.reduce((a, x) => a + n(x.valor), 0);
+  const porEmp = [...E.values()].map((e) => ({ e, pago: L.filter((x) => x.emprestimo === e.chave).reduce((a, x) => a + n(x.valor), 0) })).filter((y) => y.pago > 0)
+    .sort((a, b) => String(b.e.data_concessao).localeCompare(String(a.e.data_concessao)));
+  return `<div class="caption-label" style="text-align:left;margin:10px 0 2px;">Já descontado · ${R(tot)}</div>
+    <table style="font-size:12.5px;"><thead><tr><th>Data</th><th>O quê</th><th>Parcela</th><th>Valor</th></tr></thead><tbody>
+    ${V.map((x) => { const e = E.get(x.emprestimo) || {}; return `<tr><td>${cgData(x.data_desconto)}</td><td>${cgEsc(e.descricao || '')}</td><td>${n(x.parcela) || 1} de ${n(x.parcelas_no_plano) || 1}</td><td>${R(x.valor)}</td></tr>`; }).join('')
+      || '<tr><td colspan="4" style="color:var(--tx-4);">Nenhum desconto nos últimos 6 meses.</td></tr>'}</tbody></table>
+    ${V.length < L.length || RH_JA_TUDO ? `<a href="javascript:void(0)" onclick="RH_JA_TUDO = !RH_JA_TUDO; renderModuloRh();" style="font-size:12.5px;">${RH_JA_TUDO ? 'Só os últimos 6 meses' : 'Ver tudo (' + L.length + ')'}</a>` : ''}
+    <div style="font-size:12px;color:var(--tx-3);margin-top:4px;">${porEmp.map((y) => `${cgEsc(y.e.descricao || '')} de ${cgData(y.e.data_concessao)}: pago ${R(y.pago)} de ${R(y.e.valor_total)}`).join(' · ')}</div>`;
+}
 function rhParcelasHtml(e, L, pg) {
   const n = (v) => Number(v) || 0, R = (v) => 'R$ ' + fmt(n(v)), hoje = cgHojeIso();
   const folha = (d) => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '').replace(' de ', '/') : '';
@@ -4326,7 +4371,7 @@ function renderModuloRh() {
   const quem = ativos.filter((c) => n(c.a_descontar) > 0);
   // 27/11 [dono]: o total parcelado de cada um (vw_rh_desconto_total_pessoa): total · já descontado · saldo · parcelas · próximo desconto
   const TP = new Map((RH.totPes || []).map((x) => [x.colaborador, x]));
-  h += `<div class="section-label">Quem deve: o total parcelado de cada um</div><div id="tabelaRhColab" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Valor total</th><th>Já descontado</th><th>Saldo devedor</th><th>Parcelas</th><th>Próximo desconto</th><th>Última</th></tr></thead><tbody>
+  h += `<div class="section-label">Quem deve: o total parcelado de cada um</div><div id="tabelaRhColab" style="overflow-x:auto;"><table><thead><tr><th>Nome completo</th><th>Valor total</th><th>Descontado neste parcelamento</th><th>Saldo devedor</th><th>Parcelas</th><th>Próximo desconto</th><th>Última</th></tr></thead><tbody>
     ${quem.map((c) => { const ab = P === c.colaborador, t0 = TP.get(c.colaborador) || {};
       // 27/11 20:00 (dono: "coloca em parcelas qual é e quantas falta, tipo 3/4... 2/5"): a próxima / o total, e quantas faltam
       const parc = t0.parcelas_pagas != null ? (n(t0.parcelas_a_pagar) ? `<b>${n(t0.parcelas_pagas) + 1}/${n(t0.parcelas_pagas) + n(t0.parcelas_a_pagar)}</b> <span style="font-size:12px;color:var(--tx-4);">faltam ${n(t0.parcelas_a_pagar)}</span>` : `${n(t0.parcelas_pagas)}/${n(t0.parcelas_pagas)} quitado`) : n(c.parcelas_abertas) + ' a pagar';
@@ -4340,7 +4385,7 @@ function renderModuloRh() {
             <td>${e.valor_total != null ? R(e.valor_total) : '—'}${e.data_concessao ? `<div style="font-size:11px;color:var(--tx-4);">em ${cgData(e.data_concessao)}</div>` : ''}</td>
             <td>${R(pg.reduce((a, x) => a + n(x.valor), 0))}<div style="font-size:11px;color:var(--tx-4);">${pg.length} ${pg.length === 1 ? 'parcela' : 'parcelas'}</div></td>
             <td>${L.length}${L[0].parcelas_total ? ` (de ${L[0].parcelas_total})` : ''}</td><td>${R(L.reduce((a, r) => a + n(r.valor), 0))}</td><td>${cgData(L[0].data_desconto)}</td><td>${cgData(L[L.length - 1].data_desconto)}</td></tr>
-            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${rhParcelasHtml(e, L, pg)}</td></tr>`; }).join('')}</tbody></table></td></tr>`; }
+            <tr><td colspan="7" style="white-space:normal;font-size:12px;padding-top:0;">${rhSaidaHtml(k, e, L[0])}${rhParcelasHtml(e, L, pg)}</td></tr>`; }).join('')}</tbody></table>${rhJaDescontadoHtml(c.colaborador)}</td></tr>`; }
       return t; }).join('')}
     </tbody><tfoot><tr class="liq"><td>Total · ${quem.length} ${quem.length === 1 ? 'pessoa' : 'pessoas'}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).valor_total), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).ja_descontado), 0))}</td><td>${R(quem.reduce((a, c) => a + n((TP.get(c.colaborador) || {}).saldo_devedor != null ? TP.get(c.colaborador).saldo_devedor : c.a_descontar), 0))}</td><td></td><td></td><td></td></tr></tfoot></table></div>`;
 

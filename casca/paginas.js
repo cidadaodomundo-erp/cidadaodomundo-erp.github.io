@@ -33,6 +33,7 @@ window.CASCA_PAGINAS = {
   posicao: 'estoque/index.html#posicao',
   // 29/10/2026 (dono): módulo Atacado
   orcamentos: 'atacado/index.html#orcamentos',
+  pedidosgrupo: 'atacado/index.html#pedidosgrupo',
   lojaempresas: 'atacado/index.html#lojaempresas',
   // 26/10/2026 (bloco 3): Fechamento de Caixas
   caixa: 'caixa/index.html#caixa',
@@ -115,9 +116,13 @@ window.CASCA_PAGINAS = {
   // 12/11/2026: telas do agrupamento "Operação das lojas" que passam a abrir a
   // página delas. As outras telas desse agrupamento ainda não têm linha aqui e aparecem sem botão ativo (docs/delivery-migracao.md).
   delivery: 'delivery/index.html',   // Delivery do dia: placar, tempo, cancelamentos e avaliações (delivery_dia)
+  escalaequipe: 'pessoas/escala.html?v=20261204c',   // 04/12/2026 (Fábio): Escala da equipe (planilha de dezembro) + buracos de taxa (equipe_escala_ler)
   freelas: 'freelas/index.html?v=20261127a',        // 27/11/2026: Taxas e Freelas por setor (Produção, Salão, Cozinha)
   reuniao: 'reuniao/index.html?v=20261115a',        // Reunião semanal (pauta temporária, separada por loja)
   cozinha: 'cozinha/index.html?v=20261203b',   // 03/12/2026: erros do dia da cozinha (reclamação depois da entrega no iFood, cozinha_erros_dia)
+  tvcozinha: 'tvcozinha/index.html',   // 05/12/2026 (Fábio): TV da Cozinha das lojas trazida do portal antigo sem mudar nada; lê os mesmos dados de hoje
+  sacola: 'sacola/index.html',         // 05/12/2026 (Fábio): Conferência da Sacola (KDS do despacho AV) trazida do portal antigo sem mudar nada
+  kds: 'kds/index.html',               // 05/12/2026 (Fábio): KDS das cozinhas (já existia, entrou no menu)
   temperaturas: 'temperaturas/index.html',   // 19/11/2026 (Organizador 00:03): tela do Fabio, em Produção, para quem vê a Produção
   manutencao: 'manutencao/index.html?v=20261124a#chamados',      // Pedidos de manutenção (abrir, acompanhar, marcar arrumado)
   prestadores: 'manutencao/index.html?v=20261124a#prestadores',  // Quem conserta (diretório de prestador, só consulta)
@@ -131,6 +136,7 @@ window.CASCA_PAGINAS = {
   motodocs: 'delivery/motoboys-documentos.html?v=20261122b',   // 17/11/2026: Documentos dos motoboys (erp_motoboys_ler); só quem vê pessoal. 22/11: redesenho
   escalaclima: 'delivery/escala.html?v=20261117a',   // 17/11/2026: Escala e Clima (erp_escala_clima_ler + Open-Meteo), só leitura
   taxaponto: 'taxa/painel.html?v=20261117a',   // 17/11/2026: Ponto dos taxas pelo QR (erp_taxa_ponto_ler, taxa_qr_codigo_da_semana)
+  mapaped: 'delivery/mapa-pedidos.html?v=20261205a',   // 04/12/2026 (Fábio): Mapa de Pedidos sem TrackEat, direto do iFood (mapa_entrega_ifood_tela); só quem vê pessoal
   qualidel: 'delivery/qualidade.html?v=20261122b',   // 22/11/2026 (Fábio): Qualidade e avaliações do Delivery (erp_qualidade_delivery); só os donos
   avaldel: 'avaliacoes/index.html?modo=delivery&v=20261116a',     // 16/11/2026: Avaliações do dia do Delivery (iFood; Accon sem avaliações no sistema)
   avalsalao: 'avaliacoes/index.html?modo=salao&v=20261116a',      // 16/11/2026: Avaliações do dia do Salão (Google, API oficial)

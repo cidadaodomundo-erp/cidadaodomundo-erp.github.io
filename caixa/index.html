@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-<title>Fechamento de Caixas · Cidadão do Mundo</title>
+<title>Fechamento de caixa · Cidadão do Mundo</title>
 <meta name="theme-color" content="#111110">
 <link rel="icon" type="image/png" href="../icon-192.png">
 <!-- PÁGINA PRÓPRIA DO FECHAMENTO DE CAIXAS (26/10/2026, bloco 3 do painel em módulos), no molde de estoque/index.html.
@@ -28,9 +28,20 @@
   table.cx-grade { table-layout:fixed; width:100%; }
   /* 02/12 23:35 (dono, rodada 2: "a tela congelada no meio e as duas barras de rolagem laterais ficaram ruins"): as grades de dias
      crescem dentro da página — sem altura máxima, só a barra da página (o teste caixa_casos c20 barra a volta) */
-  #tabelaCaixaQuadro, #tabelaCaixaFechados, #tabelaCaixaHistorico { max-height:none; overflow-y:visible; }
+  #tabelaCaixaQuadro, #tabelaCaixaFechados, #tabelaCaixaFechados5, #tabelaCaixaHistorico { max-height:none; overflow-y:visible; }
   /* rodada 2 ("quando abre a data fica preta e o restante cinza"): a célula presa da 1ª coluna usa o mesmo fundo da linha aberta */
   tr#cxDiaAberto { --linha-fundo:var(--surface-2); }
+  /* 04/12 (celular 375 px): a data do dia não quebra — vence o white-space:normal !important do nucleo.css (c107) */
+  #view-caixa div[id^="tabelaCaixa"] td.cx-dia { white-space:nowrap !important; }
+  @media (max-width:700px) { #view-caixa div[id^="tabelaCaixa"] col:first-child { width:18% !important; } #view-caixa div[id^="tabelaCaixa"] td.cx-dia span { display:block; } }
+  /* 05/12 (dono: "arrumar a grade dos concluídos"): "Fechados nos últimos 5 dias" em grade de colunas fixas, celular primeiro (c131) */
+  .cx-f5 { display:grid; grid-template-columns:6.6em 1fr auto; gap:2px 10px; align-items:baseline; padding:8px 6px; border-top:1px solid var(--line); cursor:pointer; }
+  .cx-f5-aberto { background:var(--surface-2); box-shadow:inset 6px 0 0 var(--info); }
+  .cx-f5-dia, .cx-f5-ok { white-space:nowrap; }
+  .cx-f5-ok { color:var(--farol-ok); }
+  .cx-f5-din { grid-column:2 / -1; min-width:0; }
+  .cx-f5-nota { font-size:12px; color:var(--info); margin-top:2px; }
+  @media (min-width:761px) { .cx-f5 { grid-template-columns:6.6em 8.5em 6em 1fr; } .cx-f5-din { grid-column:auto; } }
   div[id^="tabela"] table.cx-grade th, div[id^="tabela"] table.cx-grade td { white-space:normal; vertical-align:top; overflow-wrap:anywhere; }
   /* 02/12 23:17 (dono, rodada 1: "o detalhe acho que pode ser só a linha azul e mantém o preto de fundo"): sem recuo nem outro tom */
   td.det-aberto { padding:6px 0 12px 0 !important; background:var(--bg) !important; }
@@ -57,7 +68,7 @@
   <div class="wrap">
     <div id="erroMsg" style="display:none;"></div>
     <div id="modulo-caixa" class="modulo" style="display:none;">
-      <div style="text-align:right; margin:6px 0 -6px;"><a class="preset-btn" href="roteiro.html" target="_blank" rel="noopener" style="text-decoration:none; display:inline-block;">📄 Roteiro do fechamento</a></div>
+      <div style="text-align:right; margin:6px 0 -6px;"><span id="cxLeitura" style="font-size:11.5px; color:var(--tx-4); margin-right:10px;"></span><a class="preset-btn" href="roteiro.html" target="_blank" rel="noopener" style="text-decoration:none; display:inline-block;">📄 Roteiro do fechamento</a></div>
       <div id="view-caixa"></div>
       <div id="concartao-dia"></div>
     </div>
@@ -66,7 +77,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261203rodada16"></script>
+<script src="caixa.js?v=20261205rapido9"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };
@@ -89,7 +100,7 @@ function abrirTela() {
   try { TELAS[TELA](); }
   catch (e) {
     const el = document.getElementById('erroMsg');
-    el.style.display = 'block'; el.textContent = 'Erro ao abrir a tela: ' + e.message;
+    el.style.display = 'block'; el.textContent = 'Não foi possível abrir o fechamento de caixa.';
   }
 }
 // a casca reabre a tela já carregada: recarrega os dados, como o painel antigo faz no mostrarModulo
