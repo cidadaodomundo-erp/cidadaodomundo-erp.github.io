@@ -113,6 +113,10 @@
   .msg.envio { color:var(--tx-2); }
   .msg.ok { color:var(--ok); }
   .feito { text-align:center; padding:60px 8px; }
+  .comoPeso { border:1px solid var(--marca-amarelo, #f5c518); border-radius:12px; padding:12px 14px; margin:0 0 14px; font-size:14px; }
+  .comoPeso b { display:block; margin-bottom:6px; color:var(--marca-amarelo, #f5c518); }
+  .comoPeso ol { margin:0 0 6px; padding-left:20px; }
+  .comoPeso span { color:var(--tx-2); font-size:13px; }
   .feito b { display:block; font-size:22px; color:var(--ok); margin-bottom:10px; }
   .simples { display:block; margin:18px auto 0; height:44px; padding:0 22px; font:inherit; font-weight:700; border-radius:8px; border:1px solid var(--line); background:var(--surface-2); color:var(--tx-1); cursor:pointer; }
 </style>
@@ -239,7 +243,7 @@ function desenhar() {
   const retirada = [CAT.endereco, CAT.cidade].filter(Boolean).join(', ');
   // o filtro de categoria só aparece quando o catálogo trouxer a categoria
   const cats = [...new Set(P.map((p) => p.categoria).filter(Boolean))];
-  let h = `<section id="vitrine"><div class="barra"><input id="busca" type="search" placeholder="Buscar produto" aria-label="Buscar produto" oninput="BUSCA=this.value;desenharGrade()">
+  let h = `<section id="vitrine">${P.some((p) => p.pesado) ? COMO_PESO : ''}<div class="barra"><input id="busca" type="search" placeholder="Buscar produto" aria-label="Buscar produto" oninput="BUSCA=this.value;desenharGrade()">
       ${cats.length ? `<div class="cats"><button type="button" data-cat="" onclick="filtrar(this.dataset.cat)">Todos</button>${cats.map((c) => `<button type="button" data-cat="${esc(c)}" onclick="filtrar(this.dataset.cat)">${esc(c)}</button>`).join('')}</div>` : ''}</div>
     <div class="grade" id="grade"></div><p class="sub" id="semAchar" hidden>Nenhum produto com esse nome.</p>`;
   if (K.length) {
@@ -250,7 +254,7 @@ function desenhar() {
     ${CAT.telefone ? `<section id="painelContato" class="painel" hidden><a href="tel:+55${esc(String(CAT.telefone).replace(/\D/g, ''))}">${esc(CAT.telefone)}</a></section>` : ''}
     <section id="revisao" class="revisao" hidden>
     <button type="button" class="voltar" onclick="location.hash=''">← Continuar comprando</button>
-    <h2>Seu pedido</h2><div id="itens"></div>
+    <h2>Seu pedido</h2><div id="comoPesoPedido"></div><div id="itens"></div>
     <h2>Seus dados</h2>
     ${EMP() ? '' : '<label class="campo">Nome<input id="nome" maxlength="80" autocomplete="name"></label>'}
     <label class="campo">Telefone com DDD${EMP() ? ' (opcional)' : ''}<input id="contato" maxlength="30" inputmode="tel" autocomplete="tel"></label>
@@ -288,6 +292,7 @@ function controle(p, naVitrine) {
     <input inputmode="${kg(p) ? 'decimal' : 'numeric'}" aria-label="Quantidade de ${n}" value="${fmtQtd(QTD[p.id])}" placeholder="0" oninput="digitar(${p.id},this)" onblur="sair(${p.id})">
     <button type="button" aria-label="Mais ${n}" onclick="somar(${p.id},1)">+</button></div>`;
 }
+const COMO_PESO = '<div class="comoPeso"><b>Como funciona o preço das carnes</b><ol><li>Você faz o pedido.</li><li>A gente separa as peças.</li><li>Pesamos cada peça e enviamos o valor final, pelo peso real.</li></ol><span>O valor que aparece aqui é uma estimativa.</span></div>';
 function desenharGrade() {
   if (!$('grade')) return;
   const b = normal(BUSCA);
@@ -372,6 +377,7 @@ function atualizar() {
   $('totalNota').textContent = !rev ? `${nItens} ${nItens === 1 ? 'item' : 'itens'}`
     : area ? (fora ? 'fora da área de entrega' : !areaEscolhida() ? 'escolha onde entregar' : frete ? `inclui frete ${reais(frete)}` : 'frete grátis')
     : !EMP() && FORMA === 'ENTREGA' ? 'frete combinado depois' : frete ? `inclui frete ${reais(frete)}` : '';
+  if ($('comoPesoPedido')) $('comoPesoPedido').innerHTML = temPesado() ? COMO_PESO : '';
   if (temPesado()) $('totalNota').textContent = [$('totalNota').textContent, 'valor estimado: o final sai pelo peso real'].filter(Boolean).join(' · ');
   if ($('foraArea')) $('foraArea').hidden = !fora;
   $('enviar').textContent = rev ? 'Enviar pedido' : 'Ver pedido';
@@ -417,7 +423,7 @@ async function enviar() {
     } else d = await rpc('loja_pedir', corpo);
     const comFrete = !!CHAVE || (LIGADO && d.total_com_frete != null), pesado = temPesado();
     $('rodape').hidden = true; $('topo').hidden = true;
-    $('corpo').innerHTML = `<div class="feito"><b>✓ Pedido nº ${Number(d.numero)} recebido</b>Total ${pesado ? 'estimado ' : ''}${reais(comFrete ? d.total_com_frete : d.total)}${comFrete ? (Number(d.frete) ? `, com frete de ${reais(d.frete)}` : '') : FORMA === 'ENTREGA' ? ', frete combinado depois' : ''}.<br>${emp ? 'Vamos confirmar com você.' : 'Vamos confirmar pelo telefone.'}${pesado ? '<br>As carnes são pesadas na separação e o valor final sai pelo peso real.' : ''}</div>`;
+    $('corpo').innerHTML = `<div class="feito"><b>✓ Pedido nº ${Number(d.numero)} recebido</b>Total ${pesado ? 'estimado ' : ''}${reais(comFrete ? d.total_com_frete : d.total)}${comFrete ? (Number(d.frete) ? `, com frete de ${reais(d.frete)}` : '') : FORMA === 'ENTREGA' ? ', frete combinado depois' : ''}.<br>${emp ? 'Vamos confirmar com você.' : 'Vamos confirmar pelo telefone.'}${pesado ? '<br>Agora a gente separa as peças, pesa cada uma e envia o valor final pelo peso real.' : ''}</div>`;
     window.scrollTo(0, 0);
   } catch (e) {
     m.className = 'msg erro'; m.textContent = `✗ Não enviou: ${motivo(e)} Toque em Enviar pedido para tentar de novo.`;
