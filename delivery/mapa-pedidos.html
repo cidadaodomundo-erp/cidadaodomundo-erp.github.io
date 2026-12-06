@@ -70,7 +70,7 @@
   .mp-emerg{border-radius:10px;padding:7px 10px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .mp-emerg.off{background:#2a2a26;border:1px solid #3a3a36}
   .mp-emerg.on{background:#e5484d;color:#fff}
-  .mp-trava button[data-acao],.mp-trava button[data-rota],.mp-trava button[data-pop],.mp-trava .mp-moto{opacity:.35;pointer-events:none}
+  .mp-trava button[data-acao],.mp-trava button[data-rota],.mp-trava button[data-pop],.mp-trava .mp-moto,.mp-trava button[data-appcancel]{opacity:.35;pointer-events:none}
   @media (max-width:760px){.mp{height:auto}.mp-corpo{flex-direction:column-reverse}.mp-lista{width:auto;max-height:none}.mp-mapaw{height:60vh;flex:none}}
 </style>
 </head>
@@ -162,16 +162,37 @@ function exigirLogin(recado) {
     return t;
   }
   function rotaAtual(d) { const m = {}; (d.pedidos || []).forEach((p) => { m[p.ifood] = p; }); return ordenar(d.loja, ROTA.map((n) => m[n]).filter(Boolean)); }
+  /* 06/12/2026: rota mandada direto para o app do motoboy (app_rota_enviar / app_rota_cancelar; lista via app_rota_painel) */
+  let APP = null;
+  function blocoApp() {
+    if (!APP || !(APP.aparelhos || []).length) return '';
+    const sel = (localStorage.getItem('mapaPedApp:' + UNI) || '');
+    return '<div class="mp-bts"><select class="mp-moto" id="rotaApp" aria-label="Celular do motoboy">' +
+      '<option value="">celular do motoboy (app)…</option>' +
+      APP.aparelhos.map((a) => '<option value="' + esc(a.codigo) + '"' + (a.codigo === sel ? ' selected' : '') + '>' + esc(a.nome || a.codigo) + ' · ' + esc(a.codigo) + (a.sinal ? ' · GPS ' + esc(a.sinal) : ' · sem GPS') + '</option>').join('') +
+      '</select><button type="button" class="mp-chip forte" data-rota="app">📱 Mandar para o motoboy</button></div>';
+  }
+  function rotasApp() {
+    const rs = (APP && APP.rotas) || [];
+    if (!rs.length) return '';
+    return '<div class="mp-grupo">Rotas no app do motoboy (' + rs.length + ')</div>' + rs.map((r) =>
+      '<div class="mp-rota"><b>📱 ' + esc(r.nome || r.codigo) + '</b> · ' + (r.status === 'em_andamento' ? 'saiu ' + esc(r.saiu || '') : 'enviada ' + esc(r.criada || '') + ' · esperando "Saí"') +
+      ' · ' + esc(r.feitas) + ' de ' + esc(r.total) + ' entregue(s)<br>' + (r.pedidos || []).map((n, i) => (i + 1) + 'º #' + esc(String(n).slice(-4))).join(' → ') +
+      '<div class="mp-bts"><button type="button" class="mp-chip" data-appcancel="' + esc(r.rota) + '">Cancelar rota no app</button></div></div>').join('');
+  }
+  async function lerApp() {
+    try { const r = await trRpc('app_rota_painel', { p_unidade: UNI }); APP = r.ok ? await r.json() : null; } catch (e) { APP = null; }
+  }
   function painelRota(d, cam) {
-    if (!cam.length) return '<div class="mp-estado">Para montar uma rota, toque em <b>＋ Rota</b> nos pedidos (ou no balão do mapa).</div>';
+    if (!cam.length) return rotasApp() + '<div class="mp-estado">Para montar uma rota, toque em <b>＋ Rota</b> nos pedidos (ou no balão do mapa).</div>';
     const tk = total(d.loja, cam);
     return '<div class="mp-rota"><b>Rota em montagem: ' + cam.length + ' pedido(s)</b> · ~' + tk.toFixed(1).replace('.', ',') + ' km em linha reta' +
       '<ol>' + cam.map((p) => '<li>#' + esc(num(p)) + ' · ' + esc(p.cliente || '') + ' · ' + esc(p.bairro || '') + (p.lat == null ? ' <b>(sem ponto)</b>' : '') + '</li>').join('') + '</ol>' +
       '<div class="mp-bts"><input class="mp-moto" id="rotaMoto" list="mpMotos" placeholder="motoboy da rota" aria-label="Motoboy da rota">' +
       '<button type="button" class="mp-chip forte" data-rota="zap">📲 Mandar no WhatsApp</button>' +
       '<button type="button" class="mp-chip" data-rota="saiu">🛵 Saiu (rota toda)</button>' +
-      '<button type="button" class="mp-chip" data-rota="limpar">Limpar</button></div>' +
-      '<div class="s">Ordem pelo menor caminho saindo da loja, sem voltar (linha reta, não pelas ruas). O WhatsApp abre com o texto pronto: você escolhe o motoboy e aperta enviar.</div></div>';
+      '<button type="button" class="mp-chip" data-rota="limpar">Limpar</button></div>' + blocoApp() +
+      '<div class="s">Ordem pelo menor caminho saindo da loja, sem voltar (linha reta, não pelas ruas). O WhatsApp abre com o texto pronto: você escolhe o motoboy e aperta enviar.' + (APP && (APP.aparelhos || []).length ? ' "Mandar para o motoboy" põe a rota, nessa ordem, no app do celular escolhido.' : '') + '</div></div>' + rotasApp();
   }
   const pn = (s) => String(s || '').trim().split(/\s+/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   function turnoAgora(d) { const h = d && d.lido_em ? Number(String(d.lido_em).slice(0, 2)) : new Date().getHours(); return h < 16 ? 'almoco' : 'jantar'; }
@@ -329,7 +350,7 @@ function exigirLogin(recado) {
       const r = await trRpc('mapa_entrega_ifood_tela', { p_unidade: uni, p_horas: 3 });
       if (uni !== UNI) return;
       if (!r.ok) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = r.status === 403 || r.status === 401 ? 'Sem acesso a esta tela (só donos e quem vê pessoal).' : 'Não consegui ler agora (' + (await trErroDe(r)) + '). Tento de novo em 30 s.'; return; }
-      const d = await r.json(); window.ULT_D = d; desenhar(d); selo(d);
+      const d = await r.json(); await lerApp(); if (uni !== UNI) return; window.ULT_D = d; desenhar(d); selo(d);
     } catch (e) {
       const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não consegui ler agora. Tento de novo em 30 s.';
     } finally { emVoo = false; }
@@ -352,6 +373,17 @@ function exigirLogin(recado) {
       const d = window.ULT_D, cam = rotaAtual(d), acao = rb.getAttribute('data-rota'), inp = document.getElementById('rotaMoto'), moto = inp ? inp.value.trim() : '';
       if (acao === 'limpar') { ROTA = []; guardarRota(); desenhar(d); return; }
       if (acao === 'zap') { window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(textoZap(d, cam, moto)), '_blank', 'noopener'); return; }
+      if (acao === 'app') {
+        const sa = document.getElementById('rotaApp'), cod = sa ? sa.value : '';
+        if (!cod) { if (sa) sa.focus(); return; }
+        try { localStorage.setItem('mapaPedApp:' + UNI, cod); } catch (e) {}
+        rb.disabled = true;
+        const r = await trRpc('app_rota_enviar', { p_unidade: UNI, p_codigo: cod, p_ifood: cam.map((p) => p.ifood) });
+        const el = document.getElementById('estado');
+        if (!r.ok) { el.className = 'mp-estado mal'; el.textContent = 'Não mandei para o app: ' + (await trErroDe(r)); rb.disabled = false; return; }
+        el.className = 'mp-estado'; el.textContent = 'Rota mandada para o app (' + cam.length + ' pedido(s)). Quando o motoboy apertar "Saí", os pedidos ficam azuis no mapa.';
+        ROTA = []; guardarRota(); ler(); return;
+      }
       if (acao === 'saiu') {
         if (!moto) { inp.focus(); inp.placeholder = 'escreva o motoboy'; return; }
         rb.disabled = true; let erro = '';
@@ -360,6 +392,13 @@ function exigirLogin(recado) {
         ROTA = []; guardarRota(); ler(); return;
       }
       return;
+    }
+    const ac = ev.target.closest('[data-appcancel]');
+    if (ac) {
+      ac.disabled = true;
+      const r = await trRpc('app_rota_cancelar', { p_rota: Number(ac.getAttribute('data-appcancel')) });
+      if (!r.ok) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não cancelei: ' + (await trErroDe(r)); ac.disabled = false; return; }
+      ler(); return;
     }
     const b = ev.target.closest('[data-acao]');
     if (b && b.getAttribute('data-acao') === 'rota') { ev.stopPropagation(); alternar(b.closest('[data-n]').getAttribute('data-n')); return; }
@@ -377,6 +416,7 @@ function exigirLogin(recado) {
     const c = ev.target.closest('[data-n]'); if (!c) return;
     const mk = pinos[c.getAttribute('data-n')]; if (mk && mapa) { mapa.setView(mk.getLatLng(), 16); mk.openPopup(); }
   });
+  document.getElementById('lista').addEventListener('change', (ev) => { if (ev.target.id === 'rotaApp') { try { localStorage.setItem('mapaPedApp:' + UNI, ev.target.value); } catch (e) {} } });
   document.getElementById('verFeitos').addEventListener('change', (ev) => { try { localStorage.setItem('mapaPedFeitos', ev.target.checked ? '1' : '0'); } catch (e) {} if (window.ULT_D) desenhar(window.ULT_D); });
   document.getElementById('btnAtualizar').addEventListener('click', ler);
   document.getElementById('emerg').addEventListener('click', async (ev) => {
