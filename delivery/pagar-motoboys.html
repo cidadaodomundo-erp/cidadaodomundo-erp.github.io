@@ -13,7 +13,7 @@
 <!-- PAGAR MOTOBOYS (16/11/2026). Trazida do portal antigo com a cara do portal novo. Lê só o banco do ERP, pela função
      pagar_motoboys_dia(dia), que só responde para o dono e quem cuida do pessoal (pode_ver_pessoal). Entregas e taxas vêm do
      TrackEat, horários combinados da escala do Jaison, lanches da comanda Z Motoboys do Saipos, a régua de motoboy_param.
-     Chegada = hora no pátio (fila do TrackEat/GPS, robô do Escritório 2); sem ela, 1ª coleta só avisa. Tolerância 15 min corta garantido e refeição do dia (Fábio 16/11). Esta página não grava nada. -->
+     Chegada = hora no pátio (fila do TrackEat/GPS, robô do Escritório 2); sem ela, 1ª coleta só avisa. Tolerância 15 min corta garantido e refeição só do turno atrasado (Fábio 13/11 e 06/12). Esta página não grava nada. -->
 <script>
   const NA_CASCA = window.parent !== window;
   if (NA_CASCA) document.documentElement.classList.add('na-casca');
@@ -352,7 +352,7 @@ function exigirLogin(recado) {
     return (Array.isArray(l.turnos_det) ? l.turnos_det : []).find((t) => alm ? String(t.combinado || '') < '15:00' : String(t.combinado || '') >= '15:00') || null;
   }
   function chegouTxt(td, tol) {
-    if (!td) return 'já estava na loja';
+    if (!td) return '<span class="pm-fraco">sem hora de chegada deste turno — não corta</span>';
     const a = Number(td.atraso_min);
     if (td.furou) return '<b>' + esc(td.chegada || '?') + '</b> <span class="pm-nao">(' + a + ' min atrasado)</span>';
     return '<b>' + esc(td.chegada || '?') + '</b>' + (a > 0 ? ' (' + a + ' min, dentro da tolerância de ' + esc(tol) + ' min)' : ' (no horário)');
@@ -398,7 +398,7 @@ function exigirLogin(recado) {
       const d = Math.round((Number(l.pagar || 0) - Number(l.planilha)) * 100) / 100;
       h += '<p>Planilha da loja: <b>' + brl(l.planilha) + '</b> · ' + (Math.abs(d) < 0.005 ? '<span class="pm-sim">bateu</span>' : 'diferença de <b>' + (d > 0 ? '+ ' : '− ') + brl(Math.abs(d)) + '</b>') + '</p>';
     }
-    h += '<div class="fonte">Entregas: TrackEat (aprovadas; reprovadas ficam fora)' + (P ? ', as entregues antes das ' + esc(P.corte) + ' contam no 1º turno' : '') + '. Escala: grupo do Jaison. Chegada: tela Chegada (pátio/GPS). Lanches: Saipos, comanda Z Motoboys. Atraso acima de ' + esc(tol) + ' min tira o garantido e a refeição só daquele turno.</div>';
+    h += '<div class="fonte">Entregas: TrackEat (aprovadas; reprovadas ficam fora)' + (P ? ', as entregues antes das ' + esc(P.corte) + ' contam no 1º turno' : '') + '. Escala: grupo do Jaison. Chegada: o menor entre a entrada no pátio (tela Chegada) e a 1ª entrega do turno. Lanches: Saipos, comanda Z Motoboys. Atraso acima de ' + esc(tol) + ' min tira o garantido e a refeição só daquele turno.</div>';
     const itens = String(l.detalhe || '').split(' · ').filter(Boolean);
     if (itens.length) h += '<details><summary class="pm-fraco">Detalhes do sistema</summary><ul>' + itens.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></details>';
     return h + '</div>';
@@ -428,7 +428,7 @@ function exigirLogin(recado) {
     const difv = l.diferenca != null ? Number(l.diferenca) : l.planilha != null ? Math.round((Number(l.pagar || 0) - Number(l.planilha)) * 100) / 100 : null;
     let h = '<tr class="lin" data-k="' + esc(k) + '">' +
       '<td data-rot="Motoboy"><span class="pm-nome">' + esc(l.nome) + (l.conferir ? '<span class="pm-conf">⚠ conferir</span>' : '') +
-        (l.turnos > 1 ? '<small>2 turnos</small>' : '') + (l.corta_dia ? '<small class="pm-nao">✂ atrasou: sem garantido e refeição</small>' : '') + '</span></td>' +
+        (l.turnos > 1 ? '<small>2 turnos</small>' : '') + (l.corta_dia ? '<small class="pm-nao">✂ atrasou: perde garantido e refeição do turno</small>' : '') + '</span></td>' +
       '<td data-rot="Chegada" class="' + (tarde ? 'pm-tarde' : '') + '" title="Entrada no pátio (ou 1ª coleta no TrackEat)">' + celReal(l, 'ch') + '</td>' +
       '<td data-rot="Saída" title="Última entrega no TrackEat">' + celReal(l, 'sai') + '</td>' +
       '<td data-rot="Horas" class="' + (curta ? 'pm-tarde' : '') + '"' + (curta ? ' title="Rodou menos que o combinado na escala"' : '') + '><b>' + horasTxt(l.horas) + '</b></td>' +
@@ -467,7 +467,7 @@ function exigirLogin(recado) {
     if (d.dia >= hojeSP()) av += '<div class="pm-aviso">⏳ <b>Este dia ainda está em andamento.</b> Pague pelo dia que já fechou.</div>';
     av += '<div class="pm-aviso info">De onde vêm os números: entregas e taxas do <b>TrackEat</b> (carregado ' + esc(f.trackeat_carregado_em || '—') +
       '), horário combinado da <b>escala</b> (gravada ' + esc(f.escala_gravada_em || '—') + '), lanches do <b>Saipos</b> (carregado ' + esc(f.saipos_carregado_em || '—') +
-      '). A <b>chegada</b> é a hora em que entrou no pátio, da mesma fonte da tela Chegada (fila do TrackEat, GPS do pátio ou anotado no balcão)' + (CHEG_OK ? '' : ' <b>— indisponível agora, ninguém foi cortado</b>') + '. Passou de ' + esc(d.tolerancia_min) + ' min da escala, perde garantido e refeição do dia (em vermelho). Quando ainda não há hora do pátio, vale a 1ª coleta só como aviso, em laranja, sem cortar.</div>';
+      '). A <b>chegada</b> é a hora em que entrou no pátio, da mesma fonte da tela Chegada (fila do TrackEat, GPS do pátio ou anotado no balcão)' + (CHEG_OK ? '' : ' <b>— indisponível agora, ninguém foi cortado</b>') + '. Passou de ' + esc(d.tolerancia_min) + ' min da escala, perde garantido e refeição só daquele turno (em vermelho). Quando ainda não há hora do pátio, vale a 1ª coleta só como aviso, em laranja, sem cortar.</div>';
     const conf = ls.filter((l) => l.conferir).length;
     if (conf) av += '<div class="pm-aviso"><b>Conferir antes de pagar:</b> ' + conf + ' motoboy(s) com escala incompleta ou lanche sem preço. O total inclui prévias.</div>';
     $('avisos').innerHTML = av;
