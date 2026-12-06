@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { acao, Rota, rotaAtual } from './src/rota';
 import {
   comecarTurno,
   encerrarTurno,
@@ -26,17 +27,24 @@ export default function App() {
   const [ultimo, setUltimo] = useState<number | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
+  const [rota, setRota] = useState<Rota | null>(null);
+  const [ocupado, setOcupado] = useState(false);
 
   const atualizar = useCallback(async () => {
-    setCodigo(await lerCodigo());
-    setLigado(await turnoLigado());
+    const c = await lerCodigo();
+    setCodigo(c);
+    const lig = await turnoLigado();
+    setLigado(lig);
+    if (c && lig) {
+      try { setRota(await rotaAtual(c)); } catch { /* sem internet: mantém a última */ }
+    } else setRota(null);
     setUltimo(await ultimoEnvio());
     setCarregando(false);
   }, []);
 
   useEffect(() => {
     atualizar();
-    const t = setInterval(atualizar, 10_000);
+    const t = setInterval(atualizar, 15_000);
     return () => clearInterval(t);
   }, [atualizar]);
 
@@ -70,10 +78,31 @@ export default function App() {
     ]);
   }
 
+  async function fazer(a: 'saiu' | 'cheguei' | 'entreguei') {
+    if (!codigo || ocupado) return;
+    setOcupado(true);
+    try {
+      await acao(codigo, a);
+      setAviso(null);
+    } catch (e: any) {
+      setAviso(e?.message || 'Não deu certo. Tente de novo.');
+    }
+    setOcupado(false);
+    atualizar();
+  }
+
+  function abrirMapa(lat: number | null, lng: number | null, end: string | null) {
+    const q = lat != null && lng != null ? `${lat},${lng}` : encodeURIComponent(end || '');
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`);
+  }
+
+  const p = rota?.parada;
+
   if (carregando) return <SafeAreaView style={s.tela} />;
 
   return (
     <SafeAreaView style={s.tela}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <StatusBar style="light" />
       <Text style={s.marca}>Cidadão do Mundo</Text>
       <Text style={s.sub}>Entregas</Text>
@@ -113,12 +142,38 @@ export default function App() {
               <Text style={s.botaoTxt}>Começar turno</Text>
             </Pressable>
           )}
+          {ligado && rota?.rota && p ? (
+            <View style={s.parada}>
+              <Text style={s.info}>Parada {p.ordem} de {rota.total}</Text>
+              <Text style={s.titulo}>Pedido {p.pedido}{p.cliente ? ` · ${p.cliente}` : ''}</Text>
+              <Text style={s.endereco}>{p.endereco}{p.bairro ? ` — ${p.bairro}` : ''}</Text>
+              <Pressable style={[s.botao, { backgroundColor: '#2b5fd9' }]} onPress={() => abrirMapa(p.lat, p.lng, p.endereco)}>
+                <Text style={s.botaoTxt}>Abrir no mapa</Text>
+              </Pressable>
+              {rota.status === 'enviada' ? (
+                <Pressable style={[s.botao, { backgroundColor: COR.destaque }]} onPress={() => fazer('saiu')} disabled={ocupado}>
+                  <Text style={[s.botaoTxt, { color: '#111' }]}>Saí da loja</Text>
+                </Pressable>
+              ) : !p.chegou ? (
+                <Pressable style={[s.botao, { backgroundColor: COR.destaque }]} onPress={() => fazer('cheguei')} disabled={ocupado}>
+                  <Text style={[s.botaoTxt, { color: '#111' }]}>Cheguei</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={[s.botao, { backgroundColor: COR.ligar }]} onPress={() => fazer('entreguei')} disabled={ocupado}>
+                  <Text style={s.botaoTxt}>Entreguei</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : ligado ? (
+            <Text style={s.info}>Sem rota no momento. Aguarde a loja mandar.</Text>
+          ) : null}
           <Pressable onPress={sair}>
             <Text style={s.link}>Código: {codigo} · trocar</Text>
           </Pressable>
         </View>
       )}
       {aviso ? <Text style={s.aviso}>{aviso}</Text> : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -135,5 +190,7 @@ const s = StyleSheet.create({
   botaoTxt: { color: '#fff', fontSize: 20, fontWeight: '700' },
   link: { color: COR.apagado, textAlign: 'center', marginTop: 4 },
   privacidade: { color: COR.apagado, fontSize: 13, lineHeight: 18 },
+  parada: { borderTopWidth: 1, borderTopColor: '#333', paddingTop: 16, gap: 12 },
+  endereco: { color: COR.texto, fontSize: 18, lineHeight: 24 },
   aviso: { color: COR.destaque, marginTop: 16, fontSize: 15, textAlign: 'center' },
 });
