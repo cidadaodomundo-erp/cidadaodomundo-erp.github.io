@@ -462,6 +462,18 @@ const CONCB_VER_TODAS = new Set();
 
 const CONCB_TOL_CENTAVOS = 0.005;   // zero de verdade; so o arredondamento passa
 
+// 07/12/2026 [dono] (17:14): quem lança o que tem regra. O nosso robô de contas (Claude no CDM-02) parou em 07/12 14:33; quem
+// lança agora é o robô do Fabio, que AINDA NÃO CONFIRMOU que roda. Enquanto `confirmado` for false a tela não promete "não
+// precisa fazer nada": diz quem lança e desde quando a linha espera. O Fabio confirmou → `confirmado: true` (teste c23).
+const CONCB_ROBO_LANCA = { quem: 'robô do Fabio', desde: '2026-12-07', confirmado: false };
+// 07/12/2026 [dono]: de onde vem o extrato de cada conta, para a tela dizer quando faltar
+function concbOrigemExtrato(conta) {
+  if (conta === 'SANTANDER') return 'o extrato do Santander depende do OFX que a Hellen sobe (Enviar extrato)';
+  if (conta === 'ITAU AHU') return 'o Ahú ainda não vem pela API do Itaú (o dono está cobrando o banco): OFX pela Hellen';
+  if (/^ITAU|^PARTICIPACOES$/.test(conta)) return 'vem sozinho pela API do Itaú; se faltar, avise o Fabio';
+  return 'depende do OFX que a Hellen sobe (Enviar extrato)';
+}
+
 async function entrarConcbanco() {
   await carregarApelidos();
   const alvo = document.getElementById('view-concbanco');
@@ -493,7 +505,7 @@ async function entrarConcbanco() {
       consultarTudo('vw_fin_robo_baixando?select=conta,fitid,estado,feito_em').catch(() => []),
       // 16/11/2026 (dono 14:10, repetida; proposta 2026-11-16-frequencia-conta-conciliacao.md): a frequência normal de
       // cada conta vem do banco (fin_conta_frequencia); sem ela, vale a régua antiga de 30 dias
-      consultarTudo('vw_fin_conta_cobertura?select=conta,situacao,coberto_ate,esperado_em,nota').catch(() => null),
+      consultarTudo('vw_fin_conta_cobertura?select=conta,situacao,coberto_ate,esperado_em,nota,ultimo_movimento').catch(() => null),
       // 18/11/2026 (dono 12:28: "hoje novamente a Hellen não mandou os OFX, se confundiu achando que a conciliação estava rodando")
       consultarTudo('vw_fin_ofx_ontem_faltando?select=conta,falta').catch(() => null),
       // 23/11/2026 (dono pelo Boletim): a nota que um chat deixou na linha aparece junto dela
@@ -1342,22 +1354,14 @@ function renderConcbanco() {
   const comTrabalho = [...new Set(pend.filter(p => p.classe === 'ABERTA'
       || (p.classe === 'AGREGACAO' && p.acao === 'LANCAR' && !String(p.descricao_lancar || '').trim()))
     .map(p => p.data).filter(d => d && d <= ontem))].sort();
-  // O ÚLTIMO RECURSO NÃO PODE SER "ONTEM": o banco não movimenta sábado e
-  // domingo (dono, 24/08/2026 — "tudo que acontece nesses dias aparece somente no
-  // extrato de segunda"), então numa segunda "ontem" é domingo e a tela abre
-  // vazia, como se nada tivesse acontecido. O último dia com movimento é fato;
-  // "ontem" é suposição — a mesma troca que o parágrafo acima já fez.
-  // E "MOVIMENTO" E DO BANCO (dono, 26/10/2026: "tem que sempre considerar o ultimo dia
-  // movimentado"): o Saipos lanca no domingo (TEF de 25/10) e a linha do placar sem OFX
-  // abria a AV e o SB num dia com banco zerado.
-  const ultimoComMov = [...new Set(placar.filter(r => r.tem_ofx).map(r => r.data))]
-    .filter(d => d && d <= ontem).sort().pop();
+  // O DIA PADRÃO ERA o mais antigo em aberto (21/08) e, sem nada aberto, o último dia com movimento do banco (24/08,
+  // 26/10). 07/12/2026 [dono] (17:14): "a tela abre em ontem; o filtro de data serve para ir aos dias com pendência".
+  // Os dias em aberto viram os botões ao lado da data (diasNavega); o dia sem movimento mostra os saldos do dia.
   // 03/12/2026 (auditoria da entrega fechada): o dia seguinte ao último em que o saldo da conta bateu (regra do dono,
   // 21/08) também é dia em aberto, mesmo sem linha do banco na fila. A ITAU AV de 26/11 ficou sem botão: a diferença
   // era só a tarifa de boleto CRBS de R$ 1,55 lançada no Saipos, e ela aparecia arrastada no 27/11.
   const diasAbertos = [...new Set(comTrabalho.concat(pendentes))].filter(d => d && d <= ontem).sort();
-  const diaAlvo = CONCB_DIA_ESCOLHIDO || diasAbertos[0]
-    || ultimoComMov || ontem;
+  const diaAlvo = CONCB_DIA_ESCOLHIDO || ontem;
   const dias = [diaAlvo];
   const umDiaSo = true;
   // 03/12/2026 (dono, rodada 1 da entrega fechada): "o filtro da data da pendência em cima, trazer somente o dia na
@@ -1365,6 +1369,7 @@ function renderConcbanco() {
   // dúvidas e o que conferir). Por isso o dia de uma linha marcada que não apareceu também ganha botão — senão ela some.
   const diasNavega = [...new Set(diasAbertos.concat([diaAlvo], naoConf.map(x => x.data))
     .filter(d => d && d <= ontem))].sort();
+  const diasComPend = [...new Set(diasAbertos.concat(naoConf.map(x => x.data)).filter(d => d && d <= ontem))];
   const soDoDia = (arr) => (arr || []).filter(r => r.data === diaAlvo);   // CONCB_FILTRO_DO_DIA (teste conciliacao_casos)
 
   const contas = {};
@@ -1486,7 +1491,19 @@ function renderConcbanco() {
     // 18/11/2026: um centavo é dinheiro (dono, R$ 0,01 do Juliatto em 10/11)
     const TOL_SALDO = 0.005;
     let saldoTxt = '<span style="opacity:.4">—</span>', saldoTitulo = '';
-    if (sd) {
+    // 07/12/2026 [dono] (17:14, olhando 25/11: "sem movimento desde 02/12 · 4,86"): três colunas — saldo real (banco),
+    // saldo no Saipos e diferença — todas do DIA ESCOLHIDO. Saldo conhecido antes de um movimento do banco que ainda não
+    // tem saldo do extrato não é o saldo do dia: a linha diz "sem extrato de dd/mm" e de onde o extrato vem.
+    let celBanco = null, celSaipos = '', celDif = '';
+    const dataSd = sd ? (sd.data_saldo || null) : null;
+    const semSaldoDoDia = !!(sd && dataSd && placar.some(r => r.conta === conta && r.tem_ofx && r.data > dataSd
+      && r.data <= diaAlvo && (Math.abs(n(r.banco_entrou)) + Math.abs(n(r.banco_saiu))) >= CONCB_TOL_CENTAVOS));
+    const semExtratoTxt = () => 'Sem extrato de ' + ddmm(diaAlvo)
+      + '<div style="font-size:11px;color:var(--tx-3)">' + esc(concbOrigemExtrato(conta)) + '</div>';
+    if (sd && semSaldoDoDia) {
+      saldoTxt = '<span style="color:var(--farol-perto)">' + semExtratoTxt() + '</span>';
+      if (marca === '✗' || !c.temOntem) { marca = '?'; cor = 'var(--farol-perto)'; }
+    } else if (sd) {
       // CONTA QUE NAO MOVIMENTA TODO DIA NAO ESTA "PARADA" (dono, 02/09/2026): a
       // PARTICIPACOES mexe uma vez por mes e aparecia como "extrato parado em
       // 26/08" — um alerta de falta de dado onde nao faltava dado. A view diz se
@@ -1504,7 +1521,9 @@ function renderConcbanco() {
         // dia já coberto pelo extrato mostra o saldo dele; só o dia depois do coberto_ate fica "parado"
         semExtratoDe = atrasado && (!cob.coberto_ate || diaAlvo > cob.coberto_ate) ? (cob.coberto_ate ? ddmm(cob.coberto_ate) : 'nunca') : null;
         faltouMov = cob.situacao === 'FALTA O MOVIMENTO ESPERADO' && (!cob.esperado_em || diaAlvo >= cob.esperado_em) ? (cob.esperado_em ? ddmm(cob.esperado_em) : '') : null;
-        notaNormal = cob.situacao === 'EM DIA' && cob.nota ? String(cob.nota).replace(/: normal para esta conta$/, '') : null;
+        // 07/12/2026 [dono]: a nota ("sem movimento desde 02/12") é de HOJE — só vale para dia depois do último movimento
+        notaNormal = cob.situacao === 'EM DIA' && cob.nota && (!cob.ultimo_movimento || diaAlvo > cob.ultimo_movimento)
+          ? String(cob.nota).replace(/: normal para esta conta$/, '') : null;
         ultimoMov = null;
       } else {
         semExtratoDe = !sd.extrato_ate ? 'nunca'
@@ -1526,8 +1545,9 @@ function renderConcbanco() {
       if (semExtratoDe) {
         // Extrato parado não é diferença: é falta de dado, e não se resolve
         // conciliando. Mostrar o saldo velho como se fosse o de ontem mente.
-        saldoTxt = '<span style="color:var(--farol-perto)">extrato parado'
-          + (semExtratoDe === 'nunca' ? '' : ' em ' + semExtratoDe) + '</span>';
+        // 07/12/2026 [dono]: "sem extrato de dd/mm" (o dia da tela) e de onde ele vem; o título diz até onde o extrato cobre
+        saldoTxt = '<span style="color:var(--farol-perto)" title="extrato parado'
+          + (semExtratoDe === 'nunca' ? '' : ' em ' + semExtratoDe) + '">' + semExtratoTxt() + '</span>';
       } else if (faltouMov !== null) {
         saldoTxt = '<span style="color:var(--farol-perto)">Falta o movimento' + (faltouMov ? ' de ' + faltouMov : '') + ' no extrato</span>';
       } else if (parcialDia && parcialDia === diaAlvo) {
@@ -1558,15 +1578,17 @@ function renderConcbanco() {
         // acabou — não importa que a decomposição em termos deixe um resto (ela
         // é aproximada por natureza; a PARTICIPAÇÕES tinha saldo igual e R$ 0,55
         // de resto, e a tela pintava de vermelho uma conta fechada).
-        saldoTxt = (notaNormal ? '<span style="opacity:.7">' + esc(notaNormal) + '</span> · '
-            : ultimoMov ? '<span style="opacity:.7">Último movimento em ' + ultimoMov + '</span> · ' : '')
-          + '<b>' + rs(sd.saldo_banco) + '</b> · '
-          + (bateu ? '<span style="color:var(--farol-ok)">Saipos igual</span>'
-             : Math.abs(sobra) >= TOL_SALDO
-               ? '<span style="color:var(--tx-2)">Saipos ' + rs(sd.saldo_saipos)
-                 + ', R$ ' + rs(Math.abs(sobra))
-                 + (temDecomposicao ? ' sem explicação' : ' de diferença') + '</span>'
-               : '<span style="color:var(--farol-ok)">conferido</span>');
+        // 07/12/2026 [dono]: três colunas (saldo real do banco · saldo no Saipos · diferença), em vez de uma frase só
+        celBanco = '<b>' + rs(sd.saldo_banco) + '</b>'
+          + (notaNormal ? '<div style="font-size:11px;color:var(--tx-3)">' + esc(notaNormal) + '</div>'
+             : ultimoMov ? '<div style="font-size:11px;color:var(--tx-3)">último movimento em ' + ultimoMov + '</div>' : '');
+        celSaipos = rs(sd.saldo_saipos);
+        celDif = bateu ? '<span style="color:var(--farol-ok)">0,00</span>'
+          : Math.abs(sobra) >= TOL_SALDO
+            ? '<span style="color:var(--tx-2)">' + rs(dif) + '</span>'
+              + (temDecomposicao && Math.abs(Math.abs(sobra) - Math.abs(dif)) >= TOL_SALDO
+                  ? '<div style="font-size:11px;color:var(--tx-3)">R$ ' + rs(Math.abs(sobra)) + ' sem explicação</div>' : '')
+            : '<span style="color:var(--tx-2)">' + rs(dif) + '</span><div style="font-size:11px;color:var(--farol-ok)">explicada (data ou fila)</div>';
         // ✓ SO COM O SALDO BATENDO (25/09/2026): a marca vinha so da fila do banco,
         // e a ITAU AV aparecia verde com o Saipos R$ 12.400 acima — a linha que
         // faltava estava marcada como conciliada e a que sobrava era do Saipos.
@@ -1587,7 +1609,10 @@ function renderConcbanco() {
       + '<td style="text-align:left"><b>' + esc(nomeConta(conta)) + '</b></td>'
       + '<td ' + td + '>' + lado(c.entrou, 'var(--farol-ok)', c.difEnt) + '</td>'
       + '<td ' + td + '>' + lado(c.saiu, 'var(--tx-1)', c.difSai) + '</td>'
-      + '<td ' + td + ' title="' + esc(saldoTitulo) + '">' + saldoTxt + '</td></tr>';
+      + (celBanco !== null
+          ? '<td ' + td + ' title="' + esc(saldoTitulo) + '">' + celBanco + '</td><td ' + td + '>' + celSaipos + '</td>'
+            + '<td ' + td + '>' + celDif + '</td>'
+          : '<td ' + td + ' colspan="3" title="' + esc(saldoTitulo) + '">' + saldoTxt + '</td>') + '</tr>';
   };
 
   const quando = umDiaSo ? (dias[0] === ontem ? 'ontem' : 'em ' + ddmm(dias[0]))
@@ -1838,14 +1863,20 @@ function renderConcbanco() {
         + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
         + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td></tr>').join('')
     + '</tbody></table></div>';
+  // 07/12/2026 [dono]: desde quando a linha espera o robô (o primeiro dia em que o comparador a viu)
+  const concbEsperaDesde = (p) => p.vista_primeiro ? ' · esperando desde ' + ddmm(String(p.vista_primeiro).slice(0, 10)) : '';
+  const concbRoboAviso = () => CONCB_ROBO_LANCA.confirmado ? 'Não precisa fazer nada.'
+    : 'Quem lança é o ' + CONCB_ROBO_LANCA.quem + ' desde ' + ddmm(CONCB_ROBO_LANCA.desde)
+      + ', que ainda não confirmou que roda: confira no Saipos se entrou.';
   const blocoRobo = (lista) => {
     if (!lista.length) return '';
     const total = lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0);
     const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
-      + '<b style="color:var(--tx-3);font-size:13px">🤖 ' + (lista.some(p => !roboDe[p.conta + '|' + p.fitid]) ? 'Com o robô' : 'O robô está dando a baixa')
+      // 07/12/2026 [dono]: enquanto o robô do Fabio não confirmar que roda, nada de "não precisa fazer nada": quem lança e desde quando
+      + '<b style="color:var(--tx-3);font-size:13px">🤖 ' + (lista.some(p => !roboDe[p.conta + '|' + p.fitid]) ? 'Com o ' + CONCB_ROBO_LANCA.quem : 'O ' + CONCB_ROBO_LANCA.quem + ' dá a baixa')
       + ' (' + lista.length + ') · R$ ' + rs(total)
-      + '</b><span style="font-size:12px;color:var(--tx-3)"> · Não precisa fazer nada.</span></div>'
+      + '</b><span style="font-size:12px;color:var(--tx-3)"> · ' + concbRoboAviso() + '</span></div>'
       + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
       + lista.map(p => {
           const r = roboDe[p.conta + '|' + p.fitid];
@@ -1853,8 +1884,8 @@ function renderConcbanco() {
             return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
               + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
               + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
-              + '<td style="text-align:left;font-size:12px;white-space:normal">o robô lança: ' + esc(p.descricao_lancar)
-              + (p.categoria ? ' · ' + esc(p.categoria) : '') + '</td></tr>';
+              + '<td style="text-align:left;font-size:12px;white-space:normal">o ' + CONCB_ROBO_LANCA.quem + ' lança: ' + esc(p.descricao_lancar)
+              + (p.categoria ? ' · ' + esc(p.categoria) : '') + concbEsperaDesde(p) + '</td></tr>';
           }
           const feito = r.estado === 'BAIXADO_AGUARDA_CARGA';
           return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
@@ -1862,7 +1893,7 @@ function renderConcbanco() {
             + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
             + '<td style="text-align:left;font-size:12px;white-space:normal">'
             + (feito ? '✓ Baixa feita pelo robô' + (r.feito_em ? ' às ' + hhmm(r.feito_em) : '') + ' · Aguardando atualização do Saipos.'
-                     : 'Aguardando o robô · Não precisa fazer nada.') + '</td></tr>';
+                     : 'Aguardando o ' + CONCB_ROBO_LANCA.quem + concbEsperaDesde(p)) + '</td></tr>';
         }).join('')
       + '</tbody></table></div>';
   };
@@ -1974,7 +2005,9 @@ function renderConcbanco() {
         ? diasNavega.map(d =>
               '<button class="preset-btn concb-dia' + (d === diaAlvo ? ' active' : '') + '" data-dia="' + d + '">'
               + ddmm(d) + '</button>').join('')
-          + '<span style="font-size:12px;color:var(--tx-3);margin-right:8px">' + diasNavega.length + ' dias para conciliar</span>'
+          // 07/12/2026 [dono]: a tela abre em ontem; a contagem é só dos dias que ainda têm pendência
+          + '<span style="font-size:12px;color:var(--tx-3);margin-right:8px">'
+          + (diasComPend.length ? diasComPend.length + (diasComPend.length > 1 ? ' dias com pendência' : ' dia com pendência') : 'nenhum dia com pendência') + '</span>'
         : '') +
       // Atualizar pede à máquina das rotinas: importa o OFX, relê o Saipos e roda o comparador
       // (concbRodarComparador). O retorno sai na barra fixa: ✓ às HH:MM ou ✗ + tentar de novo.
@@ -1992,11 +2025,13 @@ function renderConcbanco() {
     '<div class="contexto">' + resumo + '</div>' + blocoBuraco + blocoDuvidas +
     '<div id="tabelaConcbOntem"><table style="width:100%">' +
       '<colgroup><col style="width:34px"><col style="width:130px"><col style="width:110px">' +
-      '<col style="width:110px"><col></colgroup>' +
+      '<col style="width:110px"><col style="width:120px"><col style="width:110px"><col></colgroup>' +
       '<thead><tr>' +
       '<th style="text-align:left">Fechou</th><th style="text-align:left">Conta</th>' +
       '<th style="text-align:left">Entradas</th><th style="text-align:left">Saídas</th>' +
-      '<th style="text-align:left">Saldo no banco · no Saipos</th></tr></thead><tbody>' +
+      // 07/12/2026 [dono]: três colunas; o saldo real vem sempre do extrato (OFX ou API do Itaú)
+      '<th style="text-align:left" title="do extrato do banco (OFX ou API do Itaú), no fim do dia escolhido">Saldo real (banco)</th>' +
+      '<th style="text-align:left">Saldo no Saipos</th><th style="text-align:left">Diferença</th></tr></thead><tbody>' +
       linhasGrade +
     '</tbody></table></div>' +
     blocoDiferenca +
