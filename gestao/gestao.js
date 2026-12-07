@@ -1429,6 +1429,7 @@ function renderConcbanco() {
   // virou `title` (aparece ao passar o mouse) em vez de ocupar a tela.
   const saldoNaoBate = new Set();
   const contaParcial = new Set();   // 07/11/2026: extrato parcial no dia — não conta como "não fechou"
+  const contaSemSaldo = new Set();  // 07/12/2026 [dono]: sem saldo do extrato no dia — não diz "fechado"
   const cartao = (conta) => {
     const c = contas[conta];
     const fechou = c.temOntem && c.ontemGap < CONCB_TOL_CENTAVOS;
@@ -1498,11 +1499,12 @@ function renderConcbanco() {
     const dataSd = sd ? (sd.data_saldo || null) : null;
     const semSaldoDoDia = !!(sd && dataSd && placar.some(r => r.conta === conta && r.tem_ofx && r.data > dataSd
       && r.data <= diaAlvo && (Math.abs(n(r.banco_entrou)) + Math.abs(n(r.banco_saiu))) >= CONCB_TOL_CENTAVOS));
-    const semExtratoTxt = () => 'Sem extrato de ' + ddmm(diaAlvo)
+    const semExtratoTxt = (soSaldo) => (soSaldo ? 'Sem saldo do extrato de ' + ddmm(diaAlvo) : 'Sem extrato de ' + ddmm(diaAlvo))
       + '<div style="font-size:11px;color:var(--tx-3)">' + esc(concbOrigemExtrato(conta)) + '</div>';
     if (sd && semSaldoDoDia) {
-      saldoTxt = '<span style="color:var(--farol-perto)">' + semExtratoTxt() + '</span>';
-      if (marca === '✗' || !c.temOntem) { marca = '?'; cor = 'var(--farol-perto)'; }
+      // o extrato trouxe as linhas, mas não o saldo do dia: sem ✓ — não dá para dizer que fechou
+      saldoTxt = '<span style="color:var(--farol-perto)">' + semExtratoTxt(true) + '</span>';
+      marca = '?'; cor = 'var(--farol-perto)'; contaSemSaldo.add(conta);
     } else if (sd) {
       // CONTA QUE NAO MOVIMENTA TODO DIA NAO ESTA "PARADA" (dono, 02/09/2026): a
       // PARTICIPACOES mexe uma vez por mes e aparecia como "extrato parado em
@@ -1547,7 +1549,7 @@ function renderConcbanco() {
         // conciliando. Mostrar o saldo velho como se fosse o de ontem mente.
         // 07/12/2026 [dono]: "sem extrato de dd/mm" (o dia da tela) e de onde ele vem; o título diz até onde o extrato cobre
         saldoTxt = '<span style="color:var(--farol-perto)" title="extrato parado'
-          + (semExtratoDe === 'nunca' ? '' : ' em ' + semExtratoDe) + '">' + semExtratoTxt() + '</span>';
+          + (semExtratoDe === 'nunca' ? '' : ' em ' + semExtratoDe) + '">' + semExtratoTxt(false) + '</span>';
       } else if (faltouMov !== null) {
         saldoTxt = '<span style="color:var(--farol-perto)">Falta o movimento' + (faltouMov ? ' de ' + faltouMov : '') + ' no extrato</span>';
       } else if (parcialDia && parcialDia === diaAlvo) {
@@ -1698,6 +1700,9 @@ function renderConcbanco() {
       + quando + '.</b> Veja abaixo.'
     : contaParcial.size
       ? '<b style="color:var(--farol-perto)">Extrato ' + (quando === 'nestes dias' ? 'destes dias' : quando === 'ontem' ? 'de ontem' : quando.replace(/^em /, 'de ')) + ' incompleto.</b> Aguarde o extrato do dia inteiro para conferir o saldo.'
+    : contaSemSaldo.size
+      ? '<b style="color:var(--farol-perto)">' + contaSemSaldo.size + (contaSemSaldo.size === 1 ? ' conta sem o saldo do extrato ' : ' contas sem o saldo do extrato ')
+        + quando + '.</b> As outras com saldos iguais até o centavo.'
     : '<b style="color:var(--farol-ok)">' + (quando === 'nestes dias' ? 'Dias fechados' : quando === 'ontem' ? 'Ontem fechado' : 'Dia ' + quando.replace(/^em /, '') + ' fechado') + '</b> · Saldos iguais até o centavo.';
 
   // O quadro "O QUE CORRIGIR NO SAIPOS" (25/09) saiu em 29/09 a pedido do dono:
