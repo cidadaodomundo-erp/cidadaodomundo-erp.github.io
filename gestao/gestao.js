@@ -472,7 +472,7 @@ async function entrarConcbanco() {
     // 12/11/2026 (usabilidade 07/11): sairam as 4 consultas sem uso na tela (saldo do dia, maturidade,
     // avisos da rotina e conferencia SALDO NAO FECHA) — a tela abre mais rapido; nada delas era desenhado.
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
-           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados] = await Promise.all([
+           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -504,9 +504,12 @@ async function entrarConcbanco() {
       consultarTudo('vw_fin_conciliacao_validacao?select=conta,fitid,vai_para,o_que_fazer').catch(() => []),
       // 07/12/2026 (dono pelo Organizador 12:21): o recado da linha e o que o robô fez com ele (aguardando robô · lançado · dúvida)
       consultarTudo('vw_fin_conciliacao_recado?select=conta,fitid,texto,criado_em,estado,resultado&order=id').catch(() => []),
+      // 07/12/2026 (dono pelo Organizador 14:10: "como a Hellen vai saber que está pendente quando eu não estiver mais cuidando
+      // dessa rotina?"): período que nenhum extrato cobre e que o saldo não prova (caso real: Santander 19/11 a 29/11)
+      consultarTudo('vw_fin_extrato_buraco?select=conta,unidade,de,ate,saldo_depois,depois_em,diferenca,o_que_fazer&order=conta,de').catch(() => []),
     ]);
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
-              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados };
+              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco };
   } catch (e) {
     alvo.innerHTML = '<div class="contexto">Não consegui carregar a conciliação: ' + e.message + '</div>';
     return;
@@ -1322,8 +1325,11 @@ function renderConcbanco() {
   // ele se resolve.
   const diaSeguinte = (d) => new Date(Date.parse(d + 'T00:00:00Z') + 864e5)
     .toISOString().slice(0, 10);
+  const diaUtilSeguinte = (d) => { let x = diaSeguinte(d); while ([0, 6].includes(new Date(x + 'T00:00:00Z').getUTCDay())) x = diaSeguinte(x); return x; };
   const pendentes = [...new Set(aFazer
-    .filter(x => !x.em_dia && x.ultimo_ok && x.dia_a_conciliar === diaSeguinte(x.ultimo_ok))
+    // 07/12/2026 [conserto]: depois de sábado e domingo o dia seguinte útil também vale (último ok sex 27/11 → seg 30/11)
+    .filter(x => !x.em_dia && x.ultimo_ok && (x.dia_a_conciliar === diaSeguinte(x.ultimo_ok)
+      || x.dia_a_conciliar === diaUtilSeguinte(x.ultimo_ok)))
     .map(x => x.dia_a_conciliar))].sort();
   // O DIA PADRÃO É O MAIS ANTIGO COM LINHA NA FILA. Tentei antes usar "o mais
   // antigo em aberto pelo saldo", mas conta que nunca fecha mantém o dia dela em
@@ -1331,7 +1337,10 @@ function renderConcbanco() {
   // enquanto o trabalho real era 19 e 20/08. Fila vazia num dia significa que não
   // há o que fazer ali — o problema de saldo daquelas duas contas aparece na
   // coluna Saldo, que é onde ele se resolve, e não arrasta a tela junto.
-  const comTrabalho = [...new Set(pend.filter(p => p.classe === 'ABERTA')
+  // 07/12/2026 [conserto] (dono 14:10: o Mercado Pago de 30/11 não aparecia): a AGREGACAO sem regra que segue para lançar
+  // (agregaPendente, c16) também é trabalho do dia — sem isso o dia 30/11 não ganhava botão e a linha nunca era desenhada
+  const comTrabalho = [...new Set(pend.filter(p => p.classe === 'ABERTA'
+      || (p.classe === 'AGREGACAO' && p.acao === 'LANCAR' && !String(p.descricao_lancar || '').trim()))
     .map(p => p.data).filter(d => d && d <= ontem))].sort();
   // O ÚLTIMO RECURSO NÃO PODE SER "ONTEM": o banco não movimenta sábado e
   // domingo (dono, 24/08/2026 — "tudo que acontece nesses dias aparece somente no
@@ -1884,6 +1893,18 @@ function renderConcbanco() {
   // que ninguem le — pior que nao ter botao nenhum.
   const duvidas = (cru.duvidas || []).filter(d => (!d.data || d.data === diaAlvo)).filter(d => !d.conta
     || lojaFin() === 'REDE' || (placar.find(r => r.conta === d.conta) !== undefined));
+  // 07/12/2026 (dono 14:10): PERÍODO SEM EXTRATO É PENDÊNCIA DA HELLEN, em qualquer dia da tela (não depende do dia
+  // escolhido): conta · de–até · diferença de saldo · "suba o OFX deste período" (CONCB_BURACO_EXTRATO, caso c30)
+  const buracos = daLoja(cru.buraco);
+  const blocoBuraco = !buracos.length ? '' :
+    '<div style="margin:16px 0;padding:10px 14px;border-left:3px solid var(--farol-perto);background:var(--surface-2)">'
+    + '<b style="color:var(--farol-perto)">📄 Falta extrato (' + buracos.length + ')</b>'
+    + buracos.map(b => '<div style="font-size:13px;margin-top:6px;white-space:normal"><b>' + esc(nomeConta(b.conta)) + '</b> · '
+        + ddmm(b.de) + ' a ' + ddmm(b.ate) + ' · ' + esc(b.o_que_fazer || '')
+        + (b.diferenca != null ? '<div style="font-size:12px;color:var(--tx-3)">Saldo do banco em ' + ddmm(b.depois_em) + ': R$ '
+            + rs(b.saldo_depois) + ' — R$ ' + rs(Math.abs(n(b.diferenca))) + ' sem extrato que explique.</div>' : '')
+        + '</div>').join('')
+    + '<button class="preset-btn concb-buraco-ofx" style="margin-top:8px">Enviar extrato deste período</button></div>';
   const blocoDuvidas = !duvidas.length ? '' :
     '<div style="margin:16px 0;padding:10px 14px;border-left:3px solid var(--farol-perto);'
     + 'background:var(--surface-2)">'
@@ -1968,7 +1989,7 @@ function renderConcbanco() {
         (CONCB.ofxFalta || []).filter((x) => x.falta).map((x) => trEscH(typeof nomeConta === 'function' ? nomeConta(x.conta) : x.conta)).join(', ') + ').</span>' : '') +
       '<button id="concbRecado" class="preset-btn">mandar uma regra</button></div>' +
 
-    '<div class="contexto">' + resumo + '</div>' + blocoDuvidas +
+    '<div class="contexto">' + resumo + '</div>' + blocoBuraco + blocoDuvidas +
     '<div id="tabelaConcbOntem"><table style="width:100%">' +
       '<colgroup><col style="width:34px"><col style="width:130px"><col style="width:110px">' +
       '<col style="width:110px"><col></colgroup>' +
@@ -2017,6 +2038,7 @@ function renderConcbanco() {
   const inpOfx = document.getElementById('concbArquivo');
   if (btOfx && inpOfx) {
     btOfx.addEventListener('click', () => inpOfx.click());
+    alvo.querySelectorAll('.concb-buraco-ofx').forEach(b => b.addEventListener('click', () => inpOfx.click()));
     inpOfx.addEventListener('change', () => concbEnviarOfx(inpOfx, btOfx));
   }
   alvo.querySelectorAll('.concb-todos').forEach(cb => cb.addEventListener('change', () => {
@@ -9614,14 +9636,17 @@ function renderModuloProjecao() {
   alvo.innerHTML = plcCabecalhoQuebra('projecao') + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de caixa</div>
   <div class="caption-label" style="text-align:center;">Pelo caixa: o que entra e sai do banco · quanto tem, o que sai e o que entra, por loja e na Rede.</div>
-  ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `${blocoCaixaHoje()}
-  <div id="projDiaWrap">${blocoSaldoDiaADia()}</div>`}
+  ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `<div class="contexto" id="fxlErro" style="text-align:left;">Lendo o Fluxo… <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>`}
   <div class="section-label">${FXL ? `Saldo final de cada dia — próximos ${FXL.dias.length - 1} dias` : `Os próximos ${HORIZONTE} dias`}${rgSub(RG_CAIXA)}</div>
   <div style="height:260px; margin:6px 0 14px;"><canvas id="chartProjecao"></canvas></div>
   <div class="caption-label" style="text-align:left;">${FXL ? 'Os mesmos números da tabela, da loja escolhida acima. Ponto amarelo: dia em que sai bônus para a XP; vermelho: saldo negativo. Clique num dia para ir à linha dele.' : 'Clique num dia do gráfico para abrir as contas dele na tabela acima (até a segunda quarta-feira).'}</div>
 `;
 
   if (FXL) { fxlGrafico(); return; }   // 23/10/2026: o grafico do Fluxo limpo le os mesmos numeros da tabela
+  // 07/12/2026 (Telas, F4): sem o Fluxo limpo, nada do motor antigo — o gráfico, o título e a legenda saem junto com a tabela
+  { destroyChart('chartProjecao'); const cv = document.getElementById('chartProjecao'), cx = cv && cv.parentNode;
+    if (cx) { [cx.previousElementSibling, cx, cx.nextElementSibling].forEach(e => { if (e) e.style.display = 'none'; }); }
+    if (cx) return; }
   destroyChart('chartProjecao');
   chartInstances['chartProjecao'] = new Chart(document.getElementById('chartProjecao').getContext('2d'), {
     type: 'line',
