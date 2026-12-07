@@ -472,7 +472,7 @@ async function entrarConcbanco() {
     // 12/11/2026 (usabilidade 07/11): sairam as 4 consultas sem uso na tela (saldo do dia, maturidade,
     // avisos da rotina e conferencia SALDO NAO FECHA) — a tela abre mais rapido; nada delas era desenhado.
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
-           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao] = await Promise.all([
+           diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -502,9 +502,11 @@ async function entrarConcbanco() {
       consultarTudo('fin_sispag_lote?select=fitid,conta,data,tipo,valor_banco,valor_previsto,diferenca,situacao,titulo,frase,itens').catch(() => []),
       // 05/12/2026 (dono, pelo Organizador: "só vira pendencia pra Hellen depois de validarmos"): o que nós já validamos
       consultarTudo('vw_fin_conciliacao_validacao?select=conta,fitid,vai_para,o_que_fazer').catch(() => []),
+      // 07/12/2026 (dono pelo Organizador 12:21): o recado da linha e o que o robô fez com ele (aguardando robô · lançado · dúvida)
+      consultarTudo('vw_fin_conciliacao_recado?select=conta,fitid,texto,criado_em,estado,resultado&order=id').catch(() => []),
     ]);
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
-              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao };
+              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados };
   } catch (e) {
     alvo.innerHTML = '<div class="contexto">Não consegui carregar a conciliação: ' + e.message + '</div>';
     return;
@@ -1010,7 +1012,7 @@ async function concbResponsavel() {
 async function concbDuvida(d, texto) {
   texto = texto || '';
   await concbResponsavel();
-  await concbGravarLicao({ tipo: 'DUVIDA', conta: d.conta, fitid: d.fitid,
+  return concbGravarLicao({ tipo: 'DUVIDA', conta: d.conta, fitid: d.fitid,
     memo_banco: d.memo || null, nome_banco: d.nome || null,
     texto: texto.trim() || 'sem observação' });
 }
@@ -1038,9 +1040,9 @@ async function concbGravarLicao(corpo, atualizar) {
       body: JSON.stringify(corpo) });
   } catch (e) {
     avisoAcao('erro', '✗ Não gravou: ' + e.message, deNovo);
-    return;
+    return false;
   }
-  if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), deNovo); return; }
+  if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), deNovo); return false; }
   avisoAcao('ok', corpo.tipo === 'NOME'
     ? '✓ Regra guardada às ' + concbHora() + ' · O sistema usa a regra na próxima atualização.'
     : corpo.tipo === 'DUVIDA' ? '✓ Avisei ' + (concbRespCache || 'o responsável financeiro') + ' às ' + concbHora() + '.'
@@ -1048,6 +1050,17 @@ async function concbGravarLicao(corpo, atualizar) {
   // 04/12/2026 (rodada 3, cliques): guardar a regra já pede a atualização — sem o clique a mais em "atualizar"
   const btAt = document.getElementById('concbAtualizar');
   if (atualizar && corpo.tipo === 'NOME' && btAt && !btAt.disabled) await concbRodarComparador(btAt);
+  return true;
+}
+
+// 07/12/2026 (dono pelo Organizador 12:21: "depois de Enviar o botão ficou igual, sem dizer que o recado chegou"): no lugar do
+// "Adicionar recado", a linha mostra "recado enviado · HH:MM", o texto e o estado (o robô do contas lê, passo R2r)
+function concbRecadoHtml(texto, hora, estado, resultado) {
+  const est = estado === 'LANCADO' ? '<b style="color:var(--farol-ok)">lançado</b>'
+    : estado === 'DUVIDA' ? '<b style="color:var(--farol-perto)">dúvida</b>' : '<b>aguardando robô</b>';
+  const det = resultado ? ' · ' + String(resultado).replace(/^(LAN[CÇ]ADO|DUVIDA):\s*/i, '').replace(/</g, '&lt;') : '';
+  return '<div class="concb-recado-feito" style="margin-top:4px;font-size:12px;color:var(--tx-2);white-space:normal">recado enviado · '
+    + hora + ' — «' + String(texto || '').replace(/</g, '&lt;') + '» · ' + est + det + '</div>';
 }
 
 // CONCILIAR EM LOTE: uma chamada com todas as linhas marcadas, e um recarregar
@@ -1637,15 +1650,12 @@ function renderConcbanco() {
 
   // A grade roda ANTES do resumo: e ela que descobre as contas com o saldo fora
   // (saldoNaoBate) — sem isso o topo dizia "Tudo certo" com o saldo vermelho embaixo.
-  // 04/12/2026 (GPT v2 §3, celular): contas ✗ primeiro; as ✓ recolhidas em "N contas fecharam" (um toque abre)
+  // 04/12/2026 (GPT v2 §3, celular): contas ✗ primeiro.
+  // 07/12/2026 (dono pelo Organizador 12:21): sem o recolher — todas as contas abertas, cada uma com o ✓ verde ou o ✗ vermelho
   const linhasGrade = (() => {
     const L = nomes.map(cartao), ok = L.filter(h => h.includes('">✓</td>')), resto = L.filter(h => !h.includes('">✓</td>'));
     resto.sort((a, b) => (b.includes('">✗</td>') ? 1 : 0) - (a.includes('">✗</td>') ? 1 : 0));
-    if (!ok.length) return resto.join('');
-    return resto.join('') + '<tr class="concb-ok-res"><td colspan="5" style="text-align:left"><a href="javascript:void(0)" style="color:var(--farol-ok)" '
-      + 'onclick="concbVerFechadas()">✓ '
-      + ok.length + (ok.length === 1 ? ' conta fechou' : ' contas fecharam') + ' · Ver</a></td></tr>'
-      + ok.map(h => h.replace(/^<tr/, '<tr data-concb-ok style="display:none"')).join('');
+    return resto.join('') + ok.join('');
   })();
   const ruins = [...new Set(naoFecharam.concat([...saldoNaoBate]))].filter(c => !contaParcial.has(c));
   const resumo = ruins.length
@@ -1698,7 +1708,12 @@ function renderConcbanco() {
        + '" data-memo="' + String(p.memo || '').replace(/"/g, '&quot;')
        + '" style="margin:2px 0">'
        + 'Não sei</button>'
-       + '<button class="preset-btn concb-duvida-recado" style="margin:2px 0 2px 4px">Adicionar recado</button>');
+       + (() => {
+         // 07/12/2026: linha com recado mostra o recado e o estado no lugar do botão
+         const rc = (cru.recados || []).filter(x => x.conta === p.conta && x.fitid === p.fitid).pop();
+         return rc ? concbRecadoHtml(rc.texto, new Date(rc.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), rc.estado, rc.resultado)
+           : '<button class="preset-btn concb-duvida-recado" style="margin:2px 0 2px 4px">Adicionar recado</button>';
+       })());
 
   // ENTRADA primeiro, SAIDA depois — ordem de trabalho definida pelo dono. Sao
   // duas tarefas diferentes: entrada e conferir recebimento, saida e conferir
@@ -1989,7 +2004,12 @@ function renderConcbanco() {
     const w = document.createElement('div'); w.className = 'concb-recado-campo'; w.style.cssText = 'display:flex;gap:4px;margin-top:4px;';
     w.innerHTML = '<input placeholder="Recado (opcional)" style="flex:1;min-width:0;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"><button class="preset-btn active">Enviar</button>';
     b.after(w); const i = w.querySelector('input'); i.focus();
-    w.querySelector('button').addEventListener('click', () => concbDuvida(nd.dataset, i.value.trim()));
+    w.querySelector('button').addEventListener('click', async () => {
+      const txt = i.value.trim();
+      const ok = await concbDuvida(nd.dataset, txt);
+      // 07/12/2026: gravou → o campo e o botão viram "recado enviado · HH:MM — «texto» · aguardando robô"
+      if (ok && txt) { w.remove(); b.outerHTML = concbRecadoHtml(txt, concbHora(), 'AGUARDANDO_ROBO'); }
+    });
   }));
   const btRec = document.getElementById('concbRecado');
   if (btRec) btRec.addEventListener('click', () => concbRecado());
