@@ -381,7 +381,7 @@ async function entrarOperacaoListas() {
     const [rp, ru, rv] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade'), trRpc('tr_vejo_valores')]);
     if (!rp.ok) {
       alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">Não consegui ler o seu acesso às listas (${await trErroDe(rp)}).
-        Avise o Neto. <button class="preset-btn" onclick="trSair()">sair</button></div>`;
+        Avise o Fabio. <button class="preset-btn" onclick="trSair()">sair</button></div>`;
       return;
     }
     TR_OP = { papel: await rp.json(), unidade: ru.ok ? await ru.json() : null,
@@ -390,8 +390,8 @@ async function entrarOperacaoListas() {
     // caso do Fabio). Sem isto a tela caia na fila de separacao, que ele nao
     // pode operar — melhor dizer o que falta do que abrir uma tela quebrada.
     if (!TR_OP.papel) {
-      alvo.innerHTML = `<div class="contexto">Este login ainda não tem acesso à operação das listas — não dá para pedir,
-        separar nem conferir. As tabelas acima continuam valendo. Para ganhar acesso, avise o Neto.
+      alvo.innerHTML = `<div class="contexto">Este login não tem acesso para pedir, separar ou conferir listas.
+        Peça a liberação ao Fabio.
         <button class="preset-btn" onclick="trSair()">sair</button></div>`;
       TR_OP = null;
       return;
@@ -1114,7 +1114,7 @@ async function trCriarPedido() {
     lista = (await rl.json())[0];
     if (!lista || lista.id == null) {
       lista = null;
-      return trPedidoFalhou('O envio NÃO foi confirmado', 'O sistema não devolveu o número da lista. Avise o Neto antes de enviar de novo.');
+      return trPedidoFalhou('O envio NÃO foi confirmado', 'O sistema não devolveu o número da lista. Não envie de novo: avise o Fabio.');
     }
     pedido.lista = lista;
     // Uma linha por ITEM na lista: as duas embalagens do mesmo item (pernil)

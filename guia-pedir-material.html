@@ -53,8 +53,7 @@ h2{font-size:1.1rem}
   <div class="quem">
     <span class="chip" style="--c:var(--arissa)"><i></i>Quem pede (a praça)</span>
     <span class="chip" style="--c:var(--hellen)"><i></i>Quem separa (Rita ou Habrahan)</span>
-    <span class="chip" style="--c:var(--robo)"><i></i>Robô</span>
-    <span class="chip" style="--c:var(--contab)"><i></i>Neto</span>
+    <span class="chip" style="--c:var(--contab)"><i></i>Rita (valida item novo)</span>
   </div>
 
   <ol class="passos">
@@ -93,17 +92,20 @@ h2{font-size:1.1rem}
         <a class="btn" href="https://cidadaodomundo-erp.github.io/sistema.html#reqseparar">Abrir Separar requisições</a>
       </div></li>
 
-    <li class="passo" style="--c:var(--robo)"><span class="n">4</span>
+    <li class="passo" style="--c:var(--arissa)"><span class="n">4</span>
       <div class="cx">
-        <div class="topo"><b>O robô dá a baixa no estoque</b><span class="quando">sozinho, na hora em que separou</span></div>
+        <div class="topo"><b>A praça confere o que recebeu</b><span class="quando">quando o material chega</span></div>
         <ul>
-          <li>Sai do estoque o que foi <b>entregue</b>, não o que foi pedido.</li>
-          <li>Item marcado "sai pela ficha" (hambúrguer, pão, molho...) não baixa aqui: ele já baixa pela venda.</li>
+          <li>Painel → Estoque → Pedir material → no alto, <b>Conferir o que recebi</b>. O robô avisa no WhatsApp de quem pediu.</li>
+          <li>Veio igual? Só clique em <b>Conferir</b>. Veio diferente? Mude o número e escolha o motivo.</li>
+          <li>Quem separou não confere a própria entrega.</li>
+          <li>O estoque baixa na separação e acerta pelo que a praça conferiu. Item "sai pela ficha" não baixa aqui: baixa pela venda.</li>
         </ul>
+        <a class="btn" href="https://cidadaodomundo-erp.github.io/sistema.html#reqpedir">Abrir Pedir material</a>
       </div></li>
   </ol>
 
-  <div class="alerta"><b>Importante:</b> item que não existe no cadastro pode ser pedido pela busca ("pedir mesmo assim"), mas ele <b>não sai do estoque</b> até o Neto validar. Pediu errado? Cancele o pedido na própria tela antes de ser separado e faça outro.</div>
+  <div class="alerta"><b>Importante:</b> item que não existe no cadastro pode ser pedido pela busca ("pedir mesmo assim"), mas ele <b>não sai do estoque</b> até a Rita validar (tela Conferências). Pediu errado? Cancele o pedido na própria tela antes de ser separado e faça outro.</div>
 </div>
 </body>
 </html>

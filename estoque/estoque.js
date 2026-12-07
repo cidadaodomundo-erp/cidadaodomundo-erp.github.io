@@ -5330,7 +5330,7 @@ function reqPedirDesenhar() {
     ${grade.length ? `<div class="caption-label" style="text-align:left;">Todos os itens da praça (${grade.length}): digite a quantidade do que precisa; em branco não pede.</div><div id="reqGrade">${gradeHtml}</div>
       <div class="section-label" style="margin-top:16px;">Outro item (fora da lista da praça)</div>` : ''}
     <input id="reqBusca" type="search" placeholder="${grade.length ? 'buscar outro item da base' : 'buscar o item'} (2 letras ou mais)" value="${trEscH(REQ.busca)}" oninput="reqBuscar(this.value)" style="width:100%; max-width:420px; margin:8px 0; ${campo}">
-    <div id="reqLista">${lista.filter((x) => !naGrade.has(x.nome_base)).map((x) => linhaItem(x.nome_base, x.un)).join('') || (b.length >= 2 ? `<div class="caption-label">Nenhum item com "${trEscH(REQ.busca)}" na base desta loja. <a href="javascript:void(0)" onclick="reqForaDaBase()">Pedir mesmo assim (vai para o Neto validar)</a></div>` : '')}</div>
+    <div id="reqLista">${lista.filter((x) => !naGrade.has(x.nome_base)).map((x) => linhaItem(x.nome_base, x.un)).join('') || (b.length >= 2 ? `<div class="caption-label">Nenhum item com "${trEscH(REQ.busca)}" na base desta loja. <a href="javascript:void(0)" onclick="reqForaDaBase()">Pedir mesmo assim (vai para a Rita validar)</a></div>` : '')}</div>
     <div class="section-label" id="reqNoPedido" style="margin-top:14px;">No pedido: ${noCarrinho.length} ${noCarrinho.length === 1 ? 'item' : 'itens'}</div>
     ${(grade.length ? fora : noCarrinho).map(([nb]) => linhaItem(nb, unDe(nb))).join('')}
     <textarea id="reqObs" placeholder="observação (opcional)" style="width:100%; min-height:44px; margin-top:8px; ${campo}"></textarea>
@@ -5356,7 +5356,7 @@ function reqForaDaBase() {
   const nome = REQ.busca.trim().toUpperCase(); if (!nome) return;
   if (!REQ.itens.some((x) => x.nome_base === nome)) REQ.itens.push({ nome_base: nome, un: '', fora: true });
   REQ.busca = nome.toLowerCase(); reqPedirDesenhar();
-  avisoAcao('atencao', `! "${nome}" não está na base: digite a quantidade. Ele vai no pedido e o Neto valida antes de sair do estoque.`);
+  avisoAcao('atencao', `! "${nome}" não está na base: digite a quantidade. Ele vai no pedido e a Rita valida antes de sair do estoque.`);
 }
 async function reqEnviar() {
   const itens = Object.entries(REQ.carrinho).filter(([, q]) => Number(q) > 0)
@@ -5374,7 +5374,7 @@ async function reqEnviar() {
   }
   const x = ((await r.json()) || [])[0] || {};
   REQ.carrinho = {}; REQ.busca = '';
-  avisoAcao('ok', `✓ Requisição ${x.numero || ''} enviada às ${avisoHora()}, ${x.itens} ${x.itens === 1 ? 'item' : 'itens'}${x.fora_da_base ? ` (${x.fora_da_base} fora da base: o Neto valida)` : ''}.`);
+  avisoAcao('ok', `✓ Requisição ${x.numero || ''} enviada às ${avisoHora()}, ${x.itens} ${x.itens === 1 ? 'item' : 'itens'}${x.fora_da_base ? ` (${x.fora_da_base} fora da base: a Rita valida)` : ''}.`);
   await reqMinhasCarregar(); reqPedirDesenhar();
 }
 // 13/11/2026 (padrão T9): cancelar confirma na própria linha, com o motivo num campo (sem caixa do navegador)
@@ -5462,7 +5462,7 @@ function reqSepararDesenhar() {
           <span style="font-size:12px; color:var(--tx-4);">${trEscH(String(r.pedido_por || '').split('@')[0])} · ${trEscH(reqQuando(r.criado_em))}</span></div>
         ${r.observacao ? `<div style="font-size:12.5px; color:var(--tx-3); margin-top:2px;">${trEscH(r.observacao)}</div>` : ''}
         <div id="tabelaReq${r.id}" style="overflow-x:auto; margin-top:6px;"><table><thead><tr><th>Item</th><th style="text-align:right;">Pedido</th><th style="text-align:right;">Saiu</th></tr></thead><tbody>
-          ${L.map((i) => `<tr><td style="white-space:normal;">${trEscH(i.nome_base || i.nome_pedido)}${i.fora_da_base ? ' <span style="font-size:11px; color:var(--farol-perto);">· fora da base: não sai, o Neto valida</span>' : i.sai_por_ficha ? ' <span style="font-size:11px; color:var(--tx-4);">· sai pela ficha (não baixa aqui)</span>' : ''}</td>
+          ${L.map((i) => `<tr><td style="white-space:normal;">${trEscH(i.nome_base || i.nome_pedido)}${i.fora_da_base ? ' <span style="font-size:11px; color:var(--farol-perto);">· fora da base: não sai, a Rita valida</span>' : i.sai_por_ficha ? ' <span style="font-size:11px; color:var(--tx-4);">· sai pela ficha (não baixa aqui)</span>' : ''}</td>
             <td style="text-align:right;">${reqFmt(i.qtd_pedida)} ${trEscH(String(i.un || '').toLowerCase())}</td>
             <td style="text-align:right;">${i.fora_da_base ? '–' : `<input inputmode="decimal" value="${trEscH(REQS.separado[i.id] != null ? REQS.separado[i.id] : reqFmt(i.qtd_pedida))}" oninput="REQS.separado[${i.id}]=this.value; const d=document.getElementById('reqMotS_${i.id}'); if(d) d.style.display = reqNum(this.value) < ${Number(i.qtd_pedida) || 0} ? 'flex' : 'none';" style="width:76px; text-align:right; ${campo}">`
               + reqMotivoHtml('S', i.id, REQ_MOT_SEP, REQS.separado[i.id] != null && reqNum(REQS.separado[i.id]) < Number(i.qtd_pedida || 0), REQS.mot)}</td></tr>`).join('')}
@@ -5471,7 +5471,7 @@ function reqSepararDesenhar() {
           <button class="preset-btn" onclick="reqImprimir(${r.id})">🖨️ Imprimir</button>
           ${reqCancelarHtml(r)}</div></div>`;
     }).join('') || '<div class="contexto">Nenhuma requisição esperando nesta loja.</div>'}
-    ${REQS.fora.length ? `<div class="section-label" style="margin-top:18px;">Pedidos fora da base: o Neto valida</div><div id="tabelaReqFora" style="overflow-x:auto;"><table><thead><tr><th>Como pediram</th><th style="text-align:right;">Vezes</th><th>Desde</th><th>Quem pediu</th></tr></thead><tbody>
+    ${REQS.fora.length ? `<div class="section-label" style="margin-top:18px;">Pedidos fora da base: a Rita valida</div><div id="tabelaReqFora" style="overflow-x:auto;"><table><thead><tr><th>Como pediram</th><th style="text-align:right;">Vezes</th><th>Desde</th><th>Quem pediu</th></tr></thead><tbody>
       ${REQS.fora.map((x) => `<tr><td style="white-space:normal;">${trEscH(x.nome_pedido)}</td><td style="text-align:right;">${x.vezes_pedido}</td><td>${trEscH(reqQuando(x.primeira_vez))}</td><td style="white-space:normal;">${trEscH(String(x.quem_pediu || '').replace(/@[^,\s]+/g, ''))}</td></tr>`).join('')}
     </tbody></table></div>` : ''}`;
   alvo.insertAdjacentHTML('beforeend', reqOleoHtml());
