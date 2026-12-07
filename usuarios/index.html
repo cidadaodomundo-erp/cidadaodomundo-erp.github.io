@@ -52,6 +52,9 @@ function usRotulos() {
   (window.CASCA_MENU || []).forEach((g) => (g.itens || []).forEach((it) => { R[it.chave] = it.rotulo; }));
   Object.entries(CFG.extras || {}).forEach(([k, v]) => { R[k] = v.rotulo; });
   Object.entries(CFG.rotulos || {}).forEach(([k, v]) => { R[k] = v; });
+  // chaves liberadas que não estão no menu com nome próprio (07/12: a Cleide aparecia com "producao", "pedidos_ao_vivo")
+  const FORA = { producao: 'Produção', pedidos_ao_vivo: 'Pedidos ao vivo' };
+  Object.entries(FORA).forEach(([k, v]) => { if (!R[k]) R[k] = v; });
   return R;
 }
 function usGrupos() {
