@@ -712,6 +712,7 @@ function ctgOnde(f, nomeBase) {
   return f && x.vale_para_contagem_desde && String(f.data) >= String(x.vale_para_contagem_desde) ? x.onde_contar : null;
 }
 // 25/11/2026 [migracao]: o selo do módulo — "X de Y itens confiáveis" (±3% entre o esperado e o contado), vermelho primeiro
+// 07/12/2026 (família 4): os 15 da curta já abertos, nome da base, R$ fora da margem por item e no total
 function ctgSeloHtml() {
   const s = CTG.selo; if (!s) return '';
   const ok = s.selo_modulo === 'CONFIÁVEL' || s.selo_modulo === 'CONFIAVEL';
@@ -722,16 +723,21 @@ function ctgSeloHtml() {
     <div style="display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline;">
       <b style="font-size:20px; color:${cor};">${trEscH(s.texto || `${s.confiaveis} de ${s.itens} itens confiáveis`)}</b>
       <span style="font-weight:800; font-size:12px; color:${cor}; border:1px solid ${cor}; border-radius:6px; padding:0 8px;">${ok ? 'CONFIÁVEL' : 'EM CONSERTO'}</span>
+      ${Number(s.valor_fora_da_margem) > 0 ? `<span style="font-size:13px;"><b>${ctgRsI(s.valor_fora_da_margem)}</b> fora da margem</span>` : ''}
       <span style="color:var(--tx-4); font-size:12.5px;">contagem de ${ctgDM(s.data_contagem)} contra a de ${ctgDM(s.data_partida)} · margem de 3%</span></div>
-    ${I.length ? `<details style="margin-top:6px;"><summary style="cursor:pointer; font-size:13px;">ver item a item (${I.length})</summary>
-      <div id="tabelaSeloEstoque" style="overflow-x:auto;"><table><thead><tr><th>Item</th><th>Esperado</th><th>Contado</th><th>Diferença</th><th>Selo</th><th>Por quê</th><th>O que falta</th></tr></thead><tbody>
+    ${I.length ? `<details open style="margin-top:6px;"><summary style="cursor:pointer; font-size:13px;">os ${I.length} itens da contagem curta</summary>
+      <div id="tabelaSeloEstoque" style="overflow-x:auto;"><table><thead><tr><th>Item</th><th>Esperado</th><th>Contado</th><th>Diferença</th><th>Fora da margem</th><th>Selo</th><th>Por quê</th><th>O que falta</th></tr></thead><tbody>
       ${I.map((x) => { const c = x.selo === 'EM CONSERTO' ? 'var(--farol-fora)' : 'var(--farol-ok)'; const un = x.un ? ' ' + trEscH(String(x.un).toLowerCase()) : '';
-        return `<tr><td>${trEscH(x.nome_saipos)}</td><td style="white-space:nowrap;">${f3(x.esperado)}${un}</td><td style="white-space:nowrap;">${f3(x.contado)}${un}</td>
+        const fora = x.selo === 'EM CONSERTO' ? ctgRsI(Math.abs(Number(x.valor_dif) || 0)) : '—';
+        return `<tr><td>${ctgNomeHtml(x.nome_saipos)}</td><td style="white-space:nowrap;">${f3(x.esperado)}${un}</td><td style="white-space:nowrap;">${f3(x.contado)}${un}</td>
           <td style="white-space:nowrap; color:${c};">${f3(x.diferenca)}${un}${x.dif_pct != null ? ` (${fmt(Number(x.dif_pct))}%)` : ''}</td>
+          <td style="white-space:nowrap;">${fora}</td>
           <td style="color:${c}; font-weight:700; white-space:nowrap;">${x.selo === 'EM CONSERTO' ? 'em conserto' : 'confiável'}</td>
           <td style="white-space:normal; font-size:12.5px;">${trEscH(x.motivo || '')}</td><td style="white-space:normal; font-size:12.5px;">${trEscH(x.conserto || '')}</td></tr>`; }).join('')}
       </tbody></table></div></details>` : ''}</div>`;
 }
+// 07/12/2026: valor em reais, sem centavos (selo da curta: R$ fora da margem por item e no total)
+const ctgRsI = (v) => 'R$ ' + Math.round(Number(v) || 0).toLocaleString('pt-BR');
 const ctgDM = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '—';
 function ctgEmProducao(nomeBase) {
   const cu = CTG.folha && CTG.folha.escopo === 'CURVA_A' && CTG.curtaOnde && nomeBase ? CTG.curtaOnde.get(nomeBase) : null;
