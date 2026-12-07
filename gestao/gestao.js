@@ -7084,7 +7084,7 @@ const cpFiltroVazio = () => ({ situacao: '', origem: '', unidade: '', faixa: nul
 async function cpCarregar() {
   await carregarApelidos();
   try { await trRpc('rh_ff_baixa_automatica', {}); } catch (e) {}   // sem acesso a pessoal: ignora
-  const [linhas, venc, imp, motor, robo, partida, cobertura] = await Promise.all([
+  const [linhas, venc, imp, motor, robo, partida, cobertura, codigos] = await Promise.all([
     consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta_exibida,unidade,situacao,dias_vencida,subtipo,tipo,descricao,credito,debito,origem,id_titulo,titulo,fornecedor&order=dia_pagamento,vencimento'),
     consultarTudo('vw_fin_vencidas_status?select=vencimento,descricao,debito,data_debito_banco,achou_no_banco,aguarda_extrato').catch(() => []),
     consultarTudo('vw_fin_ultima_importacao?select=fonte,importado_em').catch(() => []),
@@ -7097,6 +7097,9 @@ async function cpCarregar() {
     consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,saldo_partida,conciliado_ate,ultimo_dia_extrato&fonte_partida=eq.EXTRATO').catch(() => []),
     // 17/11/2026 (Financeiro; dono 26/10, 03/11, 16/11): conta que não movimenta todo dia não é "sem extrato" — a régua é a cobertura
     consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null),
+    // 07/12/2026 (Hellen, pelo Organizador): o código para pagar ao lado do nome — linha digitável do boleto fora do DDA e
+    // da guia de imposto, ou o PIX copia e cola (vw_fin_contas_pagar_codigo, só o que está em aberto). Opcional.
+    consultarTudo('vw_fin_contas_pagar_codigo?select=tipo,id_titulo,vencimento,valor,unidade,quem,codigo,pix').catch(() => []),
   ]);
   const roboTit = {};
   (robo || []).forEach(r => { if (r.id_titulo != null) roboTit[String(r.id_titulo)] = r; });
@@ -7121,6 +7124,7 @@ async function cpCarregar() {
     t.robo = r;
     if (t.situacao === 'VENCIDA') t.situacao = 'AGUARDANDO EXTRATO';
   });
+  cpCasarCodigos(itens, codigos || []);
   CP = { itens,
          partida: partida || [], cobertura,
          filtros: CP ? CP.filtros : { PAGAR: cpFiltroVazio(), RECEBER: cpFiltroVazio() },
@@ -7136,6 +7140,33 @@ async function cpCarregar() {
     CP.temMotor = true;
     if (['contaspagar', 'contasreceber'].includes(MODULO_ATUAL)) cpRender();
   });
+}
+
+// 07/12/2026 (Hellen): o título a pagar ganha o código para pagar (t.codigo = { codigo, pix, tipo }). Casa pelo id_titulo do
+// Saipos; sem ele, pelo vencimento do título + valor + loja (o boleto do e-mail chega antes de o título ganhar o id).
+function cpCasarCodigos(itens, codigos) {
+  const porId = {}, porChave = {};
+  codigos.forEach(c => {
+    if (c.id_titulo != null) porId[String(c.id_titulo)] = c;
+    else porChave[`${c.vencimento}|${Number(c.valor).toFixed(2)}|${c.unidade || ''}`] = c;
+  });
+  itens.forEach(t => {
+    if (t.sentido !== 'PAGAR') return;
+    // boleto do e-mail sem loja (pagador CPF) casa só por vencimento + valor
+    const c = (t.idTitulo != null && porId[String(t.idTitulo)])
+      || porChave[`${t.vencTitulo}|${Number(t.valor).toFixed(2)}|${t.unidade || ''}`]
+      || porChave[`${t.vencTitulo}|${Number(t.valor).toFixed(2)}|`];
+    if (c && (c.codigo || c.pix)) t.codigo = c;
+  });
+}
+
+// o código (só números) e o botão de copiar, numa linha embaixo do nome
+function cpCodigoHtml(c) {
+  if (!c) return '';
+  const txt = c.codigo || c.pix;
+  const rot = c.codigo ? (c.tipo === 'GUIA' ? 'código da guia' : 'código de barras') : 'PIX copia e cola';
+  return `<div class="cp-codigo" style="font-size:11px; color:var(--tx-3); word-break:break-all; margin-top:2px;">${rot}: <span style="user-select:all;">${trEscH(txt)}</span>
+    <button type="button" class="preset-btn" style="padding:1px 8px; font-size:11px;" onclick="event.stopPropagation(); navigator.clipboard.writeText(${trEscH(JSON.stringify(txt))}).then(() => avisoAcao('ok', '✓ Código copiado às ' + avisoHora() + ': cole no app do banco.'), () => avisoAcao('erro', '✗ Não copiou: selecione o código e copie à mão.'))">📋 copiar</button></div>`;
 }
 
 async function entrarContasPagar() {
@@ -7490,7 +7521,7 @@ function cpTabela(sentido) {
       .filter(Boolean).map(trEscH).join(' · ');
     return `<tr>${comData ? `<td class="cp-venc" style="white-space:nowrap; color:${cor}; width:1%;">${venc}${nota ? '<br>' + nota : ''}</td>` : ''}
       <td class="cp-desc" style="text-align:left; white-space:normal;"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}>${trEscH(limpa(r.descricao))}
-        <div style="font-size:11px; color:var(--tx-4);">${sub}${!comData && nota ? ' · ' + nota : ''}</div></td>
+        <div style="font-size:11px; color:var(--tx-4);">${sub}${!comData && nota ? ' · ' + nota : ''}</div>${sentido === 'PAGAR' ? cpCodigoHtml(r.codigo) : ''}</td>
       <td class="cp-banco" style="width:1%; white-space:nowrap;">${trEscH(r.conta_exibida || '—')}</td>
       <td class="cp-val" style="width:1%; white-space:nowrap;"><b>${fmt(r.valor)}</b></td><td class="cp-baixa" style="text-align:left; font-size:12px; width:1%;">${baixa}</td></tr>`;
   };
