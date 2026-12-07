@@ -533,7 +533,8 @@ function visivel(chave) {
   if (chave === 'escalaequipe') return VE_PESSOAL === true;
   if (chave === 'avalsalao') return visivel('salao');
   // 19/11/2026 (Organizador 00:03): Temperaturas das câmaras (tela do Fabio) abre para quem vê a Produção (Apontar produção)
-  if (chave === 'temperaturas') return visivel('producao');
+  // 07/12/2026: Apontar produção virou parte de Ordens (saiu do menu); a permissão segue a de quem vê Ordens ou tinha Apontar
+  if (chave === 'temperaturas') return visivel('ordens') || (Array.isArray(PODE) && PODE.includes('producao'));
   // 13/11/2026: o Seguro de vida (RH) abre para quem vê Cargos e salários e vê pessoal (sem chave nova no painel_acesso)
   if (chave === 'pseguro') return VE_PESSOAL !== false && visivel('cargos');
   // 13/11/2026: Compra no cartão abre para todo login; o banco decide o que cada um vê (fin_cartao_meus_cartoes: filial só o cartão da loja)
@@ -1071,7 +1072,7 @@ async function montar() {
   [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano()]);
   desenharLoja();
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
-  const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
+  const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
   const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));
   if (pedido === 'pessoas' && abaPedida === 'hellen' && visivel('phoje')) abrirModulo('pessoas', 'hellen');
   else if (pedido && alvoMenu(pedido)) { ABA_PEDIDA = abaPedida || null; abrir(pedido); ABA_PEDIDA = null; }
