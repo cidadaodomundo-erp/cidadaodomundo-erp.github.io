@@ -70,7 +70,7 @@ window.CASCA_MODULOS = [
     lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle', 'posicao'] },
   { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou', 'notasfaltam'], acompanhar: ['comprateto', 'mercadolivre'] },
   { id: 'producao', nome: 'Produção', icone: '🍳',
-    lancar: ['processos', 'plprod', 'separacao', 'ordens', 'producao', 'fechaturno'], acompanhar: [] },   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
+    lancar: ['processos', 'plprod', 'separacao', 'ordens', 'fechaturno'], acompanhar: [] },   // 07/12: Apontar = botão dentro de cada ordem   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
   // 24/11/2026: Manutenção virou módulo próprio (saiu da Produção): pedidos de manutenção, técnicos e temperaturas das câmaras.
   { id: 'manutencao', nome: 'Manutenção', icone: '🔧',
     lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },

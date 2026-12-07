@@ -67,8 +67,7 @@ window.CASCA_BUSCA = {
   processos: ['processo', 'modo de preparo', 'producao'],
   plprod: ['planejar', 'plano de producao', 'quanto produzir'],
   separacao: ['separar', 'separacao da producao'],
-  ordens: ['ordem de producao', 'op'],
-  producao: ['apontar', 'produzi', 'tablet da producao'],
+  ordens: ['ordem de producao', 'op', 'apontar', 'apontar producao', 'produzi', 'tablet da producao'],   // 07/12: Apontar mora em Ordens
   fechaturno: ['fechar turno', 'fim do turno'],
   prodhist: ['historico da producao', 'o que foi produzido'],
   conferencias: ['conferir', 'conferencia', 'recebimento', 'nota fiscal', 'nf', 'chegou mercadoria'],

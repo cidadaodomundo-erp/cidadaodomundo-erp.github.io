@@ -10,6 +10,8 @@
 //              (as duas já abriam a Hoje e a aba "O mês em uma página" do Placar, que seguem iguais)
 //   gIfood:    {"chave":"clientes","rotulo":"Clientes do iFood","icone":"👥"}
 //   gSistema:  {"chave":"relatorios","rotulo":"Resumos semanais","icone":"🗞️"}  {"chave":"telas","rotulo":"Telas do painel","icone":"🗺️"}
+//   07/12/2026 (dono 16:20, "pode juntar sim"): gProducao {"chave":"producao","rotulo":"Apontar produção","icone":"🍳"} — virou o
+//              botão Apontar de cada ordem, na tela Ordens; #producao abre Ordens (sistema.html e estoque/index.html)
 //   modulos.js extras: saiposcod (Código que falhou no Saipos) — o aviso pelo WhatsApp (script/vigia_diversos.py) faz o papel dela.
 window.CASCA_MENU = [
  {
@@ -478,13 +480,8 @@ window.CASCA_MENU = [
    },
    {
     "chave": "ordens",
-    "rotulo": "Ordens de produção",
+    "rotulo": "Ordens e apontar",
     "icone": "⏱️"
-   },
-   {
-    "chave": "producao",
-    "rotulo": "Apontar produção",
-    "icone": "🍳"
    },
    {
     "chave": "fechaturno",

@@ -1,7 +1,7 @@
 // Produção e estoque (Contagem, Planejar, Apontar, Controle, Posição) do painel Cidadão do Mundo.
 // Saiu de docs/dashboard.html em 24/10/2026 (bloco 2 do painel em módulos): MOVIDO, não copiado.
 // Carregado pelo dashboard.html e por docs/estoque/index.html, depois do nucleo.js (de onde vêm consultarTudo, fmt,
-// rmbSessao, rmbHeaders, trFetch, trRpc, trErroDe, trEscH, fxSomaDias). mostrarModulo('producao') é de cada página.
+// rmbSessao, rmbHeaders, trFetch, trRpc, trErroDe, trEscH, fxSomaDias). mostrarModulo('ordens') é de cada página.
 // Quem mexe aqui: o chat "Telas do painel".
 
 // ==================================================================
@@ -1476,7 +1476,8 @@ async function estFilaCarregar(unidade) {
 function estFilaHtml() { return estFilaHtmlSo(); }
 function estFilaHtmlSo() {
   const f = EST_FILA;
-  const etapas = [['processos', 'Processos'], ['plprod', 'Planejar'], ['separacao', 'Separação'], ['ordens', 'Ordens'], ['producao', 'Apontar']];
+  // 07/12/2026 (dono 16:20: "o botão de apontamento poderia aparecer dentro da ordem"): Apontar mora dentro de Ordens
+  const etapas = [['processos', 'Processos'], ['plprod', 'Planejar'], ['separacao', 'Separação'], ['ordens', 'Ordens e apontar']];
   const abas = `<div style="display:flex; gap:6px; flex-wrap:wrap; margin:2px 0 8px;">${etapas.map(([k, r], i) =>
     `<button class="preset-btn${EST_TELA === k ? ' active' : ''}" onclick="${EST_TELA === k ? '' : `mostrarModulo('${k}')`}">${i}. ${r}</button>`).join('<span style="color:var(--tx-5); align-self:center;">›</span>')}
     <a href="javascript:void(0)" onclick="mostrarModulo('prodhist')" style="align-self:center; margin-left:auto; color:var(--tx-4); font-size:12.5px;">Históricos ›</a></div>`;
@@ -1711,7 +1712,7 @@ function sepSaldoTd(l) {
 const EST_PASSO = {
   plano: ['Até fechar, pode pôr, mudar e tirar receitas (0 tira). Fechado, "Acrescentar receita" põe o que faltou. Para mudar quantidade, "Desfazer o plano" volta para edição e "Excluir" apaga — a separação e a ordem vão junto.', 'Depois que a ordem começou, o plano não se desfaz.'],
   separacao: ['Pode escrever quanto saiu de cada item (0 se não saiu) e conferir.', 'Não pode incluir item (isso é no plano). Conferida, a lista vira a ordem e não muda mais.'],
-  ordem: ['Pode iniciar, anotar o que a cozinha produziu e encerrar. Cancelar, só antes de começar.', 'Começada a ordem, o plano dela não se desfaz nem se exclui.'],
+  ordem: ['Pode iniciar, tocar em Apontar na própria ordem (já vem preenchido) e encerrar. Cancelar, só antes de começar.', 'Começada a ordem, o plano dela não se desfaz nem se exclui.'],
 };
 // 07/12/2026 (Telas, família 3, ponto 4): as 4 telas da Produção dizem a hora da última leitura e relêem num clique
 let EST_LIDO = null;
@@ -3546,8 +3547,11 @@ function posRender() {
   alvo.innerHTML = h;
 }
 
-function prdAlvo() { return document.getElementById(EST_TELA === 'ordens' ? 'view-ordens' : 'view-producao'); }
-async function entrarApontar() { EST_TELA = 'producao'; return entrarProducao(); }
+// 07/12/2026 (dono 16:20: "pode juntar sim … o botão de apontamento poderia aparecer dentro da ordem"; livro
+// chat-frente-telas/respostas/juntar-ordens-e-apontar): Ordens e Apontar são UMA tela. Cada ordem tem o botão Apontar,
+// que abre ali mesmo o apontamento já preenchido; o apontar sem ordem (regra 2) fica embaixo, num botão. #producao cai aqui.
+function prdAlvo() { return document.getElementById('view-ordens') || document.getElementById('view-producao'); }
+async function entrarApontar() { EST_TELA = 'ordens'; return entrarProducao(); }
 // 26/11/2026 [dono] (Rita pelo dono, 16:04; Estoque, proposta 2026-11-26-apontar-por-cozinha): cada login vê só as ordens e
 // receitas da sua cozinha (est_minha_cozinha: LANCHES, PRATOS, PRODUCAO; null = vê tudo, como antes) e o Histórico dos
 // apontamentos some para quem não deve ver (est_vejo_historico_apontamento). O filtro é só na tela; a gravação segue igual.
@@ -3566,7 +3570,7 @@ async function prdCozinhaCarregar() {
 const prdCozNome = (c) => ({ LANCHES: 'Lanches', PRATOS: 'Pratos', PRODUCAO: 'Produção' }[c] || c);
 const prdCozLinha = () => PRD_COZ && PRD_COZ.coz ? `<div class="caption-label" style="text-align:left;margin-bottom:6px;">Cozinha: <b>${trEscH(prdCozNome(PRD_COZ.coz))}</b> — aparecem só as ordens e receitas desta cozinha</div>` : '';
 async function entrarProducao() {
-  if (EST_TELA !== 'ordens') EST_TELA = 'producao';
+  EST_TELA = 'ordens';
   const alvo = prdAlvo();
   if (!alvo) return;
   const sessao = rmbSessao();
@@ -3590,7 +3594,7 @@ async function entrarProducao() {
       PRD = { papel: papel || 'OPERA', unidade: null,
               data: prdHoje(), busca: '', aberta: null, ingredientes: {} };
     }
-    const uT = await estLojaDaTela(alvo, EST_TELA === 'ordens' ? entrarOrdens : entrarApontar); if (!uT) return;
+    const uT = await estLojaDaTela(alvo, entrarOrdens); if (!uT) return;
     if (PRD.unidade !== uT) { PRD.unidade = uT; PRD.aberta = null; PRD.ingredientes = {}; }
     await prdCarregar();
   } catch (e) {
@@ -3633,15 +3637,9 @@ async function prdCarregar() {
   prdRender();
 }
 
-function prdOrdensTela() {
-  const alvo = prdAlvo();
-  let h = `<h2>Ordens de produção</h2>` + prdCozLinha() + estFilaHtml() + estLidoHtml() + estPassoHtml('ordem');
-  h += prdOrdensHtml();
-  alvo.innerHTML = h;
-}
 function prdRender() {
-  if (EST_TELA === 'ordens') return prdOrdensTela();
   const alvo = prdAlvo();
+  if (!alvo) return;
   const foco = document.activeElement && document.activeElement.id === 'prdBusca'
     ? document.activeElement.selectionStart : null;
   prdGuardarDigitado();
@@ -3654,33 +3652,18 @@ function prdRender() {
 
   // 12/11/2026 (auditoria 07/11): saem a legenda do topo e o card "Receitas da casa" (inventário, não ação; a contagem
   // continua no botão "todas N" da grade)
-  let h = `<h2>Apontar produção</h2>` + prdCozLinha() + estFilaHtml() + estLidoHtml();
-
-  h += `<div class="cards">
-      <div class="card ${PRD.lancamentos.length ? 'pos' : 'neutral'}"><div class="card-lbl">Apontado no dia</div>
-        <div class="card-val">${PRD.lancamentos.length}</div>
-        <div class="card-pct">${PRD.data === hoje ? 'hoje' : PRD.data.split('-').reverse().join('/')}</div></div>
-      <div class="card ${parciais.length ? 'highlight' : 'pos'}"><div class="card-lbl">Baixam só em parte</div>
-        <div class="card-val">${parciais.length}</div>
-        <div class="card-pct">receita com ingrediente fora do estoque</div></div>
-    </div>`;
-
+  // 07/12/2026: uma tela só — as ordens em cima (cada uma com o seu Apontar), o dia do apontamento, o que já foi apontado,
+  // o apontar sem ordem (num botão) e a perda fora da produção
+  let h = `<h2>Ordens e apontar</h2>` + prdCozLinha() + estFilaHtml() + estLidoHtml() + estPassoHtml('ordem');
   h += `<div class="contexto" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <b>${PRD.unidade}</b>
-      <label style="display:flex; gap:6px; align-items:center;">Dia
+      <label style="display:flex; gap:6px; align-items:center;" title="o dia em que a produção aconteceu (até 7 dias atrás)">Apontar no dia
         <input type="date" value="${PRD.data}" min="${prdDiasAtras(7)}" max="${prdHoje()}"
                onchange="PRD.data=this.value; prdCarregar();"
                style="background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:6px 8px;"></label>
-      <input id="prdBusca" placeholder="Procurar receita…" value="${(PRD.busca || '').replace(/"/g, '&quot;')}"
-             oninput="PRD.busca=this.value; prdRender();"
-             style="flex:1 1 200px; background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:6px 10px;">
+      <span style="color:var(--tx-4); font-size:12.5px;">${PRD.lancamentos.length} ${PRD.lancamentos.length === 1 ? 'apontamento' : 'apontamentos'} ${PRD.data === hoje ? 'hoje' : 'em ' + PRD.data.split('-').reverse().join('/')}</span>
     </div>`;
-
-  // 27/10/2026 (dono): as ordens moram na tela Ordens; aqui só o aviso de que há ordem viva
-  const vivas = ((PRD.ordens && PRD.ordens.rel) || []).filter((o) => PRD_ORD_VIVA.includes(o.situacao));
-  if (vivas.length) h += `<div class="contexto" style="text-align:left;">${vivas.length} ${vivas.length === 1 ? 'ordem aberta' : 'ordens abertas'}
-      (${vivas.map((o) => trEscH(o.numero)).join(', ')}): o que nasceu de ordem se aponta na própria ordem.
-      <button class="preset-btn active" onclick="mostrarModulo('ordens')">Abrir Ordens ›</button></div>`;
+  h += prdOrdensHtml();
 
   if (PRD.lancamentos.length) {
     // 21/10/2026: produziu, perdeu, entrou no estoque e o rendimento contra o planejado; corrigir = linha nova que
@@ -3719,8 +3702,17 @@ function prdRender() {
     h += `</tbody></table></div>`;
   }
 
+  // 07/12/2026: o apontar SEM ordem (regra 2, dono 22/10) continua, embaixo e fechado num botão — a ordem é o caminho normal
+  h += `<div class="section-label">Apontar sem ordem</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:4px 0 8px;">
+      <button id="prdSemOrdemBtn" class="preset-btn${PRD.semOrdem ? '' : ' active'}" onclick="PRD.semOrdem=!PRD.semOrdem; prdRender();">${PRD.semOrdem ? 'Esconder' : 'Apontar o que saiu sem ordem'}</button>
+      <span class="caption-label" style="text-align:left;">Só para o que a cozinha fez fora de ordem; o que nasceu de ordem se aponta no botão <b>Apontar</b> da própria ordem.</span></div>`;
+  if (PRD.semOrdem) {
+  h += `<input id="prdBusca" placeholder="Procurar receita…" value="${(PRD.busca || '').replace(/"/g, '&quot;')}"
+      oninput="PRD.busca=this.value; prdRender();"
+      style="width:100%; box-sizing:border-box; margin-bottom:6px; background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:6px 10px;">`;
   // 22/10/2026 (dono): por grupo da base (PRODUCAO, PRATOS, LANCHES), filtro pelo mesmo grupo e toda coluna ordenável
-  const GRP = [['PRODUCAO', 'Produção'], ['PRATOS', 'Pratos'], ['LANCHES', 'Lanches']];
+  const GRP =[['PRODUCAO', 'Produção'], ['PRATOS', 'Pratos'], ['LANCHES', 'Lanches']];
   const nomeGrp = (g) => (GRP.find((x) => x[0] === g) || [g, g])[1];
   const nGrp = (g) => PRD.receitas.filter((r) => r.grupo === g).length;
   const gruposTodos = [...new Set(PRD.receitas.map((r) => r.grupo))]
@@ -3739,8 +3731,7 @@ function prdRender() {
       ord.col === col ? (ord.asc ? '▲' : '▼') : '⇅'}</span></th>`;
   const qtd = (v) => { const n = Number(v); return Number.isInteger(n) ? String(n) : fmt(n); };
   const campo = 'background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:5px 8px;';
-  h += `<div class="section-label">O que a cozinha produziu — sem precisar de ordem</div>
-    <div class="caption-label">Fora de ordem: digite quanto saiu e toque em Apontar (o que nasceu de ordem se aponta na tela Ordens) · toque na receita para ver a ficha e o custo.</div>
+  h += `<div class="caption-label">Digite quanto saiu e toque em Apontar · toque na receita para ver a ficha e o custo.</div>
     <div style="text-align:center; margin:8px 0 10px;">
       <button class="preset-btn ${PRD.grupo ? '' : 'active'}" onclick="PRD.grupo=null; prdRender();">todas ${PRD.receitas.length}</button>
       ${gruposTodos.map((g) => `<button class="preset-btn ${PRD.grupo === g ? 'active' : ''}" onclick="PRD.grupo='${g}'; prdRender();">${nomeGrp(g)} ${nGrp(g)}</button>`).join(' ')}
@@ -3794,6 +3785,7 @@ function prdRender() {
   });
   h += `</tbody></table></div>`;
   if (!lista.length) h += `<div class="contexto">Nenhuma receita com esse nome${PRD.grupo ? ' neste grupo' : ''}.</div>`;
+  }   // fim do apontar sem ordem
 
   h += prdPerdaHtml();
   // 27/10/2026 (dono): o histórico dos apontamentos; correção aparece riscada, nunca some
@@ -3807,10 +3799,11 @@ function prdRender() {
 }
 // GUIA DE PRIMEIRO ACESSO da tela Apontar produção (09/11/2026; estGuia fica junto da contagem)
 function prdGuia() {
-  estGuia('producao', [
-    { sel: '#prdBusca', texto: '<b>Procurar receita</b>: digite parte do nome. Os botões logo abaixo filtram por grupo (Produção, Pratos, Lanches).' },
-    { sel: '#tabelaPrdGrade input[onkeydown]', texto: 'Na coluna <b>Produziu</b>, digite quanto saiu pronto. Se perdeu parte, ponha em <b>Perdeu</b> com o motivo.' },
-    { sel: '#tabelaPrdGrade button[onclick^="prdApontar"]', texto: '<b>Apontar</b> grava: a receita entra no estoque e os ingredientes da ficha saem. Toque no nome da receita para ver o que sai.' },
+  // 07/12/2026: a guia é da tela única (Ordens + Apontar); chave nova para quem já viu a antiga ver esta uma vez
+  estGuia('ordens', [
+    { sel: '#view-ordens button[onclick^="prdOrdemAndar"]', texto: '<b>Iniciar</b> liga o relógio da ordem; <b>Pausar</b> e <b>Encerrar</b> param.' },
+    { sel: '#view-ordens button[onclick^="prdOrdemApontarAbrir"]', texto: '<b>Apontar</b> abre o apontamento desta ordem aqui mesmo, já preenchido com cada receita e o que falta. Confira, troque o que saiu diferente e toque em <b>Registrar o que saiu</b>.' },
+    { sel: '#prdSemOrdemBtn', texto: 'Fez algo <b>fora de ordem</b>? Toque aqui: abre a lista de receitas para apontar sem ordem.' },
     { sel: '#tabelaPrdLotes', texto: '<b>Já apontado neste dia</b>: errou? <b>corrigir</b> troca a linha (a antiga fica riscada); <b>desfazer</b> vale para o que você lançou nas últimas 12 h.' },
     { sel: '#prdPerdaItem', texto: '<b>Perda fora da produção</b>: o que estragou, venceu, caiu ou voltou do salão. Escolha o item, quanto e o motivo, e toque em <b>Registrar perda</b>.' },
   ]);
@@ -3916,7 +3909,10 @@ function prdOrdensHtml() {
     const its = O.itens.filter((i) => i.id_ordem === o.id);
     const aberta = PRD.ordAberta === o.id;
     // 27/10/2026: a ordem em produção (ou pausada) aponta dela mesma — o apontamento nasce ligado à ordem
-    const viva = o.situacao === 'EM_PRODUCAO' || o.situacao === 'PAUSADA';
+    const viva0 = o.situacao === 'EM_PRODUCAO' || o.situacao === 'PAUSADA';
+    // 07/12/2026 (dono): o apontamento abre DENTRO da ordem, pelo botão Apontar, já preenchido com o que falta de cada receita
+    const viva = viva0 && PRD.apontando === o.id;
+    const pre = (v) => Number(v) > 0 ? String(Math.round(Number(v) * 1000) / 1000) : '';
     const campoO = 'background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:5px 8px;';
     h += `<div class="contexto" style="text-align:left; margin:8px 0; ${turno ? 'border-color:var(--farol-fora);' : ''}">
       <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
@@ -3927,6 +3923,7 @@ function prdOrdensHtml() {
           <div style="font-size:11.5px; color:var(--tx-4); font-variant-numeric:tabular-nums;">produção${o.correndo ? ' (correndo)' : ''} · pausada <span style="${o.pausa_correndo ? 'color:var(--farol-perto); font-weight:700;' : ''}">${prdRelSpan(o.segundos_pausada_total, o.horas_pausada, o.pausa_correndo, o._t0)}</span> · desde que abriu ${prdRelSpan(o.segundos_desde_que_abriu, o.horas_desde_que_abriu, o.correndo || o.pausa_correndo, o._t0)}</div></div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           ${(BOT[o.situacao] || []).map(([p, r]) => `<button class="preset-btn est-ciclo${p === 'FECHAR' ? '' : ' active'}" onclick="prdOrdemAndar(${o.id}, '${p}')">${r}</button>`).join('')}
+          <button class="preset-btn${viva ? '' : ' active'} est-ciclo" onclick="prdOrdemApontarAbrir(${o.id})" title="abre o apontamento desta ordem aqui mesmo, já preenchido">${viva ? 'Esconder o apontamento' : '🍳 Apontar'}</button>
           ${o.situacao === 'ABERTA' ? `<button class="preset-btn" onclick="prdOrdemCancelar(${o.id})" title="tira a ordem da separação; o motivo fica registrado">Cancelar</button>` : ''}
         </div></div>
       <div id="tabelaPrdOrd${o.id}" style="overflow-x:auto; margin-top:8px;"><table><thead><tr><th>Receita</th><th>A ordem manda</th><th>Já apontado</th><th>Falta apontar</th><th>Perda</th><th>Situação</th>${viva ? '<th title="quanto saiu pronto agora">Saiu agora</th><th title="só se houve perda: quanto e o motivo">Perdeu</th>' : ''}</tr></thead><tbody>
@@ -3934,13 +3931,13 @@ function prdOrdensHtml() {
           <td>${fmt(Number(i.qtd))} ${trEscH(i.un || '')}</td><td>${fmt(Number(i.ja_apontado || 0))}</td>
           <td style="font-weight:700;">${fmt(Number(i.falta_apontar || 0))}</td><td>${Number(i.perda_apontada) ? fmt(Number(i.perda_apontada)) : '—'}</td>
           <td style="font-size:12px; color:${i.leitura === 'APONTADO' ? 'var(--farol-ok)' : i.leitura === 'APONTADO EM PARTE' ? 'var(--farol-perto)' : 'var(--tx-4)'};">${String(i.leitura || '').toLowerCase().replace('nao', 'não')}</td>
-          ${viva ? `<td style="white-space:nowrap;"><input id="prdOq_${o.id}_${k}" type="number" step="0.001" min="0" inputmode="decimal" placeholder="${Number(i.falta_apontar) > 0 ? fmt(Number(i.falta_apontar)) : ''}" style="width:84px; ${campoO}"> <span style="color:var(--tx-4); font-size:11px;">${trEscH(i.un || '')}</span></td>
+          ${viva ? `<td style="white-space:nowrap;"><input id="prdOq_${o.id}_${k}" type="number" step="0.001" min="0" inputmode="decimal" value="${pre(i.falta_apontar)}" placeholder="0" style="width:84px; ${campoO}; font-weight:700; border-color:var(--info);"> <span style="color:var(--tx-4); font-size:11px;">${trEscH(i.un || '')}</span></td>
           <td style="white-space:nowrap;"><input id="prdOp_${o.id}_${k}" type="number" step="0.001" min="0" inputmode="decimal" placeholder="0" style="width:64px; ${campoO}"> ${prdMotivoSelect(`prdOm_${o.id}_${k}`, null)}</td>` : ''}</tr>`).join('')
           || `<tr><td colspan="${viva ? 8 : 6}">—</td></tr>`}
       </tbody></table></div>
       ${viva && its.length ? `<div style="margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button class="preset-btn active est-ciclo" onclick="prdOrdemRegistrar(${o.id})">Registrar o que saiu</button>
-        <span class="caption-label" style="text-align:left;">Anote quanto saiu de cada receita. Pode registrar aos poucos; o <b>Encerrar</b> grava o que estiver preenchido e fecha a ordem.</span></div>` : ''}
+        <span class="caption-label" style="text-align:left;">Já vem preenchido com o que falta: troque o que saiu diferente e apague a receita que não saiu. Pode registrar aos poucos; o <b>Encerrar</b> grava o que estiver preenchido e fecha a ordem.</span></div>` : ''}
       <div style="margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button class="preset-btn" onclick="prdOrdemSep(${o.id})">${aberta ? 'Esconder a separação' : 'Ver a separação'}</button>
         <span style="font-size:12px; color:${Number(c.ingredientes_faltando) ? 'var(--farol-perto)' : 'var(--tx-4)'};">${c.ingredientes == null ? '' : `${c.ingredientes} ${Number(c.ingredientes) === 1 ? 'ingrediente' : 'ingredientes'}${Number(c.ingredientes_faltando) ? `, ${c.ingredientes_faltando} sem o suficiente no estoque` : ', todos com saldo'}`}</span></div>
@@ -4154,6 +4151,26 @@ async function prdOrdemSep(id) {
 function prdOrdemAvisa(t, cor) {
   avisoAcao(cor === 'var(--farol-ok)' ? 'ok' : cor === 'var(--farol-fora)' ? 'erro' : 'atencao', t);
 }
+// 07/12/2026 (dono 16:20): o botão Apontar de cada ordem abre (ou esconde) o apontamento dela ali mesmo, já preenchido.
+// Ordem que ainda não começou: o banco só aceita apontar depois de iniciar (est_apontar), então pergunta e inicia antes.
+async function prdOrdemApontarAbrir(id) {
+  const o = ((PRD.ordens || {}).rel || []).find((x) => x.id === id) || {};
+  if (PRD.apontando === id) { PRD.apontando = null; return prdRender(); }
+  if (o.situacao === 'ABERTA') {
+    if (!confirm(`A ${o.numero || 'ordem'} ainda não começou. Iniciar agora e apontar?`)) return;
+    await prdOrdemAndar(id, 'INICIAR');
+    const o2 = ((PRD.ordens || {}).rel || []).find((x) => x.id === id) || {};
+    if (o2.situacao !== 'EM_PRODUCAO' && o2.situacao !== 'PAUSADA') return;
+  }
+  PRD.apontando = id;
+  prdLimparDigitadoOrdem(id);
+  prdRender();
+  const c0 = document.getElementById(`prdOq_${id}_0`);
+  if (c0) { c0.scrollIntoView({ block: 'center' }); c0.focus(); }
+}
+function prdLimparDigitadoOrdem(id) {
+  Object.keys(PRD.digitado || {}).forEach((k) => { if (k.startsWith(`prdOq_${id}_`) || k.startsWith(`prdOp_${id}_`) || k.startsWith(`prdOm_${id}_`)) delete PRD.digitado[k]; });
+}
 async function prdOrdemAndar(id, passo) {
   const o = (PRD.ordens.rel || []).find((x) => x.id === id) || {};
   let motivo = null;
@@ -4168,7 +4185,8 @@ async function prdOrdemAndar(id, passo) {
     const preenchidos = its.filter((i, k) => ((document.getElementById(`prdOq_${id}_${k}`) || {}).value || '') !== '').length;
     const jaTem = its.some((i) => Number(i.ja_apontado) > 0);
     if (!preenchidos && !jaTem) {
-      prdOrdemAvisa(`Antes de encerrar a ${o.numero || 'ordem'}, anote em "Saiu agora" quanto saiu de cada receita (ou cancele a ordem, se nada foi produzido).`, 'var(--farol-perto)');
+      if (PRD.apontando !== id) { PRD.apontando = id; prdLimparDigitadoOrdem(id); prdRender(); }
+      prdOrdemAvisa(`Antes de encerrar a ${o.numero || 'ordem'}, confira em "Saiu agora" quanto saiu de cada receita e toque em Encerrar de novo (ou cancele a ordem, se nada foi produzido).`, 'var(--farol-perto)');
       const c0 = document.getElementById(`prdOq_${id}_0`); if (c0) { c0.scrollIntoView({ block: 'center' }); c0.focus(); }
       return;
     }
@@ -4190,6 +4208,8 @@ async function prdOrdemAndar(id, passo) {
   if (!r) return;
   if (!r.ok) return avisoAcao('erro', `✗ ${o.numero || 'A ordem'} NÃO foi ${FEITO[passo] || 'registrada'}: ${await trErroDe(r)}. Tente de novo.`, () => prdOrdemAndar(id, passo));
   avisoAcao('ok', `✓ ${o.numero || 'Ordem'} ${FEITO[passo] || 'registrada'} — às ${avisoHora()}.`);
+  // 07/12/2026: o Encerrar grava o apontamento da ordem; recarrega tudo para o "Já apontado neste dia" mostrar
+  if (passo === 'FECHAR') { if (PRD.apontando === id) PRD.apontando = null; prdLimparDigitadoOrdem(id); return prdCarregar(); }
   await prdOrdensCarregar();
   prdRender();
 }
@@ -4231,6 +4251,7 @@ async function prdOrdemRegistrar(id) {
   estTravar(false);
   if (n == null) return;
   if (!n) return prdOrdemAvisa('Nada preenchido: anote quanto saiu de cada receita na tabela da ordem.', 'var(--farol-perto)');
+  PRD.apontando = null; prdLimparDigitadoOrdem(id);
   await prdCarregar();
   avisoAcao('ok', `✓ ${n} ${n === 1 ? 'receita registrada' : 'receitas registradas'} na ordem — às ${avisoHora()}.`);
 }

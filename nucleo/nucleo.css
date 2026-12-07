@@ -980,6 +980,11 @@
     .tr-ilha .cel-cartao > table > tbody > tr { background:#fdfbf7 !important; border-color:#e5ddd0; }
     .tr-ilha .cel-cartao > table > tbody > tr > td:first-child { color:#2b2620; }
     .tr-ilha .cel-cartao > table > tbody > tr > td::before { color:#6f675c; }
+    /* 07/12/2026 (Ordens e apontar no celular): nas telas claras (.papel: Produção, DRE, Fechamento) o cartão também ficava
+       escuro com a letra escura — Produziu, Entrou no estoque e Planejado sumiam */
+    .papel .cel-cartao > table > tbody > tr { background:var(--p-paper) !important; border-color:var(--p-line); }
+    .papel .cel-cartao > table > tbody > tr > td:first-child { color:var(--p-ink); }
+    .papel .cel-cartao > table > tbody > tr > td::before { color:var(--tx-4); }
     .cel-cartao > table > tbody > tr > td:empty { display:none; }
     .cel-cartao > table > tbody > tr > td[colspan] { text-align:left !important; }
     .cel-cartao > table > tbody > tr > td[colspan]::before { display:none; }

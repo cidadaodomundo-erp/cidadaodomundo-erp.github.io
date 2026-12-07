@@ -20,7 +20,7 @@
   if (NA_CASCA) document.documentElement.classList.add('na-casca');
   function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
 </script>
-<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261207f2">
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261207ord1">
 <style>
   .na-casca body::before { display:none !important; }
 </style>
@@ -49,14 +49,16 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="estoque.js?v=20261207p2"></script>
+<script src="estoque.js?v=20261207ord1"></script>
 <script src="notaschegou.js?v=20261118fora"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
-// 27/10/2026 (dono): o ciclo em quatro telas — Planejar, Separação, Ordens, Apontar
+// 27/10/2026 (dono): o ciclo em quatro telas — Planejar, Separação, Ordens, Apontar; 07/12: Ordens e Apontar numa tela só
 const TELAS = { contagem: entrarContagem, processos: entrarProcessos, plprod: entrarPlprod, separacao: entrarSeparacao, ordens: entrarOrdens, producao: entrarApontar,
                 fechaturno: entrarFechaTurno, comprateto: entrarCompraTeto, prodhist: entrarProdHist, conferencias: entrarConferencias, reqpedir: entrarReqPedir, reqseparar: entrarReqSeparar,
                 controle: entrarControle, posicao: entrarPosicao, notaschegou: entrarNotasChegou };
+// 07/12/2026 (dono 16:20): Apontar produção virou parte de Ordens; o endereço antigo #producao abre Ordens
+if (location.hash === '#producao') history.replaceState(null, '', '#ordens');
 const TELA = TELAS[location.hash.slice(1)] ? location.hash.slice(1) : 'contagem';
 function exigirLogin(recado) {
   localStorage.removeItem('rmbSessao');
