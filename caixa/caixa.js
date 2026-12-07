@@ -377,10 +377,13 @@ async function caixaFiadoDecidir(idSale, a, bt) {
 // 26/11/2026 [dono] (Boletim 16:09: "o que são essa diferenças? porque elas não apareceram pra Hellen justificar no painel";
 // Financeiro 3627b3c): toda forma do fechamento do Saipos com saldo ≠ 0 (vw_caixa_fechamento_diferenca), por setor
 // as vendas de uma forma de pagamento no dia (vw_saipos_pagamentos), lidas sob demanda, com a referência (mesa/comanda, iFood/Saipos nº)
-const CAIXA_FVEND = {};
+const CAIXA_FVEND = {}, CAIXA_FVEND_FS = {};
+// 07/12/2026 [dono] (Fábio: "Os campos são vazios. Não sei de onde são"; AV 06/12 Pix CNPJ R$ 51,23): a lista de vendas era lida uma vez só,
+// com as formas pendentes daquela hora; forma que vira pendente depois (ex.: venda trocada para Pix pelo robô) ficava sem vendas e a linha vazia.
+const caixaFVendFalta = (k, forma) => Array.isArray(CAIXA_FVEND[k]) && CAIXA_FVEND_FS[k] && !CAIXA_FVEND_FS[k].has(forma);
 function caixaFormaVendas(u, dia, forma, cx) {
   const k = u + '|' + dia;
-  if (CAIXA_FVEND[k] === undefined) { caixaFormaVendasHtml(u, dia, forma, cx); return null; }
+  if (CAIXA_FVEND[k] === undefined || caixaFVendFalta(k, forma)) { caixaFormaVendasHtml(u, dia, forma, cx); return null; }
   if (CAIXA_FVEND[k] === null) return null;
   return (CAIXA_FVEND[k] || []).filter(v => v.tipo === forma && (!cx || !CAIXA_VREF[String(v.id_sale)] || !CAIXA_VREF[String(v.id_sale)].caixa || CAIXA_VREF[String(v.id_sale)].caixa === cx));
 }
@@ -510,9 +513,10 @@ async function caixaFechVendaJustificar(bt, chave, idSale, valor, total, dec0, t
 }
 function caixaFormaVendasHtml(u, dia, forma, cx) {
   const k = u + '|' + dia;
-  if (CAIXA_FVEND[k] === undefined) {
+  if (CAIXA_FVEND[k] === undefined || caixaFVendFalta(k, forma)) {
     CAIXA_FVEND[k] = null;
-    const fs = [...new Set((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma))];
+    const fs = [...new Set([...(CAIXA_FVEND_FS[k] || []), forma].concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma)))];
+    CAIXA_FVEND_FS[k] = new Set(fs);
     consultarTudo(`vw_saipos_pagamentos?select=id_sale,tipo,valor,hora_ref,canal&unidade=eq.${encodeURIComponent(u)}&shift_date=eq.${dia}&cancelada=is.false&tipo=in.(${fs.map(f => '"' + encodeURIComponent(f) + '"').join(',')})`)
       .then(L => { CAIXA_FVEND[k] = L || []; renderModuloCaixa(); }).catch(() => { CAIXA_FVEND[k] = []; });
     return '';
@@ -558,7 +562,7 @@ function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
     // as vendas vão na coluna Itens e a explicação da forma inteira na linha escondida
     if (x.situacao === 'PENDENTE') { const [oq, on] = caixaFechOqueOnde(x);
       const so = modo === 'decidir';   // r15c: no quadro 1 só a linha (a grade é a de Sobrou/Faltou)
-      return (so ? '' : `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">`) + (so ? (t => t) : caixaGrade)(caixaGradeLinha({ dlv: x.caixa === 'DELIVERY', hora: '', mesa: '', garcom: x.caixa === 'DELIVERY' ? '<span style="color:var(--tx-4);">várias vendas</span>' : '',
+      return (so ? '' : `<div class="cx-fd" style="padding:6px 0;border-top:1px dashed var(--line);">`) + (so ? (t => t) : caixaGrade)(caixaGradeLinha({ dlv: x.caixa === 'DELIVERY', hora: '', mesa: '', garcom: V === null ? '<span style="color:var(--tx-4);">carregando as vendas…</span>' : x.caixa === 'DELIVERY' ? '<span style="color:var(--tx-4);">várias vendas</span>' : '',
         itens: vendasTx ? `<div style="font-size:12px;">${vendasTx}</div>` : '', reg: `<b>${R(Math.abs(Number(x.saldo || 0)))}</b>${caixaGradeSub(trEscH(x.forma))}`.replace('<b>− ', '<b>'), pas: '',
         dif: caixaGradeDif(x.saldo, Number(x.saldo) > 0), oque: trEscH(oq), onde: trEscH(on), acao: caixaGradeBtDecidir() },
         caixaGradeExp(`<div class="cx-fd-f" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:12.5px;color:var(--tx-3);">Decidir para todas as vendas em ${trEscH(x.forma)} · Destino da diferença</span>
