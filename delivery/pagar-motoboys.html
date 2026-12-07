@@ -201,6 +201,12 @@ function exigirLogin(recado) {
 
   async function carregar() {
     const dia = $('dia').value; const seq = ++SEQ;
+    // 07/12/2026 Fábio ("o filtro das datas não está funcionando"): Maquininha e Corrida em dobro não dependem da conta do
+    // "Quanto pagar"; recarregam na hora com o dia novo (antes esperavam a conta e, se ela falhasse, ficavam no dia velho).
+    // A aba Acerto usa a lista de motoboys do dia (DADOS), então continua esperando a conta e some DADOS do dia velho.
+    DADOS = null; ABAS = null;
+    if (!$('painelObra').hidden && (ABA === 'maquininha' || ABA === 'dobro')) carregarAbas();
+    else if (!$('painelObra').hidden && ABA === 'acerto') $('painelObra').innerHTML = '<div class="pm-vazio">Carregando…</div>';
     $('btnDepois').disabled = dia >= somaDias(hojeSP(), -1);
     $('conteudo').innerHTML = '<div class="pm-vazio">Carregando o dia…</div>'; $('avisos').innerHTML = '';
     let r;
@@ -211,10 +217,10 @@ function exigirLogin(recado) {
     if (seq !== SEQ) return;
     if (r.status === 401) { exigirLogin('Sua sessão venceu.'); return; }
     if (!r.ok) { erro(r.status === 403 || r.status === 400 ? 'Esta tela é só do dono e de quem cuida do pessoal.' : await trErroDe(r)); return; }
-    DADOS = await r.json(); ABERTO = {};
+    const j0 = await r.json(); if (seq !== SEQ) return; DADOS = j0; ABERTO = {};
     await juntarConferencia(dia, seq);
     if (seq === SEQ) desenhar();
-    if (seq === SEQ && !$('painelObra').hidden) carregarAbas();
+    if (seq === SEQ && !$('painelObra').hidden && ABA === 'acerto') carregarAbas();
     if (seq === SEQ) carregarConferir(dia, seq);
   }
   // 26/11/2026 [dono]: selo de corrida em dobro (pagar_motoboys_abas). Só leitura.
@@ -760,11 +766,11 @@ function exigirLogin(recado) {
     const ach = ls.filter((x) => x.cobrado).length, esp = ls.filter((x) => !x.cobrado && x.aguardando).length, nao = ls.length - ach - esp;
     h += '<div class="pm-caixa pm-resumo"><span><b>' + ls.length + '</b> vendas</span><span class="pm-ok">' + ach + ' achadas na Rede</span>' +
       (esp ? '<span class="pm-espera">' + esp + ' esperando a Rede</span>' : '') + (nao ? '<span class="pm-ruim">' + nao + ' não achadas</span>' : '') + '</div>';
-    h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Motoboy</th><th>Loja</th><th>Hora</th><th>Forma</th><th>Valor</th><th>Rede</th></tr></thead><tbody>';
+    h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Motoboy</th><th>Loja</th><th>Hora</th><th>Pedido</th><th>Forma</th><th>Valor</th><th>Rede</th></tr></thead><tbody>';
     ls.forEach((x) => {
       // r16 (dono 03/12 16:43): vale esperando a Rede = "aguardando Rede até dd/mm" (5 dias), sem botão; a decisão do não achado é no caixa
       const st = x.cobrado ? '<span class="pm-ok">✓ achada</span>' : x.aguardando ? '<span class="pm-espera">aguardando Rede' + (x.grupo === 'VOUCHER' ? ' até ' + esc(dm(somaDias($('dia').value, 5))) : '') + '</span>' : '<span class="pm-ruim">✗ não achada</span>';
-      h += '<tr><td data-rot="Motoboy">' + esc(x.motoboy || '—') + '</td><td data-rot="Loja">' + esc(x.loja) + '</td><td data-rot="Hora">' + esc(x.hora || '—') + '</td><td data-rot="Forma">' + esc(x.tipo || x.grupo) +
+      h += '<tr><td data-rot="Motoboy">' + esc(x.motoboy || '—') + '</td><td data-rot="Loja">' + esc(x.loja) + '</td><td data-rot="Hora">' + esc(x.hora || '—') + '</td><td data-rot="Pedido">' + (x.numero_venda != null ? '<b>#' + esc(x.numero_venda) + '</b>' : '—') + (x.numero_pedido ? '<br><small class="pm-fraco">' + esc(x.parceiro || 'parceiro') + ' ' + esc(x.numero_pedido) + '</small>' : '') + '</td><td data-rot="Forma">' + esc(x.tipo || x.grupo) +
         '</td><td data-rot="Valor">' + brl(x.valor) + '</td><td data-rot="Rede">' + st + '</td></tr>';
     });
     h += '</tbody></table></div><p class="pm-nota">"Não achada" = o motoboy não cobrou (é a mesma conta do Fechamento de caixa). Quem decide é a Hellen, no caixa do delivery › Faltou: <b>Autorizo o desconto</b> (desconta deste motoboy aqui, no próximo pagamento) ou <b>A empresa assume</b>. Se o motoboy comprovar que cobrou, o estorno é na aba Acertos do dia.</p>';
