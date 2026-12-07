@@ -515,7 +515,7 @@ function caixaFormaVendasHtml(u, dia, forma, cx) {
   const k = u + '|' + dia;
   if (CAIXA_FVEND[k] === undefined || caixaFVendFalta(k, forma)) {
     CAIXA_FVEND[k] = null;
-    const fs = [...new Set([forma].concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma)))];
+    const fs = [...new Set([...(CAIXA_FVEND_FS[k] || []), forma].concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma)))];
     CAIXA_FVEND_FS[k] = new Set(fs);
     consultarTudo(`vw_saipos_pagamentos?select=id_sale,tipo,valor,hora_ref,canal&unidade=eq.${encodeURIComponent(u)}&shift_date=eq.${dia}&cancelada=is.false&tipo=in.(${fs.map(f => '"' + encodeURIComponent(f) + '"').join(',')})`)
       .then(L => { CAIXA_FVEND[k] = L || []; renderModuloCaixa(); }).catch(() => { CAIXA_FVEND[k] = []; });
