@@ -20,7 +20,7 @@
   if (NA_CASCA) document.documentElement.classList.add('na-casca');
   function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
 </script>
-<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261107t">
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261207f2">
 <style>
   .na-casca body::before { display:none !important; }
 </style>
@@ -36,7 +36,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="listas.js?v=20261130avulso"></script>
+<script src="listas.js?v=20261207f2"></script>
 <script>
 // O que é desta página: qual das duas telas abrir e a porta quando a sessão vence (consultarTudo chama exigirLogin).
 const TELA = location.hash === '#financeiro' ? 'listasfin' : 'listas';
