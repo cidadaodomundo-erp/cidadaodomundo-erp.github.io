@@ -5225,6 +5225,10 @@ function reqHistHtml() {
             i.motivo_conferencia ? 'conferência: ' + trEscH(reqMotNome(i.motivo_conferencia)) + (i.justificativa_conferencia ? ' — ' + trEscH(i.justificativa_conferencia) : '') : ''].filter(Boolean).join('<br>')}</td></tr>`).join('')}
         </tbody></table></div></div>`; }).join('')}`;
 }
+function reqLidoHtml(t, recarregar) {
+  if (!t) return '';
+  return `<span style="color:var(--tx-4); white-space:nowrap;">Lido às ${t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}</span> <button class="preset-btn" style="font-size:12px; padding:2px 8px;" onclick="${recarregar}">↻ Atualizar</button>`;
+}
 function reqSituacao(r) {
   if (reqAntesConf(r)) return '<span style="color:var(--tx-4);">separada (antes da conferência)</span>';
   const s = String(r.leitura || r.situacao || '');
@@ -5269,6 +5273,7 @@ async function entrarReqPedir() {
 async function reqMinhasCarregar() {
   // o banco mostra a cada login as requisições da praça dele (quem separa vê todas)
   REQ.minhas = await consultarTudo(`vw_est_requisicao?select=*&unidade=eq.${encodeURIComponent(REQ.unidade)}&order=criado_em.desc&limit=20`).catch(() => []);
+  REQ.lidoEm = new Date();   // 07/12/2026 (check 4): a tela diz a hora da última leitura
   // a conferir: separadas da praça (a de quem pede; quem separa vê todas), de 30/11 em diante, ainda sem conferência
   REQ.conf = (await consultarTudo(`vw_est_requisicao?select=*&unidade=eq.${encodeURIComponent(REQ.unidade)}&situacao=eq.SEPARADA&conferida_em=is.null&order=separada_em`).catch(() => []))
     .filter((r) => !reqAntesConf(r) && (!REQ.praca || !REQ.manda || r.praca === REQ.praca));
@@ -5324,7 +5329,7 @@ function reqPedirDesenhar() {
   }
   const fora = noCarrinho.filter(([nb]) => !naGrade.has(nb));
   alvo.innerHTML = `<h2>Pedir material ${'<a href="../guia-pedir-material.html" target="_blank" rel="noopener" class="preset-btn" style="text-decoration:none;font-size:12px;" title="o passo a passo de quem pede e de quem separa">Como funciona (guia)</a>'}</h2>
-    <div class="caption-label">${trEscH(estNomeLoja(REQ.unidade))}${REQ.praca ? ' · praça <b>' + trEscH(REQ.praca) + '</b>' : ''}. Peça tudo o que a praça precisa; quem separa entrega, e a praça confere o que recebeu.</div>
+    <div class="caption-label">${trEscH(estNomeLoja(REQ.unidade))}${REQ.praca ? ' · praça <b>' + trEscH(REQ.praca) + '</b>' : ''}. Peça tudo o que a praça precisa; quem separa entrega, e a praça confere o que recebeu. ${reqLidoHtml(REQ.lidoEm, 'entrarReqPedir()')}</div>
     ${reqConferirHtml()}
     ${REQ.manda ? `<div style="margin:8px 0;">Praça: ${REQ_PRACAS.map((p) => `<button class="preset-btn${REQ.praca === p ? ' active' : ''}" onclick='reqTrocarPraca(${JSON.stringify(p)})'>${trEscH(p.toLowerCase())}</button>`).join(' ')}</div>` : ''}
     ${grade.length ? `<div class="caption-label" style="text-align:left;">Todos os itens da praça (${grade.length}): digite a quantidade do que precisa; em branco não pede.</div><div id="reqGrade">${gradeHtml}</div>
@@ -5436,7 +5441,7 @@ async function entrarReqSeparar() {
       // 18/11/2026 (dono 02:27: "baixa na ida pra cozinha e controlamos a frequencia com a troca de oleo"): só leitura
       consultarTudo(`vw_est_oleo_esperado_x_baixado?select=*&unidade=eq.${q}&order=semana.desc&limit=4`).catch(() => null),
       consultarTudo(`vw_est_troca_oleo?select=*&unidade=eq.${q}&order=dia.desc&limit=10`).catch(() => null)]);
-    REQS.abertas = ab; REQS.dia = dia; REQS.fora = fora; REQS.unidade = u; REQS.oleo = oleo; REQS.trocas = trocas;
+    REQS.abertas = ab; REQS.dia = dia; REQS.fora = fora; REQS.unidade = u; REQS.oleo = oleo; REQS.trocas = trocas; REQS.lidoEm = new Date();
     REQS.itens = ab.length ? await consultarTudo(`vw_est_requisicao_item?select=*&id_requisicao=in.(${ab.map((r) => r.id).join(',')})&order=id`) : [];
     reqSepararDesenhar();
   } catch (e) {
@@ -5449,7 +5454,7 @@ function reqSepararDesenhar() {
   const campo = 'background:var(--surface-2); border:1px solid var(--line); border-radius:8px; color:var(--tx-1); padding:6px 8px; font:inherit;';
   const diaAberto = REQS.dia.filter((x) => !x.situacao || /ABERT|SEPARAR/i.test(x.situacao));
   alvo.innerHTML = `<h2>Separar requisições ${'<a href="../guia-pedir-material.html" target="_blank" rel="noopener" class="preset-btn" style="text-decoration:none;font-size:12px;" title="o passo a passo de quem pede e de quem separa">Como funciona (guia)</a>'}</h2>
-    <div class="caption-label">${trEscH(estNomeLoja(REQS.unidade))}: ${REQS.abertas.length} ${REQS.abertas.length === 1 ? 'requisição esperando' : 'requisições esperando'}. Separe, ajuste a quantidade que saiu e clique em <b>Entreguei</b>: a baixa no estoque é pelo que saiu.</div>
+    <div class="caption-label">${trEscH(estNomeLoja(REQS.unidade))}: ${REQS.abertas.length} ${REQS.abertas.length === 1 ? 'requisição esperando' : 'requisições esperando'}. Separe, ajuste a quantidade que saiu e clique em <b>Entreguei</b>: a baixa no estoque é pelo que saiu. ${reqLidoHtml(REQS.lidoEm, 'entrarReqSeparar()')}</div>
     ${REQS.abertas.length ? `<div style="margin:8px 0;"><button class="preset-btn active" style="font-size:15px; padding:10px 18px;" onclick="reqImprimirPracas()">🖨️ Imprimir para separar (uma folha por praça)</button></div>` : ''}
     ${diaAberto.length ? `<div class="section-label">Somado por item</div><div id="tabelaReqDia" style="overflow-x:auto;"><table><thead><tr><th>Item</th><th style="text-align:right;">Pedido</th><th style="text-align:right;">Saldo</th><th>Praças</th></tr></thead><tbody>
       ${diaAberto.map((x) => `<tr><td>${trEscH(x.nome_base)}${x.sai_por_ficha ? ' <span style="font-size:11px; color:var(--tx-4);">· sai pela ficha</span>' : ''}</td><td style="text-align:right;">${reqFmt(x.qtd_pedida)} ${trEscH(String(x.un || '').toLowerCase())}</td>
