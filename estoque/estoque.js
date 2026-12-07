@@ -51,7 +51,7 @@ async function entrarContagem() {
       const papel = rp.ok ? await rp.json() : null;
       if (!papel) {
         alvo.innerHTML = `<div class="contexto">Você está logado como <b>${sessao.email}</b>, mas este login ainda
-          não tem papel na operação. Fale com o Neto para liberar.</div>`;
+          não tem papel na operação. Fale com o Fabio para liberar.</div>`;
         return;
       }
       CTG = { papel, unidade: null };
@@ -2207,7 +2207,7 @@ function plpRender() {
   if (PLP.idade && PLP.idade.retrato_atrasado) {
     // 12/11/2026 (auditoria 07/11, operacao-27): sem comando de programador na tela da cozinha
     h += `<div class="contexto" style="border-color:var(--farol-fora);">Consumo calculado até <b>${plpDm(PLP.idade.retrato_ate).slice(0, 5)}</b>
-      (já há venda até ${plpDm(PLP.idade.venda_ate).slice(0, 5)}): o que falta pode estar baixo. Avise o Neto.</div>`;
+      (já há venda até ${plpDm(PLP.idade.venda_ate).slice(0, 5)}): o que falta pode estar baixo. Avise o Fabio.</div>`;
   }
   // 12/11/2026 (auditoria 07/11): a decisão (o plano de amanhã e o botão Fechar) vem logo abaixo do título
   h += plpBlocoPlano();
@@ -3575,7 +3575,7 @@ async function entrarProducao() {
       }
       if (!opera) {
         alvo.innerHTML = `<div class="contexto">Você está logado como <b>${sessao.email}</b>, mas este login ainda
-          não tem papel na operação — sem isso o banco não aceita o apontamento. Quem cadastra é o Neto, em <b>tr_usuarios</b>.</div>`;
+          não tem papel na operação — sem isso o banco não aceita o apontamento. Peça ao Fabio para liberar.</div>`;
         return;
       }
       PRD = { papel: papel || 'OPERA', unidade: null,
