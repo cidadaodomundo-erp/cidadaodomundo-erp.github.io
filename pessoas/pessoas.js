@@ -3261,7 +3261,7 @@ async function cgFlashPedidoVer() {
     avisoAcao('ok', `✓ Flash lida às ${cgHM(x.atendido_em)}: as pendências já estão atualizadas.`);
   } catch (e) {}
 }
-// APROVAR PELO ROBÔ (12/11/2026): rh_flash_aprovar_marcar(chave, true/false); o robô do mini PC passa às 10:40, 13:40 e 17:40
+// APROVAR PELO ROBÔ (12/11/2026): rh_flash_aprovar_marcar(chave, true/false); o robô passa 3x/dia; desde 07/12 o robô do Fabio (horário dele, sem promessa na tela)
 const CG_FLASH_ENVIANDO = new Set();
 function cgFlashRoboHtml(x) {
   const H = CARGOS.hoje || {}, a = H.apr && H.apr.get(x.chave), s = a ? a.situacao_robo : 'NAO_MARCADO', k = cgEsc(String(x.chave || '')).replace(/'/g, '&#39;');
@@ -3274,7 +3274,7 @@ function cgFlashRoboHtml(x) {
       ? ` <a href="javascript:void(0)" style="font-size:11px;white-space:nowrap;" onclick="cgFlashAprovarPessoa('${k}')">marcar todos desta pessoa (${daPessoa + 1})</a>` : ''}</div>`;
   }
   const cor = s === 'CONFIRMADO' ? 'var(--farol-ok)' : /NAO_ACHEI|FALHOU/.test(s) ? 'var(--farol-fora)' : 'var(--info)';
-  const txt = s === 'MARCADO' ? 'na fila do robô (passa às 10:40, 13:40 e 17:40)' : a.texto_robo || s;
+  const txt = s === 'MARCADO' ? 'na fila do robô do Fabio' : a.texto_robo || s;
   return `<div style="margin-bottom:4px;white-space:normal;max-width:240px;"><span style="color:${cor};font-weight:700;">${cgEsc(txt)}</span>${a.nota && s !== 'FALHOU' ? `<div style="font-size:11px;color:var(--tx-4);">${cgEsc(a.nota)}</div>` : ''}
     ${s === 'MARCADO' || /NAO_ACHEI|FALHOU/.test(s) ? ` <button type="button" class="preset-btn" onclick="cgFlashAprovar('${k}',${s === 'MARCADO' ? 'false' : 'true'})">${s === 'MARCADO' ? 'Desfazer' : 'Tentar de novo'}</button>` : ''}</div>`;
 }
@@ -3286,7 +3286,7 @@ async function cgFlashAprovar(chave, aprovar, semRecarregar) {
   if (!r.ok) { const e = await trErroDe(r); if (!semRecarregar) { renderModuloCargos(); avisoAcao('erro', `✗ Não deu: ${e}`, () => cgFlashAprovar(chave, aprovar)); } return e; }
   if (semRecarregar) return null;
   await cgHojeCarregar();
-  avisoAcao('ok', aprovar ? `✓ Na fila do robô às ${avisoHora()} — ele passa às 10:40, 13:40 e 17:40.` : `✓ Desfeito às ${avisoHora()}: o robô não vai aprovar este.`);
+  avisoAcao('ok', aprovar ? `✓ Na fila do robô às ${avisoHora()} — o robô do Fabio aprova na Flash.` : `✓ Desfeito às ${avisoHora()}: o robô não vai aprovar este.`);
   return null;
 }
 async function cgFlashAprovarPessoa(chave) {
@@ -3299,7 +3299,7 @@ async function cgFlashAprovarPessoa(chave) {
   for (const k of ks) { const e = await cgFlashAprovar(k, true, true); if (e) erros.push(e); }
   await cgHojeCarregar();
   if (erros.length) avisoAcao('erro', `✗ ${erros.length} de ${ks.length} não foram: ${erros[0]}`, () => cgFlashAprovarPessoa(chave));
-  else avisoAcao('ok', `✓ ${ks.length} na fila do robô às ${avisoHora()} — ele passa às 10:40, 13:40 e 17:40.`);
+  else avisoAcao('ok', `✓ ${ks.length} na fila do robô às ${avisoHora()} — o robô do Fabio aprova na Flash.`);
 }
 async function cgFcCopiar(b) {
   try {

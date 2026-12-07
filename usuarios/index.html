@@ -107,18 +107,47 @@ function usTelasTxt(u, R) {
 // "Excluir" só para inativo (bloqueado, ativo=false nas listas ou sem entrar há mais de 30 dias); nunca dono, robo.*, info@, administrativo@.
 // O banco (painel_usuario_excluir) confere tudo de novo.
 const US_ORD = { col: null, dir: 1 };
-const US_COLS = [['pessoa', 'Pessoa'], ['papel', 'Papel'], ['telas', 'Telas'], ['ultimo', 'Último acesso'], ['situacao', 'Situação']];
-function usSituacao(u) { return u.bloqueado ? 'bloqueado' : !u.tem_login ? 'sem login' : u.ativo === false ? 'inativo' : usDias(u) > 30 ? 'parado' : 'ativo'; }
-function usDias(u) { const t = u.ultimo_login || u.criado_em; return t ? (Date.now() - new Date(t).getTime()) / 864e5 : Infinity; }
+const US_COLS = [['pessoa', 'Pessoa'], ['papel', 'Papel'], ['telas', 'Telas'], ['ultimo', 'Último acesso'], ['situacao', 'Situação'], ['acoes', 'Ações']];
+function usSituacao(u) { return u.bloqueado ? 'inativado' : !u.tem_login ? 'sem login' : u.ativo === false ? 'inativo' : usDias(u) > 30 ? 'parado' : 'ativo'; }
+// 07/12/2026 (dono 18:4x: "a Hellen por exemplo, entra todo dia no painel"): o último acesso é o mais recente entre o login,
+// o uso das telas (painel_uso, o mesmo monitor do robô) e a sessão renovada — quem fica logado não digita a senha de novo.
+// Nunca só o ultimo_login (last_sign_in_at): a Hellen aparecia "sem entrar há 32 dias" usando o painel todo dia.
+function usUltimo(u) { return u.ultimo_acesso || u.ultimo_uso || u.ultimo_login || null; }
+function usDias(u) { const t = usUltimo(u) || u.criado_em; return t ? (Date.now() - new Date(t).getTime()) / 864e5 : Infinity; }
+// papel: quem não tem papel nas listas mas tem cozinha (est_usuario_cozinha) aparece como a cozinha dela — ex.: Cleide, produção · AGUA VERDE
+function usPapelTxt(u) {
+  if (u.papel) return usE(u.papel.toLowerCase()) + (u.unidade ? ' · ' + usE(u.unidade) : '');
+  if (u.cozinha) return usE(u.cozinha === 'PRODUCAO' ? 'produção' : u.cozinha.toLowerCase()) + (u.cozinha_unidade ? ' · ' + usE(u.cozinha_unidade) : '');
+  return '—';
+}
 function usProtegido(u) { const e = String(u.email || '').toLowerCase(); let eu = ''; try { const ss = rmbSessao(); eu = String((ss && ss.user && ss.user.email) || '').toLowerCase(); } catch (x) {}
   return e === eu || (u.papel === 'DONO' && u.todas_as_telas) || e.startsWith('robo.') || /^(info|administrativo)@/.test(e); }
-function usInativo(u) { return u.bloqueado || u.ativo === false || usDias(u) > 30; }
 function usChave(u, c, R) {
   if (c === 'pessoa') return usUsuario(u.email);
-  if (c === 'papel') return `${u.papel || 'zzz'} ${u.unidade || ''}`.toLowerCase();
+  if (c === 'papel') return `${u.papel || u.cozinha || 'zzz'} ${u.unidade || u.cozinha_unidade || ''}`.toLowerCase();
   if (c === 'telas') return u.todas_as_telas ? 9999 : (u.modulos || []).length;
-  if (c === 'ultimo') return u.ultimo_login ? new Date(u.ultimo_login).getTime() : 0;
+  if (c === 'ultimo' || c === 'acoes') return usUltimo(u) ? new Date(usUltimo(u)).getTime() : 0;
   return usSituacao(u);
+}
+// 07/12/2026 (dono 18:4x: "incluir na tela principal, os botões de inativar / excluir / etc"): cada linha tem as ações à vista —
+// Senha (troca na própria linha), Inativar/Reativar (bloqueia o login; não apaga nada) e Excluir (pede confirmação; tira o login,
+// o histórico fica). Login protegido (o seu, o dono com todas as telas, robô, info@, administrativo@) só troca a senha.
+function usAcoes(u) {
+  const emJs = usE(JSON.stringify(u.email)), prot = usProtegido(u), nome = usE(usUsuario(u.email));
+  if (US.excluir === u.email) return `<div style="white-space:normal;min-width:220px;">Excluir o login de <b>${nome}</b>? Ele não entra mais no painel; o histórico fica.
+    <div style="margin-top:6px;display:flex;gap:6px;"><button type="button" class="preset-btn" style="color:var(--farol-fora);font-weight:700;" onclick="usExcluir(${emJs})">Sim, excluir</button>
+    <button type="button" class="preset-btn" onclick="US.excluir=null;usDesenhar()">Não</button></div></div>`;
+  if (US.senha === u.email) return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-width:220px;">
+    <input id="us_senha_linha" type="password" autocomplete="new-password" placeholder="nova senha (8+)" style="flex:1 1 130px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px 8px;font:inherit;" onkeydown="if(event.key==='Enter')usTrocarSenha(${emJs},'us_senha_linha')">
+    <button type="button" class="preset-btn active" onclick="usTrocarSenha(${emJs},'us_senha_linha')">Trocar</button>
+    <button type="button" class="preset-btn" onclick="US.senha=null;usDesenhar()">Cancelar</button></div>`;
+  const b = [];
+  if (u.tem_login) b.push(`<button type="button" class="preset-btn" title="trocar a senha de ${nome}" onclick="US.senha=${emJs};US.excluir=null;usDesenhar();setTimeout(()=>{const e=document.getElementById('us_senha_linha');if(e)e.focus();},0)">Senha</button>`);
+  if (!prot && u.tem_login) b.push(u.bloqueado
+    ? `<button type="button" class="preset-btn" style="color:var(--farol-ok);" title="${nome} volta a entrar no painel" onclick="usBloquear(${emJs}, false)">Reativar</button>`
+    : `<button type="button" class="preset-btn" style="color:var(--farol-perto);" title="${nome} não entra mais; nada é apagado" onclick="usBloquear(${emJs}, true)">Inativar</button>`);
+  if (!prot) b.push(`<button type="button" class="preset-btn" style="color:var(--farol-fora);" title="tira o login de ${nome}; o histórico fica" onclick="usExcluirPedir(${emJs})">Excluir</button>`);
+  return b.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${b.join('')}</div>` : '<span style="color:var(--tx-4);font-size:12px;">—</span>';
 }
 // 18/11/2026 16:25 (dono: "deixar os usuarios das pessoas no padrão tudo minúsculo"): a 1ª coluna mostra o usuário como a pessoa
 // digita para entrar (e-mail sem @cidadaodomundo.com.br, minúsculo; de fora do domínio, inteiro) e o nome em formato de nome próprio.
@@ -133,8 +162,15 @@ function usUsuarioDigitado(el) { if (el.value.includes('@')) return; const n = u
 // a mensagem do banco fala "e-mail"; na tela é "usuário"
 async function usErro(r) { return String(await trErroDe(r)).replace(/Esse e-mail/gi, 'Esse usuário').replace(/e-mail/gi, 'usuário'); }
 function usOrdenar(c) { if (!usPodeSair()) return; if (US_ORD.col === c) US_ORD.dir = -US_ORD.dir; else { US_ORD.col = c; US_ORD.dir = c === 'ultimo' ? -1 : 1; } usDesenhar(); }
-function usExcluirPedir(em) { if (!usPodeSair()) return; US.excluir = em; usDesenhar(); }
+function usExcluirPedir(em) { if (!usPodeSair()) return; US.excluir = em; US.senha = null; usDesenhar(); }
 async function usExcluir(email) {
+  // o banco só exclui login inativado ou parado; se não está inativado, inativa antes (07/12)
+  const u0 = (US.L || []).find((x) => x.email === email) || {};
+  if (u0.tem_login && !u0.bloqueado) {
+    avisoAcao('enviando', 'Inativando antes de excluir…');
+    const rb = await trRpcSeguro('painel_usuario_bloquear', { p_email: email, p_bloquear: true });
+    if (!rb.ok) return avisoAcao('erro', `✗ NÃO excluiu ${usUsuario(email)}: a inativação falhou (${await usErro(rb)})`, () => usExcluir(email));
+  }
   avisoAcao('enviando', 'Excluindo o login…');
   const r = await trRpcSeguro('painel_usuario_excluir', { p_email: email });
   if (!r.ok) return avisoAcao('erro', `✗ NÃO excluiu ${usUsuario(email)}: ${await usErro(r)}`, () => usExcluir(email));
@@ -146,13 +182,8 @@ async function usExcluir(email) {
 async function usExcluirDaFicha(email) {
   const u = (US.L || []).find((x) => x.email === email) || {};
   const nome = usUsuario(email);
-  const ativo = !usInativo(u);
-  if (!confirm(`EXCLUIR o login de ${nome}?\n\n${ativo ? 'Ele está ativo: a tela primeiro BLOQUEIA e depois EXCLUI.\n' : ''}A pessoa não entra mais no painel e sai da lista. O histórico das listas fica.\n\nNão dá para desfazer (só criando de novo).`)) return;
-  if (ativo && u.tem_login && !u.bloqueado) {
-    avisoAcao('enviando', 'Bloqueando antes de excluir…');
-    const r = await trRpcSeguro('painel_usuario_bloquear', { p_email: email, p_bloquear: true });
-    if (!r.ok) return avisoAcao('erro', `✗ NÃO excluiu ${nome}: o bloqueio falhou (${await usErro(r)})`, () => usExcluirDaFicha(email));
-  }
+  const ativo = !!u.tem_login && !u.bloqueado;
+  if (!confirm(`EXCLUIR o login de ${nome}?\n\n${ativo ? 'Ele está ativo: a tela primeiro INATIVA e depois EXCLUI.\n' : ''}A pessoa não entra mais no painel e sai da lista. O histórico das listas fica.\n\nNão dá para desfazer (só criando de novo).`)) return;
   US.sujo = false;
   await usExcluir(email);
 }
@@ -168,23 +199,20 @@ function usDesenhar() {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;">
       <button type="button" class="preset-btn active" onclick="usNovo()" style="font-size:14px;font-weight:800;padding:9px 16px;">+ Adicionar usuário</button>
       <input id="usBusca" type="search" placeholder="buscar usuário, nome, loja" value="${usE(US.busca)}" oninput="usBuscar(this.value)" style="flex:0 1 260px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:7px 10px;font:inherit;">
-      <span style="font-size:12px;color:var(--tx-4);">${L.length} pessoas · ${L.filter((u) => u.bloqueado).length} bloqueadas · ${L.filter((u) => !u.tem_login).length} sem login criado</span></div>`;
+      <span style="font-size:12px;color:var(--tx-4);">${L.length} pessoas · ${L.filter((u) => u.bloqueado).length} inativadas · ${L.filter((u) => !u.tem_login).length} sem login criado</span></div>`;
   if (US.novo) h += usForm(null);
   h += `<div id="tabelaUsuarios" style="overflow-x:${US.aberto ? 'visible' : 'auto'};"><table><thead><tr>${US_COLS.map(([c, t]) => `<th style="cursor:pointer;user-select:none;" title="ordenar por ${t.toLowerCase()} (clique de novo inverte)" onclick="usOrdenar('${c}')">${t}${seta(c)}</th>`).join('')}</tr></thead><tbody>
     ${vis.map((u) => `<tr class="us-lin${US.aberto === u.email ? ' us-aberta' : ''}" style="cursor:pointer;" onclick="usAbrir(${usE(JSON.stringify(u.email))})">
       <td><b>${usE(usUsuario(u.email))}</b>${u.nome ? `<br><span style="font-size:11.5px;color:var(--tx-4);">${usE(usNomeProprio(u.nome))}</span>` : ''}</td>
-      <td>${usE((u.papel || '—').toLowerCase())}${u.unidade ? ' · ' + usE(u.unidade) : ''}</td>
+      <td>${usPapelTxt(u)}</td>
       <td style="white-space:normal;font-size:12.5px;">${usTelasTxt(u, R)}</td>
-      <td>${usQuando(u.ultimo_login)}</td>
+      <td title="${usUltimo(u) ? 'último uso das telas ou login: ' + usE(new Date(usUltimo(u)).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })) : 'nunca entrou'}">${usQuando(usUltimo(u))}</td>
       <td>${(() => { const st = usSituacao(u);
-        const sel = st === 'bloqueado' || st === 'inativo' ? `<span style="color:var(--farol-fora);font-weight:700;">${st}</span>` : st === 'sem login' ? '<span style="color:var(--farol-perto);">sem login</span>'
-          : st === 'parado' ? `<span style="color:var(--farol-perto);">sem entrar há ${Math.floor(usDias(u))} dias</span>` : '<span style="color:var(--farol-ok);">ativo</span>';
-        if (!usInativo(u) || usProtegido(u)) return sel;
-        const emJs = usE(JSON.stringify(u.email));
-        return sel + (US.excluir === u.email
-          ? `<div onclick="event.stopPropagation()" style="margin-top:6px;white-space:normal;">Excluir o login de ${usE(usUsuario(u.email))}? Ele não entra mais no painel. <button type="button" class="preset-btn" style="color:var(--farol-fora);font-weight:700;" onclick="usExcluir(${emJs})">Sim, excluir</button> <button type="button" class="preset-btn" onclick="US.excluir=null;usDesenhar()">Não</button></div>`
-          : ` <button type="button" class="preset-btn" style="margin-left:6px;color:var(--farol-fora);" onclick="event.stopPropagation();usExcluirPedir(${emJs})">Excluir</button>`); })()}</td></tr>
-      ${US.aberto === u.email ? `<tr class="us-aberta"><td colspan="5">${usForm(u)}</td></tr>` : ''}`).join('') || '<tr><td colspan="5">Ninguém com essa busca.</td></tr>'}
+        return st === 'inativado' || st === 'inativo' ? `<span style="color:var(--farol-fora);font-weight:700;">${st}</span>` : st === 'sem login' ? '<span style="color:var(--farol-perto);">sem login</span>'
+          : st === 'parado' ? `<span style="color:var(--farol-perto);">sem entrar há ${Math.floor(usDias(u))} dias</span>`
+          : !usUltimo(u) ? '<span style="color:var(--farol-perto);">nunca entrou</span>' : '<span style="color:var(--farol-ok);">ativo</span>'; })()}</td>
+      <td onclick="event.stopPropagation()" style="cursor:default;">${usAcoes(u)}</td></tr>
+      ${US.aberto === u.email ? `<tr class="us-aberta"><td colspan="6">${usForm(u)}</td></tr>` : ''}`).join('') || '<tr><td colspan="6">Ninguém com essa busca.</td></tr>'}
     </tbody></table></div>`;
   alvo.innerHTML = h;
 }
@@ -216,7 +244,7 @@ function usForm(u) {
       <input id="us_senha_nova" type="password" autocomplete="new-password" placeholder="nova senha (8+ caracteres)" style="flex:0 1 220px;">
       <button type="button" class="preset-btn" onclick="usTrocarSenha(${emJs})">Trocar senha</button>
       <span style="flex:1;"></span>
-      <button type="button" class="preset-btn" style="color:${u.bloqueado ? 'var(--farol-ok)' : 'var(--farol-fora)'};" onclick="usBloquear(${emJs}, ${!u.bloqueado})">${u.bloqueado ? 'Desbloquear o login' : 'Bloquear o login'}</button></div>` : ''}
+      <button type="button" class="preset-btn" style="color:${u.bloqueado ? 'var(--farol-ok)' : 'var(--farol-fora)'};" onclick="usBloquear(${emJs}, ${!u.bloqueado})">${u.bloqueado ? 'Reativar o login' : 'Inativar o login'}</button></div>` : ''}
     <div id="us_barra" class="us-barra">
       <span id="us_estado" class="us-estado">${novo ? 'Preencha e clique em Criar' : 'Nada mudou ainda'}</span>
       <button type="button" class="us-btn us-salvar" onclick="usSalvar(${emJs})">💾 ${novo ? 'Criar usuário' : 'Salvar'}</button>
@@ -252,22 +280,23 @@ async function usSalvar(emailExistente) {
   US.novo = false; US.aberto = null; US.sujo = false; await entrarUsuarios();
   avisoAcao('ok', msg + '.');
 }
-async function usTrocarSenha(email) {
-  const el = document.getElementById('us_senha_nova'), s = (el || {}).value || '';
+async function usTrocarSenha(email, campo) {
+  const el = document.getElementById(campo || 'us_senha_nova'), s = (el || {}).value || '';
   if (s.length < 8) return avisoAcao('atencao', '! A nova senha precisa de pelo menos 8 caracteres.');
   avisoAcao('enviando', 'Trocando a senha…');
   const r = await trRpcSeguro('painel_usuario_trocar_senha', { p_email: email, p_senha: s });
   if (!r.ok) return avisoAcao('erro', `✗ A senha NÃO foi trocada: ${await usErro(r)}`, () => usTrocarSenha(email));
   if (el) el.value = '';
+  if (US.senha === email) { US.senha = null; usDesenhar(); }
   avisoAcao('ok', `✓ Senha de ${usUsuario(email)} trocada às ${avisoHora()}. Quem estava logado sai e entra com a nova.`);
 }
 async function usBloquear(email, bloquear) {
   if (!usPodeSair()) return;
   avisoAcao('enviando', bloquear ? 'Bloqueando…' : 'Desbloqueando…');
   const r = await trRpcSeguro('painel_usuario_bloquear', { p_email: email, p_bloquear: bloquear });
-  if (!r.ok) return avisoAcao('erro', `✗ NÃO ${bloquear ? 'bloqueou' : 'desbloqueou'} ${usUsuario(email)}: ${await usErro(r)}`, () => usBloquear(email, bloquear));
+  if (!r.ok) return avisoAcao('erro', `✗ NÃO ${bloquear ? 'inativou' : 'reativou'} ${usUsuario(email)}: ${await usErro(r)}`, () => usBloquear(email, bloquear));
   await entrarUsuarios();
-  avisoAcao('ok', `✓ ${usUsuario(email)} ${bloquear ? 'bloqueado: não entra mais no painel' : 'desbloqueado'} (${avisoHora()}).`);
+  avisoAcao('ok', `✓ ${usUsuario(email)} ${bloquear ? 'inativado: não entra mais no painel; nada foi apagado' : 'reativado: volta a entrar com a mesma senha'} (${avisoHora()}).`);
 }
 
 const TELA = 'usuarios';
