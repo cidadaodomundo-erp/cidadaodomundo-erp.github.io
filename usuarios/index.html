@@ -27,6 +27,19 @@
   .us-telas { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:2px 12px; margin:4px 0 10px; }
   .us-telas label { font-size:12.5px; display:flex; gap:6px; align-items:center; }
   .us-form { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:8px 0 14px; white-space:normal; }
+  /* 07/12/2026 (dono: "colocar botao de salvar, excluir, add"): barra de botões fixa no pé da tela enquanto a pessoa está aberta */
+  .us-barra { position:fixed; left:0; right:0; bottom:0; z-index:10040; display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+    padding:12px 18px; background:var(--surface-2); border-top:4px solid var(--line); box-shadow:0 -6px 14px rgba(0,0,0,.45); }
+  body:has(.us-barra) { padding-bottom:90px; }
+  .us-barra.sujo { border-top-color:var(--farol-perto); }
+  .us-estado { flex:1 1 220px; font-size:14px; font-weight:700; color:var(--tx-4); }
+  .us-barra.sujo .us-estado { color:var(--farol-perto); }
+  .us-btn { font:inherit; font-size:15px; font-weight:800; padding:10px 18px; border-radius:8px; cursor:pointer; border:1px solid var(--line); background:var(--surface); color:var(--tx-1); }
+  .us-btn:hover { filter:brightness(1.15); }
+  .us-salvar { background:var(--farol-ok); border-color:var(--farol-ok); color:#111; }
+  .us-excluir { color:var(--farol-fora); border-color:var(--farol-fora); background:transparent; }
+  .us-topo { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:16px; font-weight:800; }
+  .us-aberta > td { background:var(--surface-2); }
   .us-form input:not([type=checkbox]), .us-form select { background:var(--surface-2); border:1px solid var(--line); border-radius:8px; color:var(--tx-1); padding:7px 10px; font:inherit; }
 </style>
 </head>
@@ -42,7 +55,16 @@
 <script src="../casca/modulos.js?v=20261124a"></script>
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script>
-const US = { L: null, erro: null, aberto: null, busca: '', novo: false };
+const US = { L: null, erro: null, aberto: null, busca: '', novo: false, sujo: false };
+// 07/12/2026 (dono: "ali tem que arrumar aquela tela, colocar botao de salvar, excluir, add"): o ajuste do Alejo se perdeu porque
+// a tela fechava a pessoa sem avisar. Agora: qualquer marcação acende "mudou e NÃO salvou"; trocar de pessoa, buscar, ordenar,
+// bloquear ou sair da tela pergunta antes de jogar fora.
+function usMudou() { if (US.sujo) return; US.sujo = true; const b = document.getElementById('us_barra'); if (b) { b.classList.add('sujo');
+  const e = document.getElementById('us_estado'); if (e) e.textContent = '● Você mudou e AINDA NÃO SALVOU — clique em Salvar'; } }
+function usPodeSair() { if (!US.sujo) return true;
+  if (!confirm('Você fez mudanças nesta pessoa e NÃO salvou.\n\nOK = sair e jogar fora as mudanças\nCancelar = voltar e salvar')) return false;
+  US.sujo = false; return true; }
+window.addEventListener('beforeunload', (ev) => { if (US.sujo) { ev.preventDefault(); ev.returnValue = ''; } });
 const usE = (s) => trEscH(String(s == null ? '' : s));
 const US_PAPEIS = [['DONO', 'Gestão (vê todo o financeiro)'], ['FINANCEIRO', 'Financeiro'], ['FILIAL', 'Filial (só a própria loja)'], ['SEPARACAO', 'Separação / estoque'], ['', 'sem papel (só as telas marcadas)']];
 const US_LOJAS = [['AGUA VERDE', 'Água Verde'], ['AHU', 'Ahú'], ['SÃO BRAZ', 'São Braz'], ['BOQUEIRAO', 'Boqueirão']];
@@ -68,10 +90,12 @@ async function entrarUsuarios() {
   if (!US.L) alvo.innerHTML = '<h2>Usuários do painel</h2><div class="contexto">Carregando…</div>';
   const r = await trRpcSeguro('painel_usuarios_lista', {});
   if (!r.ok) { US.erro = await trErroDe(r); US.L = null; } else { US.erro = null; US.L = await r.json(); }
+  if (US.sujo && !US.erro) return;   // não apaga o que está marcado e ainda não foi salvo
   usDesenhar();
 }
-function usBuscar(v) { US.busca = v; clearTimeout(window._usB); window._usB = setTimeout(() => { usDesenhar(); const e = document.getElementById('usBusca'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }, 200); }
-function usAbrir(em) { US.aberto = US.aberto === em ? null : em; US.novo = false; usDesenhar(); }
+function usBuscar(v) { if (US.sujo && !usPodeSair()) { const e = document.getElementById('usBusca'); if (e) e.value = US.busca; return; } US.busca = v; clearTimeout(window._usB); window._usB = setTimeout(() => { usDesenhar(); const e = document.getElementById('usBusca'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }, 200); }
+function usAbrir(em) { if (!usPodeSair()) return; US.aberto = US.aberto === em ? null : em; US.novo = false; US.sujo = false; avisoAcao(null); usDesenhar(); }
+function usNovo() { if (!usPodeSair()) return; US.novo = !US.novo; US.aberto = null; US.sujo = false; avisoAcao(null); usDesenhar(); }
 function usQuando(ts) { if (!ts) return '—'; return new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'America/Sao_Paulo' }); }
 function usTelasTxt(u, R) {
   if (u.todas_as_telas) return '<b>todas as telas</b>';
@@ -108,14 +132,29 @@ function usEmailDe(t) { t = String(t || '').trim(); if (!t) return ''; if (t.inc
 function usUsuarioDigitado(el) { if (el.value.includes('@')) return; const n = usUsuario(usEmailDe(el.value)); if (n !== el.value) el.value = n; }
 // a mensagem do banco fala "e-mail"; na tela é "usuário"
 async function usErro(r) { return String(await trErroDe(r)).replace(/Esse e-mail/gi, 'Esse usuário').replace(/e-mail/gi, 'usuário'); }
-function usOrdenar(c) { if (US_ORD.col === c) US_ORD.dir = -US_ORD.dir; else { US_ORD.col = c; US_ORD.dir = c === 'ultimo' ? -1 : 1; } usDesenhar(); }
-function usExcluirPedir(em) { US.excluir = em; usDesenhar(); }
+function usOrdenar(c) { if (!usPodeSair()) return; if (US_ORD.col === c) US_ORD.dir = -US_ORD.dir; else { US_ORD.col = c; US_ORD.dir = c === 'ultimo' ? -1 : 1; } usDesenhar(); }
+function usExcluirPedir(em) { if (!usPodeSair()) return; US.excluir = em; usDesenhar(); }
 async function usExcluir(email) {
   avisoAcao('enviando', 'Excluindo o login…');
   const r = await trRpcSeguro('painel_usuario_excluir', { p_email: email });
   if (!r.ok) return avisoAcao('erro', `✗ NÃO excluiu ${usUsuario(email)}: ${await usErro(r)}`, () => usExcluir(email));
-  US.excluir = null; US.aberto = null; await entrarUsuarios();
+  US.excluir = null; US.aberto = null; US.sujo = false; await entrarUsuarios();
   avisoAcao('ok', `✓ ${usUsuario(email)} excluído às ${avisoHora()}: não entra mais e saiu da lista de telas. O histórico das listas fica.`);
+}
+// 07/12/2026: Excluir também dentro da pessoa aberta. O banco só exclui login bloqueado/inativo; para quem está ativo a tela
+// pergunta e faz as duas coisas em ordem: bloqueia e depois exclui.
+async function usExcluirDaFicha(email) {
+  const u = (US.L || []).find((x) => x.email === email) || {};
+  const nome = usUsuario(email);
+  const ativo = !usInativo(u);
+  if (!confirm(`EXCLUIR o login de ${nome}?\n\n${ativo ? 'Ele está ativo: a tela primeiro BLOQUEIA e depois EXCLUI.\n' : ''}A pessoa não entra mais no painel e sai da lista. O histórico das listas fica.\n\nNão dá para desfazer (só criando de novo).`)) return;
+  if (ativo && u.tem_login && !u.bloqueado) {
+    avisoAcao('enviando', 'Bloqueando antes de excluir…');
+    const r = await trRpcSeguro('painel_usuario_bloquear', { p_email: email, p_bloquear: true });
+    if (!r.ok) return avisoAcao('erro', `✗ NÃO excluiu ${nome}: o bloqueio falhou (${await usErro(r)})`, () => usExcluirDaFicha(email));
+  }
+  US.sujo = false;
+  await usExcluir(email);
 }
 function usDesenhar() {
   const alvo = document.getElementById('view-usuarios');
@@ -125,14 +164,14 @@ function usDesenhar() {
   if (US_ORD.col) vis.sort((x, y) => { const a = usChave(x, US_ORD.col, R), c = usChave(y, US_ORD.col, R); return (a < c ? -1 : a > c ? 1 : 0) * US_ORD.dir; });
   const seta = (c) => US_ORD.col === c ? (US_ORD.dir > 0 ? ' ▲' : ' ▼') : ' <span style="opacity:.3;">↕</span>';
   let h = `<h2>Usuários do painel</h2>
-    <div class="contexto" style="text-align:left;">Quem entra no painel, o que cada um vê e a senha. Clique na pessoa para mudar.</div>
+    <div class="contexto" style="text-align:left;">Quem entra no painel, o que cada um vê e a senha. Clique na pessoa para mudar; os botões <b>Salvar</b>, <b>Cancelar</b> e <b>Excluir</b> ficam no pé da tela.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;">
-      <button type="button" class="preset-btn active" onclick="US.novo=!US.novo;US.aberto=null;usDesenhar()">+ Novo usuário</button>
+      <button type="button" class="preset-btn active" onclick="usNovo()" style="font-size:14px;font-weight:800;padding:9px 16px;">+ Adicionar usuário</button>
       <input id="usBusca" type="search" placeholder="buscar usuário, nome, loja" value="${usE(US.busca)}" oninput="usBuscar(this.value)" style="flex:0 1 260px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:7px 10px;font:inherit;">
       <span style="font-size:12px;color:var(--tx-4);">${L.length} pessoas · ${L.filter((u) => u.bloqueado).length} bloqueadas · ${L.filter((u) => !u.tem_login).length} sem login criado</span></div>`;
   if (US.novo) h += usForm(null);
-  h += `<div id="tabelaUsuarios" style="overflow-x:auto;"><table><thead><tr>${US_COLS.map(([c, t]) => `<th style="cursor:pointer;user-select:none;" title="ordenar por ${t.toLowerCase()} (clique de novo inverte)" onclick="usOrdenar('${c}')">${t}${seta(c)}</th>`).join('')}</tr></thead><tbody>
-    ${vis.map((u) => `<tr class="us-lin" style="cursor:pointer;" onclick="usAbrir(${usE(JSON.stringify(u.email))})">
+  h += `<div id="tabelaUsuarios" style="overflow-x:${US.aberto ? 'visible' : 'auto'};"><table><thead><tr>${US_COLS.map(([c, t]) => `<th style="cursor:pointer;user-select:none;" title="ordenar por ${t.toLowerCase()} (clique de novo inverte)" onclick="usOrdenar('${c}')">${t}${seta(c)}</th>`).join('')}</tr></thead><tbody>
+    ${vis.map((u) => `<tr class="us-lin${US.aberto === u.email ? ' us-aberta' : ''}" style="cursor:pointer;" onclick="usAbrir(${usE(JSON.stringify(u.email))})">
       <td><b>${usE(usUsuario(u.email))}</b>${u.nome ? `<br><span style="font-size:11.5px;color:var(--tx-4);">${usE(usNomeProprio(u.nome))}</span>` : ''}</td>
       <td>${usE((u.papel || '—').toLowerCase())}${u.unidade ? ' · ' + usE(u.unidade) : ''}</td>
       <td style="white-space:normal;font-size:12.5px;">${usTelasTxt(u, R)}</td>
@@ -145,7 +184,7 @@ function usDesenhar() {
         return sel + (US.excluir === u.email
           ? `<div onclick="event.stopPropagation()" style="margin-top:6px;white-space:normal;">Excluir o login de ${usE(usUsuario(u.email))}? Ele não entra mais no painel. <button type="button" class="preset-btn" style="color:var(--farol-fora);font-weight:700;" onclick="usExcluir(${emJs})">Sim, excluir</button> <button type="button" class="preset-btn" onclick="US.excluir=null;usDesenhar()">Não</button></div>`
           : ` <button type="button" class="preset-btn" style="margin-left:6px;color:var(--farol-fora);" onclick="event.stopPropagation();usExcluirPedir(${emJs})">Excluir</button>`); })()}</td></tr>
-      ${US.aberto === u.email ? `<tr><td colspan="5">${usForm(u)}</td></tr>` : ''}`).join('') || '<tr><td colspan="5">Ninguém com essa busca.</td></tr>'}
+      ${US.aberto === u.email ? `<tr class="us-aberta"><td colspan="5">${usForm(u)}</td></tr>` : ''}`).join('') || '<tr><td colspan="5">Ninguém com essa busca.</td></tr>'}
     </tbody></table></div>`;
   alvo.innerHTML = h;
 }
@@ -155,8 +194,10 @@ function usForm(u) {
   const outras = u && u.modulos ? u.modulos.filter((k) => !vistos.has(k)) : [];
   const todas = u ? !!u.todas_as_telas : false;
   const emJs = u ? usE(JSON.stringify(u.email)) : 'null';
-  return `<div class="us-form" onclick="event.stopPropagation()">
-    ${novo ? '<div style="font-weight:700;margin-bottom:6px;">Novo usuário</div>' : ''}
+  const podeExcluir = !novo && !usProtegido(u);
+  return `<div class="us-form" onclick="event.stopPropagation()" oninput="usMudou()" onchange="usMudou()">
+    <div class="us-topo">${novo ? 'Adicionar usuário' : `Mudando: ${usE(usUsuario(u.email))}`}<span style="flex:1;"></span>
+      <button type="button" class="preset-btn" title="fechar" onclick="${novo ? 'usNovo()' : 'usAbrir(null)'}">✕ fechar</button></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       ${novo ? '<input id="us_email" placeholder="usuário (ex.: mariaaurelia)" autocomplete="off" oninput="usUsuarioDigitado(this)" style="flex:1 1 240px;">' : `<b style="flex:1 1 240px;">${usE(usUsuario(u.email))}</b>`}
       <input id="us_nome" placeholder="nome" value="${usE(u ? u.nome || '' : '')}" style="flex:1 1 180px;">
@@ -170,14 +211,17 @@ function usForm(u) {
       ${outras.length ? `<div class="section-label" style="text-align:left;margin-top:6px;">Já liberadas fora do menu</div><div class="us-telas">${outras.map((k) => `<label><input type="checkbox" class="us-tela" value="${usE(k)}" checked> ${usE(R[k] || k)}</label>`).join('')}</div>` : ''}
       <div style="font-size:12px;color:var(--tx-4);">A Minha agenda e a Biblioteca abrem para todo login.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;">
-      <button type="button" class="preset-btn active" onclick="usSalvar(${emJs})">${novo ? 'Criar' : 'Salvar'}</button>
-      ${novo || !u.tem_login ? '<input id="us_senha" type="password" autocomplete="new-password" placeholder="senha inicial (8+ caracteres)" style="flex:0 1 220px;">' : ''}
-      ${novo ? '<button type="button" class="preset-btn" onclick="US.novo=false;usDesenhar()">Cancelar</button>' : '<button type="button" class="preset-btn" onclick="usAbrir(null)">Fechar</button>'}</div>
+      ${novo || !u.tem_login ? '<b style="font-size:13px;">Senha inicial:</b><input id="us_senha" type="password" autocomplete="new-password" placeholder="senha inicial (8+ caracteres)" style="flex:0 1 220px;">' : ''}</div>
     ${!novo && u.tem_login ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;border-top:1px solid var(--line);padding-top:10px;">
       <input id="us_senha_nova" type="password" autocomplete="new-password" placeholder="nova senha (8+ caracteres)" style="flex:0 1 220px;">
       <button type="button" class="preset-btn" onclick="usTrocarSenha(${emJs})">Trocar senha</button>
       <span style="flex:1;"></span>
       <button type="button" class="preset-btn" style="color:${u.bloqueado ? 'var(--farol-ok)' : 'var(--farol-fora)'};" onclick="usBloquear(${emJs}, ${!u.bloqueado})">${u.bloqueado ? 'Desbloquear o login' : 'Bloquear o login'}</button></div>` : ''}
+    <div id="us_barra" class="us-barra">
+      <span id="us_estado" class="us-estado">${novo ? 'Preencha e clique em Criar' : 'Nada mudou ainda'}</span>
+      <button type="button" class="us-btn us-salvar" onclick="usSalvar(${emJs})">💾 ${novo ? 'Criar usuário' : 'Salvar'}</button>
+      <button type="button" class="us-btn" onclick="${novo ? 'usNovo()' : 'usAbrir(null)'}">Cancelar</button>
+      ${podeExcluir ? `<button type="button" class="us-btn us-excluir" onclick="usExcluirDaFicha(${emJs})">🗑 Excluir</button>` : ''}</div>
   </div>`;
 }
 async function usSalvar(emailExistente) {
@@ -202,10 +246,10 @@ async function usSalvar(emailExistente) {
   let msg = `✓ ${usUsuario(email)} salvo às ${avisoHora()}`;
   if (!temLogin && senha) {
     const r2 = await trRpcSeguro('painel_usuario_criar_login', { p_email: email, p_senha: senha });
-    if (!r2.ok) { const err = await usErro(r2); await entrarUsuarios(); return avisoAcao('erro', `✗ As telas foram salvas, mas o login NÃO foi criado: ${err}`); }
+    if (!r2.ok) { const err = await usErro(r2); US.sujo = false; await entrarUsuarios(); return avisoAcao('erro', `✗ As telas foram salvas, mas o login NÃO foi criado: ${err}`); }
     msg += ` — login criado: a pessoa entra com o usuário "${usUsuario(email)}" e a senha que você digitou`;
   }
-  US.novo = false; US.aberto = null; await entrarUsuarios();
+  US.novo = false; US.aberto = null; US.sujo = false; await entrarUsuarios();
   avisoAcao('ok', msg + '.');
 }
 async function usTrocarSenha(email) {
@@ -218,6 +262,7 @@ async function usTrocarSenha(email) {
   avisoAcao('ok', `✓ Senha de ${usUsuario(email)} trocada às ${avisoHora()}. Quem estava logado sai e entra com a nova.`);
 }
 async function usBloquear(email, bloquear) {
+  if (!usPodeSair()) return;
   avisoAcao('enviando', bloquear ? 'Bloqueando…' : 'Desbloqueando…');
   const r = await trRpcSeguro('painel_usuario_bloquear', { p_email: email, p_bloquear: bloquear });
   if (!r.ok) return avisoAcao('erro', `✗ NÃO ${bloquear ? 'bloqueou' : 'desbloqueou'} ${usUsuario(email)}: ${await usErro(r)}`, () => usBloquear(email, bloquear));
@@ -235,7 +280,7 @@ function exigirLogin(recado) {
 document.getElementById('modulo-usuarios').style.display = '';
 registrarUso(TELA);
 avisarCasca({ tipo: 'casca-modulo', nome: TELA });
-window.reentrarTela = () => { entrarUsuarios(); };
+window.reentrarTela = () => { entrarUsuarios(); };   // com mudança não salva, recarrega a lista sem apagar a ficha aberta
 entrarUsuarios();
 </script>
 </body>
