@@ -1058,7 +1058,7 @@ function ctgHtmlConferencia(f) {
       <td style="white-space:nowrap; color:${cor};">${x.diferenca === null ? '—' : fmt(Number(x.diferenca)) + un}</td>
       <td style="white-space:nowrap; color:${cor};">${x.diferenca_reais === null ? '—' : 'R$ ' + fmt(Number(x.diferenca_reais))}</td>
       <td style="color:${cor};">${trEscH(SIT_CTG[x.situacao] || String(x.situacao || '').toLowerCase())}</td>
-      <td>${x.precisa_explicar && !temNome ? `<button class="preset-btn" onclick="ctgExplicar(${x.id}, ${x.diferenca}, ${x.diferenca_reais})">explicar</button>`
+      <td>${x.precisa_explicar && !temNome ? `<button class="preset-btn" onclick="ctgExplicar(${x.id}, ${x.diferenca}, ${x.diferenca_reais}, this)">explicar</button>`
             : temNome ? '<span style="color:var(--farol-ok);">explicado</span>' : ''}</td></tr>`;
   });
   h += `</tbody></table></div>`;
@@ -1357,23 +1357,38 @@ const CTG_TIPOS = [
   ['OUTRO', 'Outro'],
 ];
 
-async function ctgExplicar(idItem, dif, difRs) {
+// 07/12/2026 (check 12 da Contagem, ponto 7): eram 3 caixas prompt() seguidas (número do motivo, observação, quem responde).
+// Agora um formulário na própria linha: motivo, observação e — só em perda ou consumo interno — quem responde.
+function ctgExplicar(idItem, dif, difRs, bt) {
+  const tr = bt && bt.closest ? bt.closest('tr') : null;
+  const ja = document.getElementById('ctgExp_' + idItem);
+  if (ja) { ja.remove(); return; }
+  if (!tr) return;
+  const campo = 'background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:6px 8px;';
+  tr.insertAdjacentHTML('afterend', `<tr id="ctgExp_${idItem}"><td colspan="99" style="text-align:left;">
+    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+      <b>Diferença de ${fmt(dif)} (R$ ${fmt(difRs)}): o que aconteceu?</b>
+      <select id="ctgExpT_${idItem}" style="${campo}" onchange="document.getElementById('ctgExpR_${idItem}').style.display = /^(PERDA|CONSUMO_INTERNO)$/.test(this.value) ? '' : 'none';">
+        <option value="">escolha o motivo</option>${CTG_TIPOS.map(([k, t]) => `<option value="${k}">${trEscH(t)}</option>`).join('')}</select>
+      <input id="ctgExpO_${idItem}" placeholder="observação (opcional)" style="flex:1 1 180px; ${campo}">
+      <input id="ctgExpR_${idItem}" placeholder="quem responde (opcional)" style="display:none; flex:1 1 140px; ${campo}">
+      <button class="preset-btn active" onclick="ctgExplicarGravar(${idItem}, ${dif}, ${difRs})">Gravar</button>
+      <button class="preset-btn" onclick="document.getElementById('ctgExp_${idItem}').remove()">Cancelar</button></div></td></tr>`);
+  const sel = document.getElementById('ctgExpT_' + idItem); if (sel) sel.focus();
+}
+async function ctgExplicarGravar(idItem, dif, difRs) {
   const s = rmbSessao();
-  const opcoes = CTG_TIPOS.map(([k, t], i) => `${i + 1}. ${t}`).join('\n');
-  const escolha = prompt(`Diferença de ${fmt(dif)} (R$ ${fmt(difRs)}).\nO que aconteceu?\n\n${opcoes}\n\nDigite o número:`);
-  if (!escolha) return;
-  const tipo = (CTG_TIPOS[Number(escolha) - 1] || [])[0];
-  if (!tipo) { avisoAcao('atencao', '! Número inválido.'); return; }
-  const obs = prompt('Alguma observação? (pode deixar em branco)') || null;
-  const resp = tipo === 'PERDA' || tipo === 'CONSUMO_INTERNO'
-    ? (prompt('Quem responde? (pode deixar em branco — a regra de desconto ainda não existe)') || null) : null;
+  const tipo = (document.getElementById('ctgExpT_' + idItem) || {}).value || '';
+  if (!tipo) { avisoAcao('atencao', '! Escolha o motivo da diferença.'); return; }
+  const obs = ((document.getElementById('ctgExpO_' + idItem) || {}).value || '').trim() || null;
+  const resp = /^(PERDA|CONSUMO_INTERNO)$/.test(tipo) ? (((document.getElementById('ctgExpR_' + idItem) || {}).value || '').trim() || null) : null;
   avisoAcao('enviando', 'Gravando a explicação…');
   try {
     await ctgFetch('est_quebra', {
       method: 'POST', extra: { Prefer: 'return=minimal' },
       body: JSON.stringify({ id_item: idItem, tipo, qtd: dif, valor: difRs, responsavel: resp, observacao: obs, quem: s.email }),
     });
-  } catch (e) { return avisoAcao('erro', `✗ A explicação NÃO gravou: ${e.message}. Clique em explicar de novo.`); }
+  } catch (e) { return avisoAcao('erro', `✗ A explicação NÃO gravou: ${e.message}. O que você escolheu continua na linha — toque em Gravar de novo.`); }
   avisoAcao('ok', `✓ Explicação gravada — às ${avisoHora()}.`);
   await ctgCarregar();
 }
