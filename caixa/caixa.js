@@ -93,6 +93,9 @@ function caixaContagemVizinha(unidade, cx, dia, depois) {
     (depois ? c.data > dia && c.data <= limIso : c.data < dia && c.data >= limIso));
   return cand.sort((a, b) => (a.data < b.data ? (depois ? -1 : 1) : (depois ? 1 : -1)))[0] || null;
 }
+// 07/12/2026 [dono] (Fábio: "no dia 05/12 eles abriram sem os 100,00 depois fizeram um reforço de 100,00"): o troco da gaveta = abertura
+// do Saipos + reforço de frente de caixa do dia (vw_caixa_contagem_dia.reforco_do_dia); o aviso dos R$ 100 olha a soma (vem do banco)
+const caixaTrocoTxt = (abre, ref) => { const f = v => 'R$ ' + fmt(Math.abs(Number(v || 0))); return Number(ref) > 0 ? `${f(abre)} + reforço ${f(ref)} = ${f(Number(abre || 0) + Number(ref))}` : f(abre); };
 const CAIXA_GAVETA_ZERA = '2026-12-04';   // r15 [dono 03/12 15:36]: desde 04/12 a gaveta zera no fechamento; abertura fixa R$ 100 vem de cima
 const CAIXA_DINHEIRO_ATE = '2026-10-21';   // depois disso o dinheiro se confere no cofre (gaveta + cofre x Saipos)
 function caixaDinheiroDia(unidade, dia) {
@@ -3772,7 +3775,7 @@ function caixaConfHtml(u, dia) {
     if (cd.gaveta_zera != null ? cd.gaveta_zera === true : (dia >= CAIXA_GAVETA_ZERA && u === 'AGUA VERDE')) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Envelope contado · dinheiro do caixa', envCampo, envExt) + envAvTx
       + (cx === 'SALÃO' ? ln('Troco de abertura do Salão', abre == null ? `<span style="color:var(--tx-4);">Aguardando o Saipos · Salão, ${caixaHoraLeitura(u, cx, dia)}</span>`
-          : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${R(abre)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${R(abre)} ✓</span>`) : '')
+          : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${caixaTrocoTxt(abre, cd.reforco_do_dia)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${caixaTrocoTxt(abre, cd.reforco_do_dia)} ✓</span>`) : '')
       // 07/12/2026 [dono] (Fábio: "o troco de abertura do Salão é sempre R$ 100,00 ... fica dentro do envelope"; AV Salão 04/12 mostrava
       // sobrou R$ 201,33 e o certo é R$ 101,33): o esperado do banco já soma o troco (caixa_troco_envelope); o troco da linha sai da
       // própria conta do banco (esperado − dinheiro do dia + retiradas), sem número escrito aqui
@@ -3787,7 +3790,7 @@ function caixaConfHtml(u, dia) {
     if (u === 'SÃO BRAZ' && cx === 'SALÃO' && dia >= CAIXA_SB_ABRE_100) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Dinheiro contado (com os R$ 100 da abertura)', envCampo, envExt) + envAvTx
       + ln('Troco de abertura do Salão', abre == null ? `<span style="color:var(--tx-4);">Aguardando o Saipos · Salão, ${caixaHoraLeitura(u, cx, dia)}</span>`
-          : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${R(abre)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${R(abre)} ✓</span>`)
+          : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${caixaTrocoTxt(abre, cd.reforco_do_dia)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${caixaTrocoTxt(abre, cd.reforco_do_dia)} ✓</span>`)
       + ln(`Esperado no Saipos (abertura ${abre != null ? R(abre) : '…'} + dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : (abre == null ? ag : tr))
       + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
       + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">As retiradas superam o dinheiro do dia. Confira se há retirada repetida ou em outro dia.</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : envPend ? `<b style="color:var(--tx-3);">${trEscH(cd.destino)}</b>` : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">${trEscH(cd.destino)}</div>` : ''}`)
