@@ -900,12 +900,15 @@ async function ctgProporUnidade(sel, nomeSaipos) {
     sel.insertAdjacentHTML('afterend', `<div class="caption-label" style="color:var(--farol-ok);">✓ proposta ${trEscH(v)} enviada</div>`);
   } catch (e) { avisoAcao('erro', `✗ A proposta NÃO foi enviada: ${e.message}. Escolha de novo.`); sel.value = ''; }
 }
+// 07/12/2026 (check 12, família 4, c9): a linha técnica que o fechamento grava (contado_por 'consolidacao', qtd 0) não é
+// item que alguém precise conferir — não conta como "sem conferir" (eram 68 linhas, 13 por geral e 1 por curta)
+function ctgConferido(x) { return !!(x && (x.conferido_em || x.contado_por === 'consolidacao')); }
 // o que da folha não bate com a base (vw_est_contagem_fora_da_base): só aparece quando há linha
 function ctgFaixaForaBase() {
   const L = CTG.foraBase || [];
   if (!L.length) return '';
   return `<div class="contexto" style="text-align:left; border-color:var(--farol-perto);"><b>${L.length} ${L.length === 1 ? 'item da folha não bate' : 'itens da folha não batem'} com a base</b>${
-    L.map((r) => `<div style="font-size:12.5px; margin-top:4px;">${ctgNomeHtml(r.nome_saipos)}<span style="color:var(--tx-3);">${r.o_que_fazer ? ' — ' + r.o_que_fazer : ''}${r.quem === 'DONO' ? ' (decisão do Neto)' : ' (o Neto acerta; não muda a contagem)'}</span></div>`).join('')}</div>`;
+    L.map((r) => `<div style="font-size:12.5px; margin-top:4px;">${ctgNomeHtml(r.nome_saipos)}<span style="color:var(--tx-3);">${r.o_que_fazer ? ' — ' + r.o_que_fazer : ''}${r.quem === 'DONO' ? ' (decisão do dono, pelo Fabio)' : ' (o Fabio acerta; não muda a contagem)'}</span></div>`).join('')}</div>`;
 }
 
 function ctgListaDoPapel(f) {
@@ -941,7 +944,7 @@ function ctgHtmlContar(f) {
   let h = ctgFaixaForaBase() + ctgProximoPassoHtml(f) + ctgHorarioHtml(f) + `<div class="cards">
       <div class="card ${n >= papel.length && papel.length ? 'pos' : 'neutral'}"><div class="card-lbl">Contados</div>
         <div class="card-val">${n} de ${papel.length}</div>
-        <div class="card-pct">${CTG.itens.filter((x) => x.conferido_em).length} conferidos · ${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'} na folha</div></div>
+        <div class="card-pct">${CTG.itens.filter((x) => ctgConferido(x)).length} conferidos · ${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'} na folha</div></div>
     </div>`;   // 12/11/2026 (auditoria 07/11): o card "Fotos a transcrever" saiu — o Próximo passo e o quadro das páginas já dizem
 
   // ---------------- QUADRO 1: imprimir as listas ----------------
@@ -962,7 +965,7 @@ function ctgHtmlContar(f) {
 
   // ---------------- QUADRO 4: fechar (29/10/2026: o passo que faltava na tela) ----------------
   // 12/11/2026 (auditoria 07/11): um botão Fechar só na tela — com tudo contado e conferido ele está no Próximo passo, no alto
-  const conf = CTG.itens.filter((x) => x.conferido_em).length;
+  const conf = CTG.itens.filter((x) => ctgConferido(x)).length;
   const pronto = n && conf >= n && n >= papel.length;
   h += `<div class="section-label">4 · Fechar a contagem</div>
     <div class="contexto" style="text-align:left;"><b>Sem fechar, a contagem não vale.</b> Fechada, aparece o esperado contra o contado.
@@ -995,7 +998,7 @@ async function ctgMarcarHora(qual) {
 }
 // 29/10/2026 (dono): UM próximo passo no alto da contagem aberta — o que falta para a contagem valer, na ordem
 function ctgProximoPassoHtml(f) {
-  const papel = ctgListaDoPapel(f), n = CTG.itens.length, conf = CTG.itens.filter((x) => x.conferido_em).length;
+  const papel = ctgListaDoPapel(f), n = CTG.itens.length, conf = CTG.itens.filter((x) => ctgConferido(x)).length;
   const lendo = (CTG.fotos || []).filter((x) => x.status === 'AGUARDANDO').length;
   const caixa = (cor, txt, bt) => `<div class="contexto" style="text-align:left; border:2px solid ${cor}; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
       <div style="flex:1 1 260px;"><div style="font-size:11px; font-weight:700; color:var(--tx-4); text-transform:uppercase;">Próximo passo</div>
@@ -1147,7 +1150,7 @@ function ctgMarcar(nome, ligado) {
   }
 }
 function ctgMarcarTodos(ligado) {
-  CTG.marcados = new Set(ligado ? CTG.itens.filter((i) => !i.conferido_em).map((i) => i.nome_saipos) : []);
+  CTG.marcados = new Set(ligado ? CTG.itens.filter((i) => !ctgConferido(i)).map((i) => i.nome_saipos) : []);
   ctgRender();
 }
 // 28/10/2026 (dono, 18:50): o resultado do OK fica escrito ao lado do botão — não some e não é alert
@@ -1175,7 +1178,7 @@ async function ctgConferirOk() {
     ctgRender();
     // 29/10/2026 (dono): conferir tudo e fechar são o mesmo trabalho — o último OK já oferece fechar (um clique a menos)
     const papel = ctgListaDoPapel(CTG.folha);
-    if (CTG.itens.length >= papel.length && CTG.itens.every((i) => i.conferido_em)
+    if (CTG.itens.length >= papel.length && CTG.itens.every((i) => ctgConferido(i))
         && confirm(`Tudo contado e conferido (${CTG.itens.length} itens).\n\nFechar a contagem agora? Os números viram o ponto de partida do saldo.`)) {
       await ctgFechar();
       return;
@@ -1263,7 +1266,7 @@ function ctgHtmlConferir() {
   }
   const porNome = new Map(CTG.escopo.map((i) => [i.nome_saipos, i]));
   CTG.marcados = CTG.marcados || new Set();
-  const jaConferidos = feitos.filter((j) => j.conferido_em).length;
+  const jaConferidos = feitos.filter((j) => ctgConferido(j)).length;
   const faltam = feitos.length - jaConferidos;
 
   let h = brancos + `<div class="caption-label">Na ordem da folha. Corrija o número aqui, marque o que está certo e dê o OK.
@@ -1318,7 +1321,7 @@ async function ctgFechar() {
   const esperados = ctgListaDoPapel(CTG.folha).length;
   const n = CTG.itens.length;
   if (n < esperados && !confirm(`Faltam ${esperados - n} itens sem contar. Fechar assim mesmo?`)) return;
-  const semConferir = CTG.itens.filter((i) => !i.conferido_em).length;
+  const semConferir = CTG.itens.filter((i) => !ctgConferido(i)).length;
   if (semConferir && !confirm(`${semConferir} ${semConferir === 1 ? 'item veio da foto e não foi conferido' : 'itens vieram da foto e não foram conferidos'}.
 
 `
