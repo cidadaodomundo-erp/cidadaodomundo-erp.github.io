@@ -69,6 +69,7 @@
   .pm-nao { color:var(--farol-fora); font-weight:700; }
   .pm-pagar { font-weight:800; }
   .pm-fraco { color:var(--tx-3); }
+  .pm-chave { display:inline-block; max-width:180px; word-break:break-all; user-select:all; font-size:12px; color:var(--tx-2); cursor:text; }
   .pm-sub { display:block; font-size:11px; color:var(--tx-3); font-weight:400; }
   .pm-tarde { color:var(--farol-atencao, #d29922); }
   .pm-tab th.grp { text-align:center; font-size:11px; letter-spacing:.04em; border-bottom:2px solid var(--line-2); }
@@ -444,9 +445,11 @@ function exigirLogin(recado) {
       '<td data-rot="Refeição">' + refeicaoTxt(l) + (Number(l.cobrar_refeicao) > 0 ? '<br><small class="pm-nao">cobra ' + brl(l.cobrar_refeicao) + '</small>' : '') + '</td>' +
       '<td data-rot="A pagar" class="pm-pagar">' + brl(l.pagar) + '</td>' +
       '<td data-rot="Planilha">' + din(l.planilha) + '</td>' +
-      '<td data-rot="Pix">' + (l.pix_pago != null ? brl(l.pix_pago) :
-        l.pix_segunda_somado != null ? '<span class="pm-fraco" title="Pix de sexta a domingo cai somado na segunda: ' + esc(brl(l.pix_segunda_somado)) + ' nos 3 dias">somado na seg</span>' :
-        l.pix_sem_mapa ? '<span class="pm-nao" title="Pix sem nome ligado a este motoboy">sem mapa</span>' : l.chave_pix ? '<span class="pm-fraco" title="tem chave Pix; o Pix feito ainda não chega a esta tela">—</span>' : '<span class="pm-nao">sem chave</span>') + '</td>' +
+      // 07/12/2026 [dono] "poderia trazer o numero do pix para o painel": a chave Pix aparece na coluna Pix (clique nela não abre a janela).
+      '<td data-rot="Pix">' + (l.pix_pago != null ? brl(l.pix_pago) + '<br>' :
+        l.pix_segunda_somado != null ? '<span class="pm-fraco" title="Pix de sexta a domingo cai somado na segunda: ' + esc(brl(l.pix_segunda_somado)) + ' nos 3 dias">somado na seg</span><br>' :
+        l.pix_sem_mapa ? '<span class="pm-nao" title="Pix sem nome ligado a este motoboy">sem mapa</span><br>' : '') +
+        (l.chave_pix ? '<small class="pm-chave" title="Chave Pix" onclick="event.stopPropagation()">' + esc(l.chave_pix) + '</small>' : '<span class="pm-nao">sem chave</span>') + '</td>' +
       '<td data-rot="Diferença">' + (difv == null ? din(null) : Math.abs(difv) < 0.005 ? '<span class="pm-sim">bateu</span>' : '<span class="pm-nao">' + (difv < 0 ? '− ' : '+ ') + brl(Math.abs(difv)) + '</span>') + '</td>' +
       '<td class="pm-fraco">' + (ABERTO[k] ? '▾' : '▸') + '</td></tr>';
     if (ABERTO[k]) {
