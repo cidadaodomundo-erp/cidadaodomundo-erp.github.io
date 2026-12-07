@@ -1684,6 +1684,7 @@ async function sepCarregar() {
     estFilaCarregar(PLP.unidade),
   ]);
   PLP.seps = seps;
+  EST_LIDO = new Date();
   PLP.sepSaldo = 'lendo';
   sepRender();
   sepSaldoCarregar(seps);
@@ -1712,6 +1713,12 @@ const EST_PASSO = {
   separacao: ['Pode escrever quanto saiu de cada item (0 se não saiu) e conferir.', 'Não pode incluir item (isso é no plano). Conferida, a lista vira a ordem e não muda mais.'],
   ordem: ['Pode iniciar, anotar o que a cozinha produziu e encerrar. Cancelar, só antes de começar.', 'Começada a ordem, o plano dela não se desfaz nem se exclui.'],
 };
+// 07/12/2026 (Telas, família 3, ponto 4): as 4 telas da Produção dizem a hora da última leitura e relêem num clique
+let EST_LIDO = null;
+function estLidoHtml() {
+  const re = { plprod: 'entrarPlprod()', separacao: 'entrarSeparacao()', ordens: 'entrarOrdens()', producao: 'entrarApontar()' }[EST_TELA];
+  return re && EST_LIDO ? `<div class="caption-label" style="text-align:left; margin:2px 0 6px;">${reqLidoHtml(EST_LIDO, re)}</div>` : '';
+}
 function estPassoHtml(p) {
   const x = EST_PASSO[p];
   return x ? `<div class="caption-label" style="text-align:left; margin:4px 0 8px;"><span style="color:var(--farol-ok);">✓</span> ${x[0]} <span style="color:var(--farol-perto);">✗</span> ${x[1]}</div>` : '';
@@ -1719,7 +1726,7 @@ function estPassoHtml(p) {
 function sepRender() {
   const alvo = document.getElementById('view-separacao');
   if (!alvo) return;
-  let h = `<h2>Separação</h2>` + estFilaHtml() + estPassoHtml('separacao') + `<span id="plpMsg" style="font-size:12.5px;"></span>`;
+  let h = `<h2>Separação</h2>` + estFilaHtml() + estLidoHtml() + estPassoHtml('separacao') + `<span id="plpMsg" style="font-size:12.5px;"></span>`;
   h += plpSepsHtml(null);
   alvo.innerHTML = h;
 }
@@ -2125,6 +2132,7 @@ async function entrarPlprod() {
 
 async function plpCarregar() {
   await estNomesCarregar();
+  EST_LIDO = new Date();
   const u = encodeURIComponent(PLP.unidade);
   // 26/10/2026: em etapas — as views do plano recalculam o motor do saldo cada uma, e as quatro juntas passavam do teto
   // de 8 s (o dono viu o 57014 às 15:50). Primeiro o plano, depois separação + plano do dia, por último a grade.
@@ -2201,7 +2209,7 @@ function plpRender() {
   }
 
   let h = `<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;"><h2>Planejar produção</h2>
-      <button class="preset-btn active" onclick="plpManual(true)" title="Escolher as receitas e digitar a quantidade, sem a sugestão">✎ Plano manual</button></div>` + plpSaldoHoraHtml() + estFilaHtml() + estPassoHtml('plano');
+      <button class="preset-btn active" onclick="plpManual(true)" title="Escolher as receitas e digitar a quantidade, sem a sugestão">✎ Plano manual</button></div>` + plpSaldoHoraHtml() + estFilaHtml() + estLidoHtml() + estPassoHtml('plano');
 
   // aviso CONDICIONAL: retrato velho faz a tela mentir sem avisar
   if (PLP.idade && PLP.idade.retrato_atrasado) {
@@ -2809,6 +2817,7 @@ async function plpManual(on) {
   }
 }
 async function plpManCarregar() {
+  EST_LIDO = new Date();
   const alvo = document.getElementById('view-plprod');
   if (!alvo || !PLP) return;
   const M = PLP.man || (PLP.man = { data: prdHoje(), grupo: null, fam: null, busca: '', soPlano: false, dig: {} });
@@ -2866,7 +2875,7 @@ function plpManRender() {
   const js = (v) => trEscH(JSON.stringify(v));
 
   let h = `<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;"><h2>Planejar produção — plano manual</h2>
-      <button class="preset-btn" onclick="plpManual(false)" title="A tela com a sugestão do que falta até a quarta">‹ Voltar à sugestão</button></div>` + estFilaHtml() + estPassoHtml('plano');
+      <button class="preset-btn" onclick="plpManual(false)" title="A tela com a sugestão do que falta até a quarta">‹ Voltar à sugestão</button></div>` + estFilaHtml() + estLidoHtml() + estPassoHtml('plano');
   h += `<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 10px;">
       <span style="color:var(--tx-3); font-weight:700;">Plano para</span>
       ${chip(M.data === hoje, `plpManData('${hoje}')`, `Hoje · ${plpDm(hoje).slice(0, 5)}`)}
@@ -3591,6 +3600,7 @@ async function entrarProducao() {
 
 async function prdCarregar() {
   await estNomesCarregar();
+  EST_LIDO = new Date();
   const u = encodeURIComponent(PRD.unidade);
   const [receitas, lancamentos, base, move, perdas, itensEst, naHora] = await Promise.all([
     consultarTudo(`vw_est_producao_receita?select=*&unidade=eq.${u}&order=receita.asc`),
@@ -3625,7 +3635,7 @@ async function prdCarregar() {
 
 function prdOrdensTela() {
   const alvo = prdAlvo();
-  let h = `<h2>Ordens de produção</h2>` + prdCozLinha() + estFilaHtml() + estPassoHtml('ordem');
+  let h = `<h2>Ordens de produção</h2>` + prdCozLinha() + estFilaHtml() + estLidoHtml() + estPassoHtml('ordem');
   h += prdOrdensHtml();
   alvo.innerHTML = h;
 }
@@ -3644,7 +3654,7 @@ function prdRender() {
 
   // 12/11/2026 (auditoria 07/11): saem a legenda do topo e o card "Receitas da casa" (inventário, não ação; a contagem
   // continua no botão "todas N" da grade)
-  let h = `<h2>Apontar produção</h2>` + prdCozLinha() + estFilaHtml();
+  let h = `<h2>Apontar produção</h2>` + prdCozLinha() + estFilaHtml() + estLidoHtml();
 
   h += `<div class="cards">
       <div class="card ${PRD.lancamentos.length ? 'pos' : 'neutral'}"><div class="card-lbl">Apontado no dia</div>
