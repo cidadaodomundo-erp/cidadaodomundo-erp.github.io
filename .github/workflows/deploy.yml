@@ -15,7 +15,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 07/12/2026 [dono]: o caso do troco do Salão (AV 04/12 → sobrou R$ 101,33) tem que passar antes de publicar
+  teste-caixa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Troco do Salão (AV 04/12 = sobrou 101,33)
+        run: node tests/caixa-troco-salao.mjs
   deploy:
+    needs: teste-caixa
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
