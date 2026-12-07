@@ -186,6 +186,12 @@ function exigirLogin(recado) {
 
   async function carregar() {
     const dia = $('dia').value; const seq = ++SEQ;
+    // 07/12/2026 Fábio ("o filtro das datas não está funcionando"): Maquininha e Corrida em dobro não dependem da conta do
+    // "Quanto pagar"; recarregam na hora com o dia novo (antes esperavam a conta e, se ela falhasse, ficavam no dia velho).
+    // A aba Acerto usa a lista de motoboys do dia (DADOS), então continua esperando a conta e some DADOS do dia velho.
+    DADOS = null; ABAS = null;
+    if (!$('painelObra').hidden && (ABA === 'maquininha' || ABA === 'dobro')) carregarAbas();
+    else if (!$('painelObra').hidden && ABA === 'acerto') $('painelObra').innerHTML = '<div class="pm-vazio">Carregando…</div>';
     $('btnDepois').disabled = dia >= somaDias(hojeSP(), -1);
     $('conteudo').innerHTML = '<div class="pm-vazio">Carregando o dia…</div>'; $('avisos').innerHTML = '';
     let r;
@@ -196,10 +202,10 @@ function exigirLogin(recado) {
     if (seq !== SEQ) return;
     if (r.status === 401) { exigirLogin('Sua sessão venceu.'); return; }
     if (!r.ok) { erro(r.status === 403 || r.status === 400 ? 'Esta tela é só do dono e de quem cuida do pessoal.' : await trErroDe(r)); return; }
-    DADOS = await r.json(); ABERTO = {};
+    const j0 = await r.json(); if (seq !== SEQ) return; DADOS = j0; ABERTO = {};
     await juntarConferencia(dia, seq);
     if (seq === SEQ) desenhar();
-    if (seq === SEQ && !$('painelObra').hidden) carregarAbas();
+    if (seq === SEQ && !$('painelObra').hidden && ABA === 'acerto') carregarAbas();
   }
   // 26/11 [dono] Planilha da Hellen, Pix feito e diferença: função à parte do Financeiro (c2c1378), sem mexer na conta do Fabio.
   // Cruza pelo loja + id_entregador. Se falhar, as colunas ficam "—" e a conta segue igual.
