@@ -144,6 +144,10 @@ function agTempoHtml() {
 // "Desenvolvimentos" e as contas a pagar (pagar é da Hellen). Nada apagado; para voltar, true.
 const AG_CONTAS_NA_AGENDA_DO_NETO = false;
 const AG_PLANO_NA_AGENDA_DO_NETO = false;
+// 08/12/2026 15:00 (dono, pelo Organizador: "essa parte da minha agenda também está desatualizada"): com a transição quem
+// acompanha a equipe é a Hellen e o Fabio; "Agenda da equipe" e "Equipe" saem só da visão do Neto. Nada apagado; para voltar, true.
+const AG_EQUIPE_NA_AGENDA_DO_NETO = false;
+const agSemEquipeNeto = () => { if (AG_EQUIPE_NA_AGENDA_DO_NETO || !agSouONeto()) return false; ['agEquipe', 'agAtiv'].forEach((i) => { const b = document.getElementById(i); if (b) b.remove(); }); return true; };
 const agSouONeto = () => (typeof souODonoPrincipal === 'function' ? souODonoPrincipal() : souODono());
 function agDesenhar() {
   const { hoje, fim, pend, cp, fer, prev, calc, rmb, ext, folhaUlt, folhaVal, conf } = AG.dados;
@@ -920,7 +924,7 @@ function agPessoaAjuda(id) {
 // a parte do dono: a agenda de cada pessoa da equipe, como ela vai ver (só leitura)
 async function agEquipeMontar() {
   const alvo = document.getElementById('view-agenda');
-  if (!alvo || !(souODono() || AGP.veEquipe)) return;
+  if (!alvo || !(souODono() || AGP.veEquipe) || agSemEquipeNeto()) return;
   let box = document.getElementById('agEquipe');
   if (!box) { box = document.createElement('div'); box.id = 'agEquipe'; box.className = 'ag-eq'; alvo.appendChild(box); }
   if (!AGP.pessoas) { const r = await trRpcSeguro('agenda_pessoas', {}); AGP.pessoas = r.ok ? await r.json() : []; }
@@ -962,7 +966,7 @@ const AGA_COR = { Travada: 'var(--farol-fora)', Respondeu: 'var(--farol-perto)',
 const AGA = { linhas: null, filtro: null, fechadas: false, erro: null, lidoEm: 0 };
 async function agAtivMontar(reler) {
   const alvo = document.getElementById('view-agenda');
-  if (!alvo || !souODono()) return;
+  if (!alvo || !souODono() || agSemEquipeNeto()) return;
   if (reler || AGA.linhas === null || Date.now() - AGA.lidoEm > 60000) {
     try { AGA.linhas = await consultarTudo('vw_wa_atividade?select=*&order=pessoa,id.desc'); AGA.erro = null; }
     catch (e) { AGA.erro = e.message; if (!Array.isArray(AGA.linhas)) AGA.linhas = []; }
