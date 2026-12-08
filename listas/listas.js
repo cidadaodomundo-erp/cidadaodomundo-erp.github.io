@@ -443,7 +443,9 @@ function trRenderOperacao() {
     ${telas.length > 1 ? `<div class="periodo-presets" style="margin:8px 0;">
       ${telas.map(([id, rotulo]) => `<button class="preset-btn ${trTela === id ? 'active' : ''}" onclick="trTelaSet('${id}')">${rotulo}</button>`).join('')}
     </div>` : ''}
+    <div id="trDivergAviso"></div>
     <div id="trTelaConteudo"><div class="contexto">Carregando...</div></div>`;
+  if (TR_MODULO === 'pedidos') trDivergCarregar();
   // ilha clara cobre o MODULO Listas · Pedidos inteiro (titulo, abas e todas
   // as telas — aprovado tela a tela pelo dono em 05/09); o Financeiro segue escuro
   const mod = document.getElementById('view-listas');
@@ -453,6 +455,67 @@ function trRenderOperacao() {
      cmv: trTelaCmv }[trTela])();
 }
 function trTelaSet(t) { trTela = t; trListaAberta = null; trPedidoOrigem = null; trRenderOperacao(); }
+
+// ---- divergência separado × conferido = pendência do responsável (dono 08/12/2026 12:26) ----
+// "vale o que foi conferido; se houver divergência entre o separado e o conferido, deve ser visto com os responsáveis
+// e corrigir, com avisos, mensagens na tela". Cobra-se sempre o conferido. Registro: tr_divergencia (ABERTA/RESOLVIDA),
+// correção só por tr_divergencia_resolver. Livro chat-frente-listas/respostas/vale-o-conferido-divergencia-se-corrige-com-responsavel.
+const TR_DIV_DESF = {
+  AV_MANDOU_MENOS: 'A AV mandou menos (o separado fica igual ao conferido)',
+  FILIAL_CONTOU_ERRADO: 'A filial contou errado (o conferido fica igual ao separado)',
+  QUEBRA_AV: 'A AV perdeu: quebra da AV (só com a confirmação de quem separou)',
+};
+async function trDivergCarregar() {
+  const alvo = document.getElementById('trDivergAviso');
+  if (!alvo || !TR_OP) return;
+  const r = await trFetch('vw_tr_divergencia_pendente?select=*&estado=eq.ABERTA&order=data_pedido,id');
+  if (!r.ok) { alvo.innerHTML = ''; return; }
+  const linhas = await r.json();
+  if (!linhas.length) { alvo.innerHTML = ''; return; }
+  const central = TR_OP.papel === 'DONO' || TR_OP.papel === 'SEPARACAO';
+  const n = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  const opcoes = (central ? Object.keys(TR_DIV_DESF) : ['FILIAL_CONTOU_ERRADO'])
+    .map(k => `<option value="${k}">${trEscH(TR_DIV_DESF[k])}</option>`).join('');
+  alvo.innerHTML = `
+    <div class="contexto" style="border-color:var(--farol-perto); margin:8px 0;">
+      <b>⚠ ${linhas.length} ${linhas.length === 1 ? 'item chegou' : 'itens chegaram'} diferente do que foi separado.</b>
+      Vale o que a filial conferiu. Quem separou e quem conferiu veem juntos o que aconteceu e registram a correção aqui.
+      ${central ? '' : '<br>Se você contou errado, corrija abaixo. Se faltou de verdade, avise a Rita: ela registra.'}
+      <div id="tabelaTrDiverg" style="margin-top:8px;"><table style="font-size:13px;">
+        <tr><th>Lista</th><th>Loja</th><th>Item</th><th>Separado</th><th>Conferido</th><th>Separou</th><th>Conferiu</th><th>Há</th><th></th></tr>
+        ${linhas.map(d => `<tr>
+          <td>#${d.id_lista}<br><small>${trEscH((d.data_pedido || '').split('-').reverse().slice(0, 2).join('/'))}</small></td>
+          <td>${trEscH(d.unidade)}</td>
+          <td>${trEscH(d.item)}${d.valor_custo != null ? `<br><small>custo da diferença R$ ${Number(d.valor_custo).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</small>` : ''}</td>
+          <td>${n(d.qtd_separada)} ${trEscH(d.un_medida || '')}</td>
+          <td><b>${n(d.qtd_recebida)}</b> ${trEscH(d.un_medida || '')}</td>
+          <td>${trEscH(d.separado_por || '—')}</td>
+          <td>${trEscH(d.recebido_por || '—')}</td>
+          <td style="${d.dias_aberta > 2 ? 'color:var(--farol-fora); font-weight:600;' : ''}">${d.dias_aberta} d</td>
+          <td><button class="preset-btn" onclick="trDivergAbrir(${d.id})">Resolver</button></td>
+        </tr>
+        <tr id="trDivForm${d.id}" style="display:none;"><td colspan="9">
+          <select id="trDivDesf${d.id}" class="trc-in" style="max-width:100%;">${opcoes}</select>
+          <input id="trDivTxt${d.id}" class="trc-in" style="width:100%; margin-top:6px;" placeholder="O que foi visto e com quem (ex.: Diego recontou: vieram 4 caixas)">
+          <button class="preset-btn" style="margin-top:6px;" onclick="trDivergResolver(${d.id})">Registrar a correção</button>
+        </td></tr>`).join('')}
+      </table></div>
+    </div>`;
+}
+function trDivergAbrir(id) {
+  const tr = document.getElementById('trDivForm' + id);
+  if (tr) tr.style.display = tr.style.display === 'none' ? '' : 'none';
+}
+async function trDivergResolver(id) {
+  const desf = (document.getElementById('trDivDesf' + id) || {}).value;
+  const txt = ((document.getElementById('trDivTxt' + id) || {}).value || '').trim();
+  if (txt.length < 5) { avisoAcao('atencao', 'Escreva em poucas palavras o que foi visto e com quem.'); return; }
+  avisoAcao('enviando', 'Registrando a correção…');
+  const r = await trRpc('tr_divergencia_resolver', { p_id: id, p_desfecho: desf, p_correcao: txt });
+  if (!r.ok) { avisoAcao('erro', await trErroDe(r), () => trDivergResolver(id)); return; }
+  avisoAcao('ok', 'Correção registrada. A divergência saiu da lista.');
+  trDivergCarregar();
+}
 // escolha Cidadao x Fornecedor do pedido em curso (so AHU e SAO BRAZ)
 let trPedidoOrigem = null;
 
