@@ -445,7 +445,7 @@ function trRenderOperacao() {
     </div>` : ''}
     <div id="trDivergAviso"></div>
     <div id="trTelaConteudo"><div class="contexto">Carregando...</div></div>`;
-  if (TR_MODULO === 'pedidos') trDivergCarregar();
+  trDivergCarregar();   // só a central vê (dono 08/12: a filial não resolve)
   // ilha clara cobre o MODULO Listas · Pedidos inteiro (titulo, abas e todas
   // as telas — aprovado tela a tela pelo dono em 05/09); o Financeiro segue escuro
   const mod = document.getElementById('view-listas');
@@ -456,31 +456,32 @@ function trRenderOperacao() {
 }
 function trTelaSet(t) { trTela = t; trListaAberta = null; trPedidoOrigem = null; trRenderOperacao(); }
 
-// ---- divergência separado × conferido = pendência do responsável (dono 08/12/2026 12:26) ----
-// "vale o que foi conferido; se houver divergência entre o separado e o conferido, deve ser visto com os responsáveis
-// e corrigir, com avisos, mensagens na tela". Cobra-se sempre o conferido. Registro: tr_divergencia (ABERTA/RESOLVIDA),
-// correção só por tr_divergencia_resolver. Livro chat-frente-listas/respostas/vale-o-conferido-divergencia-se-corrige-com-responsavel.
+// ---- divergência separado × conferido (dono 08/12/2026) ----
+// 12:26 "vale o que foi conferido". 15:0x "o que já passou vamos considerar o conferido... daqui pra frente... vai pra quem
+// separou confirmar". Cobra-se sempre o conferido. A filial NÃO resolve (só confere). ABERTA → quem separou responde
+// (tr_divergencia_responder): "mandei menos" fecha pelo conferido; "mandei o que separei" vai à Rita (COM_A_RITA), que vê
+// com a filial e registra (tr_divergencia_resolver). Novembro e antes: fechadas VALE_O_CONFERIDO.
+// Livro chat-frente-listas/respostas/divergencia-passado-vale-conferido-frente-quem-separou-confirma.
 const TR_DIV_DESF = {
-  AV_MANDOU_MENOS: 'A AV mandou menos (o separado fica igual ao conferido)',
-  FILIAL_CONTOU_ERRADO: 'A filial contou errado (o conferido fica igual ao separado)',
-  QUEBRA_AV: 'A AV perdeu: quebra da AV (só com a confirmação de quem separou)',
+  AV_MANDOU_MENOS: 'A AV mandou menos: vale o conferido',
+  FILIAL_CONTOU_ERRADO: 'A filial contou errado: vale o separado',
+  QUEBRA_AV: 'A AV perdeu: quebra da AV',
 };
 async function trDivergCarregar() {
   const alvo = document.getElementById('trDivergAviso');
   if (!alvo || !TR_OP) return;
-  const r = await trFetch('vw_tr_divergencia_pendente?select=*&estado=eq.ABERTA&order=data_pedido,id');
+  const central = TR_OP.papel === 'DONO' || TR_OP.papel === 'SEPARACAO';
+  if (!central) { alvo.innerHTML = ''; return; }
+  const r = await trFetch('vw_tr_divergencia_pendente?select=*&estado=in.(ABERTA,COM_A_RITA)&order=data_pedido,id');
   if (!r.ok) { alvo.innerHTML = ''; return; }
   const linhas = await r.json();
   if (!linhas.length) { alvo.innerHTML = ''; return; }
-  const central = TR_OP.papel === 'DONO' || TR_OP.papel === 'SEPARACAO';
   const n = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
-  const opcoes = (central ? Object.keys(TR_DIV_DESF) : ['FILIAL_CONTOU_ERRADO'])
-    .map(k => `<option value="${k}">${trEscH(TR_DIV_DESF[k])}</option>`).join('');
+  const opcoes = Object.keys(TR_DIV_DESF).map(k => `<option value="${k}">${trEscH(TR_DIV_DESF[k])}</option>`).join('');
   alvo.innerHTML = `
     <div class="contexto" style="border-color:var(--farol-perto); margin:8px 0;">
       <b>⚠ ${linhas.length} ${linhas.length === 1 ? 'item chegou' : 'itens chegaram'} diferente do que foi separado.</b>
-      Vale o que a filial conferiu. Quem separou e quem conferiu veem juntos o que aconteceu e registram a correção aqui.
-      ${central ? '' : '<br>Se você contou errado, corrija abaixo. Se faltou de verdade, avise a Rita: ela registra.'}
+      Vale o que a filial conferiu. Quem separou confirma: mandou menos, ou mandou o que separou (aí a Rita vê com a filial).
       <div id="tabelaTrDiverg" style="margin-top:8px;"><table style="font-size:13px;">
         <tr><th>Lista</th><th>Loja</th><th>Item</th><th>Separado</th><th>Conferido</th><th>Separou</th><th>Conferiu</th><th>Há</th><th></th></tr>
         ${linhas.map(d => `<tr>
@@ -492,19 +493,30 @@ async function trDivergCarregar() {
           <td>${trEscH(d.separado_por || '—')}</td>
           <td>${trEscH(d.recebido_por || '—')}</td>
           <td style="${d.dias_aberta > 2 ? 'color:var(--farol-fora); font-weight:600;' : ''}">${d.dias_aberta} d</td>
-          <td><button class="preset-btn" onclick="trDivergAbrir(${d.id})">Resolver</button></td>
+          <td>${d.estado === 'COM_A_RITA'
+            ? `<button class="preset-btn" onclick="trDivergAbrir(${d.id})">Com a Rita</button>`
+            : `<button class="preset-btn" onclick="trDivergResponder(${d.id}, 'MANDEI_MENOS')">Mandei menos</button>
+               <button class="preset-btn" style="margin-top:4px;" onclick="trDivergResponder(${d.id}, 'MANDEI_O_SEPARADO')">Mandei o que separei</button>`}</td>
         </tr>
-        <tr id="trDivForm${d.id}" style="display:none;"><td colspan="9">
-          <select id="trDivDesf${d.id}" class="trc-in" style="max-width:100%;">${opcoes}</select>
+        ${d.estado === 'COM_A_RITA' ? `<tr id="trDivForm${d.id}" style="display:none;"><td colspan="9">
+          <small>${trEscH(d.respondido_por || 'Quem separou')} disse que mandou o que separou${d.correcao ? ` (${trEscH(d.correcao)})` : ''}. Rita: veja com a filial e registre.</small><br>
+          <select id="trDivDesf${d.id}" class="trc-in" style="max-width:100%; margin-top:6px;">${opcoes}</select>
           <input id="trDivTxt${d.id}" class="trc-in" style="width:100%; margin-top:6px;" placeholder="O que foi visto e com quem (ex.: Diego recontou: vieram 4 caixas)">
-          <button class="preset-btn" style="margin-top:6px;" onclick="trDivergResolver(${d.id})">Registrar a correção</button>
-        </td></tr>`).join('')}
+          <button class="preset-btn" style="margin-top:6px;" onclick="trDivergResolver(${d.id})">Registrar</button>
+        </td></tr>` : ''}`).join('')}
       </table></div>
     </div>`;
 }
 function trDivergAbrir(id) {
   const tr = document.getElementById('trDivForm' + id);
   if (tr) tr.style.display = tr.style.display === 'none' ? '' : 'none';
+}
+async function trDivergResponder(id, resp) {
+  avisoAcao('enviando', 'Registrando…');
+  const r = await trRpc('tr_divergencia_responder', { p_id: id, p_resposta: resp, p_obs: null });
+  if (!r.ok) { avisoAcao('erro', await trErroDe(r), () => trDivergResponder(id, resp)); return; }
+  avisoAcao('ok', resp === 'MANDEI_MENOS' ? 'Registrado: vale o conferido. Saiu da lista.' : 'Registrado: foi para a Rita ver com a filial.');
+  trDivergCarregar();
 }
 async function trDivergResolver(id) {
   const desf = (document.getElementById('trDivDesf' + id) || {}).value;
@@ -2992,6 +3004,8 @@ async function trTelaFechamento() {
     <div id="trFechGeral"></div>
 
     ${caixaAlto ? '' : blocoAvulsos}`;
+  // 08/12/2026: a sugestão já escolhida mostra "como cobra" sem clique
+  (window._trAvulsos || []).forEach(a => { const c = document.getElementById('travg_' + a.id); if (c && c.value) trAvulsoRegra(a.id); });
   trFechGeralMontar();
 }
 
@@ -3066,7 +3080,7 @@ function trAvulsosBloco(avulsos, extra) {
   if (!extra || !extra.pode || extra.semFuncoes) {
     // sem papel de correção: quem corrige é a Rita (a mesma frase de tr_fechar_lista); com papel
     // mas sem as funções no banco (SQL de 18/10 ainda não aplicado): é com o Neto, como antes
-    const quem = extra && extra.pode ? 'Avise o Neto para vincular:'
+    const quem = extra && extra.pode ? 'Use "Pedir correção" na linha para vincular:'
       : 'Avise a Rita: ela corrige em Listas · Financeiro → Fechamento do mês; depois é só fechar.';
     return `<div class="contexto" style="border-color:var(--farol-perto); margin-top:12px;">${topo}
       ${quem}<br>
@@ -3095,13 +3109,16 @@ function trAvulsosBloco(avulsos, extra) {
   };
   const cartao = a => {
     const q = extra.qtds[a.id] || {};
+    // 08/12/2026 15:07 (dono, print 14:07): a sugestão certa já vem escolhida e a unidade mostrada é a da base, nunca a escrita
+    const top = (window._trAvulsoSug[a.id] || []).find(s => s.pode_escolher);
+    const unLinha = (top && top.un) || a.un_medida || '';
     // saiu mercadoria = peso/medida OU contagem de pacotes, separado OU recebido (o banco confere igual)
     const saiu = [q.qtd_separada, q.qtd_recebida, q.emb_separada, q.emb_recebida].some(v => Number(v || 0) !== 0);
     const pacotes = Number(q.emb_separada || 0) !== 0 || Number(q.emb_recebida || 0) !== 0
       ? ` · pacotes ${nq(q.emb_separada)} · ${nq(q.emb_recebida)}` : '';
     const situacao = a.status_lista === 'SOLICITADA' ? ' · <span style="color:var(--farol-perto);">ainda não separada</span>' : '';
     const ligar = `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 260px; min-width:0;">
-        <input list="travdl_${a.id}" id="travg_${a.id}" class="trc-in" placeholder="escolha a sugestão ou digite o item" style="flex:1 1 180px; min-width:0; max-width:340px;" oninput="trAvulsoFatorVer(${a.id})" onchange="trAvulsoFatorVer(${a.id})">
+        <input list="travdl_${a.id}" id="travg_${a.id}" class="trc-in" placeholder="escolha a sugestão ou digite o item" value="${top ? trEscH(sugValor(top)) : ''}" style="flex:1 1 180px; min-width:0; max-width:340px;" oninput="trAvulsoFatorVer(${a.id})" onchange="trAvulsoFatorVer(${a.id})">
         <span id="travfw_${a.id}" style="display:none; align-items:center; gap:4px; flex:0 1 auto;">
           <label for="travf_${a.id}" id="travfl_${a.id}" style="font-size:12px;"></label>
           <input id="travf_${a.id}" class="trc-in" inputmode="decimal" placeholder="ex.: 5" style="width:70px;"></span>
@@ -3124,17 +3141,17 @@ function trAvulsosBloco(avulsos, extra) {
         <button class="preset-btn" onclick="trAvulsoTirar(${a.id})">Não é item de lista: tirar</button></span>`) + utensilio;
     return `<div style="border-top:1px solid var(--line); padding:8px 0;">
       <div><b>${trEscH(a.item)}</b> · lista #${a.id_lista} · ${trEscH(a.unidade)}${situacao}</div>
-      <div style="font-size:12px;">pedido ${nq(q.qtd_solicitada)} · separado ${nq(q.qtd_separada)} · recebido ${nq(q.qtd_recebida)} ${trEscH(a.un_medida || '')}${pacotes}</div>
+      <div style="font-size:12px;">pedido ${nq(q.qtd_solicitada)} · separado ${nq(q.qtd_separada)} · recebido ${nq(q.qtd_recebida)} ${trEscH(unLinha)}${pacotes}${top && top.un && a.un_medida && top.un !== a.un_medida ? ` <span style="color:var(--tx-3);">(unidade da base; a filial escreveu ${trEscH(a.un_medida)})</span>` : ''}</div>
       ${a.avulso === false ? '' : sugHtml(a.id)}
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px;">${a.avulso === false
-        ? '<span style="color:var(--tx-3); font-size:12px;">item da grade sem custo (não foi escrito à mão): o custo é com o Neto</span>'
+        ? '<span style="color:var(--tx-3); font-size:12px;">item da grade sem custo (não foi escrito à mão): use "Pedir correção" — o preço é com a Rita</span>'
         : ligar + tirar}</div>
       ${trAvulsoPedidosHtml(a)}
     </div>`;
   };
   return `
     <div class="contexto" style="border-color:var(--farol-perto); margin-top:12px; text-align:left;">${topo}
-      <div style="margin-top:4px; font-size:12px;" title="As sugestões vêm do nome que a filial escreveu; digitando, aparece a grade ativa. Fornecedor: preço da nota, sem os 19%. Outra unidade (ex.: pacote) pede quanto 1 dá na unidade do item. Sugestão da base entra na grade sem aparecer no pedido das filiais. Nome que não está em lugar nenhum: item novo é com o Neto.">Escolha o item — já vem "Cobrar da filial", e o sistema diz como cobra. Não é item de lista? Escreva o motivo e tire. Dúvida? "Pedir correção".</div>
+      <div style="margin-top:4px; font-size:12px;" title="As sugestões vêm do nome que a filial escreveu; digitando, aparece a grade ativa. Fornecedor: preço da nota, sem os 19%. A unidade é sempre a da base. Sugestão da base entra na grade sem aparecer no pedido das filiais. Nome que não está em lugar nenhum: "Fora da base: pedir cadastro" (o Fabio cadastra).">Escolha o item — já vem "Cobrar da filial", e o sistema diz como cobra. Não é item de lista? Escreva o motivo e tire. Dúvida? "Pedir correção".</div>
       <div id="trAvulsoMsg" style="font-size:12px; margin-top:4px;"></div>
       <div style="margin-top:6px;">${lista.map(cartao).join('')}</div>
       ${feitos ? `<div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px;">${feitos}</div>` : ''}
@@ -3551,7 +3568,7 @@ function trFechDocHtml(d, opc = {}) {
     if (nu(r.valor_itens_abertas)) notas.push(`R$ ${fmt(nu(r.valor_itens_abertas))} deste total vêm de lista ainda não conferida (marcada com *) e podem mudar.`);
     (r.avisos || []).forEach(t => notas.push('Atenção: ' + e(t) + '.'));
   }
-  if (!fecha) notas.push('ATENÇÃO: a soma das linhas não fechou com o total — não envie este documento e avise o Neto.');
+  if (!fecha) notas.push('ATENÇÃO: a soma das linhas não fechou com o total — não envie este documento e use "Pedir correção".');
 
   // --- as listas do mes ---
   // 04/11/2026 (dono, 18:33: "porque a lista 30779 está como falta fechar?"): RECEBIDA conferida inteira e com
