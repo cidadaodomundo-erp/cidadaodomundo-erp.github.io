@@ -998,9 +998,8 @@ function trAddAvulso() {
       style="flex:1; min-width:170px; padding:6px 8px;">
     <input type="number" min="0" step="any" inputmode="decimal" id="trav_q_${trAvulsoN}" class="trc-in" placeholder="quanto" oninput="trResumoFecha()"
       style="width:72px; padding:6px 8px; text-align:right;">
-    <select id="trav_u_${trAvulsoN}" class="trc-in" style="padding:6px 8px;" onchange="trResumoFecha()">
-      <option>KG</option><option>UN</option><option>LT</option>
-    </select>`;
+    <input type="hidden" id="trav_u_${trAvulsoN}" value="UN">
+    <span style="font-size:12px; color:var(--tx-3);" title="A unidade vem da base quando a Rita liga a linha ao item (dono 08/12/2026)">unidade: a da base</span>`;
   document.getElementById('trAvulsos').appendChild(d);
 }
 
@@ -3086,7 +3085,7 @@ function trAvulsosBloco(avulsos, extra) {
     .map(s => `<option value="${trEscH(sugValor(s))}">${trEscH(['sugestão', s.un,
         s.origem === 'BASE' ? 'da base, entra na grade' : (s.item_ativo ? '' : 'inativo'),
         s.fornecedor ? 'fornecedor: pela nota' : '',
-        s.precisa_fator ? `diga quanto 1 ${s.un_escrita} dá em ${s.un_item}` : ''].filter(Boolean).join(' · '))}</option>`).join('');
+        s.precisa_fator ? `fica em ${s.un_item} (unidade da base)` : ''].filter(Boolean).join(' · '))}</option>`).join('');
   const sugHtml = id => {
     const sg = (window._trAvulsoSug[id] || []).slice(0, 4);
     if (!sg.length) return '';
@@ -3111,8 +3110,10 @@ function trAvulsosBloco(avulsos, extra) {
           <option value="COBRA" selected>Cobrar da filial</option><option value="NAO_COBRA">Não cobrar</option></select>
         <span id="travr_${a.id}" style="font-size:12px;color:var(--tx-3);flex:1 1 100%;"></span>
         <button class="preset-btn" onclick="trAvulsoCorrigir(${a.id})">corrigir</button></span>`;
+    // 08/12/2026 (dono, taça e grampeador): utensílio/patrimônio do AV fora da base vai sem cobrar e sem criar item
+    const utensilio = `<button class="preset-btn" title="Utensílio ou patrimônio do AV (taça, grampeador...) que não está na base: registra a transferência e não cobra" onclick="trAvulsoUtensilio(${a.id})">Utensílio do AV, fora da base: transferir sem cobrar</button>`;
     const tirar = saiu
-      ? '<span style="color:var(--tx-3); font-size:12px;">saiu mercadoria: ligue a um item</span>'
+      ? `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="color:var(--tx-3); font-size:12px;">saiu mercadoria: ligue a um item ou</span>${utensilio}</span>`
       : `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 220px; min-width:0;">
         <input id="travm_${a.id}" class="trc-in" placeholder="motivo de tirar (obrigatório)" style="flex:1 1 150px; min-width:0; max-width:280px;">
         <button class="preset-btn" onclick="trAvulsoTirar(${a.id})">Não é item de lista: tirar</button></span>`;
@@ -3214,9 +3215,22 @@ function trAvulsoFatorVer(id) {
     const saiu = [q.qtd_separada, q.qtd_recebida, q.emb_separada, q.emb_recebida].some(n => Number(n || 0) !== 0);
     if (o && o.un && a.un_medida && o.un !== a.un_medida && saiu) { de = a.un_medida; para = o.un; }
   }
-  wrap.style.display = de ? 'inline-flex' : 'none';
-  wrap.dataset.de = de || ''; wrap.dataset.para = para || '';
+  // 08/12/2026 (dono: "a filial não deve digitar unidade, ela tem que vir da base"): a tela NUNCA pergunta
+  // "quanto 1 KG dá em UN" — o banco usa a unidade da base com o número escrito (tr_avulso_corrigir).
+  de = null; para = null;
+  wrap.style.display = 'none';
+  wrap.dataset.de = ''; wrap.dataset.para = '';
   if (de) document.getElementById('travfl_' + id).textContent = `quanto 1 ${de} dá em ${para}?`;
+}
+async function trAvulsoUtensilio(id) {
+  const a = (window._trAvulsos || []).find(x => x.id === id);
+  if (!a) return;
+  if (!confirm(`"${a.item}" é utensílio ou patrimônio do AV que não está na base?\nA linha sai sem cobrar e fica registrada a transferência para ${a.unidade}.`)) return;
+  avisoAcao('enviando', 'Registrando a transferência…');
+  const r = await trRpc('tr_avulso_utensilio', { p_id: id, p_motivo: 'utensílio do AV fora da base (tela)' });
+  if (!r.ok) { avisoAcao('erro', await trErroDe(r), () => trAvulsoUtensilio(id)); return; }
+  avisoAcao('ok', `"${a.item}" transferido sem cobrar (utensílio do AV). A linha saiu da fila.`);
+  await trTelaFechamento();
 }
 // "é este item da grade": simula no banco, mostra preço/valor/total e os avisos, e só então grava
 async function trAvulsoCorrigir(id) {
