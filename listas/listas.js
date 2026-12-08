@@ -3110,13 +3110,18 @@ function trAvulsosBloco(avulsos, extra) {
           <option value="COBRA" selected>Cobrar da filial</option><option value="NAO_COBRA">Não cobrar</option></select>
         <span id="travr_${a.id}" style="font-size:12px;color:var(--tx-3);flex:1 1 100%;"></span>
         <button class="preset-btn" onclick="trAvulsoCorrigir(${a.id})">corrigir</button></span>`;
-    // 08/12/2026 (dono, taça e grampeador): utensílio/patrimônio do AV fora da base vai sem cobrar e sem criar item
-    const utensilio = `<button class="preset-btn" title="Utensílio ou patrimônio do AV (taça, grampeador...) que não está na base: registra a transferência e não cobra" onclick="trAvulsoUtensilio(${a.id})">Utensílio do AV, fora da base: transferir sem cobrar</button>`;
-    const tirar = saiu
-      ? `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="color:var(--tx-3); font-size:12px;">saiu mercadoria: ligue a um item ou</span>${utensilio}</span>`
+    // 08/12/2026 13:01/13:04 (dono, taça, grampeador, saque): item esporádico cobra; sem nota, a Rita dá o preço de compra;
+    // fora da base, o cadastro é pedido ao Fabio (o "Pedir correção" já chega a ele pelo WhatsApp)
+    const utensilio = `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 100%;">
+        <span style="font-size:12px; color:var(--tx-3);">Sem nota?</span>
+        <input id="travpn_${a.id}" class="trc-in" inputmode="decimal" placeholder="preço de compra R$/un" style="width:150px;" title="o item escolhido no campo acima, sem custo de nota: cobra este preço, sem os 19%">
+        <button class="preset-btn" onclick="trAvulsoSemNota(${a.id})">cobrar com este preço</button>
+        <button class="preset-btn" title="o nome não está na base: o Fabio cadastra e a linha volta para você dar o preço" onclick="window._trAvPedAberto=${a.id}; window._trAvPedTexto='Cadastrar na base (item de pedido esporádico): ${trEscH(String(a.item).replace(/['"\\`]/g, ''))}'; trTelaFechamento()">Fora da base: pedir cadastro</button></span>`;
+    const tirar = (saiu
+      ? `<span style="color:var(--tx-3); font-size:12px;">saiu mercadoria: ligue a um item</span>`
       : `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 220px; min-width:0;">
         <input id="travm_${a.id}" class="trc-in" placeholder="motivo de tirar (obrigatório)" style="flex:1 1 150px; min-width:0; max-width:280px;">
-        <button class="preset-btn" onclick="trAvulsoTirar(${a.id})">Não é item de lista: tirar</button></span>`;
+        <button class="preset-btn" onclick="trAvulsoTirar(${a.id})">Não é item de lista: tirar</button></span>`) + utensilio;
     return `<div style="border-top:1px solid var(--line); padding:8px 0;">
       <div><b>${trEscH(a.item)}</b> · lista #${a.id_lista} · ${trEscH(a.unidade)}${situacao}</div>
       <div style="font-size:12px;">pedido ${nq(q.qtd_solicitada)} · separado ${nq(q.qtd_separada)} · recebido ${nq(q.qtd_recebida)} ${trEscH(a.un_medida || '')}${pacotes}</div>
@@ -3147,9 +3152,9 @@ function trAvulsoPedidosHtml(a) {
         : '<span style="color:var(--farol-perto);"> · aguardando a resposta</span>'}</div>`).join('');
   const aberto = window._trAvPedAberto === a.id;
   return `${lista}<div style="margin-top:4px;">${aberto
-    ? `<div style="display:flex; gap:6px; flex-wrap:wrap;"><input id="travped_${a.id}" class="trc-in" placeholder="o que precisa corrigir (10 letras ou mais)" style="${inp}">
-       <button class="preset-btn" onclick="trAvulsoPedir(${a.id})">Enviar</button><button class="preset-btn" onclick="window._trAvPedAberto=null; trTelaFechamento()">Cancelar</button></div>`
-    : `<a href="javascript:void(0)" style="font-size:12px;" onclick="window._trAvPedAberto=${a.id}; trTelaFechamento()">Pedir correção</a>`}</div>`;
+    ? `<div style="display:flex; gap:6px; flex-wrap:wrap;"><input id="travped_${a.id}" class="trc-in" placeholder="o que precisa corrigir (10 letras ou mais)" style="${inp}" value="${trEscH(window._trAvPedTexto || '')}">
+       <button class="preset-btn" onclick="trAvulsoPedir(${a.id})">Enviar</button><button class="preset-btn" onclick="window._trAvPedAberto=null; window._trAvPedTexto=null; trTelaFechamento()">Cancelar</button></div>`
+    : `<a href="javascript:void(0)" style="font-size:12px;" onclick="window._trAvPedAberto=${a.id}; window._trAvPedTexto=null; trTelaFechamento()">Pedir correção</a>`}</div>`;
 }
 async function trAvulsoPedir(id) {
   const t = ((document.getElementById('travped_' + id) || {}).value || '').trim();
@@ -3157,7 +3162,7 @@ async function trAvulsoPedir(id) {
   avisoAcao('enviando', 'Enviando o pedido…');
   const r = await trRpcSeguro('tr_avulso_pedir_correcao', { p_id: id, p_texto: t });
   if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
-  window._trAvPedAberto = null;
+  window._trAvPedAberto = null; window._trAvPedTexto = null;
   await trTelaFechamento();
   trAvulsoAvisa('Pedido de correção enviado: a resposta aparece na linha.', 'var(--farol-ok)');
 }
@@ -3222,15 +3227,25 @@ function trAvulsoFatorVer(id) {
   wrap.dataset.de = ''; wrap.dataset.para = '';
   if (de) document.getElementById('travfl_' + id).textContent = `quanto 1 ${de} dá em ${para}?`;
 }
-async function trAvulsoUtensilio(id) {
+// 08/12/2026 13:04 (dono: "o preço que não aparecer é da Rita"): item da base sem custo de nota → preço de compra da Rita
+async function trAvulsoSemNota(id) {
   const a = (window._trAvulsos || []).find(x => x.id === id);
   if (!a) return;
-  if (!confirm(`"${a.item}" é utensílio ou patrimônio do AV que não está na base?\nA linha sai sem cobrar e fica registrada a transferência para ${a.unidade}.`)) return;
-  avisoAcao('enviando', 'Registrando a transferência…');
-  const r = await trRpc('tr_avulso_utensilio', { p_id: id, p_motivo: 'utensílio do AV fora da base (tela)' });
-  if (!r.ok) { avisoAcao('erro', await trErroDe(r), () => trAvulsoUtensilio(id)); return; }
-  avisoAcao('ok', `"${a.item}" transferido sem cobrar (utensílio do AV). A linha saiu da fila.`);
+  const item = ((document.getElementById('travg_' + id) || {}).value || '').trim();
+  const preco = Number(String((document.getElementById('travpn_' + id) || {}).value || '').replace(/\./g, '').replace(',', '.'));
+  if (!item) return trAvulsoAvisa('Escolha o item da base no campo da linha.', 'var(--farol-fora)');
+  if (!(preco > 0)) return trAvulsoAvisa('Escreva o preço de compra por unidade (ex.: 12,50).', 'var(--farol-fora)');
+  const args = { p_id: id, p_nome_base: item, p_preco: preco };
+  const s = await trRpc('tr_avulso_preco_sem_nota', { ...args, p_simular: true });
+  if (!s.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(s), 'var(--farol-fora)');
+  const x = await s.json();
+  const nq = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (!confirm(`"${a.item}" → ${x.item}\nR$ ${nq(x.preco)} por ${x.un}, sem os 19% → a filial paga R$ ${nq(x.valor_linha)} nesta linha.\nGravar?`)) return;
+  avisoAcao('enviando', 'Gravando o preço…');
+  const r = await trRpc('tr_avulso_preco_sem_nota', { ...args, p_simular: false });
+  if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
   await trTelaFechamento();
+  trAvulsoAvisa(`Corrigido: “${a.item}” agora é ${x.item}, cobra R$ ${nq(x.valor_linha)} (preço sem nota).`, 'var(--farol-ok)');
 }
 // "é este item da grade": simula no banco, mostra preço/valor/total e os avisos, e só então grava
 async function trAvulsoCorrigir(id) {
