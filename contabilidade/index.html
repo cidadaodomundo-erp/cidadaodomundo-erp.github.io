@@ -79,7 +79,7 @@ function cfDesenhar() {
   if (CF.erro) { alvo.innerHTML = h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o fechamento: ${cfE(CF.erro)} <button type="button" class="preset-btn" onclick="entrarContab()">Tentar de novo</button></div>`; return; }
   if (!CF.mes) { alvo.innerHTML = h + '<div class="contexto" style="border-color:var(--farol-perto);"><b>Este login não abre o fechamento da contabilidade.</b> É do financeiro (Hellen) e dos donos.</div>'; return; }
   const itens = CF.itens.filter((x) => x.mes === CF.mes), t = CF.tela.find((x) => x.mes === CF.mes) || {};
-  const ok = itens.filter((x) => x.situacao === 'OK').length;
+  const ok = itens.filter((x) => x.situacao === 'OK' || x.situacao === 'PARCIAL').length;
   h += `<div class="caption-label" style="text-align:left;margin:-4px 0 10px;">Todo mês, a partir do dia 1º: suba os extratos e as notas do mês que passou. Cada arquivo é conferido na hora (conta, período e saldo final). Com tudo verde, o e-mail para a Carol fica pronto e você envia num clique.</div>`;
   h += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">${CF.meses.map((m) => `<button type="button" class="preset-btn${m === CF.mes ? ' active' : ''}" onclick="cfMes('${m}')">${cfMesNome(m)}</button>`).join('')}</div>`;
   const cor = t.enviado ? 'var(--farol-ok)' : (t.falta_para_enviar === 0 ? 'var(--farol-ok)' : 'var(--farol-perto)');
@@ -89,11 +89,12 @@ function cfDesenhar() {
   let grupo = null;
   for (const x of itens) {
     if (x.grupo !== grupo) { grupo = x.grupo; h += `<tr class="cf-grupo"><td colspan="4">${cfE(grupo)}</td></tr>`; }
-    const sit = x.situacao === 'OK' ? '<span class="cf-sit cf-ok">✓ ok</span>' : x.situacao === 'ERRO' ? '<span class="cf-sit cf-erro">✗ errado</span>' : '<span class="cf-sit cf-falta">• falta</span>';
+    // PARCIAL (Organizador 08/12 14:55): a NF de comissão sai depois; amarelo, não trava o envio, a nota nova reabre para o complemento
+    const sit = x.situacao === 'OK' ? '<span class="cf-sit cf-ok">✓ ok</span>' : x.situacao === 'PARCIAL' ? '<span class="cf-sit cf-falta">◐ parcial</span>' : x.situacao === 'ERRO' ? '<span class="cf-sit cf-erro">✗ errado</span>' : '<span class="cf-sit cf-falta">• falta</span>';
     let acao = '';
     if (!t.enviado && (x.tipo === 'OFX' || x.tipo === 'PDF')) {
       acao = `<label class="preset-btn" style="cursor:pointer;display:inline-block;">${x.arquivo_id ? 'Trocar' : 'Subir'} ${x.tipo}<input type="file" accept="${x.tipo === 'OFX' ? '.ofx' : '.pdf'}" style="display:none;" onchange='cfSubir(this, ${cfE(JSON.stringify({ tipo: x.tipo, conta: x.conta }))})'></label>`;
-    } else if (!t.enviado && x.tipo === 'NFIFOOD') {
+    } else if (x.tipo === 'NFIFOOD') {   // depois do envio também: a nota nova reabre o mês para o complemento
       acao = `<label class="preset-btn" style="cursor:pointer;display:inline-block;">Subir notas<input type="file" accept=".pdf" multiple style="display:none;" onchange='cfSubir(this, ${cfE(JSON.stringify({ tipo: 'NFIFOOD', cnpj: x.cnpj }))})'></label>`;
     }
     let extra = '';
