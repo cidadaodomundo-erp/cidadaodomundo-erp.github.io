@@ -95,7 +95,7 @@ function usUltimo(u) { return u.ultimo_acesso || u.ultimo_uso || u.ultimo_login 
 function usDias(u) { const t = usUltimo(u) || u.criado_em; return t ? (Date.now() - new Date(t).getTime()) / 864e5 : Infinity; }
 // papel: quem não tem papel nas listas mas tem cozinha (est_usuario_cozinha) aparece como a cozinha dela — ex.: Cleide, produção · AGUA VERDE
 function usPapelTxt(u) {
-  if (u.papel) return usE(u.papel.toLowerCase()) + (u.unidade ? ' · ' + usE(u.unidade) : '');
+  if (u.papel) return usE(u.papel.toLowerCase()) + ((u.lojas || []).length > 1 ? ' · ' + usE(u.lojas.join(', ')) : u.unidade ? ' · ' + usE(u.unidade) : '');
   if (u.cozinha) return usE(u.cozinha === 'PRODUCAO' ? 'produção' : u.cozinha.toLowerCase()) + (u.cozinha_unidade ? ' · ' + usE(u.cozinha_unidade) : '');
   return '—';
 }
@@ -189,8 +189,8 @@ function usForm(u) {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       ${novo ? '<input id="us_email" placeholder="usuário (ex.: mariaaurelia)" autocomplete="off" oninput="usUsuarioDigitado(this)" style="flex:1 1 240px;">' : `<b style="flex:1 1 240px;">${usE(usUsuario(u.email))}</b>`}
       <input id="us_nome" placeholder="nome" value="${usE(u ? u.nome || '' : '')}" style="flex:1 1 180px;">
-      <select id="us_papel" onchange="document.getElementById('us_loja').style.display = this.value === 'FILIAL' ? '' : 'none'">${US_PAPEIS.map(([v, t]) => `<option value="${v}" ${(u ? u.papel || '' : '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <select id="us_loja" style="${u && u.papel === 'FILIAL' ? '' : 'display:none;'}"><option value="">loja…</option>${US_LOJAS.map(([v, t]) => `<option value="${v}" ${u && u.unidade === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="us_papel" onchange="document.getElementById('us_loja').style.display = this.value === 'FILIAL' ? 'inline-flex' : 'none'">${US_PAPEIS.map(([v, t]) => `<option value="${v}" ${(u ? u.papel || '' : '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <span id="us_loja" style="display:${u && u.papel === 'FILIAL' ? 'inline-flex' : 'none'};gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;" title="uma, duas ou as três: a pessoa troca a loja no topo do painel e vê uma por vez">lojas:${US_LOJAS.map(([v, t]) => `<label><input type="checkbox" class="us-loja" value="${v}" ${u && ((u.lojas || []).includes(v) || u.unidade === v) ? 'checked' : ''}> ${t}</label>`).join('')}</span>
       <label style="font-size:12.5px;"><input type="checkbox" id="us_valores" ${u && u.ve_valores ? 'checked' : ''}> vê valores (R$)</label></div>
     <div style="margin:10px 0 2px;font-weight:700;">Telas que abre</div>
     <label style="font-size:13px;"><input type="checkbox" id="us_todas" ${todas ? 'checked' : ''} onchange="document.getElementById('us_lista').style.display = this.checked ? 'none' : ''"> todas as telas (como o dono)</label>
@@ -214,12 +214,15 @@ async function usSalvar(emailExistente) {
   // 18/11/2026 16:30 (dono: "tem a necessidade do email? não pode ser só o nome direto?"): digita-se o usuário; a tela completa
   // com @cidadaodomundo.com.br por baixo (o login exige e-mail), a mesma conversão da tela de entrar (emailDoLogin)
   const email = (emailExistente || usEmailDe(v('us_email'))).trim().toLowerCase();
-  const papel = v('us_papel') || null, loja = v('us_loja') || null;
+  // 07/12/2026 (dono, pelo Organizador): filial com uma, duas ou as três lojas. A do cadastro fica se continuar marcada; senão, a 1ª.
+  const papel = v('us_papel') || null, lojas = [...document.querySelectorAll('.us-loja:checked')].map((c) => c.value);
+  const atual = emailExistente ? ((US.L || []).find((u) => u.email === emailExistente) || {}).unidade : null;
+  const loja = lojas.includes(atual) ? atual : (lojas[0] || null);
   const todas = !!(document.getElementById('us_todas') || {}).checked;
   const telas = [...document.querySelectorAll('.us-tela:checked')].map((c) => c.value);
   const senha = v('us_senha');
   if (!/^[a-z0-9._-]+@[^@\s]+\.[^@\s]+$/.test(email)) return avisoAcao('atencao', '! Escreva o usuário: só letras e números, sem espaço.');
-  if (papel === 'FILIAL' && !loja) return avisoAcao('atencao', '! Filial precisa da loja.');
+  if (papel === 'FILIAL' && !loja) return avisoAcao('atencao', '! Filial precisa de pelo menos uma loja.');
   if (!todas && !telas.length) return avisoAcao('atencao', '! Marque pelo menos uma tela (ou "todas as telas").');
   const temLogin = !!(US.L || []).find((u) => u.email === email && u.tem_login);
   if (!temLogin && !emailExistente && !senha) return avisoAcao('atencao', '! Digite a senha inicial (a pessoa entra com ela).');
@@ -229,6 +232,11 @@ async function usSalvar(emailExistente) {
     p_ve_valores: !!(document.getElementById('us_valores') || {}).checked, p_todas: todas, p_modulos: todas ? null : telas, p_observacao: null });
   if (!r.ok) return avisoAcao('erro', `✗ NÃO salvou: ${await usErro(r)}`, () => usSalvar(emailExistente));
   let msg = `✓ ${usUsuario(email)} salvo às ${avisoHora()}`;
+  if (papel === 'FILIAL') {
+    const r3 = await trRpcSeguro('painel_usuario_lojas_salvar', { p_email: email, p_lojas: lojas });
+    if (!r3.ok) { const err = await usErro(r3); await entrarUsuarios(); return avisoAcao('erro', `✗ O resto foi salvo, mas as lojas NÃO: ${err}`); }
+    if (lojas.length > 1) msg += ` — vê ${lojas.length} lojas, uma por vez (troca no topo do painel)`;
+  }
   if (!temLogin && senha) {
     const r2 = await trRpcSeguro('painel_usuario_criar_login', { p_email: email, p_senha: senha });
     if (!r2.ok) { const err = await usErro(r2); await entrarUsuarios(); return avisoAcao('erro', `✗ As telas foram salvas, mas o login NÃO foi criado: ${err}`); }
