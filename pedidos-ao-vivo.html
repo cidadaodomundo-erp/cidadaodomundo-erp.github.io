@@ -496,11 +496,11 @@ function traduzirErroLogin(status, d) {
   if (status === 429 || cod.includes('rate') || msg.includes('rate limit'))
     return 'Muitas tentativas seguidas. Espere 1 minuto e tente de novo.';
   if (cod.includes('not_confirmed') || msg.includes('not confirmed'))
-    return 'Este e-mail ainda não foi liberado. Avise o Neto.';
+    return 'Este e-mail ainda não foi liberado. Avise o Fabio.';
   if (status === 400 || status === 401 || cod.includes('invalid') || msg.includes('invalid'))
-    return 'E-mail ou senha errados. Se não tem conta, peça ao Neto.';
+    return 'E-mail ou senha errados. Se não tem conta, peça ao Fabio.';
   if (status >= 500) return 'O servidor está com problema agora. Tente de novo em alguns minutos.';
-  return 'Não deu para entrar agora. Tente de novo; se continuar, avise o Neto.';
+  return 'Não deu para entrar agora. Tente de novo; se continuar, avise o Fabio.';
 }
 async function entrar() {
   // 29/10/2026 (dono): só o nome basta — "rita" vira rita@cidadaodomundo.com.br
@@ -1047,11 +1047,11 @@ function desenharAviso() {
   const mudas = lojasMudas(), lojasMorto = avisoLojasMorto();
   let html = '', grave = true;
   if (v.tipo === 'SEM_INTERNET') html = `<b>Esta tela está sem internet há ${duracao(v.seg)}.</b> Os pedidos e o aviso não chegam aqui. Confira a internet deste computador. ${onde}`;
-  else if (v.tipo === 'PARADO') html = `<b>${nomeAviso} está desligado há ${duracao(v.semPulso)}</b> (o programa no computador das rotinas parou). ${onde} Avise o Neto.`;
-  else if (v.tipo === 'DESLIGADO') html = `<b>${nomeAviso} foi desligado às ${horaBR(S.pulso.desligado_em)}.</b> ${onde} Avise o Neto.`;
+  else if (v.tipo === 'PARADO') html = `<b>${nomeAviso} está desligado há ${duracao(v.semPulso)}</b> (o programa no computador das rotinas parou). ${onde} Avise o Fabio.`;
+  else if (v.tipo === 'DESLIGADO') html = `<b>${nomeAviso} foi desligado às ${horaBR(S.pulso.desligado_em)}.</b> ${onde} Avise o Fabio.`;
   else if (v.tipo === 'NUNCA') html = `<b>O aviso de pedidos parados ainda não foi ligado.</b> ${onde}`;
-  else if (v.tipo === 'SEM_IFOOD' && soLojas && todasMudas()) html = `<b>O iFood parou de dizer se as lojas estão conectadas.</b> ${naoAvisa} ${onde} Avise o Neto.`;
-  else if (v.tipo === 'SEM_IFOOD') html = `<b>O aviso não consegue falar com o iFood${v.semIfood != null ? ' há ' + duracao(v.semIfood) : ''}.</b> ${naoAvisa} ${onde} Avise o Neto.`;
+  else if (v.tipo === 'SEM_IFOOD' && soLojas && todasMudas()) html = `<b>O iFood parou de dizer se as lojas estão conectadas.</b> ${naoAvisa} ${onde} Avise o Fabio.`;
+  else if (v.tipo === 'SEM_IFOOD') html = `<b>O aviso não consegue falar com o iFood${v.semIfood != null ? ' há ' + duracao(v.semIfood) : ''}.</b> ${naoAvisa} ${onde} Avise o Fabio.`;
   else if (S.pulso && ((S.pulso.lojas_sem_permissao || []).length || (S.pulso.lojas_sem_detalhe || []).length || semLeitura.length || mudas.length || lojasMorto)) {
     const n = (S.pulso.lojas_sem_permissao || []).length, m = (S.pulso.lojas_sem_detalhe || []).length;
     // QUAIS lojas (rodada 3): nome e unidade vêm da view (lojas_sem_aviso); sem ela, só a contagem
@@ -1074,7 +1074,7 @@ function desenharAviso() {
     const q = lojasMorto ? 0 : mudas.length;
     if (q) partes.push(`<b>${q} loja${q > 1 ? 's' : ''} sem informação do iFood: ${esc(juntar(mudas.map(x => x.loja || '?')))}</b> ` +
                        `(o iFood não disse se ${q > 1 ? 'estão conectadas' : 'está conectada'}). Se ${q > 1 ? 'uma delas' : 'ela'} ficar fora do ar, a tela não avisa.`);
-    html = partes.join(' ') + ' Avise o Neto.';
+    html = partes.join(' ') + ' Avise o Fabio.';
     grave = false;
   }
   fora.hidden = !html;

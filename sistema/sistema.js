@@ -775,7 +775,7 @@ function renderPlanoSemAcesso() {
       <p style="margin:0 0 10px;"><b>Este módulo é restrito.</b> Você está logado
          normalmente${quem ? ' como ' + esc(quem) : ''} e o resto do painel funciona — só o Plano
          que não abre para a sua conta.</p>
-      <p style="margin:0; color:var(--tx-3);">Se você precisa acompanhar o plano, fale com o Neto:
+      <p style="margin:0; color:var(--tx-3);">Se você precisa acompanhar o plano, fale com o Fabio:
          é uma linha de configuração, resolve em um minuto.</p>
     </div>`;
 }

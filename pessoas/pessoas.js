@@ -1577,7 +1577,7 @@ async function cgCalcPedido(aba, comp, tipo, pid, idCampo) {
   }
   avisoAcao('enviando', '… enviando');
   const r = await trRpcSeguro('rh_calculo_pedido_gravar', { p_aba: aba, p_tipo: tipo, p_competencia: comp, p_pessoa_id: pid || null, p_texto: texto });
-  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgCalcPedido(aba, comp, tipo, pid, idCampo)); }
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Fabio' : e}`, () => cgCalcPedido(aba, comp, tipo, pid, idCampo)); }
   CARGOS_F.calcCorr = null;
   avisoAcao('ok', tipo === 'CONFERIDO' ? `✓ Validado às ${avisoHora()}.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece na lista abaixo.`);
   await cgCalcCarregar(aba, comp);
@@ -1636,7 +1636,7 @@ async function cgVtPedido(tipo, mes, pid, idCampo) {
   if (tipo === 'CORRECAO') { texto = ((document.getElementById(idCampo) || {}).value || '').trim(); if (texto.length < 3) return avisoAcao('atencao', '! Escreva o que está errado.'); }
   avisoAcao('enviando', '… enviando');
   const r = await trRpcSeguro('rh_vt_va_pedido_gravar', { p_tipo: tipo, p_mes: mes, p_pessoa_id: pid || null, p_texto: texto });
-  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgVtPedido(tipo, mes, pid, idCampo)); }
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Fabio' : e}`, () => cgVtPedido(tipo, mes, pid, idCampo)); }
   CARGOS_F.vtCorr = null;
   avisoAcao('ok', tipo === 'CONFERIDO' ? `✓ Conferido às ${avisoHora()}: o robô gera os pedidos na Flash em até 5 min.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece em "Correções e OK".`);
   await cgVtPedCarregar(mes);
@@ -2421,7 +2421,7 @@ function cgEtapas(comp, empsFlash) {
   const est = (x, feitoTxt, esperaTxt) => !x ? { st: 'falta' }
     : x.status === 'FEITO' ? { st: 'ok', txt: feitoTxt(x) }
     : x.status === 'RECUSADO' ? { st: 'erro', txt: 'recusado' + (x.resposta ? ': ' + x.resposta : '') }
-    : x.status === 'FOI_AO_DONO' ? { st: 'espera', txt: 'foi ao Neto decidir' + (x.resposta ? ': ' + x.resposta : '') }
+    : x.status === 'FOI_AO_DONO' ? { st: 'espera', txt: 'foi ao dono decidir' + (x.resposta ? ': ' + x.resposta : '') }
     : parado(x) ? { st: 'erro', txt: `o robô não respondeu desde ${cgEnvQuando(x.criado_em)}` }
     : { st: 'espera', txt: esperaTxt };
   let fech = ff ? { st: 'ok', txt: `${cgEnvQuando(ff.criado_em)} por ${quem(ff)}` } : { st: 'falta' };
@@ -2543,7 +2543,7 @@ function cgEtapasHtml(comp, E, soLeitura) {
 // lugar pra ela te passar as correções, quando estiver ok, um botão que diz, conferido, pode enviar pra contabilidade"; RH, banco pronto):
 // rh_folha_pedido_gravar(p_tipo, p_competencia, p_pessoa_id, p_linha, p_texto, p_motivo) e vw_rh_folha_pedido (o robô do RH atende)
 const RH_PED_ST = { ABERTO: ['⏳ pedido feito, o robô pega em até 5 min', 'var(--farol-perto)'], FAZENDO: ['⏳ o robô está fazendo', 'var(--farol-perto)'],
-  FEITO: ['✓ feito', 'var(--farol-ok)'], FOI_AO_DONO: ['→ foi ao Neto decidir', 'var(--info)'], RECUSADO: ['✗ recusado', 'var(--farol-fora)'] };
+  FEITO: ['✓ feito', 'var(--farol-ok)'], FOI_AO_DONO: ['→ foi ao dono decidir', 'var(--info)'], RECUSADO: ['✗ recusado', 'var(--farol-fora)'] };
 function cgPedidos(comp) {
   if (!CARGOS.ped || CARGOS.ped.comp !== comp) { CARGOS.ped = { comp, L: null }; cgPedidosCarregar(comp); }
   return CARGOS.ped.L || [];
@@ -2610,7 +2610,7 @@ async function cgCicloMarcar(comp, tipo, etapa, obs) {
   if (etapa === 'duvidas' && String(obs || '').trim().length < 3) return avisoAcao('atencao', '! Escreva quais dúvidas foram enviadas.');
   avisoAcao('enviando', '… gravando');
   const r = await trRpcSeguro('rh_folha_ciclo_marcar', { p_competencia: comp, p_tipo: tipo, p_etapa: etapa, p_obs: obs ? String(obs).trim() : null, p_desfazer: false });
-  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não gravou: ${/permiss|denied/i.test(e) ? 'este login não pode marcar a etapa — fale com o Neto' : e}`, () => cgCicloMarcar(comp, tipo, etapa, obs)); }
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não gravou: ${/permiss|denied/i.test(e) ? 'este login não pode marcar a etapa — fale com o Fabio' : e}`, () => cgCicloMarcar(comp, tipo, etapa, obs)); }
   CARGOS_F.cicloDuv = false;
   avisoAcao('ok', `✓ ${{ duvidas: 'Dúvidas registradas', ok: 'OK à contabilidade registrado', final: 'Folha final lançada', fechada: 'Folha marcada como fechada' }[etapa] || 'Gravado'} às ${avisoHora()}.`);
   CARGOS.ped = null; cgPedidos(comp);
@@ -2625,7 +2625,7 @@ async function cgPedido(tipo, comp, pid, linha, idCampo) {
     if (ab && !confirm(`Ainda há ${ab} ${ab === 1 ? 'correção aberta' : 'correções abertas'}. Marcar como conferido mesmo assim?`)) return; }
   avisoAcao('enviando', '… enviando');
   const r = await trRpcSeguro('rh_folha_pedido_gravar', { p_tipo: tipo, p_competencia: comp, p_pessoa_id: pid || null, p_linha: linha || null, p_texto: texto || null, p_motivo: motivo || null });
-  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Neto' : e}`, () => cgPedido(tipo, comp, pid, linha, idCampo)); }
+  if (!r.ok) { const e = await trErroDe(r); return avisoAcao('erro', `✗ Não foi: ${/permiss|denied/i.test(e) ? 'este login não pode fazer este pedido — fale com o Fabio' : e}`, () => cgPedido(tipo, comp, pid, linha, idCampo)); }
   CARGOS_F.envioCorr = null; CARGOS_F.corrPid = null;
   avisoAcao('ok', tipo === 'FOLHA_FECHADA' ? `✓ Pedido feito às ${avisoHora()}: o robô baixa a Flash em até 5 min.` : tipo === 'CONFERIDO' ? `✓ Conferido às ${avisoHora()}: o robô envia à contabilidade.` : `✓ Correção pedida às ${avisoHora()}: a resposta aparece em "Correções pedidas".`);
   await cgPedidosCarregar(comp);
