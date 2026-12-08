@@ -54,6 +54,7 @@ window.CASCA_PAGINAS = {
   regras: 'regras/index.html',   // 16/11/2026: Regras em vigor (só o dono; vw_regras_em_vigor)
   notasfaltam: 'notas/index.html',
   cartao: 'cartao/index.html',
+  contabfech: 'contabilidade/index.html',   // 08/12/2026 (dono 13:08): Fechamento da contabilidade (Financeiro)
   compliance: 'compliance/index.html',   // 13/11/2026: Documentos e renovações (Compliance; dono #569)   // 13/11/2026: Compra no cartão + Anexar fatura (Financeiro; missão do dono 02:26/02:29)   // 12/11/2026: notas sem conta / sem entrada (tarefas 30 e 82 da Rita)
   cargos: 'pessoas/index.html#cargos',
   // 29/10/2026 (dono): cada passo da folha é uma tela
@@ -145,7 +146,7 @@ window.CASCA_PAGINAS = {
 
 // 05/11/2026: telas que não têm loja nenhuma — a casca esconde o seletor "Vendo" (dono, 23/10, no Plano)
 // 07/11/2026 (auditoria lote 1, resultado-33): 'atividades' é por pessoa, não por loja — sai de POR_LOJA e vem para cá.
-window.CASCA_TELAS_SEM_LOJA = ['plano', 'telas', 'rotinas', 'atividades', 'pseguro', 'cartao', 'compliance', 'regras', 'biblioteca', 'estudos', 'usuarios',
+window.CASCA_TELAS_SEM_LOJA = ['contabfech', 'plano', 'telas', 'rotinas', 'atividades', 'pseguro', 'cartao', 'compliance', 'regras', 'biblioteca', 'estudos', 'usuarios',
   'prestadores',    // Quem conserta é um diretório geral (o cadastro de prestadores não tem loja)
   'mercadolivre'];  // 17/11/2026: cada pedido de compra escolhe a loja de entrega na própria tela (o banco filtra pelas lojas do login)
 
