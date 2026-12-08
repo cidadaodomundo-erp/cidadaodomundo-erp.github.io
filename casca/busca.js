@@ -41,6 +41,7 @@ window.CASCA_BUSCA = {
   logfin: ['motoboy', 'entregadores', 'logistica', 'corridas'],
   macertos: ['pagar motoboy', 'acerto do motoboy', 'entregador', 'pagamento dos motoboys'],
   motoboys: ['motoboy', 'entregadores', 'logistica', 'corridas', 'financeiro da logistica', 'pagar motoboy', 'acerto do motoboy', 'acertos', 'entregador', 'pagamento dos motoboys'],
+  contabfech: ['contabilidade', 'contador', 'carol', 'fechamento do mes', 'extrato pdf', 'ofx do mes', 'nf do ifood'],
   concbanco: ['conciliar', 'conciliacao', 'extrato', 'banco', 'ofx', 'bateu o saldo'],
   caixa: ['fechamento de caixa', 'quebra de caixa', 'sangria', 'diferenca de caixa', 'maquininha', 'caixa do dia'],
   contaspagar: ['quanto devo', 'contas', 'boletos', 'vencidas', 'pagar', 'fornecedor', 'vencimento', 'a pagar'],

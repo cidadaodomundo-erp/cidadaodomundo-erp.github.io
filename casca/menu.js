@@ -332,6 +332,11 @@ window.CASCA_MENU = [
     "chave": "pacertos",
     "rotulo": "Acertos da folha no Saipos",
     "icone": "🔁"
+   },
+   {
+    "chave": "contabfech",
+    "rotulo": "Fechamento da contabilidade",
+    "icone": "📚"
    }
   ]
  },

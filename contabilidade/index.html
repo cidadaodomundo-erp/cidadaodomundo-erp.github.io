@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<title>Fechamento da contabilidade · Cidadão do Mundo</title>
+<meta name="theme-color" content="#111110">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<!-- FECHAMENTO DA CONTABILIDADE (Financeiro, ter 08/12/2026; dono 13:08 pelo Organizador).
+     Checklist do mês para a contabilidade (Carol, contabil@mpconsult.com.br): OFX + PDF de cada conta, NF do iFood por CNPJ,
+     estoque do fim do mês, planilha da conciliação. O banco confere cada arquivo (fin_contab_arquivo_anexar → fin_contab_conferir);
+     o programa sem IA (script/contab_fechamento.py) monta a pasta Contabilidade\Fechamentos\MM_AA, o zip e o e-mail; a Hellen
+     envia num clique (fin_contab_enviar). Ficha contexto/fichas/contabilidade.md; teste script/testes/contabilidade_casos.py.
+     Quem mexe: o chat "Telas do painel". -->
+<script>
+  const NA_CASCA = window.parent !== window;
+  if (NA_CASCA) document.documentElement.classList.add('na-casca');
+  function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
+</script>
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261107t">
+<style>
+  .na-casca body::before { display:none !important; }
+  .cf-tab { width:100%; border-collapse:collapse; font-size:13px; }
+  .cf-tab td { border-top:1px solid var(--line); padding:8px 6px; vertical-align:top; text-align:left; }
+  .cf-grupo td { color:var(--tx-4); font-size:11px; font-weight:700; text-transform:uppercase; padding-top:14px; border-top:none; }
+  .cf-sit { font-weight:800; white-space:nowrap; }
+  .cf-ok { color:var(--farol-ok); } .cf-erro { color:var(--farol-fora); } .cf-falta { color:var(--farol-perto); }
+  .cf-det { color:var(--tx-3); font-size:12px; }
+  .cf-dono { color:var(--tx-4); font-size:11.5px; white-space:nowrap; }
+  .cf-est { display:flex; flex-wrap:wrap; gap:6px; align-items:end; margin-top:6px; }
+  .cf-est label { display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--tx-4); }
+  .cf-est input { background:var(--surface-2); border:1px solid var(--line); border-radius:8px; color:var(--tx-1); padding:6px 8px; font:inherit; width:130px; }
+  .cf-email { white-space:pre-wrap; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:12.5px; color:var(--tx-2); text-align:left; }
+  @media (max-width:640px) { .cf-dono { display:none; } }
+</style>
+</head>
+<body>
+<div class="main-content">
+  <div class="wrap">
+    <div id="erroMsg" style="display:none;"></div>
+    <div id="modulo-contabfech" class="modulo" style="display:none;"><div id="view-contabfech"></div></div>
+  </div>
+</div>
+
+<script src="../nucleo/nucleo.js?v=20261122d"></script>
+<script>
+const CF = { mes: null, meses: [], itens: [], tela: null, erro: null };
+const cfE = (s) => trEscH(String(s == null ? '' : s));
+const cfR = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cfMesNome = (m) => { const [a, mm] = String(m).split('-'); return ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(mm) - 1] + '/' + a; };
+const cfNum = (v) => { const t = String(v || '').trim(); if (!t) return null; const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return isFinite(n) ? n : NaN; };
+async function cfRpc(fn, args) {
+  const r = await trRpcSeguro(fn, args || {});
+  if (!r.ok) throw new Error(await trErroDe(r));
+  return r.json();
+}
+
+async function entrarContab() {
+  const alvo = document.getElementById('view-contabfech');
+  alvo.innerHTML = '<h2>Fechamento da contabilidade</h2><div class="contexto">Carregando…</div>';
+  try {
+    const [itens, tela] = await Promise.all([
+      consultarTudo('vw_fin_contab_checklist?select=*&order=mes.desc,ordem'),
+      consultarTudo('vw_fin_contab_mes_tela?select=*&order=mes.desc')]);
+    CF.itens = itens || []; CF.tela = tela || []; CF.erro = null;
+    CF.meses = [...new Set(CF.itens.map((x) => x.mes))].sort().reverse();
+    if (!CF.mes || !CF.meses.includes(CF.mes)) CF.mes = CF.meses[0] || null;   // o mês que passou vem primeiro
+  } catch (e) { CF.erro = e.message; }
+  cfDesenhar();
+}
+
+function cfDesenhar() {
+  const alvo = document.getElementById('view-contabfech');
+  let h = '<h2>Fechamento da contabilidade</h2>';
+  if (CF.erro) { alvo.innerHTML = h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o fechamento: ${cfE(CF.erro)} <button type="button" class="preset-btn" onclick="entrarContab()">Tentar de novo</button></div>`; return; }
+  if (!CF.mes) { alvo.innerHTML = h + '<div class="contexto" style="border-color:var(--farol-perto);"><b>Este login não abre o fechamento da contabilidade.</b> É do financeiro (Hellen) e dos donos.</div>'; return; }
+  const itens = CF.itens.filter((x) => x.mes === CF.mes), t = CF.tela.find((x) => x.mes === CF.mes) || {};
+  const ok = itens.filter((x) => x.situacao === 'OK').length;
+  h += `<div class="caption-label" style="text-align:left;margin:-4px 0 10px;">Todo mês, a partir do dia 1º: suba os extratos e as notas do mês que passou. Cada arquivo é conferido na hora (conta, período e saldo final). Com tudo verde, o e-mail para a Carol fica pronto e você envia num clique.</div>`;
+  h += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">${CF.meses.map((m) => `<button type="button" class="preset-btn${m === CF.mes ? ' active' : ''}" onclick="cfMes('${m}')">${cfMesNome(m)}</button>`).join('')}</div>`;
+  const cor = t.enviado ? 'var(--farol-ok)' : (t.falta_para_enviar === 0 ? 'var(--farol-ok)' : 'var(--farol-perto)');
+  const frase = t.enviado ? '✓ Enviado à contabilidade.' : t.falta_para_enviar === 0 ? '✓ Tudo verde: pode enviar.' : `Faltam ${t.falta_para_enviar} item(ns) para enviar.`;
+  h += `<div class="contexto" style="text-align:left;border-color:${cor};"><b style="color:${cor};">${frase}</b> ${ok} de ${itens.length} itens verdes em ${cfMesNome(CF.mes)}.</div>`;
+  h += '<table class="cf-tab"><tbody>';
+  let grupo = null;
+  for (const x of itens) {
+    if (x.grupo !== grupo) { grupo = x.grupo; h += `<tr class="cf-grupo"><td colspan="4">${cfE(grupo)}</td></tr>`; }
+    const sit = x.situacao === 'OK' ? '<span class="cf-sit cf-ok">✓ ok</span>' : x.situacao === 'ERRO' ? '<span class="cf-sit cf-erro">✗ errado</span>' : '<span class="cf-sit cf-falta">• falta</span>';
+    let acao = '';
+    if (!t.enviado && (x.tipo === 'OFX' || x.tipo === 'PDF')) {
+      acao = `<label class="preset-btn" style="cursor:pointer;display:inline-block;">${x.arquivo_id ? 'Trocar' : 'Subir'} ${x.tipo}<input type="file" accept="${x.tipo === 'OFX' ? '.ofx' : '.pdf'}" style="display:none;" onchange='cfSubir(this, ${cfE(JSON.stringify({ tipo: x.tipo, conta: x.conta }))})'></label>`;
+    } else if (!t.enviado && x.tipo === 'NFIFOOD') {
+      acao = `<label class="preset-btn" style="cursor:pointer;display:inline-block;">Subir notas<input type="file" accept=".pdf" multiple style="display:none;" onchange='cfSubir(this, ${cfE(JSON.stringify({ tipo: 'NFIFOOD', cnpj: x.cnpj }))})'></label>`;
+    }
+    let extra = '';
+    if (x.grupo === 'Estoque' && !t.enviado) {
+      const v = (n) => (n == null ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
+      extra = `<div class="cf-est">
+        <label>Água Verde (R$)<input id="cfEstAv" inputmode="decimal" value="${v(t.estoque_av)}"></label>
+        <label>Ahú (R$)<input id="cfEstAhu" inputmode="decimal" value="${v(t.estoque_ahu)}"></label>
+        <label>São Braz (R$)<input id="cfEstSb" inputmode="decimal" value="${v(t.estoque_sb)}"></label>
+        <button type="button" class="preset-btn active" onclick="cfEstoque()">Gravar estoque</button></div>`;
+    }
+    h += `<tr><td>${sit}</td><td>${cfE(x.item)}${x.arquivo_nome ? `<div class="cf-det">arquivo: ${cfE(x.arquivo_nome)}</div>` : ''}<div class="cf-det">${cfE(x.detalhe || '')}</div>${extra}</td>
+      <td class="cf-dono">${cfE(x.dono)}</td><td style="text-align:right;">${acao}</td></tr>`;
+  }
+  h += '</tbody></table>';
+  // o e-mail que o programa montou
+  h += '<div class="section-label" style="text-align:left;">E-mail para a contabilidade</div>';
+  if (t.email_texto) {
+    h += `<div class="cf-det" style="margin-bottom:6px;">Para: contabil@mpconsult.com.br · Assunto: ${cfE(t.email_assunto || '')}${t.zip_bytes ? ` · anexo: ${(Number(t.zip_bytes) / 1048576).toFixed(1)} MB` : ''}${t.pasta_caminho ? ` · pasta: ${cfE(t.pasta_caminho)}` : ''}</div><div class="cf-email">${cfE(t.email_texto)}</div>`;
+  } else {
+    h += '<div class="cf-det">O programa monta o e-mail sozinho quando todos os itens acima estiverem verdes (confere de 30 em 30 minutos).</div>';
+  }
+  if (t.enviado) h += `<div class="contexto" style="border-color:var(--farol-ok);margin-top:8px;">✓ Enviado em ${cfE(new Date(t.enviado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}.</div>`;
+  else if (t.envio_pedido_em && !t.envio_erro) h += '<div class="contexto" style="border-color:var(--farol-perto);margin-top:8px;">Enviando… o programa manda em até 30 minutos e esta tela mostra "enviado".</div>';
+  else h += `<div style="margin-top:10px;"><button type="button" class="preset-btn active" style="padding:10px 14px;" ${t.falta_para_enviar === 0 ? '' : 'disabled title="Falta deixar tudo verde"'} onclick="cfEnviar()">Enviar à contabilidade</button>${t.envio_erro ? ` <span class="cf-erro">✗ ${cfE(t.envio_erro)}</span>` : ''}</div>`;
+  alvo.innerHTML = h;
+}
+function cfMes(m) { CF.mes = m; cfDesenhar(); }
+
+let CF_PDFJS = null;
+async function cfPdfTexto(arq) {
+  if (!CF_PDFJS) CF_PDFJS = new Promise((ok, erro) => { const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = () => ok(window.pdfjsLib); sc.onerror = () => erro(new Error('pdf.js')); document.head.appendChild(sc); });
+  const lib = await CF_PDFJS;
+  lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc = await lib.getDocument({ data: new Uint8Array(await arq.arrayBuffer()) }).promise;
+  const partes = [];
+  for (let p = 1; p <= Math.min(doc.numPages, 60); p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    partes.push(tc.items.map((i) => i.str).join(' '));
+  }
+  return partes.join('\n').replace(/[ \t]+/g, ' ').slice(0, 900000);
+}
+const cfBase64 = (arq) => new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => erro(new Error('não consegui ler o arquivo')); fr.readAsDataURL(arq); });
+
+async function cfSubir(input, alvo) {
+  const arqs = [...(input.files || [])]; input.value = '';
+  if (!arqs.length) return;
+  const res = [];
+  for (const arq of arqs) {
+    if (arq.size > 8000000) { res.push(`✗ ${arq.name}: maior que 8 MB`); continue; }
+    avisoAcao('enviando', `Conferindo ${arq.name}…`);
+    try {
+      const texto = alvo.tipo === 'OFX' ? null : await cfPdfTexto(arq).catch(() => '');
+      const r = await cfRpc('fin_contab_arquivo_anexar', { p_mes: CF.mes, p_tipo: alvo.tipo, p_conta: alvo.conta || null, p_cnpj: alvo.cnpj || null,
+        p_nome: arq.name, p_base64: await cfBase64(arq), p_texto: texto });
+      res.push(r.situacao === 'OK' ? `✓ ${arq.name}: conferido` : `✗ ${arq.name}: ${r.motivo}`);
+    } catch (e) { res.push(`✗ ${arq.name}: ${e.message}`); }
+  }
+  const erro = res.some((x) => x.startsWith('✗'));
+  avisoAcao(erro ? 'erro' : 'ok', res.join(' · ') + (erro ? ' — baixe o arquivo certo e suba de novo.' : ` — às ${avisoHora()}.`));
+  await entrarContab();
+}
+async function cfEstoque() {
+  const g = (id) => cfNum(document.getElementById(id).value);
+  const av = g('cfEstAv'), ahu = g('cfEstAhu'), sb = g('cfEstSb');
+  if ([av, ahu, sb].some((n) => n == null || Number.isNaN(n))) return avisoAcao('atencao', '! Escreva o estoque das três lojas em reais (ex.: 14.852,32).');
+  avisoAcao('enviando', 'Gravando o estoque…');
+  try { await cfRpc('fin_contab_estoque_gravar', { p_mes: CF.mes, p_av: av, p_ahu: ahu, p_sb: sb }); }
+  catch (e) { return avisoAcao('erro', '✗ O estoque NÃO foi gravado: ' + e.message, () => cfEstoque()); }
+  avisoAcao('ok', `✓ Estoque gravado — às ${avisoHora()}.`);
+  await entrarContab();
+}
+async function cfEnviar() {
+  avisoAcao('enviando', 'Pedindo o envio…');
+  try { await cfRpc('fin_contab_enviar', { p_mes: CF.mes }); }
+  catch (e) { return avisoAcao('erro', '✗ NÃO foi enviado: ' + e.message, () => cfEnviar()); }
+  avisoAcao('ok', `✓ Pedido de envio feito — às ${avisoHora()}. O e-mail sai em até 30 minutos, e esta tela mostra "enviado".`);
+  await entrarContab();
+}
+
+const TELA = 'contabfech';
+let MODULO_ATUAL = 'contabfech';
+function exigirLogin(recado) {
+  localStorage.removeItem('rmbSessao');
+  if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: recado || '' }); return; }
+  location.href = '../sistema.html#' + TELA;
+}
+document.getElementById('modulo-contabfech').style.display = '';
+registrarUso(TELA);
+avisarCasca({ tipo: 'casca-modulo', nome: TELA });
+window.reentrarTela = () => { entrarContab(); };
+entrarContab();
+</script>
+</body>
+</html>

@@ -539,6 +539,8 @@ function visivel(chave) {
   if (chave === 'pseguro') return VE_PESSOAL !== false && visivel('cargos');
   // 13/11/2026: Compra no cartão abre para todo login; o banco decide o que cada um vê (fin_cartao_meus_cartoes: filial só o cartão da loja)
   if (chave === 'cartao') return true;
+  // 08/12/2026 (dono 13:08): Fechamento da contabilidade abre para quem vê a Conciliação bancária; o banco confere (fin_contab_pode: DONO ou FINANCEIRO)
+  if (chave === 'contabfech') return visivel('concbanco');
   // 13/11/2026: Documentos e renovações — cada responsável vê a sua lista; a view já filtra a filial
   if (chave === 'compliance') return true;
   // 18/11/2026: Biblioteca abre para todo login; a RLS de painel_biblioteca mostra a cada um só o que é dele
