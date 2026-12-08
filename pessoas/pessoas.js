@@ -3400,7 +3400,13 @@ async function cgFerSimCalcular() {
 // Pessoa, data, tipo e aviso chamam rh_rescisao_parametros, que preenche o formulário; o campo que a pessoa editou não é sobrescrito
 // quando muda a data, o tipo ou o aviso. Cada mudança recalcula em rh_rescisao_calcular e redesenha só o resultado, sem tirar o foco.
 const RESC = { pessoa: '', saida: '', tipo: 'sem_justa_causa', aviso: 'trabalhado', a: null, fontes: {}, editados: new Set(), res: null, erro: null, seq: 0 };
-const RESC_TIPOS = [['sem_justa_causa', 'Sem justa causa'], ['pedido', 'Pedido de demissão'], ['acordo', 'Acordo'], ['justa_causa', 'Justa causa']];
+const RESC_TIPOS = [['sem_justa_causa', 'Sem justa causa'], ['pedido', 'Pedido de demissão'], ['acordo', 'Acordo'], ['justa_causa', 'Justa causa'],
+  ['fim_experiencia', 'Fim da experiência (no prazo)'], ['experiencia_antes_empresa', 'Experiência: empresa encerra antes (art. 479)'],
+  ['experiencia_antes_pessoa', 'Experiência: pessoa sai antes (art. 480)']];
+// 08/12/2026 (dono 16:06 "fim de contrato"): contrato de experiência não tem aviso; o fim é admissão + 29 (30 dias) ou + 89 (90)
+const RESC_EXP = (t) => String(t || '').includes('experiencia');
+const RESC_BLOCO_EXP = [['termo', 'Fim da experiência (em branco = 30 ou 90 dias)', 'date', 'calcula']];
+const RESC_BLOCO_480 = [['desconto_art480', 'Descontar prejuízo (art. 480, até o limite)', 'num']];
 // 07/11/2026 (dono 02:52: "temos que ver as variáveis que precisam ser informadas pra simular a rescisão"; proposta do RH em
 // contexto/propostas-telas/2026-11-07-rescisao-simulador.md): o aviso ganhou 'parcial' e a tela, 3 blocos — o que aconteceu,
 // o que o painel já sabe (âmbar = conferir) e o que se informa se houver.
@@ -3438,14 +3444,17 @@ function cgAbaResc() {
   let h = titulo('1. O que aconteceu', 'sem isto não há conta') + `<div style="${grade}">
       ${lab('Pessoa', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('pessoa', this.value)"><option value="">escolha</option>${cgRescPessoas().map((p) => `<option value="${p.id}"${String(p.id) === String(RESC.pessoa) ? ' selected' : ''}>${cgEsc(p.rot)}</option>`).join('')}</select>`)}
       ${lab('Tipo', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('tipo', this.value)">${cgRescOpcoes(RESC_TIPOS, RESC.tipo)}</select>`)}
-      ${lab('Aviso', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('aviso', this.value)">${cgRescOpcoes(RESC_AVISOS, RESC.aviso)}</select>`)}
+      ${RESC_EXP(RESC.tipo) ? lab('Aviso', `<div style="${RESC_INPUT}color:var(--tx-3);">experiência não tem aviso</div>`)
+        : lab('Aviso', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('aviso', this.value)">${cgRescOpcoes(RESC_AVISOS, RESC.aviso)}</select>`)}
       ${lab('Data da rescisão (saída)', `<input type="date" style="${RESC_INPUT}" value="${cgEsc(RESC.saida)}" onchange="cgRescEscolher('saida', this.value)">`)}
-      ${RESC.a ? RESC_BLOCO_A.filter(([k]) => k !== 'ultimo_dia' || ['trabalhado', 'parcial'].includes(RESC.aviso)).map(cgRescCampoHtml).join('') : ''}
+      ${RESC.a ? (RESC_EXP(RESC.tipo) ? RESC_BLOCO_EXP.concat(RESC.tipo === 'experiencia_antes_pessoa' ? RESC_BLOCO_480 : [])
+        : RESC_BLOCO_A.filter(([k]) => k !== 'ultimo_dia' || ['trabalhado', 'parcial'].includes(RESC.aviso))).map(cgRescCampoHtml).join('') : ''}
     </div>`;
   if (RESC.a && RESC.aviso === 'parcial' && RESC.a.data_aviso && RESC.a.ultimo_dia) {
     const cump = Math.max(0, Math.round((new Date(RESC.a.ultimo_dia + 'T12:00:00') - new Date(RESC.a.data_aviso + 'T12:00:00')) / 864e5));
     h += `<div class="caption-label" style="text-align:left;margin:-6px 0 10px;">Cumpriu ${cump} ${cump === 1 ? 'dia' : 'dias'} do aviso (o aviso começa no dia seguinte à entrega); o resto é indenizado.</div>`;
   }
+  if (!RESC.pessoa) h += `<div id="rescPorVir">${cgRescPorVirHtml()}</div>`;   // 08/12/2026: o que vem por aí
   h += `<div id="rescConf">${cgRescConfHtml()}</div>`;   // 09/11/2026: a rescisão da contabilidade e a conferência
   if (!RESC.pessoa) return h;
   if (!RESC.a) return h + '<div class="contexto">Lendo os dados da pessoa…</div>';
@@ -3662,6 +3671,35 @@ function cgRescResultadoHtml() {
       ${base.map((x) => `<tr><td colspan="2" style="white-space:normal;color:var(--tx-4);">${cgEsc(x.verba)}${x.referencia ? ' · ' + cgEsc(x.referencia) : ''}</td><td style="text-align:right;color:var(--tx-4);">${Number(x.ordem) !== 99 ? cgR(x.valor) : /^Proje/.test(x.verba) ? `${cgN(x.valor)} dias indenizados` : `salário ${cgR(x.valor)}`}</td></tr>`).join('')}
     </tbody><tfoot><tr class="sub"><td colspan="2">Líquido</td><td style="text-align:right;">${cgR(T.liquido)}</td></tr></tfoot></table></div>
     <div class="caption-label" style="text-align:left;margin-top:6px;">Estimativa. O valor oficial é o da contabilidade (TRCT).</div>`;
+}
+// 08/12/2026 (dono 16:06: "ver valores de rescisões que estão por vir"): rescisões lançadas no fluxo e experiências que
+// terminam nos próximos 30 dias, com o valor simulado (vw_rh_rescisao_por_vir). Clicar abre o simulador já com a pessoa.
+const RESCV = { L: null, erro: null, lendo: false };
+async function cgRescPorVirCarregar() {
+  if (RESCV.lendo) return;
+  RESCV.lendo = true;
+  try { RESCV.L = await consultarTudo('vw_rh_rescisao_por_vir?select=*&order=data.asc'); RESCV.erro = null; }
+  catch (e) { RESCV.erro = e.message; }
+  RESCV.lendo = false;
+  const el = document.getElementById('rescPorVir'); if (el) el.innerHTML = cgRescPorVirHtml();
+}
+function cgRescPorVirHtml() {
+  if (RESCV.L === null && !RESCV.erro) { cgRescPorVirCarregar(); return '<div class="caption-label" style="text-align:left;">Lendo o que vem por aí…</div>'; }
+  if (RESCV.erro) return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler o que vem por aí: ${cgEsc(RESCV.erro)} <button type="button" class="preset-btn" onclick="RESCV.erro=null;cgRescPorVirCarregar()">Tentar de novo</button></div>`;
+  const L = (RESCV.L || []).filter((r) => !CARGOS_F.unidade || r.unidade === CARGOS_F.unidade);
+  const tit = `<h4 style="margin:8px 0 6px;font-size:13.5px;">O que vem por aí <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">próximos 30 dias · clique para simular</span></h4>`;
+  if (!L.length) return tit + '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão prevista nem experiência terminando nos próximos 30 dias.</div>';
+  const tot = L.reduce((t, r) => t + cgN(r.custo_total), 0);
+  return tit + `<div id="tabelaRescPorVir" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Data</th><th>Pessoa</th><th>O que é</th><th>Líquido</th><th>Guia FGTS</th><th>Custo total</th></tr></thead><tbody>
+    ${L.map((r) => `<tr style="cursor:pointer;" onclick="cgRescPorVirEscolher('${r.pessoa_id}','${String(r.data).slice(0, 10)}','${r.tipo}')"><td>${cgRescDia(r.data)}</td><td>${cgEsc(cgNome(r.nome || ''))}</td>
+      <td style="white-space:normal;">${cgEsc(r.o_que || '')}<div style="font-size:11px;color:var(--tx-4);">${cgEsc(r.origem || '')}</div></td>
+      <td>${r.valor_liquido == null ? '–' : cgR(r.valor_liquido)}</td><td>${r.guia_fgts == null ? '–' : cgR(r.guia_fgts)}</td><td><b>${cgR(r.custo_total)}</b></td></tr>`).join('')}
+    <tr><td colspan="5"><b>Total</b></td><td><b>${cgR(tot)}</b></td></tr></tbody></table></div>`;
+}
+function cgRescPorVirEscolher(pessoa, data, tipo) {
+  if (String(tipo).startsWith('EXPERIENCIA')) RESC.tipo = 'fim_experiencia';
+  RESC.saida = data;
+  cgRescEscolher('pessoa', pessoa);
 }
 function cgRescEscolher(campo, valor) {
   RESC[campo] = valor;
