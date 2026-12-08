@@ -6004,16 +6004,25 @@ function blocoBeneficioIfood({ f, semanas }) {
   const reais = (v) => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 });
   const dia = (v) => v ? new Date(v + 'T12:00:00').toLocaleDateString('pt-BR', { day:'2-digit', month:'long', year:'numeric' }) : '—';
   const pctB = Number(f.pct_consumido);
+  // 08/12/2026 (proposta do chat Transicao): a isencao acabou em 02/12 — restante 0 e 0 semanas
+  const acabou = Number(f.restante) === 0 && Number(f.semanas_restantes) === 0;
 
   // barra de consumo: uma leitura so, sem precisar ler numero
   const barra =
     '<div style="background:#34332f; border-radius:8px; height:14px; overflow:hidden; margin:10px 0 6px 0;">' +
-      '<div style="width:' + Math.min(pctB,100) + '%; height:100%; background:' + cor + ';"></div>' +
+      '<div style="width:' + (acabou ? 100 : Math.min(pctB,100)) + '%; height:100%; background:' + cor + ';"></div>' +
     '</div>' +
     '<div style="display:flex; justify-content:space-between; font-size:11px; color:#a5a49a;">' +
       '<span>usado até agora (estimativa) ' + reais(f.consumido) + '</span>' +
-      '<span>ainda restam (estimativa) ' + reais(f.restante) + '</span>' +
+      (acabou ? '' : '<span>ainda restam (estimativa) ' + reais(f.restante) + '</span>') +
     '</div>';
+  const leitura = acabou
+    ? `<b style="color:${cor};">A isenção acabou em ${dia(f.fim_previsto)}.</b>
+       Desde então todas as lojas pagam a comissão de 9,5% (cerca de R$ 59 mil por mês a mais).`
+    : `<b style="color:${cor};">${pctB.toLocaleString('pt-BR')}% usado (estimativa)</b> ·
+    acaba por volta de <b style="color:${cor};">${dia(f.fim_previsto)}</b>
+    (${Number(f.semanas_restantes).toLocaleString('pt-BR')} semanas no ritmo atual) —
+    quando acabar, os 9,5% de comissão voltam de uma vez. O número oficial é o do portal do iFood.`;
 
   // ultimas 8 semanas, para ver se o ritmo esta acelerando
   const ult = semanas.slice(-8).map(s =>
@@ -6028,10 +6037,7 @@ function blocoBeneficioIfood({ f, semanas }) {
   <div class="section-label">Isenção de comissão do iFood — quanto do valor combinado já foi usado (estimativa)${rgSub(RG_VENDA)}</div>
   ${barra}
   <div class="caption-label" style="text-align:center;">
-    <b style="color:${cor};">${pctB.toLocaleString('pt-BR')}% usado (estimativa)</b> ·
-    acaba por volta de <b style="color:${cor};">${dia(f.fim_previsto)}</b>
-    (${Number(f.semanas_restantes).toLocaleString('pt-BR')} semanas no ritmo atual) —
-    quando acabar, os 9,5% de comissão voltam de uma vez. O número oficial é o do portal do iFood.
+    ${leitura}
   </div>
   <details style="margin-top:6px;">
     <summary style="cursor:pointer; color:#a5a49a; font-size:12px;">detalhes da isenção</summary>
