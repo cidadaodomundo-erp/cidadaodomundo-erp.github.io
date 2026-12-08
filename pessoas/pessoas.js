@@ -3465,7 +3465,49 @@ function cgAbaResc() {
 // direto pelo painel a rescisão para comparar com a simulação, vc analisa e mostra na tela as considerações"; proposta
 // contexto/propostas-telas/2026-11-09-rh-rescisao-conferencia.md). Sobe em rh-rescisao/<pessoa>/<arquivo>, grava por
 // rh_rescisao_conferencia_enviar; a rotina rh-admissao-leitura lê e analisa (até 10 min); a tela lê vw_rh_rescisao_conferencia.
-const RESCC = { L: null, erro: null, lendo: false, aberto: null, anteriores: false, timer: null };
+const RESCC = { L: null, erro: null, lendo: false, aberto: null, anteriores: false, timer: null, digitar: false };
+// 08/12/2026: quando o PDF não se lê, a Hellen digita os valores do termo; o robô sem IA (rh_rescisao_regua.py) confere igual
+const RESC_DIGITAVEIS = [['saldo', 'Saldo de salário', 'P'], ['variaveis', 'Horas extras, noturno, DSR e gratificação do mês', 'P'],
+  ['aviso', 'Aviso prévio indenizado', 'P'], ['decimo', '13º salário', 'P'], ['ferias_vencidas', 'Férias vencidas', 'P'],
+  ['ferias_prop', 'Férias proporcionais', 'P'], ['terco', '1/3 das férias', 'P'], ['outros_proventos', 'Outros proventos', 'P'],
+  ['aviso_desconto', 'Aviso prévio descontado', 'D'], ['decimo_adiantado', '13º já adiantado', 'D'], ['faltas', 'Faltas e atrasos', 'D'],
+  ['inss', 'INSS', 'D'], ['irrf', 'IRRF', 'D'], ['vt', 'Vale-transporte', 'D'], ['adiantamento', 'Adiantamento', 'D'], ['outros_descontos', 'Outros descontos', 'D']];
+const RESC_MOTIVOS = ['Dispensa sem justa causa', 'Pedido de demissão', 'Acordo (art. 484-A)', 'Justa causa', 'Término do contrato de experiência',
+  'Término antecipado da experiência pelo empregador (art. 479)', 'Término antecipado da experiência pelo empregado (art. 480)'];
+function cgRescDigitarHtml(at) {
+  const d = (at && at.digitado) || {}, va = d.valores || {};
+  const inp = (id, val, tipo) => `<input id="${id}" type="${tipo || 'text'}" inputmode="${tipo ? '' : 'decimal'}" value="${cgEsc(val == null ? '' : String(val).replace('.', ','))}" style="width:100%;">`;
+  const lin = (rot, campo) => `<label style="display:flex;flex-direction:column;gap:2px;font-size:12px;">${rot}${campo}</label>`;
+  const grade = (lado) => RESC_DIGITAVEIS.filter((x) => x[2] === lado).map(([k, rot]) => lin(rot, inp('rdg_' + k, va[k]))).join('');
+  return `<div class="contexto" style="text-align:left;"><b>Digitar os valores do termo da contabilidade</b>
+    <div style="font-size:12px;color:var(--tx-3);margin:2px 0 8px;">Copie do termo de rescisão (TRCT). Deixe em branco o que não aparece. O painel confere em até 10 min.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">
+      ${lin('Motivo da saída', `<select id="rdg_motivo" style="width:100%;">${RESC_MOTIVOS.map((m) => `<option${m === d.motivo ? ' selected' : ''}>${m}</option>`).join('')}</select>`)}
+      ${lin('Data do aviso (se teve)', inp('rdg_data_aviso', d.data_aviso, 'date'))}${lin('Data de saída', inp('rdg_data_demissao', d.data_demissao, 'date'))}
+      ${lin('Data do pagamento', inp('rdg_data_pagamento', d.data_pagamento, 'date'))}${lin('Líquido a pagar', inp('rdg_liquido', d.liquido))}${lin('Multa do FGTS (se veio)', inp('rdg_multa_fgts', d.multa_fgts))}</div>
+    <h4 style="margin:10px 0 4px;font-size:12.5px;">O que a pessoa recebe</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">${grade('P')}</div>
+    <h4 style="margin:10px 0 4px;font-size:12.5px;">Descontos</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">${grade('D')}</div>
+    <div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="preset-btn active" onclick="cgRescDigitarGravar()">Conferir estes valores</button>
+      <button type="button" class="preset-btn" onclick="RESCC.digitar=false;cgRescConfPintar()">Cancelar</button></div></div>`;
+}
+async function cgRescDigitarGravar() {
+  const val = (id) => (document.getElementById(id) || {}).value || '';
+  const n = (id) => { let t = val(id).trim().replace(/^R\$\s*/, ''); if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); if (!t) return null; const x = Number(t); return Number.isFinite(x) ? Math.round(x * 100) / 100 : NaN; };
+  const valores = {};
+  for (const [k, rot] of RESC_DIGITAVEIS) { const x = n('rdg_' + k); if (Number.isNaN(x)) return avisoAcao('atencao', `! ${rot}: número inválido.`); if (x) valores[k] = x; }
+  if (!Object.keys(valores).length) return avisoAcao('atencao', '! Digite ao menos um valor do termo.');
+  if (!val('rdg_data_demissao')) return avisoAcao('atencao', '! Informe a data de saída.');
+  const liq = n('rdg_liquido'), multa = n('rdg_multa_fgts');
+  if (Number.isNaN(liq) || Number.isNaN(multa)) return avisoAcao('atencao', '! Líquido ou multa: número inválido.');
+  const dados = { motivo: val('rdg_motivo'), data_aviso: val('rdg_data_aviso') || null, data_demissao: val('rdg_data_demissao'),
+    data_pagamento: val('rdg_data_pagamento') || null, liquido: liq, multa_fgts: multa, valores };
+  avisoAcao('enviando', 'Gravando os valores…');
+  const r = await trRpcSeguro('rh_rescisao_conferencia_digitar', { p_pessoa: Number(RESC.pessoa), p_dados: dados });
+  if (!r.ok) return avisoAcao('erro', `✗ Não gravou: ${await trErroDe(r)}`, () => cgRescDigitarGravar());
+  RESCC.digitar = false;
+  avisoAcao('ok', `✓ Gravado às ${avisoHora()}. A conferência aparece aqui em até 10 min.`);
+  await cgRescConfCarregar();
+}
 async function cgRescConfCarregar() {
   if (RESCC.lendo) return;
   RESCC.lendo = true;
@@ -3504,17 +3546,19 @@ function cgRescConfHtml() {
   const at = minhas.find((r) => r.atual) || minhas[0];
   let h = tit('Rescisão da contabilidade', 'analítico do cálculo, termo de rescisão e guia do FGTS')
     + `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;"><label class="preset-btn active" style="cursor:pointer;">${at ? 'Subir mais arquivos' : 'Subir a rescisão da contabilidade'}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" style="display:none;" onchange="cgRescConfSubir(this)"></label>
+      <button type="button" class="preset-btn" onclick="RESCC.digitar=!RESCC.digitar;cgRescConfPintar()">Digitar os valores</button>
       ${at ? '<span class="caption-label" style="margin:0;">o envio novo é lido junto com os arquivos anteriores</span>' : ''}</div>`;
+  if (RESCC.digitar) h += cgRescDigitarHtml(at);
   if (!at) return h;
   const cor = { CONFERE: 'var(--farol-ok)', CONFERE_COM_RESSALVAS: 'var(--farol-perto)', CONFERIR_COM_A_CONTABILIDADE: 'var(--farol-fora)' }[at.veredito] || 'var(--line)';
-  if (at.situacao === 'ERRO') h += `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);"><b style="color:var(--farol-fora);">✗ A leitura não deu certo:</b> ${cgEsc(at.motivo_erro || 'sem motivo')} · suba de novo ou <a href="javascript:void(0)" onclick="cgRescConfReler(${at.id})">ler de novo</a></div>`;
+  if (at.situacao === 'ERRO') h += `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);"><b style="color:var(--farol-fora);">✗ A leitura não deu certo:</b> ${cgEsc(at.motivo_erro || 'sem motivo')} · <a href="javascript:void(0)" onclick="RESCC.digitar=true;cgRescConfPintar()">digitar os valores</a> ou <a href="javascript:void(0)" onclick="cgRescConfReler(${at.id})">ler de novo</a></div>`;
   else h += `<div class="contexto" style="text-align:left;border-color:${cor};"><b style="color:${at.veredito ? cor : 'var(--tx-2)'};">${cgEsc(sit(at))}</b>${at.resumo ? `<div style="margin-top:4px;">${cgEsc(at.resumo)}</div>` : ''}
-    <div style="font-size:11.5px;color:var(--tx-4);margin-top:4px;">enviada ${at.enviado_em ? cgEnvQuando(at.enviado_em) : ''}${at.enviado_por ? ' por ' + cgEsc(at.enviado_por) : ''}${['ESPERANDO', 'COMPARADA'].includes(at.situacao) ? ' · a tela se atualiza sozinha' : ''}</div></div>`;
+    <div style="font-size:11.5px;color:var(--tx-4);margin-top:4px;">${at.origem ? 'conferido pelo ' + cgEsc(at.origem) + ' · ' : ''}enviada ${at.enviado_em ? cgEnvQuando(at.enviado_em) : ''}${at.enviado_por ? ' por ' + cgEsc(at.enviado_por) : ''}${['ESPERANDO', 'COMPARADA'].includes(at.situacao) ? ' · a tela se atualiza sozinha' : ''}</div></div>`;
   const dif = at.liquido_diferenca == null ? null : cgN(at.liquido_diferenca);
   const card = (lbl, val, pct, cls) => `<div class="card ${cls || 'neutral'}"><div class="card-lbl">${lbl}</div><div class="card-val">${val}</div>${pct ? `<div class="card-pct">${pct}</div>` : ''}</div>`;
   if (at.liquido_contabilidade != null || at.liquido_simulado != null)
-    h += `<div class="cards">${card('Líquido da contabilidade', at.liquido_contabilidade == null ? '–' : cgR(at.liquido_contabilidade))}${card('Simulado', at.liquido_simulado == null ? '–' : cgR(at.liquido_simulado))}
-      ${card('Diferença', dif == null ? '–' : (dif > 0 ? '+' : '') + cgR(dif), 'contabilidade − simulado', dif == null || Math.abs(dif) < 0.01 ? 'neutral' : 'highlight')}
+    h += `<div class="cards">${card('Líquido da contabilidade', at.liquido_contabilidade == null ? '–' : cgR(at.liquido_contabilidade))}${card('Nossa conta', at.liquido_simulado == null ? '–' : cgR(at.liquido_simulado))}
+      ${card('Diferença', dif == null ? '–' : (dif > 0 ? '+' : '') + cgR(dif), 'contabilidade − nossa conta', dif == null || Math.abs(dif) < 0.01 ? 'neutral' : 'highlight')}
       ${card('Guia do FGTS', at.guia_fgts == null ? '–' : cgR(at.guia_fgts), at.guia_fonte ? cgEsc(at.guia_fonte) : '')}${card('Pagamento', cgRescDia(at.data_pagamento))}</div>`;
   const cons = Array.isArray(at.consideracoes) ? at.consideracoes : [];
   if (cons.length) {
@@ -3526,12 +3570,13 @@ function cgRescConfHtml() {
   if (comp.length) {
     const v = (x) => x == null ? '–' : cgR(x);
     const itens = (L2) => (L2 || []).map((i) => `<div>${cgEsc(i.nome || '')}${i.ref ? ` <span style="color:var(--tx-4);">(${cgEsc(String(i.ref))})</span>` : ''}: <b>${cgR(i.valor)}</b></div>`).join('') || '<div style="color:var(--tx-4);">—</div>';
-    h += tit('Comparação por grupo', 'clique no grupo para ver as verbas') + `<div id="tabelaRescConf" style="overflow-x:auto;"><table><thead><tr><th>Grupo</th><th>Contabilidade</th><th>Simulado</th><th>Diferença</th></tr></thead><tbody>
+    h += tit('Verba a verba', 'clique na verba para ver os lançamentos') + `<div id="tabelaRescConf" style="overflow-x:auto;"><table><thead><tr><th>Verba</th><th>Nossa conta</th><th>Contabilidade</th><th>Diferença</th><th>Motivo provável</th></tr></thead><tbody>
       ${comp.map((g, i) => { const ruim = g.bate === false && g.diferenca != null; const ab = RESCC.aberto === i;
-        return `<tr style="cursor:pointer;" onclick="RESCC.aberto=RESCC.aberto===${i}?null:${i};cgRescConfPintar()"><td>${ab ? '▼' : '▶'} ${cgEsc(g.rotulo || g.grupo || '')}</td><td>${v(g.contabilidade)}</td><td>${v(g.simulado)}</td>
-          <td${ruim ? ' style="color:var(--farol-fora);font-weight:700;"' : ''}>${g.diferenca == null ? '' : (cgN(g.diferenca) > 0 ? '+' : '') + cgR(g.diferenca)}${ruim ? ' ✗' : g.bate ? ' <span style="color:var(--farol-ok);">✓</span>' : ''}</td></tr>`
-          + (ab ? `<tr><td colspan="4" style="white-space:normal;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:12.5px;">
-            <div><b>Contabilidade</b>${itens(g.itens_contabilidade)}</div><div><b>Simulado</b>${itens(g.itens_simulado)}</div></div></td></tr>` : ''); }).join('')}</tbody></table></div>`;
+        return `<tr style="cursor:pointer;" onclick="RESCC.aberto=RESCC.aberto===${i}?null:${i};cgRescConfPintar()"><td>${ab ? '▼' : '▶'} ${cgEsc(g.rotulo || g.grupo || '')}</td><td>${v(g.simulado)}</td><td>${v(g.contabilidade)}</td>
+          <td${ruim ? ' style="color:var(--farol-fora);font-weight:700;"' : ''}>${g.diferenca == null ? '' : (cgN(g.diferenca) > 0 ? '+' : '') + cgR(g.diferenca)}${ruim ? ' ✗' : g.bate ? ' <span style="color:var(--farol-ok);">✓</span>' : ''}</td>
+          <td style="white-space:normal;font-size:12px;color:var(--tx-3);min-width:180px;">${g.bate ? '' : cgEsc(g.motivo || '')}</td></tr>`
+          + (ab ? `<tr><td colspan="5" style="white-space:normal;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:12.5px;">
+            <div><b>Nossa conta</b>${itens(g.itens_simulado)}</div><div><b>Contabilidade</b>${itens(g.itens_contabilidade)}</div></div></td></tr>` : ''); }).join('')}</tbody></table></div>`;
   }
   const arqs = Array.isArray(at.arquivos) ? at.arquivos : [];
   h += `<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 0;font-size:12.5px;">${arqs.map((a) => `<a href="${cgEsc(a.link || '#')}" target="_blank" rel="noopener">📄 ${cgEsc(a.nome || 'arquivo')}</a>`).join('')}
