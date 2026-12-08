@@ -139,6 +139,12 @@ function agTempoHtml() {
     return `<b>${nome[t.fonte] || agE(t.fonte)}</b> <span style="color:${cor(m)};font-weight:700;">${m == null ? '—' : n(m) + ' min'}</span>${foraHor ? ' <span class="f">fora do horário comercial</span>' : ''} (${Number(t.recados)} ${Number(t.recados) === 1 ? 'recado' : 'recados'}${Number(t.esperando) ? `, <span style="color:var(--farol-perto);">${Number(t.esperando)} esperando</span>` : ''})`;
   }).join(' · ')}</div>`;
 }
+// 08/12/2026 (dono 13:43: "deixa só o que ficou com a gente por hora, essa parte do que está com o Fabio e o desenvolvimento perdeu o
+// sentido agora"): na agenda do NETO (souODonoPrincipal; o Fabio também é dono e segue vendo tudo) saem "Com o Fabio",
+// "Desenvolvimentos" e as contas a pagar (pagar é da Hellen). Nada apagado; para voltar, true.
+const AG_CONTAS_NA_AGENDA_DO_NETO = false;
+const AG_PLANO_NA_AGENDA_DO_NETO = false;
+const agSouONeto = () => (typeof souODonoPrincipal === 'function' ? souODonoPrincipal() : souODono());
 function agDesenhar() {
   const { hoje, fim, pend, cp, fer, prev, calc, rmb, ext, folhaUlt, folhaVal, conf } = AG.dados;
   // 07/11/2026 (dono: "sempre espere o tempo de conciliação nas baixas do a pagar do painel"): conta vencida só é "vencida"
@@ -175,7 +181,7 @@ function agDesenhar() {
   // 2) reembolso que só eu aprovo (o da Hellen)
   if (ok(rmb, 'reembolsos')) rmb.forEach((g) => (AG.sinal++, add({ dep: true, dia: hoje, txt: `Aprovar o reembolso de <b>${agR(g.valor)}</b> (${agE(agNome(g.pessoa))}: ${agE(g.descricao)})`, ir: 'reembolsos', tipo: 'alerta' })));
   // 3) contas a pagar: vencidas hoje, e o total de cada dia
-  if (ok(cp, 'contas a pagar')) {
+  if ((AG_CONTAS_NA_AGENDA_DO_NETO || !agSouONeto()) && ok(cp, 'contas a pagar')) {
     const val = (c) => Math.max(0, (Number(c.debito) || 0) - (Number(c.credito) || 0));
     // a situação já vem do banco (vw_fin_contas_pagar: 'VENCIDA' só depois da conciliação; antes, 'AGUARDANDO CONCILIACAO')
     const venc = cp.filter((c) => c.vencimento < hoje && c.situacao === 'VENCIDA'), agu = cp.filter((c) => c.vencimento < hoje && c.situacao !== 'VENCIDA');
@@ -585,6 +591,10 @@ const AGPL_LADO = { NETO: 'Neto', FABIO: 'Fabio', JUNTOS: 'os dois' };
 async function agPlanoMontar(reler) {
   const alvo = document.getElementById('view-agenda');
   if (!alvo) return;
+  if (agSouONeto() && !AG_PLANO_NA_AGENDA_DO_NETO) {   // 08/12/2026 (dono 13:43), ver AG_PLANO_NA_AGENDA_DO_NETO
+    ['agPlano', 'agDevTopo'].forEach((id) => { const el = document.getElementById(id); if (el) el.remove(); });
+    return;
+  }
   if (reler || AGPL.pend === null) {
     const ler = (q) => consultarTudo(q).catch((e) => ({ erro: e.message }));
     [AGPL.pend, AGPL.dev] = await Promise.all([
