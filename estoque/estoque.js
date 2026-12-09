@@ -1736,7 +1736,7 @@ function sepSaldoTd(l) {
 const EST_PASSO = {
   plano: ['Até fechar, pode pôr, mudar e tirar receitas (0 tira). Fechado, "Acrescentar receita" põe o que faltou. Para mudar quantidade, "Desfazer o plano" volta para edição e "Excluir" apaga — a separação e a ordem vão junto.', 'Depois que a ordem começou, o plano não se desfaz.'],
   separacao: ['Pode escrever quanto saiu de cada item (0 se não saiu) e conferir.', 'Não pode incluir item (isso é no plano). Conferida, a lista vira a ordem e não muda mais.'],
-  ordem: ['Pode iniciar, tocar em Apontar na própria ordem (já vem preenchido) e encerrar. Cancelar, só antes de começar.', 'Começada a ordem, o plano dela não se desfaz nem se exclui.'],
+  ordem: ['Pode iniciar, tocar em Apontar na própria ordem (já vem preenchido) e encerrar. Cancelar ordem: a Rita cancela mesmo começada (os apontamentos dela são estornados e os itens voltam ao estoque).','Começada a ordem, o plano dela não se desfaz nem se exclui.'],
 };
 // 07/12/2026 (Telas, família 3, ponto 4): as 4 telas da Produção dizem a hora da última leitura e relêem num clique
 let EST_LIDO = null;
