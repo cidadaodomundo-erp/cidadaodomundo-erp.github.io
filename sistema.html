@@ -1076,7 +1076,7 @@ async function carregarSinalAgenda() {
 async function carregarCobranca() {
   let L = [];
   try {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=dias.desc,id',
+    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id',
                           { headers: cabecalho() });
     if (!r.ok) return;
     L = await r.json();
