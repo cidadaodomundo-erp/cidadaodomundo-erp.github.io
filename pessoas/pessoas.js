@@ -3459,7 +3459,7 @@ function cgAbaResc() {
   const lab = (rot, campo) => `<label style="font-size:12px;color:var(--tx-3);display:block;">${rot}${campo}</label>`;
   const grade = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;text-align:left;margin-bottom:12px;';
   const titulo = (t, sub) => `<h4 style="margin:4px 0 6px;font-size:13.5px;">${t}${sub ? ` <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">${sub}</span>` : ''}</h4>`;
-  const nConfs = (RESCC.L || []).filter((r) => r.atual && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade)).length;
+  const nConfs = (RESCC.L || []).filter((r) => r.atual && !cgRescPaga(r) && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade)).length;   // 09/12: só as em aberto
   const selPessoa = `<select class="resc-digitar" style="${RESC_INPUT}" onchange="cgRescEscolher('pessoa', this.value)"><option value="">escolha</option>${cgRescPessoas().filter((p) => RESC.modo === 'conferir' || !cgRescJaSaiu(p.id) || String(p.id) === String(RESC.pessoa)).map((p) => `<option value="${p.id}"${String(p.id) === String(RESC.pessoa) ? ' selected' : ''}>${cgEsc(p.rot)}</option>`).join('')}</select>`;
   let h = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
       ${RESC.pessoa ? `<button type="button" class="preset-btn" onclick="cgRescVoltar()">← Voltar</button>` : ''}
@@ -3554,7 +3554,12 @@ async function cgRescConfCarregar() {
   if (RESCC.lendo) return;
   RESCC.lendo = true;
   const primeira = RESCC.L === null;
-  try { RESCC.L = await consultarTudo('vw_rh_rescisao_conferencia?select=*&order=enviado_em.desc,id.desc'); RESCC.erro = null; }
+  try {
+    [RESCC.L, RESCC.P] = await Promise.all([consultarTudo('vw_rh_rescisao_conferencia?select=*&order=enviado_em.desc,id.desc'),
+      // 09/12/2026 (dono 16:07): paga (extrato, tarefa de pagamento feita ou baixa no fluxo) vai para "Resolvidas"
+      consultarTudo('vw_rh_rescisao_paga?select=conferencia_id,paga,como').catch(() => [])]);
+    RESCC.erro = null;
+  }
   catch (e) { RESCC.erro = e.message; }
   RESCC.lendo = false;
   if (primeira && RESC.modo !== 'conferir' && !RESCC.erro && typeof renderModuloCargos === 'function') renderModuloCargos();   // a lista de pessoas do Simular tira quem já saiu
@@ -3574,6 +3579,11 @@ function cgRescDia(d) {
   const x = new Date(String(d).slice(0, 10) + 'T12:00:00');
   return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][x.getDay()] + ' ' + x.toLocaleDateString('pt-BR');
 }
+// 09/12/2026 (dono 16:07): devolve "como foi paga" quando a conferência está paga (vw_rh_rescisao_paga), senão ''
+function cgRescPaga(r) {
+  const p = (RESCC.P || []).find((x) => String(x.conferencia_id) === String(r.id));
+  return p && p.paga ? (p.como || 'paga') : '';
+}
 function cgRescConfHtml() {
   if (RESCC.L === null && !RESCC.erro) cgRescConfCarregar();
   if (RESCC.erro) return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler as conferências: ${cgEsc(RESCC.erro)} <button type="button" class="preset-btn" onclick="RESCC.erro=null;cgRescConfCarregar()">Tentar de novo</button></div>`;
@@ -3581,10 +3591,16 @@ function cgRescConfHtml() {
   const tit = (t, sub) => `<h4 style="margin:8px 0 6px;font-size:13.5px;">${t}${sub ? ` <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">${sub}</span>` : ''}</h4>`;
   const sit = (r) => r.veredito_texto || r.situacao_texto || r.situacao || '';
   if (!RESC.pessoa) {
-    const at = L.filter((r) => r.atual && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade));
-    if (!at.length) return '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão da contabilidade enviada. Escolha a pessoa para subir o cálculo da contabilidade.</div>';
-    return tit('Rescisões enviadas', 'clique para abrir') + `<div id="tabelaRescEnviadas" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Situação</th><th>Líquido da contabilidade</th></tr></thead><tbody>
-      ${at.map((r) => `<tr style="cursor:pointer;" onclick="cgRescEscolher('pessoa','${r.pessoa_id}')"><td>${cgEsc(cgNome(r.nome || ''))}</td><td>${r.enviado_em ? cgEnvQuando(r.enviado_em) : '–'}</td><td style="white-space:normal;">${cgEsc(sit(r))}</td><td>${r.liquido_contabilidade == null ? '–' : cgR(r.liquido_contabilidade)}</td></tr>`).join('')}</tbody></table></div>`;
+    const todas = L.filter((r) => r.atual && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade));
+    if (!todas.length) return '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão da contabilidade enviada. Escolha a pessoa para subir o cálculo da contabilidade.</div>';
+    // 09/12/2026 (dono 16:07: "as rescisões que já foram pagas, podem ir pra um novo bloco abaixo com resolvidas"): régua em vw_rh_rescisao_paga
+    const pg = cgRescPaga;
+    const at = todas.filter((r) => !pg(r)), resol = todas.filter((r) => pg(r));
+    const linha = (r, extra) => `<tr style="cursor:pointer;" onclick="cgRescEscolher('pessoa','${r.pessoa_id}')"><td>${cgEsc(cgNome(r.nome || ''))}</td><td>${r.enviado_em ? cgEnvQuando(r.enviado_em) : '–'}</td><td style="white-space:normal;">${cgEsc(extra)}</td><td>${r.liquido_contabilidade == null ? '–' : cgR(r.liquido_contabilidade)}</td></tr>`;
+    return (at.length ? tit('Rescisões enviadas', 'clique para abrir') + `<div id="tabelaRescEnviadas" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Situação</th><th>Líquido da contabilidade</th></tr></thead><tbody>
+      ${at.map((r) => linha(r, sit(r))).join('')}</tbody></table></div>` : '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão em aberto.</div>')
+      + (resol.length ? tit('Resolvidas', 'já pagas · clique para abrir') + `<div id="tabelaRescResolvidas" style="overflow-x:auto;margin-bottom:12px;opacity:.85;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Como foi paga</th><th>Líquido da contabilidade</th></tr></thead><tbody>
+      ${resol.map((r) => linha(r, '✓ ' + pg(r))).join('')}</tbody></table></div>` : '');
   }
   const minhas = L.filter((r) => String(r.pessoa_id) === String(RESC.pessoa));
   const at = minhas.find((r) => r.atual) || minhas[0];
