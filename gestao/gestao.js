@@ -7815,7 +7815,10 @@ function renderContasPagar() {
   if (!alvo || !CP) return;
   // recolhidos: o titulo vai no proprio "abrir" (sem repetir o titulo do bloco por dentro)
   const semTitulo = (h) => h.replace(/<div class="section-label"[^>]*>[\s\S]*?<\/div>/, '');
-  const comissao = CP.temMotor ? semTitulo(blocoComissaoAtacado()) : '';
+  // 09/12/2026 (dono 18:20: "tinha um resumo das comissões do atacado, esse não achei"): a comissão não espera mais o motor do
+  // Fluxo (CP.temMotor) — com o motor lento ou caído o quadro nunca aparecia; carrega sozinha (comAtacadoCarregar, ~0,04 s)
+  if (PROJ_COM_ATACADO === null && !COMAT.carregando && !COMAT.tentou) comAtacadoCarregar();
+  const comissao = PROJ_COM_ATACADO && PROJ_COM_ATACADO.length ? semTitulo(blocoComissaoAtacado()) : '';
   const bonus = CP.temMotor ? semTitulo(blocoBeneficio()) : '';
   alvo.innerHTML = `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar — o que pagar hoje e nos próximos dias · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
@@ -7840,7 +7843,24 @@ function renderContasPagar() {
   // passavam dos 8 s do painel (18/11 15:45, statement timeout)
   // não depende do motor terminar (18/11 15:58: com o motor lento o bloco nunca carregava): espera 6 s se o motor ainda roda
   if (!CPAVISO.linhas && !CPAVISO.carregando) cpAvisoCarregar();
-  if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.agendado) { SOBRA.agendado = true; setTimeout(() => { SOBRA.agendado = false; sobraFilialCarregar(); }, CP.temMotor ? 0 : 6000); }
+  // 09/12/2026 (dono 18:19: "demora pra carregar essa parte da tela"): as views da sobra levam 0,04 s desde a
+  // fin_sobra_filial_plano_rapido (medido como dono, teto de 8 s); a espera de 6 s pelo motor saiu — carrega na hora
+  if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.erro) sobraFilialCarregar();
+}
+
+// ---- COMISSÃO DO ATACADO por fora do motor (09/12/2026): as mesmas duas views do projCarregar; uma tentativa só
+const COMAT = { carregando: false, tentou: false };
+async function comAtacadoCarregar() {
+  COMAT.carregando = true; COMAT.tentou = true;
+  try {
+    const [a, p] = await Promise.all([
+      consultarTudo('vw_comissao_atacado_semanal?select=*&order=semana_ini.desc&limit=6'),
+      consultarTudo('vw_comissao_atacado_pagamento?select=semana_ini,pagamento,pessoa,devido,pago,lancado_em,saiu_banco_em,diferenca,situacao,ajuste').catch(() => null)]);
+    if (PROJ_COM_ATACADO === null) PROJ_COM_ATACADO = a || [];
+    if (PROJ_COM_PAG === null) PROJ_COM_PAG = p;
+  } catch (e) { /* sem a view, o quadro só não aparece */ }
+  COMAT.carregando = false;
+  if (MODULO_ATUAL === 'contaspagar' && PROJ_COM_ATACADO && PROJ_COM_ATACADO.length) cpRender();
 }
 
 // ---- AVISO DE CONTAS (09/12/2026, passagem Telas 09d item 2 → Telas 24): o que a Hellen precisa resolver, em vermelho, logo
@@ -7896,6 +7916,10 @@ async function sobraFilialCarregar(forcar) {
     const ids = [...new Set((SOBRA.lancar || []).filter((x) => x.componente === 'LISTA' && x.id_cobranca != null).map((x) => x.id_cobranca))];
     SOBRA.cob = {};
     if (ids.length) (await consultarTudo(`tr_cobrancas?select=id,valor_total&id=in.(${ids.join(',')})`).catch(() => [])).forEach((c) => { SOBRA.cob[c.id] = Number(c.valor_total); });
+    // 09/12/2026 (dono 18:20: "um filtro pra ver periodos anteriores quando tivermos duvidas"): a foto de cada quarta que
+    // já passou (o plano que valeu × o PIX que saiu no banco), desde 11/11; ~0,04 s
+    SOBRA.hist = Array.isArray(SOBRA.plano) && SOBRA.plano.length
+      ? await consultarTudo('vw_fin_sobra_filial_plano_foto?select=quarta_ref,unidade,bonus,lista,lucro,total_plano,pix_banco,diferenca_pix&situacao=eq.VALENDO&order=quarta_ref.desc,unidade').catch(() => []) : [];
   } catch (e) { SOBRA.erro = e.message; }
   SOBRA.carregando = false;
   const w = document.getElementById('sobraFilialWrap');
@@ -7918,7 +7942,9 @@ function sobraLado(L, quarta, outro) {
 }
 function sobraFilialHtml() {
   if (SOBRA.erro) return `<div id="sobraFilialWrap" class="caption-label" style="text-align:left;">✗ A sobra das filiais não carregou (o banco demorou). <button type="button" class="preset-btn" onclick="sobraFilialCarregar(true)">Tentar de novo</button></div>`;
+  if (SOBRA.plano === null) return '<div id="sobraFilialWrap" class="caption-label" style="text-align:left;">Carregando o resumo entre filiais (Sobra das filiais → Água Verde)…</div>';
   if (!Array.isArray(SOBRA.plano) || !SOBRA.plano.length) return '<div id="sobraFilialWrap"></div>';
+  if (SOBRA.periodo) return sobraHistHtml();
   // 25/11/2026 [conserto] (dono, print: "arruma a tabulação dessa tabela"): grade fixa sem rolagem no desktop, números à
   // direita (tabular-nums), "—" centralizado, observação em linha menor dentro da coluna, Lucro explicado embaixo
   const v = (x) => x == null ? '<span style="display:block;text-align:center;opacity:.4">—</span>' : sobraR(x);
@@ -7957,10 +7983,37 @@ function sobraFilialHtml() {
     <div class="cards">${daQuarta.map((p) => `<div class="card"><div class="card-lbl">${nome[p.sigla] || trEscH(p.sigla)} → Água Verde</div>
       <div class="card-val">${sobraR(p.sai_da_filial)}</div><div class="card-pct">${p.travado ? 'um PIX só, desta filial' : 'previsão: o valor fecha na quarta'}</div></div>`).join('')}</div>` : '';
   return `<div id="sobraFilialWrap">${pix}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
-    <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
+    ${sobraSeletor()}<div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
     <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Bônus do iFood</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
     <tbody>${linhas}</tbody></table></div>
     <div class="caption-label" style="text-align:left;">Lucro = o que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE.</div></details></div>`;
+}
+// ---- PERÍODO ANTERIOR da sobra (09/12/2026, dono 18:20): seletor de quarta; padrão = próximas quartas (o plano de hoje)
+function sobraSeletor() {
+  const qs = [...new Set((SOBRA.hist || []).map((h) => String(h.quarta_ref)))].sort().reverse();
+  if (!qs.length) return '';
+  return `<div style="text-align:left;margin:6px 0;"><label>Período: <select id="sobraPeriodo" onchange="sobraTrocarPeriodo(this.value)">
+    <option value="">Próximas quartas (atual)</option>${qs.map((q) => `<option value="${q}"${SOBRA.periodo === q ? ' selected' : ''}>Quarta ${agDmSobra(q)}/${q.slice(0, 4)}</option>`).join('')}</select></label></div>`;
+}
+function sobraTrocarPeriodo(v) {
+  SOBRA.periodo = v || '';
+  const w = document.getElementById('sobraFilialWrap');
+  if (w) { w.outerHTML = sobraFilialHtml(); const d = document.querySelector('#sobraFilialWrap details'); if (d) d.open = true; }
+}
+function sobraHistHtml() {
+  const q = SOBRA.periodo, L = (SOBRA.hist || []).filter((h) => String(h.quarta_ref) === q);
+  const nomeU = { AHU: 'Ahú', 'SÃO BRAZ': 'São Braz' };
+  const td = 'style="text-align:right;padding:6px 8px;"';
+  const linhas = L.map((h) => { const dif = Number(h.diferenca_pix || 0);
+    return `<tr><td style="text-align:left;padding:6px 8px;"><b>${nomeU[h.unidade] || trEscH(h.unidade)}</b></td><td ${td}>${sobraR(h.lista)}</td><td ${td}>${sobraR(h.bonus)}</td>
+      <td ${td}>${sobraR(h.lucro)}</td><td ${td}><b>${sobraR(h.total_plano)}</b></td><td ${td}>${h.pix_banco == null ? '—' : sobraR(h.pix_banco)}</td>
+      <td ${td}><span style="color:${Math.abs(dif) < 0.01 ? 'var(--farol-ok)' : 'var(--farol-perto)'};font-weight:700;">${Math.abs(dif) < 0.01 ? '✓ igual' : sobraR(dif)}</span></td></tr>`; }).join('');
+  return `<div id="sobraFilialWrap"><details class="detalhes-extra" open><summary>Sobra das filiais → Água Verde — quarta ${agDmSobra(q)} (período anterior) <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span></summary>
+    ${sobraSeletor()}
+    <div id="tabelaSobraHist" style="overflow-x:auto;"><table style="width:100%;font-variant-numeric:tabular-nums;">
+      <thead><tr><th style="text-align:left;">Filial</th><th>Lista</th><th>Bônus</th><th>Lucro</th><th>Total do plano</th><th>Saiu no banco (PIX)</th><th>Diferença</th></tr></thead>
+      <tbody>${linhas || '<tr><td colspan="7">Nada gravado nesta quarta.</td></tr>'}</tbody></table></div>
+    <div class="caption-label" style="text-align:left;">O plano que valeu naquela quarta e o PIX que saiu do banco da filial. Diferença = banco − plano.</div></details></div>`;
 }
 // hoje em Curitiba (AAAA-MM-DD), para o farol: quarta que já passou com título faltando = vermelho
 const sobraHoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
