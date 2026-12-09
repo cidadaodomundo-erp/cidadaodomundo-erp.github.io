@@ -440,8 +440,8 @@ function trRenderOperacao() {
   const naCasca = typeof NA_CASCA !== 'undefined' && NA_CASCA;
   alvo.innerHTML = `
     ${naCasca ? '' : `<div style="display:flex; justify-content:flex-end;"><button class="preset-btn" onclick="trSair()">sair</button></div>`}
-    ${telas.length > 1 ? `<div class="periodo-presets" style="margin:8px 0;">
-      ${telas.map(([id, rotulo]) => `<button class="preset-btn ${trTela === id ? 'active' : ''}" onclick="trTelaSet('${id}')">${rotulo}</button>`).join('')}
+    ${telas.length > 1 ? `<div class="abas" style="margin:8px 0;">
+      ${telas.map(([id, rotulo]) => `<button class="aba ${trTela === id ? 'on' : ''}" onclick="trTelaSet('${id}')">${rotulo}</button>`).join('')}
     </div>` : ''}
     <div id="trDivergAviso"></div>
     <div id="trTelaConteudo"><div class="contexto">Carregando...</div></div>`;
@@ -2425,9 +2425,9 @@ async function trTelaConferencia() {
   const alvo = document.getElementById('trTelaConteudo');
   if (trListaAberta) return trConfAba === 'FINALIZADAS' ? trVerFinalizada(trListaAberta) : trAbrirConferencia(trListaAberta);
   const filtro = trFiltroVista('&');
-  const chips = `<div style="margin:4px 0 10px;">
-      <button class="preset-btn ${trConfAba === 'ABERTAS' ? 'active' : ''}" onclick="trConfAba='ABERTAS'; trListaAberta=null; trTelaConferencia();">aguardando conferência</button>
-      <button class="preset-btn ${trConfAba === 'FINALIZADAS' ? 'active' : ''}" onclick="trConfAba='FINALIZADAS'; trListaAberta=null; trTelaConferencia();">✅ finalizadas</button>
+  const chips = `<div class="abas" style="margin:4px 0 10px;">
+      <button class="aba ${trConfAba === 'ABERTAS' ? 'on' : ''}" onclick="trConfAba='ABERTAS'; trListaAberta=null; trTelaConferencia();">aguardando conferência</button>
+      <button class="aba ${trConfAba === 'FINALIZADAS' ? 'on' : ''}" onclick="trConfAba='FINALIZADAS'; trListaAberta=null; trTelaConferencia();">✅ finalizadas</button>
     </div>`;
   // valores por lista (11/09/2026, dono: a filial ve o R$ das fechadas e o
   // parcial das que a central esta montando). Vem das views mascaradas:

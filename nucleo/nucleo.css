@@ -107,6 +107,13 @@
   }
   .navbtn:hover { border-color:var(--marca-laranja); color:var(--tx-1); }
   .navbtn.active { background:var(--surface-2); color:var(--tx-1); border-color:var(--marca-amarelo); font-weight:700; }
+  /* 09/12/2026 (dono: "quando tem mais de um modulo na mesma tela, aplica esse visual de botões igual do contas"): as abas de
+     uma tela são SEMPRE pílulas iguais às da casca (sistema.html .aba). Teste: script/testes/telas_padrao_casos.py. */
+  .abas { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+  .aba { background:var(--surface); border:1px solid var(--line); color:var(--tx-2); border-radius:999px; padding:6px 14px;
+         font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; }
+  .aba:hover { color:var(--tx-1); }
+  .aba.on { background:var(--brand); border-color:var(--brand); color:var(--tx-1); }
 
   /* Titulos em BRANCO desde 16/08/2026 (pedido do dono: o vermelho pesava a
      leitura). O vermelho segue como acento em botoes ativos e no farol. */

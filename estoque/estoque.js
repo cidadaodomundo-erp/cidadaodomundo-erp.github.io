@@ -4735,10 +4735,9 @@ function confRender() {
       só na ficha (Rita, Lana e Neto), e o Fabio é avisado pelo WhatsApp.`;
   alvo.innerHTML = `<h2>Conferências</h2>
     <div class="caption-label">${cap}</div>
-    <div style="display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin:10px 0 14px;">${CONF_ABAS.map((x) =>
-      `<button onclick="confAba('${x.id}')" style="background:none; border:none; border-bottom:3px solid ${x.id === a.id ? 'var(--marca-amarelo)' : 'transparent'};
-        color:${x.id === a.id ? 'var(--tx-1)' : 'var(--tx-3)'}; font:inherit; font-weight:700; font-size:14px; padding:10px 14px; cursor:pointer; text-align:left;">${x.rotulo}<span id="confN_${x.id}"></span>
-        <span style="display:block; font-weight:600; font-size:11.5px; color:var(--tx-4);">${x.leg}</span></button>`).join('')}</div>
+    <div class="abas" style="margin:10px 0 6px;">${CONF_ABAS.map((x) =>
+      `<button type="button" class="aba ${x.id === a.id ? 'on' : ''}" onclick="confAba('${x.id}')" title="${x.leg}">${x.rotulo}<span id="confN_${x.id}"></span></button>`).join('')}</div>
+    <div class="caption-label" style="margin:0 0 14px;">${a.leg}</div>
     ${a.id === 'embalagem' ? '<div id="view-embalagem"></div>' : '<div id="cfCorpo"></div>'}`;
 }
 

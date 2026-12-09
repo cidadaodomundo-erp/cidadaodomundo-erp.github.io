@@ -78,9 +78,9 @@ async function entrarOrcamentos() {
 function orcTrocarAba(a) { ORC.aba = a; orcRender(); if (a === 'historico') orcHistorico(); if (a === 'equipe') orcEquipe(); }
 function orcRender() {
   const v = orcEl('view-orcamentos'); if (!v) return;
-  const aba = (k, r) => `<button type="button" onclick="orcTrocarAba('${k}')" style="background:none;border:0;border-bottom:3px solid ${ORC.aba === k ? 'var(--marca-amarelo)' : 'transparent'};padding:8px 12px;cursor:pointer;font:inherit;font-weight:700;color:${ORC.aba === k ? 'var(--tx-1)' : 'var(--tx-3)'};">${r}</button>`;
+  const aba = (k, r) => `<button type="button" class="aba ${ORC.aba === k ? 'on' : ''}" onclick="orcTrocarAba('${k}')">${r}</button>`;   // 09/12: pílula (padrão das abas)
   v.innerHTML = `<h2>Orçamentos</h2>
-    <div style="display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:0 0 12px;">${orcAdmin() ? aba('montar', 'Montar') + aba('historico', 'Histórico') : ''}${aba('equipe', 'Pedidos aprovados')}</div>
+    <div class="abas">${orcAdmin() ? aba('montar', 'Montar') + aba('historico', 'Histórico') : ''}${aba('equipe', 'Pedidos aprovados')}</div>
     <div id="orcCorpo">${ORC.aba === 'montar' ? orcMontarHtml() : ORC.aba === 'historico' ? orcHistoricoHtml() : orcEquipeHtml()}</div>`;
   if (ORC.aba === 'montar' && ORC.calc) orcPintar();
 }
@@ -537,11 +537,11 @@ function lgAba(a) { LG.aba = a; LG.confirma = null; LG.confirmaU = null; LG.conv
 function lgRender() {
   const v = lgEl(); if (!v) return;
   if (LG.erro) { v.innerHTML = `<h2>Lojinha por empresa</h2><div class="contexto" style="color:var(--farol-fora);">✗ Não consegui ler: ${trEscH(LG.erro)}</div>`; return; }
-  const aba = (k, r) => `<button type="button" onclick="lgAba('${k}')" style="background:none;border:0;border-bottom:3px solid ${LG.aba === k ? 'var(--marca-amarelo)' : 'transparent'};padding:8px 12px;cursor:pointer;font:inherit;font-weight:700;color:${LG.aba === k ? 'var(--tx-1)' : 'var(--tx-3)'};">${r}</button>`;
+  const aba = (k, r) => `<button type="button" class="aba ${LG.aba === k ? 'on' : ''}" onclick="lgAba('${k}')">${r}</button>`;   // 09/12: pílula (padrão das abas)
   const situacao = LG.aberta === true ? '<b style="color:var(--farol-ok);">Aberta</b>' : LG.aberta === false ? '<b style="color:var(--tx-3);">Fechada: quem abrir vê "Em breve"</b>' : '';
   v.innerHTML = `<h2 style="margin:0 0 10px;">Lojinha por empresa</h2>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;"><b>Link da lojinha</b> <a href="${trEscH(LG_PAGINA)}" target="_blank" rel="noopener" style="overflow-wrap:anywhere;color:var(--tx-1);">${trEscH(LG_PAGINA)}</a> <a class="preset-btn" href="${trEscH(LG_PAGINA)}" target="_blank" rel="noopener" style="text-decoration:none;">Abrir</a> <button type="button" class="preset-btn" onclick="lgCopiarGeral()">Copiar</button> ${situacao}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:0 0 12px;">${aba('empresas', 'Empresas')}${aba('precos', 'Preços por empresa')}${aba('produtos', 'Produtos')}${aba('areas', 'Áreas de entrega')}</div>
+    <div class="abas">${aba('empresas', 'Empresas')}${aba('precos', 'Preços por empresa')}${aba('produtos', 'Produtos')}${aba('areas', 'Áreas de entrega')}</div>
     <div id="lgCorpo">${LG.aba === 'empresas' ? lgEmpresasHtml() : LG.aba === 'precos' ? lgPrecosHtml() : LG.aba === 'areas' ? lgAreasHtml() : lgProdutosHtml()}</div>`;
 }
 function lgEmpresasHtml() {

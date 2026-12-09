@@ -756,10 +756,10 @@ function renderModuloCargos() {
   // 29/10/2026 (dono): as atividades do RH em abas no alto, no formato da tela de Conferências
   // 29/10/2026 (dono): o módulo é Pessoas; a tela da folha segue os passos do mês, numerados, e o que não é passo fica em Acompanhar
   const T = CG_TELAS[F.tela || 'cargos'] || CG_TELAS.cargos;
-  const btAba = (k, r, ativo, grande) => `<button type="button" onclick="cargosAba('${k}')" style="background:none;border:none;border-bottom:3px solid ${ativo ? 'var(--marca-amarelo)' : 'transparent'};color:${ativo ? 'var(--tx-1)' : 'var(--tx-3)'};font:inherit;font-weight:700;font-size:${grande ? 14 : 13}px;padding:${grande ? '9px 12px' : '6px 10px'};cursor:pointer;text-align:left;">${r}</button>`;
+  const btAba = (k, r, ativo) => `<button type="button" class="aba ${ativo ? 'on' : ''}" onclick="cargosAba('${k}')">${r}</button>`;   // 09/12: pílula (padrão das abas)
   let h = `<h2>${T.titulo}</h2>
     ${''/* 29/10/2026 (dono): sem legenda — a tela se explica pelo título, colunas e alertas */}
-    ${T.abas.length > 1 ? `<div style="display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:0 0 10px;">${T.abas.map(([k, r]) => btAba(k, r, F.aba === k, true)).join('')}</div>` : ''}
+    ${T.abas.length > 1 ? `<div class="abas" style="margin:0 0 10px;">${T.abas.map(([k, r]) => btAba(k, r, F.aba === k, true)).join('')}</div>` : ''}
     ${T.acomp ? `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-end;margin:0 0 12px;font-size:12px;color:var(--tx-4);">Acompanhar:
       ${CG_ACOMP.map(([k, r]) => `<a href="javascript:void(0)" onclick="cargosAba('${k}')" style="color:${F.aba === k ? 'var(--tx-1)' : 'var(--tx-3)'};font-weight:${F.aba === k ? 700 : 400};margin-left:8px;">${r}${k === 'flash' && flashN ? ` (${flashN})` : ''}</a>`).join('')}</div>` : ''}
     <div id="cgMsg" style="font-size:12px;min-height:16px;margin-bottom:4px;"></div>`;
@@ -3575,7 +3575,7 @@ function cgRescConfHtml() {
   const sit = (r) => r.veredito_texto || r.situacao_texto || r.situacao || '';
   if (!RESC.pessoa) {
     const at = L.filter((r) => r.atual && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade));
-    if (!at.length) return '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão da contabilidade enviada. Escolha a pessoa para subir o cálculo ou digitar os valores do termo.</div>';
+    if (!at.length) return '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão da contabilidade enviada. Escolha a pessoa para subir o cálculo da contabilidade.</div>';
     return tit('Rescisões enviadas', 'clique para abrir') + `<div id="tabelaRescEnviadas" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Situação</th><th>Líquido da contabilidade</th></tr></thead><tbody>
       ${at.map((r) => `<tr style="cursor:pointer;" onclick="cgRescEscolher('pessoa','${r.pessoa_id}')"><td>${cgEsc(cgNome(r.nome || ''))}</td><td>${r.enviado_em ? cgEnvQuando(r.enviado_em) : '–'}</td><td style="white-space:normal;">${cgEsc(sit(r))}</td><td>${r.liquido_contabilidade == null ? '–' : cgR(r.liquido_contabilidade)}</td></tr>`).join('')}</tbody></table></div>`;
   }
@@ -3583,9 +3583,10 @@ function cgRescConfHtml() {
   const at = minhas.find((r) => r.atual) || minhas[0];
   let h = tit('Rescisão da contabilidade', 'analítico do cálculo, termo de rescisão e guia do FGTS')
     + `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;"><label class="preset-btn active" style="cursor:pointer;">${at ? 'Subir mais arquivos' : 'Subir a rescisão da contabilidade'}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" style="display:none;" onchange="cgRescConfSubir(this)"></label>
-      <button type="button" class="preset-btn" onclick="RESCC.digitar=!RESCC.digitar;cgRescConfPintar()">Digitar os valores</button>
+      ${cgRescLeituraFalhou(at) ? '<button type="button" class="preset-btn" onclick="RESCC.digitar=!RESCC.digitar;cgRescConfPintar()">Digitar os valores</button>' : ''}
       ${at ? '<span class="caption-label" style="margin:0;">o envio novo é lido junto com os arquivos anteriores</span>' : ''}</div>`;
-  if (RESCC.digitar) h += cgRescDigitarHtml(at);
+  // 09/12/2026 (dono, passagem 09i): "Digitar os valores" só aparece quando a leitura do arquivo falha
+  if (RESCC.digitar && cgRescLeituraFalhou(at)) h += cgRescDigitarHtml(at);
   if (!at) return h;
   const cor = { CONFERE: 'var(--farol-ok)', CONFERE_COM_RESSALVAS: 'var(--farol-perto)', CONFERIR_COM_A_CONTABILIDADE: 'var(--farol-fora)' }[at.veredito] || 'var(--line)';
   if (at.situacao === 'ERRO') h += `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);"><b style="color:var(--farol-fora);">✗ A leitura não deu certo:</b> ${cgEsc(at.motivo_erro || 'sem motivo')} · <a href="javascript:void(0)" onclick="RESCC.digitar=true;cgRescConfPintar()">digitar os valores</a> ou <a href="javascript:void(0)" onclick="cgRescConfReler(${at.id})">ler de novo</a></div>`;
@@ -3597,6 +3598,10 @@ function cgRescConfHtml() {
     h += `<div class="cards">${card('Líquido da contabilidade', at.liquido_contabilidade == null ? '–' : cgR(at.liquido_contabilidade))}${card('Nossa conta', at.liquido_simulado == null ? '–' : cgR(at.liquido_simulado))}
       ${card('Diferença', dif == null ? '–' : (dif > 0 ? '+' : '') + cgR(dif), 'contabilidade − nossa conta', dif == null || Math.abs(dif) < 0.01 ? 'neutral' : 'highlight')}
       ${card('Guia do FGTS', at.guia_fgts == null ? '–' : cgR(at.guia_fgts), at.guia_fonte ? cgEsc(at.guia_fonte) : '')}${card('Pagamento', cgRescDia(at.data_pagamento))}</div>`;
+  // 09/12/2026 (dono, passagem 09i): "Levar ao fluxo" mora aqui, na Conferência — vai o valor da contabilidade (líquido + guia)
+  RESCC.atual = at;
+  if (at.liquido_contabilidade != null)
+    h += `<div style="margin:0 0 10px;">${cgBotaoPasso(`Levar ao fluxo · ${cgR(cgN(at.liquido_contabilidade) + cgN(at.guia_fgts))} em ${cgData(cgRescDataFluxoConf(at))}`, 'cgRescFluxoConf()')}</div>`;
   const consT = Array.isArray(at.consideracoes) ? at.consideracoes : [];
   const cons = consT.filter((c) => c.nivel !== 'pedido'), ped = consT.find((c) => c.nivel === 'pedido');
   // 09/12/2026 (dono 12:58): o que pedir à contabilidade sai pronto para a Hellen copiar
@@ -3701,7 +3706,7 @@ function cgRescResultadoHtml() {
       <div class="card neutral"><div class="card-lbl">Líquido</div><div class="card-val">${cgR0(T.liquido)}</div></div>
       <div class="card neutral"><div class="card-lbl">Guia do FGTS</div><div class="card-val">${cgR0(T.guia)}</div></div>
       <div class="card blue"><div class="card-lbl">Custo total</div><div class="card-val">${cgR0(T.total)}</div></div></div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">${cgBotaoPasso(`Levar ao fluxo · ${cgR(T.total)} em ${cgData(cgRescDataFluxo())}`, 'cgRescFluxo()')}
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">${''/* 09/12/2026 (dono): "Levar ao fluxo" saiu do Simular — vai ao fluxo o valor da Conferência (cgRescFluxoConf) */}
       <button type="button" class="preset-btn" onclick="cgRescSalvar()">Salvar simulação</button>
       <button type="button" class="preset-btn" onclick="cgRescImprimir()">Imprimir / PDF</button></div>
     <div id="tabelaRescVerbas"><table><thead><tr><th>Verba</th><th>Referência</th><th style="text-align:right;">Valor</th></tr></thead><tbody>
@@ -3928,6 +3933,26 @@ async function cgRescFluxo() {
     p_obs: `VALOR SIMULADO: líquido ${cgR(T.liquido)} + guia ${cgR(T.guia)}; rescisão em ${cgData(RESC.saida)}` });
   if (!r.ok) return avisoAcao('erro', `✗ NÃO foi ao fluxo: ${await trErroDe(r)}.`, cgRescFluxo);
   avisoAcao('ok', `✓ ${pes.rot || 'Rescisão'}: ${cgR(T.total)} no fluxo em ${cgData(data)} — às ${avisoHora()}.`);
+}
+
+// 09/12/2026 (dono, passagem 09i): "Digitar os valores" só quando a leitura do arquivo da contabilidade falhou
+function cgRescLeituraFalhou(at) { return !!at && at.situacao === 'ERRO'; }
+function cgRescDataFluxoConf(at) {
+  if (at && at.data_pagamento) return String(at.data_pagamento).slice(0, 10);
+  if (RESC.saida) return cgRescDataFluxo();
+  return new Date().toISOString().slice(0, 10);
+}
+// 09/12/2026 (dono, passagem 09i): Levar ao fluxo pela Conferência — líquido da contabilidade + guia do FGTS, no dia do pagamento
+async function cgRescFluxoConf() {
+  const at = RESCC.atual;
+  if (!at || at.liquido_contabilidade == null) return avisoAcao('atencao', '! A conferência ainda não tem o líquido da contabilidade.');
+  const total = cgN(at.liquido_contabilidade) + cgN(at.guia_fgts), data = cgRescDataFluxoConf(at);
+  if (total <= 0) return avisoAcao('atencao', '! Sem valor para levar ao fluxo.');
+  avisoAcao('enviando', 'Levando ao fluxo…');
+  const r = await trRpcSeguro('rh_previsao_gravar', { p_tipo: 'RESCISAO', p_pessoa: Number(at.pessoa_id), p_data: data, p_valor: total,
+    p_obs: `CONTABILIDADE: líquido ${cgR(at.liquido_contabilidade)} + guia ${cgR(at.guia_fgts)}` });
+  if (!r.ok) return avisoAcao('erro', `✗ NÃO foi ao fluxo: ${await trErroDe(r)}.`, cgRescFluxoConf);
+  avisoAcao('ok', `✓ ${cgNome(at.nome || '') || 'Rescisão'}: ${cgR(total)} no fluxo em ${cgData(data)} — às ${avisoHora()}.`);
 }
 
 // ---------- ADIANTAMENTO DO DIA 20 ----------

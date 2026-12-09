@@ -2417,8 +2417,8 @@ function renderModuloRelatorios(idSelecionado, abaIdx = 0) {
   if (secoes.length) {
     if (abaIdx < 0 || abaIdx >= secoes.length) abaIdx = 0;
     barraAbas = `
-    <div class="periodo-presets" style="margin-top:8px;">
-      ${secoes.map((s, i) => `<button class="preset-btn ${i === abaIdx ? 'active' : ''}"
+    <div class="abas" style="margin-top:8px;">
+      ${secoes.map((s, i) => `<button class="aba ${i === abaIdx ? 'on' : ''}"
         onclick="renderModuloRelatorios(${sel.id}, ${i})">${s.dataset.aba}</button>`).join('')}
     </div>`;
     corpoSel = secoes[abaIdx].innerHTML;
