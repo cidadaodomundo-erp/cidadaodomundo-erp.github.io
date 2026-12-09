@@ -1100,6 +1100,9 @@ async function carregarCobranca() {
   $('cobranca').hidden = false;
 }
 $('cobFechar').addEventListener('click', () => { $('cobranca').hidden = true; });
+// 09/12/2026 (dono pelo Organizador): o Esc também fecha (fechar não resolve: volta na próxima entrada); clique fora da caixa idem
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('cobranca').hidden) { e.stopPropagation(); $('cobranca').hidden = true; } }, true);
+$('cobranca').addEventListener('click', (e) => { if (e.target === $('cobranca')) $('cobranca').hidden = true; });
 $('cobLista').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-link]');
   if (!b) return;
