@@ -27,6 +27,15 @@
   .cc-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:end; }
   .cc-form label { display:flex; flex-direction:column; gap:3px; font-size:11.5px; color:var(--tx-4); }
   .cc-form input, .cc-form select { background:var(--surface-2); border:1px solid var(--line); border-radius:8px; color:var(--tx-1); padding:8px; font:inherit; width:100%; }
+  /* 09/12/2026 [dono] (00:30: "não gosto de telas com duas barras de rolagem"): a grade das compras cresce com a página */
+  #tabelaCcCompras { max-height:none; overflow-y:visible; }
+  #tabelaCcCompras tr.cc-grupo td { background:var(--surface-2); color:var(--tx-2); }
+  #tabelaCcCompras select.cc-cat { background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:4px 6px; font:inherit; font-size:12px; max-width:190px; }
+  @media (max-width: 600px) {
+    #tabelaCcCompras .cc-m-sai { display:none; }
+    #tabelaCcCompras th, #tabelaCcCompras td { padding:5px 6px; }
+    #tabelaCcCompras select.cc-cat { max-width:120px; }
+  }
 </style>
 </head>
 <body>
@@ -53,7 +62,7 @@ const ccLoja = (u) => ({ 'AGUA VERDE': 'AV', AHU: 'Ahú', 'SÃO BRAZ': 'SB', BOQ
 // "AV final 1540 (vence 03)" — nunca o nome da conta (proposta do Financeiro)
 // 25/11/2026 (dono 24/11: "atualizar os cartões com os novos nomes do Saipos"): o nome do Saipos, quando o banco devolve
 const ccRotulo = (c) => c.nome ? c.nome : `${ccLoja(c.unidade)} final ${(c.finais || []).join('/')}${c.dia_vencimento ? ` (vence ${String(c.dia_vencimento).padStart(2, '0')})` : ''}`;
-const ccSit = { REGISTRADA: ['registrada', 'var(--tx-3)'], LANCADA: ['lançada', 'var(--info)'], CONFERIDA: ['conferida na fatura', 'var(--farol-ok)'], CANCELADA: ['cancelada', 'var(--tx-5)'] };
+const ccSit = { REGISTRADA: ['registrada', 'var(--tx-3)'], PROVISIONADA: ['provisionada', 'var(--info)'], CONCILIADA: ['conciliada', 'var(--farol-ok)'], LANCADA: ['lançada', 'var(--info)'], CONFERIDA: ['conferida na fatura', 'var(--farol-ok)'], CANCELADA: ['cancelada', 'var(--tx-5)'] };
 
 async function ccRpcJson(fn, args) {
   const r = await trRpcSeguro(fn, args || {});
@@ -69,6 +78,8 @@ async function entrarCartao() {
     const [cartoes, compras] = await Promise.all([ccRpcJson('fin_cartao_meus_cartoes'), ccRpcJson('fin_cartao_compras_tela').catch(() => ccRpcJson('fin_cartao_minhas_compras'))]);
     CC.cartoes = cartoes || []; CC.compras = compras || []; CC.erro = null;
   } catch (e) { CC.erro = e.message; }
+  // 09/12/2026 [dono]: a categoria de cada compra e se este login pode trocá-la (rpc fin_cartao_compras_categoria)
+  CC.catCompra = await ccRpcJson('fin_cartao_compras_categoria').then((L) => Object.fromEntries((L || []).map((x) => [Number(x.compra_id), { categoria: x.categoria, pode: !!x.pode_trocar }]))).catch(() => null);
   // as faturas já anexadas: só quem vê o financeiro lê; os outros não veem a lista (o anexar continua valendo)
   // 18/11/2026 (Cartões; proposta 2026-11-18-fatura-cartao-conferir-no-anexo): o resultado da leitura de cada fatura
   // (estado, leitura_obs) e as cobranças da fatura fechada que ninguém registrou
@@ -132,19 +143,30 @@ function ccDesenhar() {
   const comLinhas = Array.isArray(CC.linhas);
   const todas = CC.compras.some((x) => x.vejo_todas);
   const quemL = [...new Set(CC.compras.map((x) => x.registrado_por).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const L = CC.compras.filter((x) => (!CC.quem || x.registrado_por === CC.quem) && (!CC.filtro || x.conta_cartao === CC.filtro) && (!comLinhas || !naFatura.has(Number(x.compra_id)))).sort((a, b) => String(b.fatura_vencimento || '').localeCompare(String(a.fatura_vencimento || '')) || String(b.data_compra).localeCompare(String(a.data_compra)));
+  // 09/12/2026 [dono] (00:30): a próxima fatura primeiro (antes vinha a mais distante, out/2027, no alto)
+  const L = CC.compras.filter((x) => (!CC.quem || x.registrado_por === CC.quem) && (!CC.filtro || x.conta_cartao === CC.filtro) && (!comLinhas || !naFatura.has(Number(x.compra_id)))).sort((a, b) => String(a.fatura_vencimento || '').localeCompare(String(b.fatura_vencimento || '')) || String(a.data_compra).localeCompare(String(b.data_compra)));
   h += `<div class="section-label" style="text-align:left;margin-top:18px;">${comLinhas ? 'Compras registradas que ainda não caíram numa fatura lida' : todas ? 'Compras registradas (todas)' : 'Minhas compras'}${L.length ? ' · ' + L.length : ''}</div>`;
   if (todas && quemL.length > 1 && !comLinhas) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px;"><span style="font-size:12.5px;color:var(--tx-3);">Quem registrou:</span>
     <button type="button" class="preset-btn${!CC.quem ? ' active' : ''}" onclick="CC.quem=null;ccDesenhar()">Todos</button>
     ${quemL.map((q) => `<button type="button" class="preset-btn${CC.quem === q ? ' active' : ''}" onclick='CC.quem=${ccE(JSON.stringify(q))};ccDesenhar()'>${ccE(q)}</button>`).join('')}</div>`;
-  h += L.length ? `<div id="tabelaCcCompras"><table><thead><tr><th>Fatura</th><th>Cartão</th><th>Compra</th><th>O que</th>${todas ? '<th>Quem registrou</th>' : ''}<th>Parcela</th><th>Valor</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
-    ${L.map((x) => { const [st, cor] = ccSit[x.situacao] || [String(x.situacao || '').toLowerCase(), 'var(--tx-3)'];
+  // 09/12/2026 [dono] (00:30): colunas Data da compra · Vencimento · Fatura · Descrição · Categoria · Parcela · Valor · Situação;
+  // a categoria se troca na linha (ccCatCelula); quem registrou vai embaixo da descrição; sem barra de rolagem própria
+  // (a página cresce), agrupada por fatura, 3 vencimentos de cada vez ("mostrar as faturas seguintes").
+  const vencs = [...new Set(L.map((x) => String(x.fatura_vencimento || '')))];
+  const nVis = Math.max(3, Number(CC.fatMostrar) || 3), vis = new Set(vencs.slice(0, nVis));
+  h += L.length ? `<div id="tabelaCcCompras"><table><thead><tr><th>Data da compra</th><th class="cc-m-sai">Vencimento</th><th class="cc-m-sai">Fatura</th><th>Descrição</th><th>Categoria</th><th>Parcela</th><th>Valor</th><th>Situação</th></tr></thead><tbody>
+    ${vencs.filter((v) => vis.has(v)).map((v) => { const G = L.filter((x) => String(x.fatura_vencimento || '') === v);
+      return `<tr class="cc-grupo"><td colspan="8"><b>Fatura que vence ${ccD(v)}</b> · ${G.length} ${G.length === 1 ? 'parcela' : 'parcelas'} · ${ccR(G.reduce((t, x) => t + Number(x.valor_parcela || 0), 0))}</td></tr>`
+      + G.map((x) => { const [st, cor] = ccSit[x.situacao] || [String(x.situacao || '').toLowerCase(), 'var(--tx-3)'];
       const acao = x.situacao !== 'REGISTRADA' || (todas && x.minha === false) ? '' : CC.cancelando === x.compra_id
-        ? `<span style="color:var(--farol-fora);font-size:12.5px;">Cancelar a compra toda?</span> <button type="button" class="preset-btn" style="color:var(--farol-fora);" onclick="ccCancelar(${Number(x.compra_id)})">Sim, cancelar</button> <button type="button" class="preset-btn" onclick="CC.cancelando=null;ccDesenhar()">Não</button>`
-        : `<button type="button" class="preset-btn" onclick="CC.cancelando=${Number(x.compra_id)};ccDesenhar()">Cancelar</button>`;
-      return `<tr><td>${ccD(x.fatura_vencimento)}</td><td>${ccE(nomeCartao(x.conta_cartao))}</td><td>${ccD(x.data_compra)}</td><td style="white-space:normal;">${ccE(x.descricao)}${x.origem === 'ASSINATURA' ? ' <span style="font-size:11px;color:var(--tx-4);">· assinatura</span>' : ''}</td>${todas ? `<td>${ccE(x.registrado_por || '')}</td>` : ''}
-        <td>${Number(x.parcela) || 1}/${Number(x.parcelas) || 1}</td><td>${ccR(x.valor_parcela)}</td><td style="color:${cor};font-weight:700;">${st}</td><td style="white-space:nowrap;">${acao}</td></tr>`; }).join('')}</tbody></table></div>`
-    : `<div class="caption-label" style="text-align:left;">${comLinhas ? 'Nenhuma: toda compra registrada já está numa fatura.' : 'Nenhuma compra registrada ainda.'}</div>`;
+        ? `<div><span style="color:var(--farol-fora);font-size:12.5px;">Cancelar a compra toda?</span> <button type="button" class="preset-btn" style="color:var(--farol-fora);" onclick="ccCancelar(${Number(x.compra_id)})">Sim, cancelar</button> <button type="button" class="preset-btn" onclick="CC.cancelando=null;ccDesenhar()">Não</button></div>`
+        : ` <button type="button" class="preset-btn" onclick="CC.cancelando=${Number(x.compra_id)};ccDesenhar()">Cancelar</button>`;
+      return `<tr><td>${ccD(x.data_compra)}</td><td class="cc-m-sai">${ccD(x.fatura_vencimento)}</td><td class="cc-m-sai" style="white-space:normal;font-size:12px;">${ccE(nomeCartao(x.conta_cartao))}</td>
+        <td style="white-space:normal;">${ccE(x.descricao)}${x.origem === 'ASSINATURA' ? ' <span style="font-size:11px;color:var(--tx-4);">· assinatura</span>' : ''}${todas && x.registrado_por ? `<div style="font-size:11px;color:var(--tx-4);">${ccE(x.registrado_por)}</div>` : ''}</td>
+        <td style="white-space:nowrap;">${ccCatCelula(x)}</td>
+        <td>${Number(x.parcela) || 1}/${Number(x.parcelas) || 1}</td><td style="white-space:nowrap;">${ccR(x.valor_parcela)}</td><td style="white-space:nowrap;"><span style="color:${cor};font-weight:700;">${st}</span>${acao}</td></tr>`; }).join(''); }).join('')}</tbody></table></div>
+    ${vencs.length > nVis ? `<div style="margin:8px 0;"><button type="button" class="preset-btn" onclick="CC.fatMostrar=${nVis + 3};ccDesenhar()">mostrar as faturas seguintes (${vencs.length - nVis} ${vencs.length - nVis === 1 ? 'fatura' : 'faturas'})</button></div>` : ''}`
+    : `<div class="caption-label" style="text-align:left;">${!comLinhas ? 'Nenhuma compra registrada ainda.' : CC.filtro ? 'Nenhuma compra registrada neste cartão fora das faturas lidas: as cobranças dele estão no quadro da fatura, acima.' : 'Nenhuma: toda compra registrada já está numa fatura.'}</div>`;
   // as compras sobem para logo abaixo da fatura do mês
   h = h.slice(0, corte) + h.slice(antesCompras) + h.slice(corte, antesCompras);
   // 4) REGRAS ENSINADAS (recolhido)
@@ -206,6 +228,33 @@ async function ccSemClassificar() {
   catch (e) { if (bt) { bt.disabled = false; bt.textContent = 'Mandar ao robô'; } return avisoAcao('erro', '✗ Não foi: ' + e.message, () => ccSemClassificar()); }
   CC.semSel = new Set(); CC.semForm = { categoria: '', ensinar: false, padrao: '' };
   avisoAcao('ok', `✓ ${Number(r && r.classificadas) || ids.length} na fila do robô: lança no Saipos na próxima rodada${r && r.regra ? ' · regra ensinada' : ''} — às ${avisoHora()}.`);
+  await entrarCartao();
+}
+// CATEGORIA NA LINHA (09/12/2026, dono 00:30): escolhe na lista e "Salvar" (rpc fin_cartao_compra_categoria_trocar): compra ainda
+// sem categoria segue o caminho do "Mandar ao robô"; compra já no Saipos troca a categoria do título em todas as parcelas (robô).
+// Quem não vê o financeiro só lê a categoria.
+CC.catEdit = {};
+function ccCatCelula(x) {
+  const id = Number(x.compra_id), k = CC.catCompra && CC.catCompra[id], atual = k && k.categoria ? k.categoria : '';
+  if (!k || !k.pode) return atual ? ccE(atual) : '<span style="color:var(--farol-fora);">sem categoria</span>';
+  const esc = CC.catEdit[id], val = esc != null ? esc : atual;
+  const lista = (CC.cats || []).slice(); if (atual && !lista.includes(atual)) lista.unshift(atual);
+  const muda = esc != null && esc !== '' && esc !== atual;
+  return `<select class="cc-cat" aria-label="categoria" onchange="ccCatEscolher(${id}, this.value)" style="${atual ? '' : 'border-color:var(--farol-fora);'}">${atual ? '' : '<option value="">escolha…</option>'}${lista.map((c) => `<option value="${ccE(c)}"${c === val ? ' selected' : ''}>${ccE(c)}</option>`).join('')}</select>`
+    + (muda ? ` <button type="button" class="preset-btn active" id="ccCatBt${id}" onclick="ccCatSalvar(${id})">Salvar</button>` : '');
+}
+function ccCatEscolher(id, v) { CC.catEdit[id] = v; ccDesenhar(); }
+async function ccCatSalvar(id) {
+  const cat = CC.catEdit[id]; if (!cat) return avisoAcao('atencao', '! Escolha a categoria.');
+  const bt = document.getElementById('ccCatBt' + id); if (bt) { bt.disabled = true; bt.textContent = 'salvando…'; }
+  avisoAcao('enviando', 'Salvando a categoria…');
+  let r;
+  try { r = await ccRpcJson('fin_cartao_compra_categoria_trocar', { p_compra: id, p_categoria: cat }); }
+  catch (e) { if (bt) { bt.disabled = false; bt.textContent = 'Salvar'; } return avisoAcao('erro', '✗ Não salvou: ' + e.message, () => ccCatSalvar(id)); }
+  delete CC.catEdit[id];
+  avisoAcao('ok', r && r.caminho === 'classificar'
+    ? `✓ Categoria salva: o robô lança as parcelas no Saipos na próxima rodada — às ${avisoHora()}.`
+    : `✓ Categoria trocada para ${cat}: o robô troca no Saipos em todas as parcelas na próxima rodada — às ${avisoHora()}.`);
   await entrarCartao();
 }
 function ccFiltrar(conta) { CC.filtro = conta; CC.fatFiltro = null; CC.sel = new Set(); ccDesenhar(); }
