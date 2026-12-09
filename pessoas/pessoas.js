@@ -3429,6 +3429,8 @@ const RESC_BLOCO_C = [['dsr_dias', 'DSR perdido (dias)', 'num'], ['atestado_dias
   ['anos_aviso', 'Anos para o aviso (só para forçar)', 'num', 'calcula'], ['avos13', 'Avos do 13º (só para forçar)', 'num', 'calcula'], ['avos_ferias', 'Avos de férias (só para forçar)', 'num', 'calcula']];
 // campos que o painel estima e alguém precisa conferir: âmbar até editar ou tocar em "confere"
 const RESC_CONFERIR = new Set(['faltas_dias', 'faltas_aquisitivo', 'media_variavel', 'media_aviso', 'media_13', 'media_ferias', 'media_ferias_vencidas', 'salario_familia_cotas', 'saldo_fgts']);
+// 09/12/2026 (dono 10:15 "pintar de amarelo claro apenas os campos que o usuário tem que digitar"): datas do aviso e o bloco 3
+const RESC_DIGITAR = new Set([...RESC_BLOCO_A, ...RESC_BLOCO_EXP, ...RESC_BLOCO_480, ...RESC_BLOCO_C].map((x) => x[0]));
 const RESC_INPUT = 'width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;background:var(--surface-2);color:var(--tx-1);border:1px solid var(--line);font:inherit;font-size:13px;';
 function cgRescPessoas() {
   const hoje = trHoje(), limite = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
@@ -3436,17 +3438,40 @@ function cgRescPessoas() {
     .sort((x, y) => String(cgNome(x.nome)).localeCompare(String(cgNome(y.nome)), 'pt-BR')).map((p) => ({ id: p.id, rot: cgNome(p.nome) + (p.desligamento && String(p.desligamento) <= hoje ? ' (saiu)' : '') }));
 }
 function cgRescOpcoes(L, v) { return L.map(([k, r]) => `<option value="${k}"${k === v ? ' selected' : ''}>${r}</option>`).join(''); }
+// 09/12/2026 (dono 10:15, pelo Organizador 11:09 "agiliza as telas da rescisão"): a tela tem duas partes — Simular e Conferir
+// a da contabilidade (o "Subir" saiu do meio do simulador); amarelo claro só no que se digita; botão Voltar; imprimir o resumo.
+function cgRescModo(m) { RESC.modo = m; renderModuloCargos(); }
+function cgRescVoltar() {
+  RESC.pessoa = ''; RESC.a = null; RESC.res = null; RESC.erro = null; RESC.editados = new Set(); RESC.fontes = {}; RESC.daConf = null; RESC.avisoConf = null;
+  RESCC.digitar = false; RESC.seq++;
+  renderModuloCargos();
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
 function cgAbaResc() {
   if (!RESC.saida) RESC.saida = trHoje();
+  if (!RESC.modo) RESC.modo = 'simular';
+  if (RESCC.L === null && !RESCC.erro) cgRescConfCarregar();   // a conferência também preenche o simulador (tipo, aviso, datas)
   const lab = (rot, campo) => `<label style="font-size:12px;color:var(--tx-3);display:block;">${rot}${campo}</label>`;
   const grade = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;text-align:left;margin-bottom:12px;';
   const titulo = (t, sub) => `<h4 style="margin:4px 0 6px;font-size:13.5px;">${t}${sub ? ` <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">${sub}</span>` : ''}</h4>`;
-  let h = titulo('1. O que aconteceu', 'sem isto não há conta') + `<div style="${grade}">
-      ${lab('Pessoa', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('pessoa', this.value)"><option value="">escolha</option>${cgRescPessoas().map((p) => `<option value="${p.id}"${String(p.id) === String(RESC.pessoa) ? ' selected' : ''}>${cgEsc(p.rot)}</option>`).join('')}</select>`)}
-      ${lab('Tipo', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('tipo', this.value)">${cgRescOpcoes(RESC_TIPOS, RESC.tipo)}</select>`)}
+  const nConfs = (RESCC.L || []).filter((r) => r.atual && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade)).length;
+  const selPessoa = `<select class="resc-digitar" style="${RESC_INPUT}" onchange="cgRescEscolher('pessoa', this.value)"><option value="">escolha</option>${cgRescPessoas().map((p) => `<option value="${p.id}"${String(p.id) === String(RESC.pessoa) ? ' selected' : ''}>${cgEsc(p.rot)}</option>`).join('')}</select>`;
+  let h = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+      ${RESC.pessoa ? `<button type="button" class="preset-btn" onclick="cgRescVoltar()">← Voltar</button>` : ''}
+      <button type="button" class="preset-btn${RESC.modo === 'simular' ? ' active' : ''}" onclick="cgRescModo('simular')">Simular uma rescisão</button>
+      <button type="button" class="preset-btn${RESC.modo === 'conferir' ? ' active' : ''}" onclick="cgRescModo('conferir')">Conferir a da contabilidade${nConfs ? ` (${nConfs})` : ''}</button>
+      <span class="caption-label" style="margin:0;">os campos em amarelo claro são os que você preenche</span></div>`;
+  if (RESC.modo === 'conferir') {
+    h += `<div style="${grade}">${lab('Pessoa', selPessoa)}</div>`;
+    h += `<div id="rescConf">${cgRescConfHtml()}</div>`;
+    return h;
+  }
+  h += titulo('1. Quem sai e como', 'escolha a pessoa, o tipo de saída e a data') + `<div style="${grade}">
+      ${lab('Pessoa', selPessoa)}
+      ${lab('Tipo', `<select class="resc-digitar" style="${RESC_INPUT}" onchange="cgRescEscolher('tipo', this.value)">${cgRescOpcoes(RESC_TIPOS, RESC.tipo)}</select>`)}
       ${RESC_EXP(RESC.tipo) ? lab('Aviso', `<div style="${RESC_INPUT}color:var(--tx-3);">experiência não tem aviso</div>`)
-        : lab('Aviso', `<select style="${RESC_INPUT}" onchange="cgRescEscolher('aviso', this.value)">${cgRescOpcoes(RESC_AVISOS, RESC.aviso)}</select>`)}
-      ${lab('Data da rescisão (saída)', `<input type="date" style="${RESC_INPUT}" value="${cgEsc(RESC.saida)}" onchange="cgRescEscolher('saida', this.value)">`)}
+        : lab('Aviso', `<select class="resc-digitar" style="${RESC_INPUT}" onchange="cgRescEscolher('aviso', this.value)">${cgRescOpcoes(RESC_AVISOS, RESC.aviso)}</select>`)}
+      ${lab('Data da rescisão (saída)', `<input type="date" class="resc-digitar" style="${RESC_INPUT}" value="${cgEsc(RESC.saida)}" onchange="cgRescEscolher('saida', this.value)">`)}
       ${RESC.a ? (RESC_EXP(RESC.tipo) ? RESC_BLOCO_EXP.concat(RESC.tipo === 'experiencia_antes_pessoa' ? RESC_BLOCO_480 : [])
         : RESC_BLOCO_A.filter(([k]) => k !== 'ultimo_dia' || ['trabalhado', 'parcial'].includes(RESC.aviso))).map(cgRescCampoHtml).join('') : ''}
     </div>`;
@@ -3454,11 +3479,13 @@ function cgAbaResc() {
     const cump = Math.max(0, Math.round((new Date(RESC.a.ultimo_dia + 'T12:00:00') - new Date(RESC.a.data_aviso + 'T12:00:00')) / 864e5));
     h += `<div class="caption-label" style="text-align:left;margin:-6px 0 10px;">Cumpriu ${cump} ${cump === 1 ? 'dia' : 'dias'} do aviso (o aviso começa no dia seguinte à entrega); o resto é indenizado.</div>`;
   }
-  if (!RESC.pessoa) h += `<div id="rescPorVir">${cgRescPorVirHtml()}</div>`;   // 08/12/2026: o que vem por aí
-  h += `<div id="rescConf">${cgRescConfHtml()}</div>`;   // 09/11/2026: a rescisão da contabilidade e a conferência
+  if (!RESC.pessoa) h += `<div id="rescPorVir">${cgRescPorVirHtml()}</div><div id="rescSalvas">${cgRescSalvasHtml()}</div>`;   // 08/12: o que vem por aí; 09/12: as salvas
+  // 09/12/2026: a conferência da contabilidade mora na parte "Conferir a da contabilidade"; aqui só o atalho
+  const temConf = RESC.pessoa && (RESCC.L || []).some((r) => r.atual && String(r.pessoa_id) === String(RESC.pessoa));
+  if (temConf) h += `<div class="caption-label" style="text-align:left;margin:-4px 0 10px;">Esta pessoa já tem a rescisão da contabilidade: <a href="javascript:void 0" onclick="cgRescModo('conferir')">ver a conferência</a>.</div>`;
   if (!RESC.pessoa) return h;
   if (!RESC.a) return h + '<div class="contexto">Lendo os dados da pessoa…</div>';
-  const nConf = [...RESC_CONFERIR].filter((k) => !RESC.editados.has(k)).length;
+  const nConf = [...RESC_CONFERIR].filter((k) => !RESC.editados.has(k)).length;   // (bloco 3: o que se digita, em amarelo claro)
   h += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start;">
       <div>
         ${titulo('2. O que o painel já sabe', nConf ? `${nConf} em âmbar para conferir` : 'tudo conferido')}
@@ -3467,7 +3494,8 @@ function cgAbaResc() {
         ${titulo('3. Informar se houver', 'começa em zero')}
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px;">${RESC_BLOCO_C.map(cgRescCampoHtml).join('')}</div>
       </div>
-      <div id="rescResultado">${cgRescResultadoHtml()}</div></div>`;
+      <div id="rescResultado">${cgRescResultadoHtml()}</div></div>
+    <div id="rescSalvas">${cgRescSalvasHtml()}</div>`;
   return h;
 }
 // ---------- RESCISÕES: CONFERÊNCIA COM A CONTABILIDADE (dono 09/11/2026 17:49: "um botão na tela de rescisões pra Hellen subir
@@ -3547,7 +3575,7 @@ function cgRescConfHtml() {
   const sit = (r) => r.veredito_texto || r.situacao_texto || r.situacao || '';
   if (!RESC.pessoa) {
     const at = L.filter((r) => r.atual && (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade));
-    if (!at.length) return '';
+    if (!at.length) return '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão da contabilidade enviada. Escolha a pessoa para subir o cálculo ou digitar os valores do termo.</div>';
     return tit('Rescisões enviadas', 'clique para abrir') + `<div id="tabelaRescEnviadas" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Situação</th><th>Líquido da contabilidade</th></tr></thead><tbody>
       ${at.map((r) => `<tr style="cursor:pointer;" onclick="cgRescEscolher('pessoa','${r.pessoa_id}')"><td>${cgEsc(cgNome(r.nome || ''))}</td><td>${r.enviado_em ? cgEnvQuando(r.enviado_em) : '–'}</td><td style="white-space:normal;">${cgEsc(sit(r))}</td><td>${r.liquido_contabilidade == null ? '–' : cgR(r.liquido_contabilidade)}</td></tr>`).join('')}</tbody></table></div>`;
   }
@@ -3636,7 +3664,7 @@ function cgRescCampoHtml([k, rot, tipo, branco]) {
   const fonte = editado ? 'editado aqui' : (RESC.fontes[k] || '');
   const conferir = RESC_CONFERIR.has(k) && !editado;
   const borda = conferir ? 'border-color:var(--farol-perto);' : '';
-  const muda = `onchange="cgRescCampo('${k}', '${tipo}', this)"`;
+  const muda = `onchange="cgRescCampo('${k}', '${tipo}', this)"` + (RESC_DIGITAR.has(k) ? ' class="resc-digitar"' : '');
   const campo = tipo === 'sim' ? `<select style="${RESC_INPUT}" ${muda}><option value="1"${a[k] ? ' selected' : ''}>Sim</option><option value="0"${a[k] ? '' : ' selected'}>Não</option></select>`
     : tipo === 'reducao' ? `<select style="${RESC_INPUT}" ${muda}>${cgRescOpcoes([['', 'Nenhuma'], ['2_horas', '2 horas por dia'], ['7_dias', '7 dias corridos']], String(v))}</select>`
     : `<input style="${RESC_INPUT}${borda}" type="${tipo === 'date' ? 'date' : tipo === 'num' ? 'number' : 'text'}"${tipo === 'num' ? ' step="0.01" min="0"' : ''} value="${cgEsc(v)}"${branco ? ` placeholder="${cgEsc(branco)}"` : ''} ${muda}>`;
@@ -3665,12 +3693,88 @@ function cgRescResultadoHtml() {
       <div class="card neutral"><div class="card-lbl">Líquido</div><div class="card-val">${cgR0(T.liquido)}</div></div>
       <div class="card neutral"><div class="card-lbl">Guia do FGTS</div><div class="card-val">${cgR0(T.guia)}</div></div>
       <div class="card blue"><div class="card-lbl">Custo total</div><div class="card-val">${cgR0(T.total)}</div></div></div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">${cgBotaoPasso(`Levar ao fluxo · ${cgR(T.total)} em ${cgData(cgRescDataFluxo())}`, 'cgRescFluxo()')}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;">${cgBotaoPasso(`Levar ao fluxo · ${cgR(T.total)} em ${cgData(cgRescDataFluxo())}`, 'cgRescFluxo()')}
+      <button type="button" class="preset-btn" onclick="cgRescSalvar()">Salvar simulação</button>
+      <button type="button" class="preset-btn" onclick="cgRescImprimir()">Imprimir / PDF</button></div>
     <div id="tabelaRescVerbas"><table><thead><tr><th>Verba</th><th>Referência</th><th style="text-align:right;">Valor</th></tr></thead><tbody>
       ${ver.map((x) => `<tr><td style="white-space:normal;">${cgEsc(x.verba)}</td><td>${cgEsc(x.referencia || '')}</td><td style="text-align:right;color:${cor(x)};">${x.tipo === 'desconto' ? '− ' : ''}${cgR(x.valor)}</td></tr>`).join('')}
       ${base.map((x) => `<tr><td colspan="2" style="white-space:normal;color:var(--tx-4);">${cgEsc(x.verba)}${x.referencia ? ' · ' + cgEsc(x.referencia) : ''}</td><td style="text-align:right;color:var(--tx-4);">${Number(x.ordem) !== 99 ? cgR(x.valor) : /^Proje/.test(x.verba) ? `${cgN(x.valor)} dias indenizados` : `salário ${cgR(x.valor)}`}</td></tr>`).join('')}
     </tbody><tfoot><tr class="sub"><td colspan="2">Líquido</td><td style="text-align:right;">${cgR(T.liquido)}</td></tr></tfoot></table></div>
     <div class="caption-label" style="text-align:left;margin-top:6px;">Estimativa. O valor oficial é o da contabilidade (TRCT).</div>`;
+}
+// 09/12/2026 (dono 10:15 "gera um arquivo impresso ou em PDF com um resumo?"): resumo de 1 página numa janela própria; o PDF
+// sai do "Salvar como PDF" da impressão. Mesmos números da tela (RESC.res), sem dado pessoal além do nome.
+function cgRescImprimir(sim) {
+  const S = sim || { nome: cgNome((cgRescPessoas().find((p) => String(p.id) === String(RESC.pessoa)) || {}).rot || ''), tipo: RESC.tipo, aviso: RESC.aviso,
+    saida: RESC.saida, res: RESC.res || [], quando: new Date().toISOString() };
+  if (!S.res || !S.res.length) return avisoAcao('atencao', '! Espere o cálculo terminar para imprimir.');
+  const L = S.res, soma = (f) => L.filter(f).reduce((t, x) => t + cgN(x.valor), 0);
+  const liq = soma((x) => Number(x.ordem) === 90), guia = soma((x) => x.tipo === 'guia');
+  const rot = (lista, k) => (lista.find((x) => x[0] === k) || [k, k])[1];
+  const e = (t) => cgEsc(t);
+  const linhas = L.filter((x) => Number(x.ordem) !== 90 && Number(x.ordem) !== 99 && x.tipo !== 'informativo')
+    .map((x) => `<tr><td>${e(x.verba)}</td><td>${e(x.referencia || '')}</td><td class="v">${x.tipo === 'desconto' ? '− ' : ''}${cgR(x.valor)}</td></tr>`).join('');
+  const notas = L.filter((x) => x.tipo === 'informativo' && Number(x.ordem) !== 90).map((x) => `<li>${e(x.verba)}${x.referencia ? ' · ' + e(x.referencia) : ''}</li>`).join('');
+  const w = window.open('', '_blank');
+  if (!w) return avisoAcao('atencao', '! O navegador bloqueou a janela de impressão: libere as janelas deste site e tente de novo.');
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Simulação de rescisão · ${e(S.nome)}</title>
+    <style>body{font:13px/1.4 system-ui,sans-serif;color:#111;margin:24px;}h1{font-size:18px;margin:0 0 4px;}.s{color:#555;margin:0 0 14px;}
+    table{border-collapse:collapse;width:100%;margin:10px 0;}td,th{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;}.v{text-align:right;white-space:nowrap;}
+    .t{display:flex;gap:24px;margin:8px 0 4px;}.t div{border:1px solid #ccc;border-radius:6px;padding:6px 10px;}.t b{display:block;font-size:16px;}
+    ul{color:#555;font-size:12px;padding-left:18px;}.n{font-size:12px;color:#555;border-top:1px solid #ccc;padding-top:8px;margin-top:14px;}</style></head><body>
+    <h1>Simulação de rescisão · ${e(S.nome)}</h1>
+    <p class="s">${e(rot(RESC_TIPOS, S.tipo))}${RESC_EXP(S.tipo) ? '' : ' · aviso: ' + e(rot(RESC_AVISOS, S.aviso))} · saída ${cgData(S.saida)} · simulada em ${new Date(S.quando).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>
+    <div class="t"><div>Líquido<b>${cgR(liq)}</b></div><div>Guia do FGTS<b>${cgR(guia)}</b></div><div>Custo total<b>${cgR(liq + guia)}</b></div></div>
+    <table><thead><tr><th>Verba</th><th>Referência</th><th class="v">Valor</th></tr></thead><tbody>${linhas}</tbody>
+    <tfoot><tr><th colspan="2">Líquido</th><th class="v">${cgR(liq)}</th></tr></tfoot></table>
+    ${notas ? `<ul>${notas}</ul>` : ''}
+    <p class="n">Estimativa do painel Cidadão do Mundo. O valor oficial é o do termo de rescisão (TRCT) da contabilidade.</p>
+    <script>window.onload=function(){window.print();};<\/script></body></html>`);
+  w.document.close();
+}
+// 09/12/2026 (dono 10:15 "Ela fica salva pra consulta?"): a simulação salva fica no banco (rh_rescisao_simulacao_salvar recalcula
+// no servidor) e aparece em "Simulações salvas" — todas sem pessoa escolhida, só as da pessoa com ela escolhida.
+const RESCS = { L: null, erro: null, lendo: false };
+async function cgRescSalvasCarregar() {
+  if (RESCS.lendo) return;
+  RESCS.lendo = true;
+  try { RESCS.L = await consultarTudo('vw_rh_rescisao_simulacao?select=id,pessoa_id,nome,unidade,tipo,aviso,saida,resultado,liquido,guia_fgts,custo_total,criado_em,criado_por&order=criado_em.desc&limit=200'); RESCS.erro = null; }
+  catch (e) { RESCS.erro = e.message; }
+  RESCS.lendo = false;
+  const el = document.getElementById('rescSalvas'); if (el) el.innerHTML = cgRescSalvasHtml();
+}
+function cgRescSalvasHtml() {
+  if (RESCS.L === null && !RESCS.erro) { cgRescSalvasCarregar(); return ''; }
+  if (RESCS.erro) return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler as simulações salvas: ${cgEsc(RESCS.erro)} <button type="button" class="preset-btn" onclick="RESCS.erro=null;cgRescSalvasCarregar()">Tentar de novo</button></div>`;
+  const L = (RESCS.L || []).filter((r) => (!CARGOS_F.unidade || r.unidade === CARGOS_F.unidade) && (!RESC.pessoa || String(r.pessoa_id) === String(RESC.pessoa)));
+  if (!L.length) return '';
+  const rot = (lista, k) => (lista.find((x) => x[0] === k) || [k, k])[1];
+  return `<h4 style="margin:14px 0 6px;font-size:13.5px;">Simulações salvas <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">${L.length} · imprimir ou apagar</span></h4>
+    <div id="tabelaRescSalvas" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Salva em</th><th>Pessoa</th><th>Tipo</th><th>Saída</th><th>Líquido</th><th>Guia FGTS</th><th>Custo total</th><th></th></tr></thead><tbody>
+    ${L.map((r) => `<tr><td>${new Date(r.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}<div style="font-size:11px;color:var(--tx-4);">${cgEsc(String(r.criado_por || '').split('@')[0])}</div></td>
+      <td>${cgEsc(cgNome(r.nome || ''))}</td><td style="white-space:normal;">${cgEsc(rot(RESC_TIPOS, r.tipo))}${RESC_EXP(r.tipo) ? '' : `<div style="font-size:11px;color:var(--tx-4);">aviso ${cgEsc(rot(RESC_AVISOS, r.aviso).toLowerCase())}</div>`}</td>
+      <td>${cgData(r.saida)}</td><td>${cgR(r.liquido)}</td><td>${cgR(r.guia_fgts)}</td><td><b>${cgR(r.custo_total)}</b></td>
+      <td style="white-space:nowrap;"><button type="button" class="preset-btn" onclick="cgRescSalvaImprimir(${r.id})">Imprimir</button> <button type="button" class="preset-btn" onclick="cgRescSalvaApagar(${r.id})">Apagar</button></td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+async function cgRescSalvar() {
+  if (!RESC.pessoa || !RESC.a || !RESC.res) return avisoAcao('atencao', '! Espere o cálculo terminar para salvar.');
+  avisoAcao('enviando', 'Salvando a simulação…');
+  const r = await trRpcSeguro('rh_rescisao_simulacao_salvar', { p_pessoa: Number(RESC.pessoa), p_parametros: RESC.a });
+  if (!r.ok) return avisoAcao('erro', `✗ Não salvou: ${await trErroDe(r)}`, () => cgRescSalvar());
+  avisoAcao('ok', `✓ Simulação salva às ${avisoHora()}. Ela fica em "Simulações salvas", aqui embaixo.`);
+  RESCS.L = null; await cgRescSalvasCarregar();
+}
+function cgRescSalvaImprimir(id) {
+  const r = (RESCS.L || []).find((x) => x.id === id); if (!r) return;
+  cgRescImprimir({ nome: cgNome(r.nome || ''), tipo: r.tipo, aviso: r.aviso, saida: r.saida, res: r.resultado || [], quando: r.criado_em });
+}
+async function cgRescSalvaApagar(id) {
+  if (!confirm('Apagar esta simulação salva?')) return;
+  const r = await trRpcSeguro('rh_rescisao_simulacao_apagar', { p_id: id });
+  if (!r.ok) return avisoAcao('erro', `✗ Não apagou: ${await trErroDe(r)}`, () => cgRescSalvaApagar(id));
+  avisoAcao('ok', `✓ Apagada às ${avisoHora()}.`);
+  RESCS.L = null; await cgRescSalvasCarregar();
 }
 // 08/12/2026 (dono 16:06: "ver valores de rescisões que estão por vir"): rescisões lançadas no fluxo e experiências que
 // terminam nos próximos 30 dias, com o valor simulado (vw_rh_rescisao_por_vir). Clicar abre o simulador já com a pessoa.

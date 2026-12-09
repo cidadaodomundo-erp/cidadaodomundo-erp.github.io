@@ -31,6 +31,8 @@
   div[id^="tabela"] thead th { position:static !important; }
   /* campo obrigatório vazio: amarelo claro até ser preenchido (dono 06/11 17:37) */
   .cg-obrig-vazio { background:var(--campo-obrigatorio) !important; color:var(--th-claro-tx) !important; border-color:var(--farol-perto) !important; }
+  /* Rescisões: só o que a pessoa digita fica amarelo claro (dono 09/12 10:15); o que o painel estimou fica neutro */
+  .resc-digitar { background:var(--campo-obrigatorio) !important; color:var(--th-claro-tx) !important; color-scheme:light; }
 </style>
 </head>
 <body>
@@ -60,7 +62,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261207lojas"></script>
-<script src="pessoas.js?v=20261208resc2"></script>
+<script src="pessoas.js?v=20261209resc3"></script>
 <link rel="stylesheet" href="ponto-cartao.css?v=20261117a">
 <link rel="stylesheet" href="ponto-ao-vivo.css?v=20261118a">
 <link rel="stylesheet" href="eventos-ausencias.css?v=20261116b">
