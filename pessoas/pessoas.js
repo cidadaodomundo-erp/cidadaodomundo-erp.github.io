@@ -3463,8 +3463,7 @@ function cgAbaResc() {
   const selPessoa = `<select class="resc-digitar" style="${RESC_INPUT}" onchange="cgRescEscolher('pessoa', this.value)"><option value="">escolha</option>${cgRescPessoas().filter((p) => RESC.modo === 'conferir' || !cgRescJaSaiu(p.id) || String(p.id) === String(RESC.pessoa)).map((p) => `<option value="${p.id}"${String(p.id) === String(RESC.pessoa) ? ' selected' : ''}>${cgEsc(p.rot)}</option>`).join('')}</select>`;
   let h = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
       ${RESC.pessoa ? `<button type="button" class="preset-btn" onclick="cgRescVoltar()">← Voltar</button>` : ''}
-      <button type="button" class="preset-btn${RESC.modo === 'simular' ? ' active' : ''}" onclick="cgRescModo('simular')">Simular uma rescisão</button>
-      <button type="button" class="preset-btn${RESC.modo === 'conferir' ? ' active' : ''}" onclick="cgRescModo('conferir')">Conferir a da contabilidade${nConfs ? ` (${nConfs})` : ''}</button>
+      <span class="abas" style="margin:0;"><button type="button" class="aba ${RESC.modo === 'simular' ? 'on' : ''}" onclick="cgRescModo('simular')">Simular uma rescisão</button><button type="button" class="aba ${RESC.modo === 'conferir' ? 'on' : ''}" onclick="cgRescModo('conferir')">Conferir a da contabilidade${nConfs ? ` (${nConfs})` : ''}</button></span>
       <span class="caption-label" style="margin:0;">os campos em amarelo claro são os que você preenche</span></div>`;
   if (RESC.modo === 'conferir') {
     h += `<div style="${grade}">${lab('Pessoa', selPessoa)}</div>`;
