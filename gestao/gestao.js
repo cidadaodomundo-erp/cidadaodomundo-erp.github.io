@@ -7799,7 +7799,9 @@ function renderContasPagar() {
 const CPAVISO = { linhas: null, carregando: false, erro: null };
 async function cpAvisoCarregar() {
   CPAVISO.carregando = true; CPAVISO.erro = null;
-  try { CPAVISO.linhas = await consultarTudo('vw_fin_contas_aviso?select=tipo,quem_age,conta,unidade,valor,vencimento,descricao,id_titulo,motivo&order=tipo.desc,vencimento'); }
+  // ~2 s no login do dono; junto com a carga da tela pode cair: segunda tentativa 3 s depois (como a Sobra das filiais)
+  const q = 'vw_fin_contas_aviso?select=tipo,quem_age,conta,unidade,valor,vencimento,descricao,id_titulo,motivo&order=tipo.desc,vencimento';
+  try { CPAVISO.linhas = await consultarTudo(q).catch(async () => { await new Promise((ok) => setTimeout(ok, 3000)); return consultarTudo(q); }); }
   catch (e) { CPAVISO.erro = e.message; CPAVISO.linhas = null; }
   CPAVISO.carregando = false;
   const w = document.getElementById('cpAvisoWrap');
