@@ -4756,9 +4756,9 @@ function plcAba(a) {
 }
 
 function plcAbasHtml() {
-  return `<div class="periodo-presets" style="margin:0 0 10px;">
-    <button class="preset-btn ${PLC_ABA === 'oito' ? 'active' : ''}" onclick="plcAba('oito')">Os oito números</button>
-    <button class="preset-btn ${PLC_ABA === 'fech' ? 'active' : ''}" onclick="plcAba('fech')">O mês em uma página</button></div>`;
+  return `<div class="abas" style="margin:0 0 10px;">
+    <button class="aba ${PLC_ABA === 'oito' ? 'on' : ''}" onclick="plcAba('oito')">Os oito números</button>
+    <button class="aba ${PLC_ABA === 'fech' ? 'on' : ''}" onclick="plcAba('fech')">O mês em uma página</button></div>`;
 }
 
 function renderPlacar() {

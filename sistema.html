@@ -520,6 +520,7 @@ const SO_PESSOAL = new Set(['macertos', 'pcartao']);
 const SO_PESSOAL_E_CADASTRO = new Set(['peventos']);
 let VE_CADASTRA = null;
 let VE_PESSOAL = null;
+let EH_OPERACIONAL = null;   // 09/12/2026: operacional (tr_eh_operacional: Rita) vê telas sem valores, ex.: Escala da equipe
 let VE_PLANO = null;   // 18/11/2026: Neto e Fabio (pode_ver_plano) veem a marca das telas da operação no menu
 // tela só de DONO e FINANCEIRO
 const SO_GESTAO = new Set(['lojaempresas']);
@@ -560,7 +561,8 @@ function visivel(chave) {
   // 17/11/2026: Ponto dos taxas (QR) abre para quem vê Taxas e Freelas; o banco confere o papel (DONO, FINANCEIRO, FILIAL ou pessoal)
   if (chave === 'taxaponto') return visivel('freelas');
   // 04/12/2026 (Fábio): Escala da equipe só para quem vê pessoal (dono, Fábio, Hellen); o banco confere de novo (pode_ver_pessoal)
-  if (chave === 'escalaequipe') return VE_PESSOAL === true;
+  // 09/12/2026 (Organizador: "operacional sem valores"): a escala não tem R$ — abre também ao operacional (Rita); o banco confere (tr_eh_operacional)
+  if (chave === 'escalaequipe') return VE_PESSOAL === true || EH_OPERACIONAL === true;
   if (chave === 'avalsalao') return visivel('salao');
   // 19/11/2026 (Organizador 00:03): Temperaturas das câmaras (tela do Fabio) abre para quem vê a Produção (Apontar produção)
   // 07/12/2026: Apontar produção virou parte de Ordens (saiu do menu); a permissão segue a de quem vê Ordens ou tinha Apontar
@@ -1004,6 +1006,13 @@ async function carregarAcesso() {
     return (Array.isArray(m) && m.length) ? m : null;
   } catch (e) { return null; }             // na dúvida, não tranca ninguém fora (igual ao painel)
 }
+async function carregarEhOperacional() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/tr_eh_operacional', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? (await r.json()) === true : null;
+  } catch (e) { return null; }
+}
 async function carregarVePessoal() {
   try {
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pode_ver_pessoal', {
@@ -1164,7 +1173,7 @@ temaAplicar(document.documentElement.classList.contains('tema-proposta') ? 'clar
 async function montar() {
   $('quem').textContent = (sessao() || {}).email || '';
   temaDoLogin();
-  [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano()]);
+  [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO, EH_OPERACIONAL] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano(), carregarEhOperacional()]);
   desenharLoja();
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
   const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
