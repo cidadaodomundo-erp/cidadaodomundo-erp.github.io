@@ -156,13 +156,24 @@ function ccDesenhar() {
 // Saipos. "Ensinar regra" (só Mercado Livre) grava a palavra: a próxima compra com ela já sai sozinha. Acima dos quadros, o aviso
 // "Compras sem categoria · N" diz em que mês cada uma está (lê vw_fin_cartao_ml_sem_categoria), para nenhuma sumir atrás do filtro do mês.
 CC.semSel = new Set(); CC.semForm = { categoria: '', ensinar: false, padrao: '' };
+// 09/12 (dono 02:07, Caixa de som Aiwa): compra já no Saipos (provisionada/conciliada) sem categoria na grade também entra no aviso —
+// "baixada" com "escolha…" e sem aviso era contradição. Uma linha por compra (não por parcela).
+function ccSemCatJaNoSaipos() {
+  if (!CC.catCompra) return [];
+  const semCat = new Set((CC.semCat || []).map((x) => Number(x.compra_id))), vistos = new Set();
+  return (CC.compras || []).filter((x) => { const id = Number(x.compra_id), k = CC.catCompra[id];
+    if (vistos.has(id) || semCat.has(id) || x.situacao === 'CANCELADA' || x.situacao === 'REGISTRADA' || !k || k.categoria) return false;
+    vistos.add(id); return true; });
+}
 function ccSemCatAviso(MI) {
-  if (!Array.isArray(CC.semCat) || !CC.semCat.length) return '';
-  const porMes = {}; CC.semCat.forEach((x) => { const m = String(x.fatura_vencimento || '').slice(0, 7); (porMes[m] = porMes[m] || []).push(x); });
-  const tot = CC.semCat.reduce((t, x) => t + Number(x.valor || 0), 0);
-  return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);margin:0 0 10px;"><b style="color:var(--farol-fora);">Compras sem categoria · ${CC.semCat.length} · ${ccR(tot)}</b>
-    <span style="font-size:13px;"> — sem categoria, a compra não vai ao Saipos. Na grade, marque e clique <b>Mandar ao robô</b>: ${Object.keys(porMes).sort().map((m) => m === MI.mes
-      ? `<b>${porMes[m].length} neste mês</b>` : `<a href="javascript:void(0)" onclick="ccMesTrocar('${ccE(m)}')">${porMes[m].length} em ${ccE(MI.rot(m))}</a>`).join(' · ')}</span></div>`;
+  const ja = ccSemCatJaNoSaipos(), semCat = Array.isArray(CC.semCat) ? CC.semCat : [];
+  if (!semCat.length && !ja.length) return '';
+  const porMes = {}; semCat.forEach((x) => { const m = String(x.fatura_vencimento || '').slice(0, 7); (porMes[m] = porMes[m] || []).push(x); });
+  const tot = semCat.reduce((t, x) => t + Number(x.valor || 0), 0) + ja.reduce((t, x) => t + Number(x.valor_parcela || 0) * (Number(x.parcelas) || 1), 0);
+  return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);margin:0 0 10px;"><b style="color:var(--farol-fora);">Compras sem categoria · ${semCat.length + ja.length} · ${ccR(tot)}</b>
+    <span style="font-size:13px;">${semCat.length ? ` — sem categoria, a compra não vai ao Saipos. Na grade, marque e clique <b>Mandar ao robô</b>: ${Object.keys(porMes).sort().map((m) => m === MI.mes
+      ? `<b>${porMes[m].length} neste mês</b>` : `<a href="javascript:void(0)" onclick="ccMesTrocar('${ccE(m)}')">${porMes[m].length} em ${ccE(MI.rot(m))}</a>`).join(' · ')}` : ''}
+    ${ja.length ? `${semCat.length ? '<br>' : ' — '}já no Saipos sem categoria na compra (escolha na linha e <b>Salvar</b>): ${ja.map((x) => ccE(String(x.descricao || '').slice(0, 40)) + ' · ' + ccD(x.data_compra)).join(' · ')}` : ''}</span></div>`;
 }
 function ccSemFormHtml(marc) {
   const soMl = marc.length && marc.every((x) => x.origem === 'MERCADO_LIVRE'), F = CC.semForm;
@@ -383,7 +394,10 @@ function ccLinhaGradeHtml(r, nomeCartao, todas) {
   if (s === 'BAIXADA' && r.semLinhas) sub.push('fatura paga; as linhas dela não foram lidas');
   if (s === 'FALTA_SAIPOS') sub.push('<span style="color:var(--farol-perto);">nota ainda sem lançamento no Saipos</span>');
   const desc = c ? c.descricao : l.descricao;
-  const cat = c ? ccCatCelula(c) : l && l.compra_categoria ? ccE(l.compra_categoria) : '<span style="color:var(--tx-5);">–</span>';
+  // 09/12 (dono 02:07 "porque algumas vem sem a categoria?"): linha sem compra registrada mostra a categoria do título do Saipos
+  // que casou com ela (titulo_categoria); sem título, o motivo — nunca um "–" mudo
+  const cat = c ? ccCatCelula(c) : l && l.compra_categoria ? ccE(l.compra_categoria) : l && l.titulo_categoria ? ccE(l.titulo_categoria)
+    : `<span style="color:var(--tx-4);font-size:12px;">${s === 'ACEITA' ? 'não vai ao Saipos (se anula)' : s === 'SEM_REGISTRO' ? 'falta classificar' : s === 'FILA' ? 'na fila do robô' : s === 'ABERTA' ? 'fatura aberta, sem compra registrada' : 'título do Saipos sem categoria'}</span>`;
   let acao = '';
   if (c && c.situacao === 'REGISTRADA' && !(todas && c.minha === false)) acao = CC.cancelando === c.compra_id
     ? `<div><span style="color:var(--farol-fora);font-size:12.5px;">Cancelar esta compra e todas as parcelas?</span> <button type="button" class="preset-btn" style="color:var(--farol-fora);" onclick="ccCancelar(${Number(c.compra_id)})">Sim, cancelar</button> <button type="button" class="preset-btn" onclick="CC.cancelando=null;ccDesenhar()">Manter compra</button></div>`
