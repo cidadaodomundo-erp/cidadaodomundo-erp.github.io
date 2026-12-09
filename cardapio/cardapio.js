@@ -897,8 +897,8 @@ function fichaFormulario() {
     <div class="section-label">${FICHA_EDIT.original ? 'Editando ' + esc(FICHA_EDIT.original) : 'Nova ficha'}</div>
     <div class="caption-label" style="text-align:center;">
       Só entra matéria-prima que já tem preço — insumo comprado ou outra ficha. O preço vem do
-      cadastro; você põe a quantidade. Fica gravada aqui no painel, separada da planilha:
-      <b>a planilha continua mandando</b> e reimportá-la não apaga o que você criar.</div>
+      cadastro; você põe a quantidade. Fica gravada aqui no painel, que é a base oficial das fichas
+      (a planilha antiga não manda mais).</div>
     <datalist id="fichaInsumos">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="ficha-busca-linha">
       <input id="fichaNomeNovo" value="${esc(FICHA_EDIT.nome)}" placeholder="Nome da ficha (ex.: NOVO BURGER DA CASA)"
@@ -1114,7 +1114,7 @@ function renderModuloFichas() {
            o.custo_nf ? ' (' + esc(o.custo_nf) + ')' : ''}${
            o.custo_nome_saipos ? ', item <b>' + esc(o.custo_nome_saipos) + '</b> no Saipos' : ''}.
            Só esta nota nos últimos 60 dias, então é ela que vale.`) : ''}
-      ${o.custo_fonte === 'AJUSTE' ? `<b>Custo corrigido pelo Neto:</b> R$ ${fmt(usado)} por ${esc(o.un_uso)}
+      ${o.custo_fonte === 'AJUSTE' ? `<b>Custo corrigido à mão:</b> R$ ${fmt(usado)} por ${esc(o.un_uso)}
         (a planilha trazia outro valor; sem nota fiscal recente para conferir).` : ''}
       ${nu(o.qtd_un_compra) ? `<br><b>${daNota ? 'Cadastro da planilha' : 'Compra'}:</b> ${nu(o.qtd_un_compra).toFixed(3)} ${esc(o.un_compra)} por
       R$ ${fmt(nu(o.preco_un_compra))}${o.fornecedor ? ' — fornecedor <b>' + esc(o.fornecedor) + '</b>' : ''}${

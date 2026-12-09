@@ -175,7 +175,7 @@ async function nfcEnsinar(chave, nItem) {
   const id = `${chave}_${nItem}`, nome = ((document.getElementById('nfcI_' + id) || {}).value || '').trim();
   const fator = Number(String((document.getElementById('nfcF_' + id) || {}).value || '').replace(',', '.'));
   if (!nome) return avisoAcao('atencao', '! Escolha o item do estoque na lista.');
-  if (NFC.base && !NFC.base.some((b) => b.nome_saipos === nome)) return avisoAcao('atencao', '! Esse nome não está na base: escolha um da lista (item novo de verdade vai ao Neto antes).');
+  if (NFC.base && !NFC.base.some((b) => b.nome_saipos === nome)) return avisoAcao('atencao', '! Esse nome não está na base: escolha um da lista (item novo de verdade vai ao Fabio antes).');
   if (!(fator > 0)) return avisoAcao('atencao', '! Diga quanto 1 unidade da nota vale no estoque (maior que zero).');
   avisoAcao('enviando', 'Ensinando…');
   const r = await trRpcSeguro('compra_item_ensinar', { p_cnpj_emit: i.cnpj_emit || nfcCnpj(chave), p_c_prod: i.c_prod, p_nome_saipos: nome, p_fator: fator });
