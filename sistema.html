@@ -211,6 +211,11 @@
      resolve: volta a cada entrada enquanto houver linha; a linha só some quando o dado prova que foi feito. Sem botão "Feito". */
   #cobranca { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:16px; }
   #cobranca[hidden] { display:none; }
+  /* 09/12/2026 (dono 10:10, "aviso fixo pros mais urgentes"): faixa vermelha fixa no topo de toda tela; não fecha, não cobre nada */
+  .cob-faixa { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 8px; padding:7px 12px; border-radius:10px;
+               border:1px solid var(--farol-fora); color:var(--farol-fora); font-size:13px; font-weight:700; background:var(--surface); }
+  .cob-faixa[hidden] { display:none; }
+  .cob-faixa .btn { padding:3px 10px; font-size:12.5px; }
   .cob-caixa { width:100%; max-width:520px; max-height:88vh; overflow-y:auto; background:var(--surface); border:1px solid var(--line);
                border-top:4px solid var(--farol-fora); border-radius:14px; padding:18px 16px 14px; }
   .cob-caixa h2 { margin:0 0 4px; font-size:17px; font-weight:800; color:var(--farol-fora); }
@@ -285,6 +290,7 @@
       <div class="acoes" id="acoes"></div>
       <button class="btn btn-destaque" type="button" id="btnGuia" hidden title="O passo a passo desta tela">Guia</button>
     </div>
+    <div class="cob-faixa" id="cobFaixa" hidden role="status"></div>
     <div class="abas-juncao" id="abasJuncao" hidden></div>
     <div class="faixa-loja" id="faixaLoja" hidden></div>
     <div class="vista" id="vista"></div>
@@ -1073,7 +1079,9 @@ async function carregarSinalAgenda() {
 // 09/12/2026 (dono 01:29, formato C): o pop-up da cobrança. Fonte única: vw_cobranca_tela (o banco já filtra: cada login vê
 // só o dele, o dono vê tudo). Só o vermelho em aberto. Fechar não resolve — abre de novo a cada entrada; a linha só some
 // quando a prova do dado zera. Não tem botão "Feito": quem clicou Feito na agenda aparece "em conferência".
-async function carregarCobranca() {
+// 09/12/2026 (dono 10:10): a faixa vermelha fica em toda tela enquanto houver item; o pop-up abre só na 1ª entrada do dia
+// (por login, guardado no navegador); o contador da Minha agenda no menu mostra os vencidos de quem não é o dono.
+async function carregarCobranca(primeiraDoDia) {
   let L = [];
   try {
     const r = await fetch(SUPABASE_URL + '/rest/v1/vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id',
@@ -1081,7 +1089,11 @@ async function carregarCobranca() {
     if (!r.ok) return;
     L = await r.json();
   } catch (e) { return; }   // sem a lista, o painel abre normal
-  if (!Array.isArray(L) || !L.length) return;
+  if (!Array.isArray(L) || !L.length) { $('cobFaixa').hidden = true; return; }
+  $('cobFaixa').innerHTML = `<span>⚠ ${L.length === 1 ? '1 pendência vencida' : L.length + ' pendências vencidas'}</span>`
+    + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">Resolver</button>`;
+  $('cobFaixa').hidden = false;
+  if (!ehDono() && !(SINAIS.agenda > 0)) { SINAIS.agenda = L.length; desenharMenu(); }
   const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
   const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const varios = new Set(L.map((x) => x.pessoa)).size > 1;
@@ -1097,7 +1109,15 @@ async function carregarCobranca() {
   $('cobLista').innerHTML = html;
   $('cobSub').textContent = (L.length === 1 ? '1 item vencido' : L.length + ' itens vencidos') + ' ou travando o painel. '
     + 'Fechar não resolve: some sozinho quando o dado mostrar que foi feito.';
-  $('cobranca').hidden = false;
+  if (primeiraDoDia) $('cobranca').hidden = false;
+}
+$('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') $('cobranca').hidden = false; });
+// a 1ª entrada do dia por login (o navegador guarda o dia; sem guarda, conta como 1ª)
+function primeiraEntradaDoDia() {
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const ch = 'cdm_entrada_' + String((sessao() || {}).email || '').toLowerCase();
+  try { if (localStorage.getItem(ch) === hoje) return false; localStorage.setItem(ch, hoje); } catch (e) {}
+  return true;
 }
 $('cobFechar').addEventListener('click', () => { $('cobranca').hidden = true; });
 // 09/12/2026 (dono pelo Organizador): o Esc também fecha (fechar não resolve: volta na próxima entrada); clique fora da caixa idem
@@ -1149,7 +1169,11 @@ async function montar() {
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
   const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
   const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));
-  if (pedido === 'pessoas' && abaPedida === 'hellen' && visivel('phoje')) abrirModulo('pessoas', 'hellen');
+  const primeira = primeiraEntradaDoDia();
+  // 09/12/2026 (dono 10:10: "temos que fazer com que eles acompanhem a agenda ... criar o hábito de consultar"):
+  // na 1ª entrada do dia, sem endereço pedido, todo login abre na Minha agenda; depois navega normal
+  if (primeira && !pedido && visivel('agenda')) abrir('agenda');
+  else if (pedido === 'pessoas' && abaPedida === 'hellen' && visivel('phoje')) abrirModulo('pessoas', 'hellen');
   else if (pedido && alvoMenu(pedido)) { ABA_PEDIDA = abaPedida || null; abrir(pedido); ABA_PEDIDA = null; }
   else if (PODE && minhas.length) abrir(minhas[0]);     // acesso restrito abre direto no que é dele, como o painel
   // 07/11/2026 (dono, pelo Organizador: "a tela inicial poderia abrir já na tela da agenda"): por ora só o dono;
@@ -1157,7 +1181,7 @@ async function montar() {
   else if (visivel('agenda') && ehDono()) abrir('agenda');
   else inicio();
   carregarSinalAgenda();
-  carregarCobranca();
+  carregarCobranca(primeira);
 }
 
 (async function abrirCasca() {
