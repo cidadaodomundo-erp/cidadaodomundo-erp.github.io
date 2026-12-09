@@ -3597,7 +3597,11 @@ function cgRescConfHtml() {
     h += `<div class="cards">${card('Líquido da contabilidade', at.liquido_contabilidade == null ? '–' : cgR(at.liquido_contabilidade))}${card('Nossa conta', at.liquido_simulado == null ? '–' : cgR(at.liquido_simulado))}
       ${card('Diferença', dif == null ? '–' : (dif > 0 ? '+' : '') + cgR(dif), 'contabilidade − nossa conta', dif == null || Math.abs(dif) < 0.01 ? 'neutral' : 'highlight')}
       ${card('Guia do FGTS', at.guia_fgts == null ? '–' : cgR(at.guia_fgts), at.guia_fonte ? cgEsc(at.guia_fonte) : '')}${card('Pagamento', cgRescDia(at.data_pagamento))}</div>`;
-  const cons = Array.isArray(at.consideracoes) ? at.consideracoes : [];
+  const consT = Array.isArray(at.consideracoes) ? at.consideracoes : [];
+  const cons = consT.filter((c) => c.nivel !== 'pedido'), ped = consT.find((c) => c.nivel === 'pedido');
+  // 09/12/2026 (dono 12:58): o que pedir à contabilidade sai pronto para a Hellen copiar
+  if (ped) h += `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);"><b>Pedir correção à contabilidade</b> <span style="font-size:11.5px;color:var(--tx-4);">texto pronto para a Hellen mandar</span>
+    <div id="rescPedidoTxt" style="margin:6px 0;white-space:pre-wrap;">${cgEsc(ped.texto || '')}</div><button type="button" class="preset-btn active" onclick="cgRescPedidoCopiar()">📋 Copiar texto</button></div>`;
   if (cons.length) {
     const marca = { ok: ['✓', 'var(--farol-ok)'], atencao: ['!', 'var(--farol-perto)'], conferir: ['✗', 'var(--farol-fora)'], regra: ['simulador', 'var(--info)'] };
     h += tit('Considerações') + cons.map((c) => { const [m, k] = marca[c.nivel] || ['·', 'var(--tx-4)'];
@@ -3614,6 +3618,10 @@ function cgRescConfHtml() {
           <td style="white-space:normal;font-size:12px;color:var(--tx-3);min-width:180px;">${g.bate ? '' : cgEsc(g.motivo || '')}</td></tr>`
           + (ab ? `<tr><td colspan="5" style="white-space:normal;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:12.5px;">
             <div><b>Nossa conta</b>${itens(g.itens_simulado)}</div><div><b>Contabilidade</b>${itens(g.itens_contabilidade)}</div></div></td></tr>` : ''); }).join('')}</tbody></table></div>`;
+  }
+  if (at.situacao === 'ANALISADA') {
+    const est = cons.some((c) => /^Desconto em folha em aberto não descontado/.test(c.texto || '')) ? 'falta' : cons.some((c) => /^Desconto em folha em aberto \(/.test(c.texto || '')) ? 'ok' : undefined;
+    h += cgRescDescontosHtml(at.pessoa_id, at.liquido_contabilidade, est);
   }
   const arqs = Array.isArray(at.arquivos) ? at.arquivos : [];
   h += `<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 0;font-size:12.5px;">${arqs.map((a) => `<a href="${cgEsc(a.link || '#')}" target="_blank" rel="noopener">📄 ${cgEsc(a.nome || 'arquivo')}</a>`).join('')}
@@ -3700,7 +3708,51 @@ function cgRescResultadoHtml() {
       ${ver.map((x) => `<tr><td style="white-space:normal;">${cgEsc(x.verba)}</td><td>${cgEsc(x.referencia || '')}</td><td style="text-align:right;color:${cor(x)};">${x.tipo === 'desconto' ? '− ' : ''}${cgR(x.valor)}</td></tr>`).join('')}
       ${base.map((x) => `<tr><td colspan="2" style="white-space:normal;color:var(--tx-4);">${cgEsc(x.verba)}${x.referencia ? ' · ' + cgEsc(x.referencia) : ''}</td><td style="text-align:right;color:var(--tx-4);">${Number(x.ordem) !== 99 ? cgR(x.valor) : /^Proje/.test(x.verba) ? `${cgN(x.valor)} dias indenizados` : `salário ${cgR(x.valor)}`}</td></tr>`).join('')}
     </tbody><tfoot><tr class="sub"><td colspan="2">Líquido</td><td style="text-align:right;">${cgR(T.liquido)}</td></tr></tfoot></table></div>
-    <div class="caption-label" style="text-align:left;margin-top:6px;">Estimativa. O valor oficial é o da contabilidade (TRCT).</div>`;
+    <div class="caption-label" style="text-align:left;margin-top:6px;">Estimativa. O valor oficial é o da contabilidade (TRCT).</div>
+    ${cgRescDescontosHtml(RESC.pessoa, T.liquido)}`;
+}
+// 09/12/2026 (dono 12:58: "lá depois do líquido, temos que verificar se o funcionário tem algum desconto em folha por fora em aberto e
+// trazer pra tela"): vale/empréstimo da base de descontos em folha ainda em aberto, na simulação e na conferência. Falta = parcelas
+// abertas, nunca mais que valor − já descontado (a mesma conta do robô: rh_rescisao_regua.item_saldo).
+const RESCD = {};
+async function cgRescDescontosCarregar(pid) {
+  RESCD[pid] = { carregando: true };
+  try {
+    const P = await consultarTudo(`vw_rh_a_descontar?select=chave,descricao,credor,valor&pessoa_id=eq.${Number(pid)}`);
+    const ch = [...new Set(P.map((x) => x.chave))];
+    const E = ch.length ? await consultarTudo(`vw_rh_emprestimos?select=chave,valor_total,descontado&chave=in.(${ch.map((c) => `"${c}"`).join(',')})`) : [];
+    const itens = ch.map((c) => {
+      const pp = P.filter((x) => x.chave === c), e = E.find((x) => x.chave === c) || {};
+      const parcelas = pp.reduce((s, x) => s + cgN(x.valor), 0), conta = e.valor_total == null ? null : Math.max(cgN(e.valor_total) - cgN(e.descontado), 0);
+      return { descricao: pp[0].descricao, credor: pp[0].credor, valor_total: e.valor_total, descontado: e.descontado, parcelas,
+        falta: Math.round((conta == null ? parcelas : Math.min(parcelas, conta)) * 100) / 100 };
+    });
+    RESCD[pid] = { itens, saldo: itens.reduce((s, x) => s + x.falta, 0) };
+  } catch (e) { RESCD[pid] = { erro: (e && e.message) || String(e) }; }
+  const a = document.getElementById('rescResultado');
+  if (a && String(RESC.pessoa) === String(pid) && RESC.res) a.innerHTML = cgRescResultadoHtml();
+  cgRescConfPintar();
+}
+function cgRescDescontosHtml(pid, liquido, estado) {   // estado: 'falta' (contabilidade não descontou) | 'ok' | nada (simulação)
+  if (!pid) return '';
+  const D = RESCD[pid];
+  if (!D) { cgRescDescontosCarregar(pid); return ''; }
+  const tit = '<h4 style="margin:12px 0 6px;font-size:13.5px;text-align:left;">Descontos em folha em aberto desta pessoa <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">vale, empréstimo ou compra a descontar</span></h4>';
+  if (D.carregando) return tit + '<div class="caption-label" style="text-align:left;">Conferindo a base de descontos…</div>';
+  if (D.erro) return tit + `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler os descontos em folha: ${cgEsc(D.erro)}. Confira na tela Descontos em folha antes de pagar.</div>`;
+  if (!D.itens.length || D.saldo < 0.01) return tit + '<div style="text-align:left;"><b style="color:var(--farol-ok);">✓</b> Nenhum desconto em folha em aberto.</div>';
+  const cor = estado === 'ok' ? 'var(--farol-ok)' : 'var(--farol-fora)';
+  const msg = estado === 'ok' ? `✓ A contabilidade já descontou ${cgR(D.saldo)} na rescisão.`
+    : estado === 'falta' ? `✗ A contabilidade não descontou: pedir para descontar ${cgR(D.saldo)} na rescisão.` : `! Descontar na rescisão: ${cgR(D.saldo)}.`;
+  return tit + `<div id="tabelaRescDescontos" style="overflow-x:auto;"><table><thead><tr><th>O quê</th><th>De quem é o dinheiro</th><th>Valor</th><th>Já descontado</th><th>Falta descontar</th></tr></thead><tbody>
+    ${D.itens.map((x) => `<tr><td>${cgEsc(x.descricao || '')}</td><td>${x.credor === 'EMPRESA' ? 'empresa' : cgEsc(cgNome(x.credor || ''))}</td><td>${x.valor_total == null ? '–' : cgR(x.valor_total)}</td><td>${x.descontado == null ? '–' : cgR(x.descontado)}</td>
+      <td><b>${cgR(x.falta)}</b>${x.parcelas - x.falta > 0.009 ? `<div style="font-size:11px;color:var(--tx-4);white-space:normal;">as parcelas abertas somam ${cgR(x.parcelas)}, mais do que falta do vale: confira a planilha</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="contexto" style="text-align:left;border-color:${cor};margin-top:6px;"><b style="color:${cor};">${msg}</b>${liquido == null || estado === 'ok' ? '' : ` Líquido depois do desconto: <b>${cgR(cgN(liquido) - D.saldo)}</b>.`}</div>`;
+}
+function cgRescPedidoCopiar() {
+  const el = document.getElementById('rescPedidoTxt');
+  navigator.clipboard.writeText(el ? el.textContent : '').then(() => avisoAcao('ok', `✓ Texto copiado às ${avisoHora()}: cole no WhatsApp ou no e-mail da contabilidade.`),
+    () => avisoAcao('erro', '✗ Não copiou: selecione o texto e copie à mão.'));
 }
 // 09/12/2026 (dono 10:15 "gera um arquivo impresso ou em PDF com um resumo?"): resumo de 1 página numa janela própria; o PDF
 // sai do "Salvar como PDF" da impressão. Mesmos números da tela (RESC.res), sem dado pessoal além do nome.
@@ -3727,6 +3779,7 @@ function cgRescImprimir(sim) {
     <div class="t"><div>Líquido<b>${cgR(liq)}</b></div><div>Guia do FGTS<b>${cgR(guia)}</b></div><div>Custo total<b>${cgR(liq + guia)}</b></div></div>
     <table><thead><tr><th>Verba</th><th>Referência</th><th class="v">Valor</th></tr></thead><tbody>${linhas}</tbody>
     <tfoot><tr><th colspan="2">Líquido</th><th class="v">${cgR(liq)}</th></tr></tfoot></table>
+    ${!sim && RESCD[RESC.pessoa] && RESCD[RESC.pessoa].saldo > 0.009 ? `<p><b>Desconto em folha em aberto: ${cgR(RESCD[RESC.pessoa].saldo)} — descontar na rescisão.</b> Líquido depois do desconto: ${cgR(liq - RESCD[RESC.pessoa].saldo)}.</p>` : ''}
     ${notas ? `<ul>${notas}</ul>` : ''}
     <p class="n">Estimativa do painel Cidadão do Mundo. O valor oficial é o do termo de rescisão (TRCT) da contabilidade.</p>
     <script>window.onload=function(){window.print();};<\/script></body></html>`);
