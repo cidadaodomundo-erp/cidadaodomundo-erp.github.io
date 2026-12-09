@@ -207,6 +207,22 @@
   .porta-erro { color:var(--bg); background:rgba(255,255,255,.55); border-radius:8px; font-size:12.5px; margin-top:10px; padding:6px 8px; }
   .porta-erro:empty { display:none; }
 
+  /* 09/12/2026 (dono 01:29, formato C): pop-up "Não pode acumular" — só o VERMELHO da pessoa (vw_cobranca_tela). Fechar não
+     resolve: volta a cada entrada enquanto houver linha; a linha só some quando o dado prova que foi feito. Sem botão "Feito". */
+  #cobranca { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:16px; }
+  #cobranca[hidden] { display:none; }
+  .cob-caixa { width:100%; max-width:520px; max-height:88vh; overflow-y:auto; background:var(--surface); border:1px solid var(--line);
+               border-top:4px solid var(--farol-fora); border-radius:14px; padding:18px 16px 14px; }
+  .cob-caixa h2 { margin:0 0 4px; font-size:17px; font-weight:800; color:var(--farol-fora); }
+  .cob-sub { margin:0 0 12px; font-size:12.5px; line-height:1.4; color:var(--tx-3); }
+  .cob-pessoa { margin:12px 0 4px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; color:var(--tx-5); }
+  .cob-lin { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
+  .cob-lin .cob-tx { flex:1; min-width:0; }
+  .cob-lin .cob-ti { font-size:13.5px; font-weight:700; color:var(--tx-1); line-height:1.3; }
+  .cob-lin .cob-meta { font-size:12px; color:var(--tx-3); margin-top:2px; }
+  .cob-conf { color:var(--marca-amarelo); font-weight:700; }
+  .cob-lin .btn { flex-shrink:0; }
+  .cob-pe { display:flex; justify-content:flex-end; margin-top:12px; }
   .veu { display:none; position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.5); }
   @media (max-width:760px) {
     .side { position:fixed; inset:0 auto 0 0; z-index:50; transform:translateX(-100%); transition:transform .2s; box-shadow:0 0 40px rgba(0,0,0,.6); }
@@ -272,6 +288,14 @@
     <div class="abas-juncao" id="abasJuncao" hidden></div>
     <div class="faixa-loja" id="faixaLoja" hidden></div>
     <div class="vista" id="vista"></div>
+  </div>
+</div>
+<div id="cobranca" hidden role="dialog" aria-modal="true" aria-labelledby="cobTitulo">
+  <div class="cob-caixa">
+    <h2 id="cobTitulo">Não pode acumular</h2>
+    <p class="cob-sub" id="cobSub"></p>
+    <div id="cobLista"></div>
+    <div class="cob-pe"><button class="btn" type="button" id="cobFechar">Fechar</button></div>
   </div>
 </div>
 
@@ -1046,6 +1070,52 @@ async function carregarSinalAgenda() {
   } catch (e) {}   // sem o número, o menu segue igual
 }
 
+// 09/12/2026 (dono 01:29, formato C): o pop-up da cobrança. Fonte única: vw_cobranca_tela (o banco já filtra: cada login vê
+// só o dele, o dono vê tudo). Só o vermelho em aberto. Fechar não resolve — abre de novo a cada entrada; a linha só some
+// quando a prova do dado zera. Não tem botão "Feito": quem clicou Feito na agenda aparece "em conferência".
+async function carregarCobranca() {
+  let L = [];
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=dias.desc,id',
+                          { headers: cabecalho() });
+    if (!r.ok) return;
+    L = await r.json();
+  } catch (e) { return; }   // sem a lista, o painel abre normal
+  if (!Array.isArray(L) || !L.length) return;
+  const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
+  const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const varios = new Set(L.map((x) => x.pessoa)).size > 1;
+  let html = '', quem = null;
+  L.forEach((x) => {
+    if (varios && x.pessoa !== quem) { quem = x.pessoa; html += `<div class="cob-pessoa">${esc(quem)}</div>`; }
+    const meta = [x.prazo ? 'prazo ' + dm(x.prazo) : '', x.valor != null ? brl(x.valor) : '',
+                  x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje'].filter(Boolean).join(' · ');
+    const conf = x.em_conferencia ? ' · <span class="cob-conf">em conferência</span>' : '';
+    html += `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}</div></div>`
+          + `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button></div>`;
+  });
+  $('cobLista').innerHTML = html;
+  $('cobSub').textContent = (L.length === 1 ? '1 item vencido' : L.length + ' itens vencidos') + ' ou travando o painel. '
+    + 'Fechar não resolve: some sozinho quando o dado mostrar que foi feito.';
+  $('cobranca').hidden = false;
+}
+$('cobFechar').addEventListener('click', () => { $('cobranca').hidden = true; });
+$('cobLista').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-link]');
+  if (!b) return;
+  let u; try { u = new URL(b.dataset.link, location.href); } catch (e) { return; }
+  $('cobranca').hidden = true;
+  if (u.pathname !== location.pathname) { location.href = u.href; return; }
+  // ?item=N (agenda rolada até o item): troca o endereço sem recarregar (recarregar abriria o pop-up de novo) e, se a agenda
+  // já estava aberta, recria a moldura para ela ler o item novo
+  if (u.search !== location.search) {
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+    const pa = PAGINAS.agenda; if (pa && MOLDURAS[pa]) { MOLDURAS[pa].remove(); delete MOLDURAS[pa]; }
+  }
+  const [k, aba] = decodeURIComponent(u.hash.replace('#', '')).split('/');
+  if (k && alvoMenu(k)) { ABA_PEDIDA = aba || null; abrir(k); ABA_PEDIDA = null; }
+});
+
 // o tema do login (banco) manda; o clique troca e grava (o navegador guarda uma cópia)
 async function temaDoLogin() {
   try {
@@ -1084,6 +1154,7 @@ async function montar() {
   else if (visivel('agenda') && ehDono()) abrir('agenda');
   else inicio();
   carregarSinalAgenda();
+  carregarCobranca();
 }
 
 (async function abrirCasca() {
