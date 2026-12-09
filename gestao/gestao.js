@@ -1062,7 +1062,10 @@ async function concbGravarLicao(corpo, atualizar) {
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await r.text()).slice(0, 140), deNovo); return false; }
   avisoAcao('ok', corpo.tipo === 'NOME'
     ? '✓ Regra guardada às ' + concbHora() + ' · O sistema usa a regra na próxima atualização.'
-    : corpo.tipo === 'DUVIDA' ? '✓ Avisei ' + (concbRespCache || 'o responsável financeiro') + ' às ' + concbHora() + '.'
+    // 09/12/2026 (dono 18:36): ninguém é avisado na hora — o recado fica para o robô ler (aplicar_licoes, R2r)
+    : corpo.tipo === 'DUVIDA' ? (corpo.texto && corpo.texto !== 'sem observação'
+      ? '✓ Recado guardado às ' + concbHora() + ' · o robô lê na próxima rodada'
+      : '✓ Marcado como dúvida às ' + concbHora())
     : '✓ Recado guardado às ' + concbHora() + ' · Aguardando leitura.');
   // 04/12/2026 (rodada 3, cliques): guardar a regra já pede a atualização — sem o clique a mais em "atualizar"
   const btAt = document.getElementById('concbAtualizar');
