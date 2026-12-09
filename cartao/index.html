@@ -75,6 +75,9 @@ async function entrarCartao() {
   // 27/11/2026 [dono] (17:44: "a tela está bem bagunçada"; Cartões, proposta 2026-11-27-compras-cartao): a fatura do mês, linha a linha
   CC.linhas = await consultarTudo('vw_fin_cartao_fatura_linha_tela?select=*&order=vencimento.desc,data_compra').catch(() => null);
   // 30/11 14:21 (Cartões b41a481): um quadro por cartão ativo × mês, inclusive sem fatura, com o estado em palavras
+  // 09/12/2026 [conserto] (Organizador 08/12 23:46; nome do dono 23:54 "compras sem categoria apenas"): compra do ML sem regra de
+  // categoria e compra avulsa lançada aqui ficavam REGISTRADAS sem aparecer (5 paradas de 04 a 08/12): agora viram um bloco com Classificar
+  CC.semCat = await consultarTudo('vw_fin_cartao_ml_sem_categoria?select=*&order=data_compra').catch(() => null);
   CC.quadro = await consultarTudo('vw_fin_cartao_quadro_mes?select=conta_cartao,cartao,unidade,mes,fechamento,vencimento,fatura_id,fatura_subida,total_fatura,lancado_saipos,pago_banco,data_pagamento,diferenca,status,estado,aviso_arquivo,cobrancas_falta_registrar,cobrancas_na_fila,linhas_da_diferenca,pendencias&order=vencimento').catch(() => null);
   [CC.faturas, CC.pend, CC.status, CC.regras, CC.cats] = await Promise.all([
     consultarTudo('fin_cartao_fatura?select=id,conta_cartao,vencimento,total,anexado_por,anexado_em,estado,leitura_obs,lido_em&order=vencimento.desc,conta_cartao&limit=24').catch(() => null),
@@ -90,7 +93,7 @@ async function entrarCartao() {
 function ccDesenhar() {
   const alvo = document.getElementById('view-cartao');
   if (CC.erro) { alvo.innerHTML = `<h2>Compra no cartão</h2><div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler os cartões: ${ccE(CC.erro)} <button type="button" class="preset-btn" onclick="entrarCartao()">Tentar de novo</button></div>`; return; }
-  if (!CC.cartoes.length) { alvo.innerHTML = '<h2>Compra no cartão</h2><div class="contexto" style="text-align:left;border-color:var(--farol-perto);"><b style="color:var(--farol-perto);">Este login não tem cartão liberado.</b> Peça ao Neto.</div>'; return; }
+  if (!CC.cartoes.length) { alvo.innerHTML = '<h2>Compra no cartão</h2><div class="contexto" style="text-align:left;border-color:var(--farol-perto);"><b style="color:var(--farol-perto);">Este login não tem cartão liberado.</b> Peça ao Fabio.</div>'; return; }
   const opc = CC.cartoes.map((c) => `<option value="${ccE(c.conta)}">${ccE(ccRotulo(c))}</option>`).join('');
   const nomeCartao = (conta) => { const c = CC.cartoes.find((x) => x.conta === conta); return c ? ccRotulo(c) : conta; };
   let h = '<h2>Compra no cartão</h2><div class="caption-label" style="text-align:left;margin:-4px 0 8px;"><a href="../guia-cartao.html" target="_blank" rel="noopener">Como funciona (guia) ›</a></div>';
@@ -114,6 +117,7 @@ function ccDesenhar() {
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--tx-2);"><input id="ccAssin" type="checkbox" style="width:auto;"> É assinatura (todo mês)</label>
       <button type="button" class="preset-btn active" style="padding:10px 14px;" onclick="ccRegistrar()">Lançar compra</button>
     </div>`;
+  h += ccSemCatHtml(nomeCartao);
   h += ccFaturaMesHtml(nomeCartao);
   const corte = h.length;
   // o formulário de anexo fica escondido: o "Subir fatura" de cada quadro preenche e escolhe o arquivo (envia sozinho)
@@ -151,6 +155,58 @@ function ccDesenhar() {
       <td style="white-space:normal;">${ccE(r.descricao)}</td><td>${Number(r.usos) || 0}${r.ultimo_uso ? ` · ${ccD(String(r.ultimo_uso).slice(0, 10))}` : ''}</td>
       <td style="white-space:normal;font-size:12px;color:var(--tx-4);">${ccE(r.ensinado_por || '')}</td></tr>`).join('')}</tbody></table></div></details>`;
   alvo.innerHTML = h;
+}
+// COMPRAS SEM CATEGORIA (09/12/2026): marque, escolha a categoria e "Mandar ao robô" (rpc fin_cartao_ml_classificar): o robô abre
+// um título por parcela no Saipos. "Ensinar regra" (só Mercado Livre) grava a palavra: a próxima compra com ela já sai sozinha.
+// O bloco só aparece quando há o que classificar (vermelho só onde há ação).
+CC.semSel = new Set(); CC.semForm = { categoria: '', ensinar: false, padrao: '' };
+function ccSemCatHtml(nomeCartao) {
+  if (!Array.isArray(CC.semCat)) return '';
+  const S = CC.semCat.filter((x) => !CC.filtro || x.conta_cartao === CC.filtro);
+  if (!S.length) return '';
+  const tot = S.reduce((t, x) => t + Number(x.valor || 0), 0), marc = S.filter((x) => CC.semSel.has(Number(x.compra_id)));
+  const soMl = marc.length && marc.every((x) => x.origem === 'MERCADO_LIVRE'), F = CC.semForm;
+  let h = `<div class="section-label" style="text-align:left;margin-top:18px;color:var(--farol-fora);">Compras sem categoria · ${S.length} · ${ccR(tot)}</div>
+    <div class="caption-label" style="text-align:left;">Sem categoria, a compra não vai ao Saipos. Marque, escolha a categoria e clique <b>Mandar ao robô</b>.</div>
+    <div id="tabelaCcSemCat" style="overflow-x:auto;"><table><thead><tr><th style="width:34px;">✓</th><th>Compra</th><th>O que</th><th>Cartão</th><th>Valor</th><th>Parada</th></tr></thead><tbody>
+    ${S.map((x) => `<tr><td><input type="checkbox" ${CC.semSel.has(Number(x.compra_id)) ? 'checked' : ''} style="width:18px;height:18px;" onchange="ccSemMarcar(${Number(x.compra_id)}, this.checked)" aria-label="marcar"></td>
+      <td style="white-space:nowrap;">${ccD(x.data_compra).slice(0, 5)}</td>
+      <td style="white-space:normal;">${ccE(x.descricao)} <span style="color:var(--tx-4);font-size:12px;">· ${x.origem === 'MERCADO_LIVRE' ? 'Mercado Livre' : 'lançada' + (x.quem ? ' por ' + ccE(String(x.quem).toLowerCase()) : '')}</span></td>
+      <td style="font-size:12px;">${ccE(nomeCartao(x.conta_cartao))}</td>
+      <td style="white-space:nowrap;">${ccR(x.valor)}${Number(x.parcelas) > 1 ? ` <span style="color:var(--tx-4);font-size:12px;">em ${Number(x.parcelas)}x</span>` : ''}</td>
+      <td style="white-space:nowrap;${Number(x.dias_parada) >= 2 ? 'color:var(--farol-fora);font-weight:700;' : ''}">${Number(x.dias_parada) ? Number(x.dias_parada) + ' d' : 'hoje'}</td></tr>`).join('')}</tbody></table></div>`;
+  if (!marc.length) return h + '<div class="caption-label" style="text-align:left;">marque as compras do mesmo tipo para classificar</div>';
+  const cats = (CC.cats || []).map((c) => `<option value="${ccE(c)}"${F.categoria === c ? ' selected' : ''}>${ccE(c)}</option>`).join('');
+  return h + `<div class="contexto" style="text-align:left;border-color:var(--info);margin:6px 0 10px;">
+    <b>Classificar ${marc.length} ${marc.length === 1 ? 'compra' : 'compras'} · ${ccR(marc.reduce((t, x) => t + Number(x.valor || 0), 0))}</b>
+    <div class="cc-form" style="margin-top:8px;"><label>Categoria<select onchange="CC.semForm.categoria=this.value"><option value="">escolha…</option>${cats}</select></label></div>
+    ${soMl ? `<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;"><input type="checkbox" ${F.ensinar ? 'checked' : ''} onchange="CC.semForm.ensinar=this.checked; ccDesenhar()" style="width:18px;height:18px;"> Ensinar regra: a próxima compra com esta palavra já sai sozinha</label>
+      ${F.ensinar ? `<div class="cc-form" style="margin-top:6px;"><label>Palavra do item<input value="${ccE(F.padrao)}" oninput="CC.semForm.padrao=this.value"></label></div>` : ''}` : ''}
+    <div style="margin-top:10px;display:flex;gap:8px;"><button type="button" id="ccSemBt" class="preset-btn active" style="padding:9px 14px;" onclick="ccSemClassificar()">Mandar ao robô</button>
+      <button type="button" class="preset-btn" onclick="CC.semSel=new Set(); ccDesenhar()">desmarcar</button></div></div>`;
+}
+function ccSemMarcar(id, on) {
+  if (on) CC.semSel.add(id); else CC.semSel.delete(id);
+  const x = (CC.semCat || []).find((c) => CC.semSel.has(Number(c.compra_id)));   // a 1ª palavra da 1ª marcada sugere a regra
+  if (x && !CC.semForm.padrao) CC.semForm.padrao = String(x.descricao || '').trim().split(/\s+/)[0] || '';
+  if (!CC.semSel.size) CC.semForm.padrao = '';
+  ccDesenhar();
+}
+async function ccSemClassificar() {
+  const ids = [...CC.semSel], F = CC.semForm;
+  if (!ids.length) return avisoAcao('atencao', '! Marque as compras.');
+  if (!F.categoria) return avisoAcao('atencao', '! Escolha a categoria.');
+  const soMl = (CC.semCat || []).filter((x) => CC.semSel.has(Number(x.compra_id))).every((x) => x.origem === 'MERCADO_LIVRE');
+  const ensinar = soMl && F.ensinar;
+  if (ensinar && String(F.padrao || '').trim().length < 3) return avisoAcao('atencao', '! A palavra do item precisa de pelo menos 3 letras.');
+  const bt = document.getElementById('ccSemBt'); if (bt) { bt.disabled = true; bt.textContent = 'enviando…'; }
+  avisoAcao('enviando', 'Mandando ao robô…');
+  let r;
+  try { r = await ccRpcJson('fin_cartao_ml_classificar', { p_compras: ids, p_categoria: F.categoria, p_ensinar: ensinar, p_padrao: ensinar ? String(F.padrao).trim() : null }); }
+  catch (e) { if (bt) { bt.disabled = false; bt.textContent = 'Mandar ao robô'; } return avisoAcao('erro', '✗ Não foi: ' + e.message, () => ccSemClassificar()); }
+  CC.semSel = new Set(); CC.semForm = { categoria: '', ensinar: false, padrao: '' };
+  avisoAcao('ok', `✓ ${Number(r && r.classificadas) || ids.length} na fila do robô: lança no Saipos na próxima rodada${r && r.regra ? ' · regra ensinada' : ''} — às ${avisoHora()}.`);
+  await entrarCartao();
 }
 function ccFiltrar(conta) { CC.filtro = conta; CC.fatFiltro = null; CC.sel = new Set(); ccDesenhar(); }
 const CC_EST = { 'FALTA REGISTRAR': [0, 'var(--farol-fora)', 'falta registrar'], 'NA FILA DO ROBÔ': [1, 'var(--farol-perto)', 'na fila do robô'],
