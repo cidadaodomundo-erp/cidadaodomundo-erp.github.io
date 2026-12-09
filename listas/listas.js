@@ -470,6 +470,8 @@ const TR_DIV_DESF = {
 async function trDivergCarregar() {
   const alvo = document.getElementById('trDivergAviso');
   if (!alvo || !TR_OP) return;
+  // dono 09/12 17:59: "pode sair da lista financeiros, ela já aparece na lista pedidos" (listas_casos c33)
+  if (TR_MODULO !== 'pedidos') { alvo.innerHTML = ''; return; }
   const central = TR_OP.papel === 'DONO' || TR_OP.papel === 'SEPARACAO';
   if (!central) { alvo.innerHTML = ''; return; }
   const r = await trFetch('vw_tr_divergencia_pendente?select=*&estado=in.(ABERTA,COM_A_RITA)&order=data_pedido,id');

@@ -3963,7 +3963,7 @@ function prdOrdensHtml() {
     const campoO = 'background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:5px 8px;';
     h += `<div class="contexto" style="text-align:left; margin:8px 0; ${turno ? 'border-color:var(--farol-fora);' : ''}">
       <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
-        <div><a href="javascript:void 0" onclick="prdOrdemVer(${o.id})" style="color:var(--tx-4); text-decoration:none;" title="fechar o detalhe">▼</a> <b style="font-size:16px;">${trEscH(o.numero)}</b> ${prdOrdemFamiliaTag(o.id)} <span style="color:var(--tx-4);">· para ${dm(o.data_para)} · ${o.receitas} ${Number(o.receitas) === 1 ? 'receita' : 'receitas'}</span>${prdOrdemFamiliaNota(o.id)}
+        <div class="prd-ord-cab" role="button" tabindex="0" onclick="prdOrdemVer(${o.id})" onkeydown="if(event.key==='Enter')prdOrdemVer(${o.id})" style="cursor:pointer;" title="clique para recolher"><span style="color:var(--tx-4);">▼</span> <b style="font-size:16px;">${trEscH(o.numero)}</b> ${prdOrdemFamiliaTag(o.id)} <span style="color:var(--tx-4);">· para ${dm(o.data_para)} · ${o.receitas} ${Number(o.receitas) === 1 ? 'receita' : 'receitas'}</span>${prdOrdemFamiliaNota(o.id)}
           <div style="font-size:12px; color:${turno ? 'var(--farol-fora)' : 'var(--tx-4)'}; ${turno ? 'font-weight:700;' : ''}">${leit}${o.quem_iniciou ? ` · iniciou ${trEscH(estNome(o.quem_iniciou))}` : ''}</div></div>
         <div style="text-align:right;">
           <div style="font-size:26px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; ${o.correndo ? 'color:var(--farol-ok);' : ''}" title="tempo de produção: desde que iniciou, menos as pausas">${prdRelSpan(o.segundos_producao, o.horas_de_producao, o.correndo, o._t0)}</div>
@@ -4172,7 +4172,10 @@ function prdOrdemSepHtml(o) {
 function prdOrdemFamiliaTag(id) {
   const f = PRD.ordens && PRD.ordens.fam && PRD.ordens.fam.get(id);
   if (!f) return '';
-  return `<span style="font-size:12px; border:1px solid var(--line-2); border-radius:10px; padding:1px 8px; color:var(--tx-2);">${f.e_individual ? 'individual' : 'família ' + trEscH(String(f.familia || '').toLowerCase())}</span>`;
+  // 09/12/2026 (dono 16:56, pedido da Rita: "para os itens onde aparece familia individual, repetir o nome do item")
+  const nomesInd = f.e_individual ? [...new Set(((PRD.ordens && PRD.ordens.itens) || []).filter((i) => i.id_ordem === id).map((i) => i.nome_base).filter(Boolean))] : [];
+  const rot = f.e_individual ? 'individual' + (nomesInd.length ? ' · ' + nomesInd.map((n) => String(n).toLowerCase()).join(', ') : '') : 'família ' + String(f.familia || '').toLowerCase();
+  return `<span class="prd-fam-tag" style="font-size:12px; border:1px solid var(--line-2); border-radius:10px; padding:1px 8px; color:var(--tx-2);">${trEscH(rot)}</span>`;
 }
 function prdOrdemFamiliaNota(id) {
   const f = PRD.ordens && PRD.ordens.fam && PRD.ordens.fam.get(id);
