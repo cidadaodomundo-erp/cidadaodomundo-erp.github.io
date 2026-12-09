@@ -3417,7 +3417,7 @@ const RESC_BLOCO_A = [['data_aviso', 'Data em que o aviso foi entregue', 'date']
   ['reducao', 'Redução no aviso (não muda o valor)', 'reducao']];
 const RESC_BLOCO_B = [
   ['Salário', [['salario', 'Salário', 'num'], ['adicionais', 'Adicionais', 'num'], ['dias_saldo', 'Dias de saldo', 'num'], ['pega_vt', 'Desconta VT', 'sim']]],
-  ['Médias', [['media_variavel', 'Média variável', 'num'], ['media_aviso', 'Média no aviso', 'num'], ['media_13', 'Média no 13º', 'num'], ['media_ferias', 'Média nas férias proporcionais', 'num'], ['media_ferias_vencidas', 'Média nas férias vencidas', 'num']]],
+  ['Médias', [['media_variavel', 'Média variável (só vale para média em branco)', 'num'], ['media_aviso', 'Média no aviso', 'num'], ['media_13', 'Média no 13º', 'num'], ['media_ferias', 'Média nas férias proporcionais', 'num'], ['media_ferias_vencidas', 'Média nas férias vencidas', 'num']]],
   ['Faltas', [['faltas_dias', 'Faltas no mês (dias)', 'num'], ['atraso_horas', 'Atrasos (horas)', 'num'], ['faltas_aquisitivo', 'Faltas no período aquisitivo', 'num']]],
   ['Férias, vales e descontos', [['ferias_vencidas_dias', 'Férias vencidas (dias)', 'num'], ['adiantamentos', 'Adiantamento do mês', 'num'],
     ['vt_nao_usado', 'VT do mês seguinte já creditado', 'num'], ['va_nao_usado', 'VA do mês seguinte já creditado', 'num'], ['gratificacao_salao', 'Gratificação do salão do mês', 'num'],
