@@ -143,6 +143,9 @@ function ccDesenhar() {
   const quemL = [...new Set(CC.compras.map((x) => x.registrado_por).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   // 09/12/2026 [dono] (00:30): a próxima fatura a vencer primeiro, as seguintes em ordem; as já vencidas vão para o fim (da mais nova à mais velha)
   const hj = ccHoje(), ccOrdV = (v) => { v = String(v || ''); return v >= hj ? '0' + v : '1' + (99999999 - Number(v.replace(/-/g, '') || 0)); };
+  // 09/12/2026 01:35 [dono] ("o filtro por bloco ainda traz os dados errados na grade provisionados"): com um quadro clicado, a grade
+  // mostra SÓ aquele cartão e aquela fatura; sem compra registrada dele, fica vazia e diz isso (nunca outro cartão)
+  const doQuadro = CC.compras.filter((x) => (!CC.filtro || x.conta_cartao === CC.filtro) && (!CC.fatVenc || String(x.fatura_vencimento) === CC.fatVenc));
   const L = CC.compras.filter((x) => (!CC.quem || x.registrado_por === CC.quem) && (!CC.filtro || x.conta_cartao === CC.filtro) && (!comLinhas || !naFatura.has(Number(x.compra_id))) && (!CC.fatVenc || String(x.fatura_vencimento) === CC.fatVenc)).sort((a, b) => ccOrdV(a.fatura_vencimento).localeCompare(ccOrdV(b.fatura_vencimento)) || String(a.data_compra).localeCompare(String(b.data_compra)));
   h += `<div class="section-label" style="text-align:left;margin-top:18px;">${comLinhas ? 'Compras registradas sem fatura lida' : todas ? 'Compras registradas' : 'Minhas compras'}${L.length ? ' · ' + L.length : ''}</div>`;
   if (todas && quemL.length > 1 && !comLinhas) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px;"><span style="font-size:12.5px;color:var(--tx-3);">Quem registrou:</span>
@@ -165,7 +168,7 @@ function ccDesenhar() {
         <td style="white-space:nowrap;">${ccCatCelula(x)}</td>
         <td>${Number(x.parcela) || 1}/${Number(x.parcelas) || 1}</td><td style="white-space:nowrap;">${ccR(x.valor_parcela)}</td><td style="white-space:nowrap;"><span style="color:${cor};font-weight:700;">${st}</span>${acao}</td></tr>`; }).join(''); }).join('')}</tbody></table></div>
     ${vencs.length > nVis ? `<div style="margin:8px 0;"><button type="button" class="preset-btn" onclick="CC.fatMostrar=${nVis + 3};ccDesenhar()">mostrar as faturas seguintes (${vencs.length - nVis} ${vencs.length - nVis === 1 ? 'fatura' : 'faturas'})</button></div>` : ''}`
-    : `<div class="caption-label" style="text-align:left;">${!comLinhas ? 'Nenhuma compra registrada.' : CC.filtro ? 'Todas as compras desta fatura já aparecem nas cobranças lidas, no quadro destacado acima.' : 'Todas as compras registradas já aparecem em faturas lidas.'}</div>`;
+    : `<div class="caption-label" style="text-align:left;">${CC.filtro && !doQuadro.length ? `Nenhuma compra registrada no ${ccE(nomeCartao(CC.filtro))}${CC.fatVenc ? ' para a fatura que vence ' + ccD(CC.fatVenc) : ''}.` : !comLinhas ? 'Nenhuma compra registrada.' : CC.filtro ? 'Todas as compras desta fatura já aparecem nas cobranças lidas, no quadro destacado acima.' : 'Todas as compras registradas já aparecem em faturas lidas.'}</div>`;
   // as compras sobem para logo abaixo da fatura do mês
   h = h.slice(0, corte) + h.slice(antesCompras) + h.slice(corte, antesCompras);
   // 4) REGRAS ENSINADAS (recolhido)
