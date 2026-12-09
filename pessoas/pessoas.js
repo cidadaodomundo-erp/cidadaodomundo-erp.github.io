@@ -1089,7 +1089,7 @@ function cgFormAdmissao(a, id, parte) {   // parte: 'docs' (anexos, vão no topo
   if (parte !== 'ficha') setTimeout(() => { (a.dependentes || []).forEach(cgAdmDepAdd); cgAdmDocsPintar(); });
   const docs = `<div id="cgAdmAlerta"></div>
     <div style="font-size:13px;font-weight:800;color:var(--tx-1);margin:0 0 6px;">1 · Documentos anexos</div>
-    <div class="caption-label" style="text-align:left;margin:0 0 6px;">O robô lê os documentos e preenche os campos marcados (até 40 min).</div>
+    <div class="caption-label" style="text-align:left;margin:0 0 6px;">O robô lê os documentos e preenche os campos marcados.</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><select id="cgAdmDocTipo" style="max-width:100%;">${CG_ADM_DOCS_G.map(([g, L]) => `<optgroup label="${cgEsc(g)}">${L.map((d) => `<option>${cgEsc(d)}</option>`).join('')}</optgroup>`).join('')}</select>
       <input type="file" accept=".pdf,.jpg,.jpeg,.png" style="max-width:100%;" onchange="cgAdmDocEscolher(this)"></div>
     <div id="cgAdmDocs" style="margin-top:6px;font-size:12.5px;"></div>`;
@@ -1203,7 +1203,7 @@ function cgAdmEtapa(rot, sit, em, motivo, a, etapa) {
 }
 function cgAdmLeitura(a) {
   const s = a.leitura_situacao;
-  if (s === 'ESPERANDO') return '<span style="color:var(--farol-perto);font-weight:700;">⏳ lendo documentos (até 40 min)</span>';
+  if (s === 'ESPERANDO') return '<span style="color:var(--farol-perto);font-weight:700;">⏳ esperando a leitura dos documentos</span>';
   if (s === 'LIDA') return `<span style="color:var(--farol-ok);font-weight:700;">✓ documentos lidos${a.leitura_em ? ' ' + cgEnvQuando(a.leitura_em) : ''}</span>`;
   if (s === 'DUVIDA') return `<span style="color:var(--farol-perto);font-weight:700;">! conferir: ${cgEsc(a.leitura_obs || 'a leitura deixou dúvida')}</span>`;
   if (s === 'SEM_ANEXO') return '<span style="color:var(--tx-4);">sem documentos</span>';
@@ -1424,7 +1424,7 @@ async function cgSalvar(id) {
     } catch (e) { avisoAcao('erro', `✗ Não gravou: ${e.message}`, () => cgSalvar(id)); return; }
     CARGOS_F.formando = null; CG_ADM = null;
     await cgRecarregar(!editando ? 'Registro salvo. O robô envia à Flash e à contabilidade; a situação de cada um fica em Admissões em andamento.'
-      : `Admissão atualizada${novos ? `. Documentos novos: o robô lê em até 40 min${jaFoi ? ' e manda a correção à contabilidade' : ''}` : ''}.`);
+      : `Admissão atualizada${novos ? `. Documentos novos: o robô lê${jaFoi ? ' e manda a correção à contabilidade' : ''}` : ''}.`);
     // sem apelido o contas a pagar não acha a pessoa: o banco põe o primeiro nome quando está livre na empresa
     const pid = ((CARGOS.adm || []).find((a) => a.id === adm.id) || {}).pessoa_id;
     const nova = CARGOS.pessoas.find((x) => x.id === pid);
@@ -3024,7 +3024,7 @@ function cgAbaFerias() {
     if (!x.limite_gozo) return '–';
     const n = x.dias_ate_o_limite == null ? null : cgN(x.dias_ate_o_limite);
     if (formacao(x)) return `<span style="color:var(--tx-4);">${cgData(x.limite_gozo)}</span>`;
-    if (n !== null && n < 0) return `<b style="color:var(--farol-fora);">${cgData(x.limite_gozo)}</b> <span style="color:var(--farol-fora);font-size:12px;">passou há ${-n} ${n === -1 ? 'dia' : 'dias'}${cgN(x.valor_estimado) ? ' · em dobro: ' + cgR(x.valor_estimado) : ''}</span>`;
+    if (n !== null && n < 0) return `<b style="color:var(--farol-fora);">${cgData(x.limite_gozo)}</b> <span style="color:var(--farol-fora);font-size:12px;">passou há ${-n} ${n === -1 ? 'dia' : 'dias'}${cgN(x.valor_estimado) ? ' · em dobro: ' + cgR(2 * cgN(x.valor_estimado)) : ''}</span>`;
     if (marcada(x)) return `<b style="color:var(--farol-ok);">${cgData(x.limite_gozo)}</b> <span style="color:var(--farol-ok);font-size:12px;">programada</span>`;
     const c = n !== null && n < 90 ? 'var(--farol-perto)' : 'var(--farol-ok)';
     return `<b style="color:${c};">${cgData(x.limite_gozo)}</b>${n === null ? '' : ` <span style="color:${c};font-size:12px;">${n === 0 ? 'é hoje' : `faltam ${n} ${n === 1 ? 'dia' : 'dias'}`}</span>`}`;
@@ -4664,6 +4664,16 @@ async function segAprovar(comp, entram, saem, bt) {
     : `✓ Aprovado às ${avisoHora()}: o robô envia ao Milton na próxima rodada (07:40).`);
   await entrarPesSeguro();
 }
+// 09/12/2026 (Telas, 12 pontos: os nomes ficavam escritos neste arquivo, que é público no Pages): os motoboys da lista do
+// Jaison vêm do banco (vw_rh_seguro_conferencia, trava pode_ver_pessoal) — os que o robô deixou no seguro ou manda incluir
+function segMotoboysLista(L, comp) {
+  const nomes = (L || []).filter((x) => String(x.competencia).slice(0, 10) === comp && x.tipo === 'MOTOBOY'
+      && (x.acao_texto === 'Certo' || x.acao_texto === 'Incluir no seguro'))
+    .map((x) => String(x.nome || '').split(/\s+/).slice(0, 2).join(' ')).sort();
+  if (!nomes.length) return '';
+  const lista = nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0];
+  return ` — hoje ${nomes.length}: ${cgEsc(lista)}`;
+}
 function segRender() {
   const alvo = document.getElementById('view-pseguro');
   if (!alvo || !SEG) return;
@@ -4677,7 +4687,7 @@ function segRender() {
     <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
       <div class="caption-label" style="text-align:left;">Relação da Capemisa de ${comp}, conferida em ${quando} · <a href="${SEG_PASTA}" target="_blank" rel="noopener">planilha do mês ›</a></div>
       ${L.length && compIso ? segEnvioHtml(compIso) : ''}</div>
-    <div class="contexto" style="text-align:left; border-color:var(--info); margin-top:8px;"><b>Motoboy no seguro:</b> só quem está na lista do Jaison (14/11): Rhyan, Erick, Felipe Pilatti, José Eduardo, Mirian e Lucas Cestari.</div>`;
+    <div class="contexto" style="text-align:left; border-color:var(--info); margin-top:8px;"><b>Motoboy no seguro:</b> só quem está na lista do Jaison (14/11)${segMotoboysLista(L, compIso)}.</div>`;
   if (!L.length) { alvo.innerHTML = h + `<div class="contexto">Nenhuma relação conferida ainda.</div>`; return; }
   // cartões: um por apólice (número = incluir + tirar) e o dos motoboys rodando sem contrato; clicar filtra a lista
   const cartao = (chave, lbl, num, pct) => {
