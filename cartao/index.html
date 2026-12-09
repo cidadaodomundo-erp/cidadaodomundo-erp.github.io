@@ -108,10 +108,8 @@ function ccDesenhar() {
   const opc = CC.cartoes.map((c) => `<option value="${ccE(c.conta)}">${ccE(ccRotulo(c))}</option>`).join('');
   const nomeCartao = (conta) => { const c = CC.cartoes.find((x) => x.conta === conta); return c ? ccRotulo(c) : conta; };
   let h = '<h2>Compra no cartão</h2><div class="caption-label" style="text-align:left;margin:-4px 0 8px;"><a href="../guia-cartao.html" target="_blank" rel="noopener">Como funciona (guia) ›</a></div>';
-  // 0) FILTRO POR CARTÃO (vale para as faturas e para as cobranças sem registro)
-  if (CC.cartoes.length > 1) h += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">
-    <button type="button" class="preset-btn${CC.filtro ? '' : ' active'}" onclick="ccFiltrar(null)">Todos</button>
-    ${CC.cartoes.map((c) => `<button type="button" class="preset-btn${CC.filtro === c.conta ? ' active' : ''}" onclick='ccFiltrar(${ccE(JSON.stringify(c.conta))})'>${ccE(ccRotulo(c))}</button>`).join('')}</div>`;
+  // 0) FILTRO: 09/12/2026 [dono] (00:37: "o bloco da fatura pode servir como filtro? e tiramos os filtros do topo da tela?") — os botões
+  // de cartão do topo saíram; o quadro de cada cartão em "Faturas do mês" é o filtro (ccQuadro: CC.filtro = cartão, CC.fatVenc = fatura)
   // 30/11/2026 [dono] (14:09): "Lançar compra" no topo, como entrada única; abaixo, um quadro por cartão de cada empresa no mês, com o
   // estado da fatura e o "Subir fatura" dentro do quadro; o clique abre o detalhe daquele cartão. A tabela de faturas e a linha de subir saíram.
   h += `<div class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;">Lançar compra</div>
@@ -145,7 +143,7 @@ function ccDesenhar() {
   const quemL = [...new Set(CC.compras.map((x) => x.registrado_por).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   // 09/12/2026 [dono] (00:30): a próxima fatura a vencer primeiro, as seguintes em ordem; as já vencidas vão para o fim (da mais nova à mais velha)
   const hj = ccHoje(), ccOrdV = (v) => { v = String(v || ''); return v >= hj ? '0' + v : '1' + (99999999 - Number(v.replace(/-/g, '') || 0)); };
-  const L = CC.compras.filter((x) => (!CC.quem || x.registrado_por === CC.quem) && (!CC.filtro || x.conta_cartao === CC.filtro) && (!comLinhas || !naFatura.has(Number(x.compra_id)))).sort((a, b) => ccOrdV(a.fatura_vencimento).localeCompare(ccOrdV(b.fatura_vencimento)) || String(a.data_compra).localeCompare(String(b.data_compra)));
+  const L = CC.compras.filter((x) => (!CC.quem || x.registrado_por === CC.quem) && (!CC.filtro || x.conta_cartao === CC.filtro) && (!comLinhas || !naFatura.has(Number(x.compra_id))) && (!CC.fatVenc || String(x.fatura_vencimento) === CC.fatVenc)).sort((a, b) => ccOrdV(a.fatura_vencimento).localeCompare(ccOrdV(b.fatura_vencimento)) || String(a.data_compra).localeCompare(String(b.data_compra)));
   h += `<div class="section-label" style="text-align:left;margin-top:18px;">${comLinhas ? 'Compras registradas que ainda não caíram numa fatura lida' : todas ? 'Compras registradas (todas)' : 'Minhas compras'}${L.length ? ' · ' + L.length : ''}</div>`;
   if (todas && quemL.length > 1 && !comLinhas) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px;"><span style="font-size:12.5px;color:var(--tx-3);">Quem registrou:</span>
     <button type="button" class="preset-btn${!CC.quem ? ' active' : ''}" onclick="CC.quem=null;ccDesenhar()">Todos</button>
@@ -167,7 +165,7 @@ function ccDesenhar() {
         <td style="white-space:nowrap;">${ccCatCelula(x)}</td>
         <td>${Number(x.parcela) || 1}/${Number(x.parcelas) || 1}</td><td style="white-space:nowrap;">${ccR(x.valor_parcela)}</td><td style="white-space:nowrap;"><span style="color:${cor};font-weight:700;">${st}</span>${acao}</td></tr>`; }).join(''); }).join('')}</tbody></table></div>
     ${vencs.length > nVis ? `<div style="margin:8px 0;"><button type="button" class="preset-btn" onclick="CC.fatMostrar=${nVis + 3};ccDesenhar()">mostrar as faturas seguintes (${vencs.length - nVis} ${vencs.length - nVis === 1 ? 'fatura' : 'faturas'})</button></div>` : ''}`
-    : `<div class="caption-label" style="text-align:left;">${!comLinhas ? 'Nenhuma compra registrada ainda.' : CC.filtro ? 'Nenhuma compra registrada neste cartão fora das faturas lidas: as cobranças dele estão no quadro da fatura, acima.' : 'Nenhuma: toda compra registrada já está numa fatura.'}</div>`;
+    : `<div class="caption-label" style="text-align:left;">${!comLinhas ? 'Nenhuma compra registrada ainda.' : CC.filtro ? 'Nenhuma compra registrada nesta fatura fora das cobranças lidas: elas estão no quadro destacado, acima.' : 'Nenhuma: toda compra registrada já está numa fatura.'}</div>`;
   // as compras sobem para logo abaixo da fatura do mês
   h = h.slice(0, corte) + h.slice(antesCompras) + h.slice(corte, antesCompras);
   // 4) REGRAS ENSINADAS (recolhido)
@@ -185,7 +183,7 @@ function ccDesenhar() {
 CC.semSel = new Set(); CC.semForm = { categoria: '', ensinar: false, padrao: '' };
 function ccSemCatHtml(nomeCartao) {
   if (!Array.isArray(CC.semCat)) return '';
-  const S = CC.semCat.filter((x) => !CC.filtro || x.conta_cartao === CC.filtro);
+  const S = CC.semCat.filter((x) => (!CC.filtro || x.conta_cartao === CC.filtro) && (!CC.fatVenc || String(x.fatura_vencimento) === CC.fatVenc));
   if (!S.length) return '';
   const tot = S.reduce((t, x) => t + Number(x.valor || 0), 0), marc = S.filter((x) => CC.semSel.has(Number(x.compra_id)));
   const soMl = marc.length && marc.every((x) => x.origem === 'MERCADO_LIVRE'), F = CC.semForm;
@@ -258,6 +256,12 @@ async function ccCatSalvar(id) {
     : `✓ Categoria trocada para ${cat}: o robô troca no Saipos em todas as parcelas na próxima rodada — às ${avisoHora()}.`);
   await entrarCartao();
 }
+// 09/12/2026 [dono] (00:37): clicar no quadro filtra a tela toda por aquele cartão e aquela fatura; de novo (ou "Todos") tira
+function ccQuadro(k) {
+  if (!k || CC.aberto === k) { CC.aberto = null; CC.filtro = null; CC.fatVenc = null; }
+  else { const i = k.lastIndexOf('|'); CC.aberto = k; CC.filtro = k.slice(0, i); CC.fatVenc = k.slice(i + 1); }
+  CC.sel = new Set(); CC.semSel = new Set(); CC.fatMostrar = null; ccDesenhar();
+}
 function ccFiltrar(conta) { CC.filtro = conta; CC.fatFiltro = null; CC.sel = new Set(); ccDesenhar(); }
 const CC_EST = { 'FALTA REGISTRAR': [0, 'var(--farol-fora)', 'falta registrar'], 'NA FILA DO ROBÔ': [1, 'var(--farol-perto)', 'na fila do robô'],
   'FATURA ABERTA': [2, 'var(--tx-3)', 'fatura ainda aberta'],   // 28/11 (Cartões 7e5c989): não conta como falta
@@ -291,7 +295,7 @@ function ccEtiq(f) {
 }
 function ccFaturaMesHtml(nomeCartao) {
   const ST = (Array.isArray(CC.quadro) && CC.quadro.length ? CC.quadro.map((q) => Object.assign({}, q, { leitura_obs: q.aviso_arquivo || null })) : (CC.status || []))
-    .filter((f) => !CC.filtro || f.conta_cartao === CC.filtro);
+    ;   // 09/12: os quadros não se filtram (eles SÃO o filtro)
   if (!ST.length && !Array.isArray(CC.linhas)) return '';
   const mesesSt = [...new Set(ST.map((f) => String(f.vencimento).slice(0, 7)))].sort().reverse();
   const mesRot = (m) => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -305,12 +309,13 @@ function ccFaturaMesHtml(nomeCartao) {
   const kOf = (f) => f.conta_cartao + '|' + f.vencimento;
   let h = `<div class="section-label" style="text-align:left;margin-top:18px;">Faturas do mês</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;">
-      <select style="${sel}" onchange="CC.mesQ=this.value||null;CC.aberto=null;CC.sel=new Set();ccDesenhar()">${mesesSt.map((m) => `<option value="${m}"${m === mes ? ' selected' : ''}>vence em ${mesRot(m)}</option>`).join('')}</select>
-      <span class="caption-label" style="margin:0;">clique no quadro para ver as cobranças daquele cartão</span></div>`;
+      <select style="${sel}" onchange="CC.mesQ=this.value||null;CC.aberto=null;CC.filtro=null;CC.fatVenc=null;CC.sel=new Set();ccDesenhar()">${mesesSt.map((m) => `<option value="${m}"${m === mes ? ' selected' : ''}>vence em ${mesRot(m)}</option>`).join('')}</select>
+      ${CC.aberto ? `<button type="button" class="preset-btn" onclick="ccQuadro(null)">Todos ✕</button>` : ''}
+      <span class="caption-label" style="margin:0;">${CC.aberto ? 'a tela está filtrada pelo quadro destacado; clique nele de novo ou em Todos para tirar' : 'clique no quadro para filtrar a tela por aquele cartão e aquela fatura'}</span></div>`;
   if (!F.length) return h + '<div class="caption-label" style="text-align:left;">Nenhum cartão neste mês.</div>';
   h += `<div class="cards">${F.map((f) => { const L = linhasDe(f), ab = CC.aberto === kOf(f), falta = f.pendencias != null ? { length: Number(f.pendencias) || 0 } : f.cobrancas_falta_registrar != null ? { length: Number(f.cobrancas_falta_registrar) || 0 } : L.filter((x) => x.estado === 'FALTA REGISTRAR');
       const sub = f.status === 'FALTA ANEXAR' || f.leitura_obs;
-      return `<div class="card ${ab ? 'highlight' : sub || falta.length || /FALTA|SOBRA/.test(f.status || '') ? 'neutral' : 'neutral'}" style="text-align:left;cursor:pointer;${ab ? '' : ''}" onclick='if (event.target.closest("button,a,input")) return; CC.aberto = CC.aberto === ${ccE(JSON.stringify(kOf(f)))} ? null : ${ccE(JSON.stringify(kOf(f)))}; CC.sel = new Set(); ccDesenhar()'>
+      return `<div class="card ${ab ? 'highlight' : sub || falta.length || /FALTA|SOBRA/.test(f.status || '') ? 'neutral' : 'neutral'}" style="text-align:left;cursor:pointer;${ab ? '' : ''}" onclick='if (event.target.closest("button,a,input")) return; ccQuadro(${ccE(JSON.stringify(kOf(f)))})'>
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
           <div><div style="font-size:17px;font-weight:800;color:var(--tx-1);">${ccE(ccNomeCurto(f, nomeCartao))} <span style="color:var(--tx-4);font-weight:400;">${ab ? '▾' : '▸'}</span></div>
             <div style="font-size:12.5px;color:var(--tx-3);">${ccE(ccLojaNome(f))}</div></div>
