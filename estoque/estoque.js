@@ -3922,9 +3922,30 @@ function prdOrdensHtml() {
   const BOT = { ABERTA: [['INICIAR', 'Iniciar']], EM_PRODUCAO: [['PAUSAR', 'Pausar'], ['FECHAR', 'Encerrar']],
                 PAUSADA: [['RETOMAR', 'Retomar'], ['FECHAR', 'Encerrar']] };
   let h = `<div class="section-label">Ordens de produção</div>
-    <div class="caption-label">O relógio grande conta só o tempo de produção (horas:minutos:segundos); a pausa e o tempo desde que abriu aparecem embaixo, separados.</div>
+    <div class="caption-label">Toque na ordem para abrir o detalhe. O relógio grande conta só o tempo de produção; a pausa e o tempo desde que abriu aparecem embaixo.</div>
     <div id="prdOrdMsg" style="font-size:12.5px; margin:4px 0;"></div>`;
+  // 09/12/2026 (dono pelo Organizador 11:19: "queria que cada ordem aparecesse fechada, e abrisse o detalhe no clique, todas abertas
+  // na mesma tela dificulta a leitura e deixa poluído"): uma linha por ordem; abre a que se toca (e a que está apontando ou com a separação aberta)
+  if (!PRD.ordVer) PRD.ordVer = new Set();
+  const SIT = { ABERTA: 'não começou', EM_PRODUCAO: 'em produção', PAUSADA: 'pausada' };
   O.rel.forEach((o) => {
+    const fechadaNaTela = !PRD.ordVer.has(o.id) && PRD.apontando !== o.id && PRD.ordAberta !== o.id;
+    const fam0 = O.fam && O.fam.get(o.id);
+    const semFator0 = fam0 ? (PRD.semFator || []).filter((x) => x.familia === fam0.familia).length : 0;
+    const turno0 = /MAIS DE UM TURNO/.test(o.leitura || '');
+    const alerta = [turno0 ? 'aberta há mais de um turno' : '', semFator0 ? 'o apontamento não confere' : ''].filter(Boolean).join(' · ');
+    const hAbriu = o.horas_desde_que_abriu != null ? Number(o.horas_desde_que_abriu) : (o.segundos_desde_que_abriu != null ? Number(o.segundos_desde_que_abriu) / 3600 : null);
+    if (fechadaNaTela) {
+      h += `<div class="contexto prd-ord-linha" role="button" tabindex="0" onclick="prdOrdemVer(${o.id})" onkeydown="if(event.key==='Enter')prdOrdemVer(${o.id})" style="text-align:left; margin:6px 0; padding:8px 12px; cursor:pointer; ${alerta ? 'border-color:var(--farol-fora);' : ''}">
+        <div style="display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;">
+          <span style="color:var(--tx-4);">▶</span><b style="font-size:15px;">${trEscH(o.numero)}</b> ${prdOrdemFamiliaTag(o.id)}
+          <span style="color:var(--tx-3);">para ${dm(o.data_para)}</span>
+          <span style="color:${o.situacao === 'EM_PRODUCAO' ? 'var(--farol-ok)' : o.situacao === 'PAUSADA' ? 'var(--farol-perto)' : 'var(--tx-3)'};">${SIT[o.situacao] || trEscH(String(o.situacao || '').toLowerCase())}</span>
+          <span style="color:var(--tx-4); font-variant-numeric:tabular-nums;">${o.situacao === 'ABERTA' ? '' : 'produção ' + prdRelSpan(o.segundos_producao, o.horas_de_producao, o.correndo, o._t0) + ' · '}aberta há ${hAbriu == null ? '—' : prdHoras(hAbriu)}</span>
+          ${alerta ? `<span style="color:var(--farol-fora); font-weight:700;">! ${alerta}</span>` : ''}
+        </div></div>`;
+      return;
+    }
     const c = O.contas.get(o.id) || {};
     const turno = /MAIS DE UM TURNO/.test(o.leitura || '');
     const leit = String(o.leitura || '').replace('ABERTA HA MAIS DE UM TURNO: fechar', 'aberta há mais de um turno: feche a ordem')
@@ -3940,7 +3961,7 @@ function prdOrdensHtml() {
     const campoO = 'background:var(--p-paper, var(--surface-2)); border:1px solid var(--p-line, var(--line)); border-radius:8px; color:var(--p-ink, var(--tx-1)); padding:5px 8px;';
     h += `<div class="contexto" style="text-align:left; margin:8px 0; ${turno ? 'border-color:var(--farol-fora);' : ''}">
       <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
-        <div><b style="font-size:16px;">${trEscH(o.numero)}</b> ${prdOrdemFamiliaTag(o.id)} <span style="color:var(--tx-4);">· para ${dm(o.data_para)} · ${o.receitas} ${Number(o.receitas) === 1 ? 'receita' : 'receitas'}</span>${prdOrdemFamiliaNota(o.id)}
+        <div><a href="javascript:void 0" onclick="prdOrdemVer(${o.id})" style="color:var(--tx-4); text-decoration:none;" title="fechar o detalhe">▼</a> <b style="font-size:16px;">${trEscH(o.numero)}</b> ${prdOrdemFamiliaTag(o.id)} <span style="color:var(--tx-4);">· para ${dm(o.data_para)} · ${o.receitas} ${Number(o.receitas) === 1 ? 'receita' : 'receitas'}</span>${prdOrdemFamiliaNota(o.id)}
           <div style="font-size:12px; color:${turno ? 'var(--farol-fora)' : 'var(--tx-4)'}; ${turno ? 'font-weight:700;' : ''}">${leit}${o.quem_iniciou ? ` · iniciou ${trEscH(estNome(o.quem_iniciou))}` : ''}</div></div>
         <div style="text-align:right;">
           <div style="font-size:26px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; ${o.correndo ? 'color:var(--farol-ok);' : ''}" title="tempo de produção: desde que iniciou, menos as pausas">${prdRelSpan(o.segundos_producao, o.horas_de_producao, o.correndo, o._t0)}</div>
@@ -3948,7 +3969,7 @@ function prdOrdensHtml() {
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           ${(BOT[o.situacao] || []).map(([p, r]) => `<button class="preset-btn est-ciclo${p === 'FECHAR' ? '' : ' active'}" onclick="prdOrdemAndar(${o.id}, '${p}')">${r}</button>`).join('')}
           <button class="preset-btn${viva ? '' : ' active'} est-ciclo" onclick="prdOrdemApontarAbrir(${o.id})" title="abre o apontamento desta ordem aqui mesmo, já preenchido">${viva ? 'Esconder o apontamento' : '🍳 Apontar'}</button>
-          ${o.situacao === 'ABERTA' ? `<button class="preset-btn" onclick="prdOrdemCancelar(${o.id})" title="tira a ordem da separação; o motivo fica registrado">Cancelar</button>` : ''}
+          ${(o.situacao === 'ABERTA' && ['DONO', 'SEPARACAO'].includes(PRD.papel)) || (['EM_PRODUCAO', 'PAUSADA'].includes(o.situacao) && PRD.papel === 'DONO') ? `<button class="preset-btn" onclick="prdOrdemCancelar(${o.id})" title="cancela a ordem e a separação dela; os apontamentos dela são estornados e os itens voltam ao estoque; o motivo fica registrado">Cancelar ordem</button>` : ''}
         </div></div>
       <div id="tabelaPrdOrd${o.id}" style="overflow-x:auto; margin-top:8px;"><table><thead><tr><th>Receita</th><th>A ordem manda</th><th>Já apontado</th><th>Falta apontar</th><th>Perda</th><th>Situação</th>${viva ? '<th title="quanto saiu pronto agora">Saiu agora</th><th title="só se houve perda: quanto e o motivo">Perdeu</th>' : ''}</tr></thead><tbody>
         ${its.map((i, k) => `<tr><td>${trEscH(i.nome_base)}${prdNaHora(i.nome_base) ? prdNaHoraTag() : ''}${i.familia && i.familia !== 'NENHUMA' ? ` <span style="color:var(--tx-5); font-size:11px;">família ${trEscH(i.familia)}</span>` : ''}</td>
@@ -4279,14 +4300,26 @@ async function prdOrdemRegistrar(id) {
   await prdCarregar();
   avisoAcao('ok', `✓ ${n} ${n === 1 ? 'receita registrada' : 'receitas registradas'} na ordem — às ${avisoHora()}.`);
 }
+function prdOrdemVer(id) {
+  if (!PRD.ordVer) PRD.ordVer = new Set();
+  const aberta = PRD.ordVer.has(id) || PRD.apontando === id || PRD.ordAberta === id;
+  if (aberta) { PRD.ordVer.delete(id); if (PRD.apontando === id) PRD.apontando = null; if (PRD.ordAberta === id) PRD.ordAberta = null; }
+  else PRD.ordVer.add(id);
+  prdRender();
+}
+// 09/12/2026 (Rita pelo dono, Organizador 11:19): cancelar e voltar os itens ao estoque. Só o apontamento baixa estoque; a separação
+// não baixa nada. Ordem com apontamento: o banco estorna cada apontamento (correção de quantidade 0, nada apagado) e os itens voltam
+// ao saldo. Iniciada ou pausada: só papel DONO (Rita e dono); ABERTA também a Separação.
 async function prdOrdemCancelar(id) {
   const o = (PRD.ordens.rel || []).find((x) => x.id === id) || {};
-  const motivo = (prompt(`Cancelar a ${o.numero || 'ordem'}? Ela sai da separação e o motivo fica registrado.\n\nMotivo:`) || '').trim();
+  const motivo = (prompt(`Cancelar a ${o.numero || 'ordem'}?\n\nA ordem e a separação dela saem da tela. Os apontamentos desta ordem são estornados e os itens voltam ao estoque.\n\nMotivo (curto):`) || '').trim();
   if (!motivo) return;
   avisoAcao('enviando', `Cancelando a ${o.numero || 'ordem'}…`);
   const r = await trRpcSeguro('est_ordem_cancelar', { p_id: id, p_motivo: motivo });
   if (!r.ok) return avisoAcao('erro', `✗ ${o.numero || 'A ordem'} NÃO foi cancelada: ${await trErroDe(r)}. Tente de novo.`);
-  avisoAcao('ok', `✓ ${o.numero || 'Ordem'} cancelada — às ${avisoHora()}.`);
+  const volta = String((await r.json().catch(() => '')) || '');
+  const est = (volta.match(/\| (\d+) apontamento/) || [])[1];
+  avisoAcao('ok', `✓ ${o.numero || 'Ordem'} cancelada às ${avisoHora()}${est ? ` — ${est} ${est === '1' ? 'apontamento estornado' : 'apontamentos estornados'}, itens de volta ao estoque` : ''}. Guarde de volta o que foi separado para ela.`);
   await prdOrdensCarregar();
   prdRender();
 }
