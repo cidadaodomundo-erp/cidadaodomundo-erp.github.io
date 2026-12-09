@@ -7770,6 +7770,7 @@ function renderContasPagar() {
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar — o que pagar hoje e nos próximos dias · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpBarra()}
   ${cpCartoes('PAGAR')}
+  ${cpAvisoHtml()}
   ${CP.temMotor ? (FXL ? `<div id="cpHojeWrap">${cpHojeLimpo()}</div>` : cpFxlFalhou('pagar')) : ''}
   <div class="section-label">Todas as contas a pagar${rgSub(RG_CAIXA)}</div>
   ${cpTabela('PAGAR')}
@@ -7787,7 +7788,38 @@ function renderContasPagar() {
   // só depois do motor do Fluxo (a tela já desenhada): as duas views da sobra levam ~5 s cada e, junto com a carga da tela,
   // passavam dos 8 s do painel (18/11 15:45, statement timeout)
   // não depende do motor terminar (18/11 15:58: com o motor lento o bloco nunca carregava): espera 6 s se o motor ainda roda
+  if (!CPAVISO.linhas && !CPAVISO.carregando) cpAvisoCarregar();
   if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.agendado) { SOBRA.agendado = true; setTimeout(() => { SOBRA.agendado = false; sobraFilialCarregar(); }, CP.temMotor ? 0 : 6000); }
+}
+
+// ---- AVISO DE CONTAS (09/12/2026, passagem Telas 09d item 2 → Telas 24): o que a Hellen precisa resolver, em vermelho, logo
+// depois dos cartões. Fonte única: vw_fin_contas_aviso (filial não vê). VENCIDA_NAO_PAGA = título vencido sem par no extrato +
+// boleto fora do DDA vencido e não pago (COGECOM 04/12 sem título no Saipos); PROVISAO_SEM_BOLETO = provisão da COGECOM que
+// vence em até 7 dias sem boleto (Copel e Sanepar saem por débito automático e não entram). Carrega por fora, sem segurar a tela.
+const CPAVISO = { linhas: null, carregando: false, erro: null };
+async function cpAvisoCarregar() {
+  CPAVISO.carregando = true; CPAVISO.erro = null;
+  try { CPAVISO.linhas = await consultarTudo('vw_fin_contas_aviso?select=tipo,quem_age,conta,unidade,valor,vencimento,descricao,id_titulo,motivo&order=tipo.desc,vencimento'); }
+  catch (e) { CPAVISO.erro = e.message; CPAVISO.linhas = null; }
+  CPAVISO.carregando = false;
+  const w = document.getElementById('cpAvisoWrap');
+  if (w) w.outerHTML = cpAvisoHtml();
+}
+function cpAvisoHtml() {
+  if (CPAVISO.erro) return `<div id="cpAvisoWrap" class="caption-label" style="text-align:left;">✗ O aviso das contas vencidas não carregou. <button type="button" class="preset-btn" onclick="cpAvisoCarregar()">Tentar de novo</button></div>`;
+  const L = Array.isArray(CPAVISO.linhas) ? CPAVISO.linhas : [];
+  if (!L.length) return '<div id="cpAvisoWrap"></div>';
+  const R = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const D = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
+  const E = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const bloco = (tipo, titulo) => {
+    const G = L.filter((x) => x.tipo === tipo); if (!G.length) return '';
+    return `<div style="margin:6px 0 2px;"><b style="color:var(--farol-fora);">${titulo} · ${G.length} · ${R(G.reduce((t, x) => t + Number(x.valor || 0), 0))}</b> <span style="font-size:12.5px;color:var(--tx-3);">— quem resolve: ${E(G[0].quem_age)}</span></div>
+      <table style="width:100%;font-size:13px;"><thead><tr><th style="text-align:left;">Vencimento</th><th style="text-align:left;">Conta</th><th style="text-align:left;">Descrição</th><th style="text-align:right;">Valor</th><th style="text-align:left;">Por quê</th></tr></thead><tbody>
+      ${G.map((x) => `<tr><td style="white-space:nowrap;">${D(x.vencimento)}</td><td>${E(x.conta || '—')}${x.unidade ? ' · ' + E(x.unidade) : ''}</td><td style="white-space:normal;">${E(x.descricao)}</td><td style="text-align:right;white-space:nowrap;">${R(x.valor)}</td><td style="white-space:normal;font-size:12px;color:var(--tx-3);">${E(x.motivo)}</td></tr>`).join('')}</tbody></table>`;
+  };
+  return `<div id="cpAvisoWrap" class="contexto" style="text-align:left;border-color:var(--farol-fora);margin:10px 0;">
+    ${bloco('VENCIDA_NAO_PAGA', 'Contas vencidas e não pagas')}${bloco('PROVISAO_SEM_BOLETO', 'Provisão sem boleto')}</div>`;
 }
 
 // ---- SOBRA DAS FILIAIS → ÁGUA VERDE (dono 18/11/2026 15:38, pelo Organizador: "esses valores de lista (o que foi feito e quanto
