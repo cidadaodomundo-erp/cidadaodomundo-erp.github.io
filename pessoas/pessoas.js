@@ -3584,6 +3584,27 @@ function cgRescPaga(r) {
   const p = (RESCC.P || []).find((x) => String(x.conferencia_id) === String(r.id));
   return p && p.paga ? (p.como || 'paga') : '';
 }
+// 09/12/2026 (dono 17:00: "aqui faltou o status, pago, a pagar, conferido, a conferir"): situação em passos
+// A conferir → Tem erro (com o quê) / Conferido → A pagar (data) → Pago (desce para Resolvidas). Pago = vw_rh_rescisao_paga.
+function cgRescPasso(r) {
+  if (cgRescPaga(r)) return { passo: 'Pago', txt: 'Pago · ' + cgRescPaga(r), cor: 'var(--farol-ok)' };
+  if (r.veredito === 'CONFERIR_COM_A_CONTABILIDADE' || r.situacao === 'ERRO') {
+    const cons = Array.isArray(r.consideracoes) ? r.consideracoes : [];
+    const p = cons.find((c) => c.nivel === 'pedido') || cons.find((c) => c.nivel === 'erro') || cons[0];
+    const oque = r.situacao === 'ERRO' ? 'a leitura do arquivo falhou' : ((p && p.texto) || r.veredito_texto || 'diferença com a nossa conta');
+    return { passo: 'Tem erro', txt: 'Tem erro · ' + String(oque).replace(/\s*\n[\s\S]*$/, '').slice(0, 140), cor: 'var(--farol-fora)' };
+  }
+  if (['CONFERE', 'CONFERE_COM_RESSALVAS'].includes(r.veredito)) {
+    if (r.data_pagamento) return { passo: 'A pagar', txt: 'A pagar · ' + cgRescDia(r.data_pagamento), cor: 'var(--farol-perto)' };
+    return { passo: 'Conferido', txt: 'Conferido · falta a data de pagamento', cor: 'var(--farol-perto)' };
+  }
+  return { passo: 'A conferir', txt: 'A conferir' + (['ESPERANDO', 'COMPARADA'].includes(r.situacao) ? ' · o robô está lendo' : ''), cor: 'var(--tx-3)' };
+}
+function cgRescPassoHtml(r) {
+  const s = cgRescPasso(r), passos = ['A conferir', 'Conferido', 'A pagar', 'Pago'];
+  const atual = s.passo === 'Tem erro' ? 0 : passos.indexOf(s.passo);
+  return `<div class="resc-passos" style="font-size:11px;color:var(--tx-4);margin-bottom:2px;">${passos.map((p, i) => i === atual && s.passo !== 'Tem erro' ? `<b style="color:${s.cor};">${p}</b>` : (i === 1 && s.passo === 'Tem erro' ? `<b style="color:${s.cor};">Tem erro</b>` : p)).join(' → ')}</div><div>${cgEsc(s.txt)}</div>`;
+}
 function cgRescConfHtml() {
   if (RESCC.L === null && !RESCC.erro) cgRescConfCarregar();
   if (RESCC.erro) return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler as conferências: ${cgEsc(RESCC.erro)} <button type="button" class="preset-btn" onclick="RESCC.erro=null;cgRescConfCarregar()">Tentar de novo</button></div>`;
@@ -3596,11 +3617,11 @@ function cgRescConfHtml() {
     // 09/12/2026 (dono 16:07: "as rescisões que já foram pagas, podem ir pra um novo bloco abaixo com resolvidas"): régua em vw_rh_rescisao_paga
     const pg = cgRescPaga;
     const at = todas.filter((r) => !pg(r)), resol = todas.filter((r) => pg(r));
-    const linha = (r, extra) => `<tr style="cursor:pointer;" onclick="cgRescEscolher('pessoa','${r.pessoa_id}')"><td>${cgEsc(cgNome(r.nome || ''))}</td><td>${r.enviado_em ? cgEnvQuando(r.enviado_em) : '–'}</td><td style="white-space:normal;">${cgEsc(extra)}</td><td>${r.liquido_contabilidade == null ? '–' : cgR(r.liquido_contabilidade)}</td></tr>`;
+    const linha = (r, extraHtml) => `<tr style="cursor:pointer;" onclick="cgRescEscolher('pessoa','${r.pessoa_id}')"><td>${cgEsc(cgNome(r.nome || ''))}</td><td>${r.enviado_em ? cgEnvQuando(r.enviado_em) : '–'}</td><td style="white-space:normal;">${extraHtml}</td><td>${r.liquido_contabilidade == null ? '–' : cgR(r.liquido_contabilidade)}</td></tr>`;
     return (at.length ? tit('Rescisões enviadas', 'clique para abrir') + `<div id="tabelaRescEnviadas" style="overflow-x:auto;margin-bottom:12px;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Situação</th><th>Líquido da contabilidade</th></tr></thead><tbody>
-      ${at.map((r) => linha(r, sit(r))).join('')}</tbody></table></div>` : '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão em aberto.</div>')
-      + (resol.length ? tit('Resolvidas', 'já pagas · clique para abrir') + `<div id="tabelaRescResolvidas" style="overflow-x:auto;margin-bottom:12px;opacity:.85;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Como foi paga</th><th>Líquido da contabilidade</th></tr></thead><tbody>
-      ${resol.map((r) => linha(r, '✓ ' + pg(r))).join('')}</tbody></table></div>` : '');
+      ${at.map((r) => linha(r, cgRescPassoHtml(r))).join('')}</tbody></table></div>` : '<div class="caption-label" style="text-align:left;margin-bottom:12px;">Nenhuma rescisão em aberto.</div>')
+      + (resol.length ? tit('Resolvidas', 'já pagas · clique para abrir') + `<div id="tabelaRescResolvidas" style="overflow-x:auto;margin-bottom:12px;opacity:.85;"><table><thead><tr><th>Pessoa</th><th>Enviada em</th><th>Situação</th><th>Líquido da contabilidade</th></tr></thead><tbody>
+      ${resol.map((r) => linha(r, cgRescPassoHtml(r))).join('')}</tbody></table></div>` : '');
   }
   const minhas = L.filter((r) => String(r.pessoa_id) === String(RESC.pessoa));
   const at = minhas.find((r) => r.atual) || minhas[0];
