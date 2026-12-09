@@ -33,12 +33,14 @@ async function entrarNotasChegou() {
   try {
     // 18/11/2026 (Estoque; dono 00:51 "com o motivo à vista"): as notas que saíram da fila por não serem de estoque (ML no cartão)
     const desde = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-    const [L, rp, fora] = await Promise.all([
+    const [L, rp, rop, fora] = await Promise.all([
       consultarTudo('vw_compra_nf_a_conferir?select=*&order=data_emissao.desc,numero.desc'),
       NFC.papel === null ? trRpcSeguro('tr_meu_papel') : null,
+      NFC.papel === null ? trRpcSeguro('tr_eh_operacional') : null,
       consultarTudo(`vw_compra_nf_fora_da_fila?select=chave,unidade,numero,data_emissao,fornecedor,total,motivo&data_emissao=gte.${desde}&order=data_emissao.desc`).catch(() => null)]);
     NFC.L = L; NFC.fora = fora;
     if (rp) NFC.papel = rp.ok ? (await rp.json().catch(() => '')) || '' : '';
+    if (rop) NFC.oper = rop.ok ? (await rop.json().catch(() => false)) === true : false;   // 09/12/2026: a Rita (operacional) ensina item
   } catch (e) {
     alvo.innerHTML = `<h2>Notas que chegaram</h2><div class="contexto" style="border-color:var(--farol-fora);">✗ Não carregou: ${nfcE(e.message)} <button type="button" class="preset-btn" onclick="entrarNotasChegou()">Tentar de novo</button></div>`;
     return;
@@ -46,7 +48,7 @@ async function entrarNotasChegou() {
   nfcDesenhar();
 }
 const nfcPodeMarcar = () => ['DONO', 'FINANCEIRO', 'SEPARACAO'].includes(String(NFC.papel || '').toUpperCase());
-const nfcPodeEnsinar = () => String(NFC.papel || '').toUpperCase() === 'DONO';
+const nfcPodeEnsinar = () => String(NFC.papel || '').toUpperCase() === 'DONO' || NFC.oper === true;
 function nfcFiltrar(f) { NFC.filtro = NFC.filtro === f ? 'todas' : f; NFC.mais = false; nfcDesenhar(); }
 
 function nfcDesenhar() {

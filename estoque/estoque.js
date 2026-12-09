@@ -3602,8 +3602,10 @@ async function entrarProducao() {
   alvo.innerHTML = `<div class="contexto">Carregando…</div>`;
   try {
     if (!PRD || !PRD.papel) {
-      const [rp, ru] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade')]);
+      const [rp, ru, rop] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade'), trRpc('tr_eh_operacional')]);
       const papel = rp.ok ? await rp.json() : null;
+      // 09/12/2026 (dono): a Rita saiu do papel DONO; o operacional inteiro (cancelar ordem iniciada) vem de tr_eh_operacional
+      const oper = rop.ok ? (await rop.json()) === true : false;
       // 02/11/2026: o Habrahan e os líderes operam a produção sem papel em tr_usuarios (o banco confere em cada ação)
       let opera = !!papel;
       if (!opera) {
@@ -3615,7 +3617,7 @@ async function entrarProducao() {
           não tem papel na operação — sem isso o banco não aceita o apontamento. Peça ao Fabio para liberar.</div>`;
         return;
       }
-      PRD = { papel: papel || 'OPERA', unidade: null,
+      PRD = { papel: papel || 'OPERA', oper, unidade: null,
               data: prdHoje(), busca: '', aberta: null, ingredientes: {} };
     }
     const uT = await estLojaDaTela(alvo, entrarOrdens); if (!uT) return;
@@ -3969,7 +3971,7 @@ function prdOrdensHtml() {
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           ${(BOT[o.situacao] || []).map(([p, r]) => `<button class="preset-btn est-ciclo${p === 'FECHAR' ? '' : ' active'}" onclick="prdOrdemAndar(${o.id}, '${p}')">${r}</button>`).join('')}
           <button class="preset-btn${viva ? '' : ' active'} est-ciclo" onclick="prdOrdemApontarAbrir(${o.id})" title="abre o apontamento desta ordem aqui mesmo, já preenchido">${viva ? 'Esconder o apontamento' : '🍳 Apontar'}</button>
-          ${(o.situacao === 'ABERTA' && ['DONO', 'SEPARACAO'].includes(PRD.papel)) || (['EM_PRODUCAO', 'PAUSADA'].includes(o.situacao) && PRD.papel === 'DONO') ? `<button class="preset-btn" onclick="prdOrdemCancelar(${o.id})" title="cancela a ordem e a separação dela; os apontamentos dela são estornados e os itens voltam ao estoque; o motivo fica registrado">Cancelar ordem</button>` : ''}
+          ${(o.situacao === 'ABERTA' && ['DONO', 'SEPARACAO'].includes(PRD.papel)) || (['EM_PRODUCAO', 'PAUSADA'].includes(o.situacao) && (PRD.papel === 'DONO' || PRD.oper)) ? `<button class="preset-btn" onclick="prdOrdemCancelar(${o.id})" title="cancela a ordem e a separação dela; os apontamentos dela são estornados e os itens voltam ao estoque; o motivo fica registrado">Cancelar ordem</button>` : ''}
         </div></div>
       <div id="tabelaPrdOrd${o.id}" style="overflow-x:auto; margin-top:8px;"><table><thead><tr><th>Receita</th><th>A ordem manda</th><th>Já apontado</th><th>Falta apontar</th><th>Perda</th><th>Situação</th>${viva ? '<th title="quanto saiu pronto agora">Saiu agora</th><th title="só se houve perda: quanto e o motivo">Perdeu</th>' : ''}</tr></thead><tbody>
         ${its.map((i, k) => `<tr><td>${trEscH(i.nome_base)}${prdNaHora(i.nome_base) ? prdNaHoraTag() : ''}${i.familia && i.familia !== 'NENHUMA' ? ` <span style="color:var(--tx-5); font-size:11px;">família ${trEscH(i.familia)}</span>` : ''}</td>
