@@ -45,7 +45,9 @@ window.CASCA_MODULOS_CFG = {
     dre: { abas: [['dre', 'DRE'], ['despesas', 'Análise de despesas'], ['lucrouni', 'Lucro por unidade']] },
     projecao: { abas: [['projecao', 'Projetado'], ['fluxo', 'Realizado']] },
     evolucao: { abas: [['evolucao', 'Evolução de vendas'], ['resumo', 'Resumo do iFood']] },
-    ordens: { abas: [['ordens', 'Ordens'], ['prodhist', 'Históricos']] },
+    // 09/12/2026 (dono, pelo Organizador, aprovado): Fechar o turno vira aba de Ordens e apontar; Regras em vigor vira aba de Rotinas
+    ordens: { abas: [['ordens', 'Ordens'], ['prodhist', 'Históricos'], ['fechaturno', 'Fechar o turno']] },
+    rotinas: { abas: [['rotinas', 'Rotinas'], ['regras', 'Regras em vigor']] },
     // 08/12/2026 (dono 23:41: "vamos juntar o a pagar e receber, só ficou essa pendente das junções de tela"; nome do Organizador):
     // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
     contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
