@@ -3406,7 +3406,7 @@ const RESC_TIPOS = [['sem_justa_causa', 'Sem justa causa'], ['pedido', 'Pedido d
 // 08/12/2026 (dono 16:06 "fim de contrato"): contrato de experiência não tem aviso; o fim é admissão + 29 (30 dias) ou + 89 (90)
 const RESC_EXP = (t) => String(t || '').includes('experiencia');
 const RESC_BLOCO_EXP = [['termo', 'Fim da experiência (em branco = 30 ou 90 dias)', 'date', 'calcula']];
-const RESC_BLOCO_480 = [['desconto_art480', 'Descontar prejuízo (art. 480, até o limite)', 'num']];
+const RESC_BLOCO_480 = [['desconto_art480', 'Descontar prejuízo (art. 480; em branco = o limite, 0 = não descontar)', 'num']];   // 09/12: dono 08/12 23:54 — descontar sempre que for direito
 // 07/11/2026 (dono 02:52: "temos que ver as variáveis que precisam ser informadas pra simular a rescisão"; proposta do RH em
 // contexto/propostas-telas/2026-11-07-rescisao-simulador.md): o aviso ganhou 'parcial' e a tela, 3 blocos — o que aconteceu,
 // o que o painel já sabe (âmbar = conferir) e o que se informa se houver.
@@ -3703,6 +3703,14 @@ function cgRescPorVirEscolher(pessoa, data, tipo) {
 }
 function cgRescEscolher(campo, valor) {
   RESC[campo] = valor;
+  // 09/12/2026 (dono 08/12 23:54: "sempre que for nosso direito descontar o aviso, a regra é descontar, só temos que cuidar pra não
+  // fazer descontos indevidos"; livro chat-frente-rh/respostas/aviso-previo-descontar-sempre-que-for-direito): pedido de demissão
+  // abre com o aviso DESCONTADO; nos outros tipos o desconto não vale (volta a "trabalhado")
+  if (campo === 'tipo') {
+    if (valor === 'pedido' && !['trabalhado', 'parcial', 'descontado'].includes(RESC.aviso)) RESC.aviso = 'descontado';
+    else if (valor === 'pedido' && RESC.aviso === 'trabalhado') RESC.aviso = 'descontado';
+    else if (valor !== 'pedido' && ['descontado', 'dispensado'].includes(RESC.aviso)) RESC.aviso = 'trabalhado';
+  }
   if (campo === 'pessoa') { RESC.a = null; RESC.res = null; RESC.erro = null; RESC.editados = new Set(); RESC.fontes = {}; RESC.daConf = null; RESC.avisoConf = null; cgRescDaConferencia(); }
   cgRescParametros();
 }
