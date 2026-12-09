@@ -3592,7 +3592,7 @@ function cgRescPasso(r) {
     const cons = Array.isArray(r.consideracoes) ? r.consideracoes : [];
     const p = cons.find((c) => c.nivel === 'pedido') || cons.find((c) => c.nivel === 'erro') || cons[0];
     const oque = r.situacao === 'ERRO' ? 'a leitura do arquivo falhou' : ((p && p.texto) || r.veredito_texto || 'diferença com a nossa conta');
-    return { passo: 'Tem erro', txt: 'Tem erro · ' + String(oque).replace(/\s*\n[\s\S]*$/, '').slice(0, 140), cor: 'var(--farol-fora)' };
+    return { passo: 'Tem erro', txt: 'Tem erro · ' + String(oque).replace(/\s*\n[\s\S]*$/, '').replace(/^Ol[áa]!?[^:]*corrigir:\s*/i, '').slice(0, 140), cor: 'var(--farol-fora)' };
   }
   if (['CONFERE', 'CONFERE_COM_RESSALVAS'].includes(r.veredito)) {
     if (r.data_pagamento) return { passo: 'A pagar', txt: 'A pagar · ' + cgRescDia(r.data_pagamento), cor: 'var(--farol-perto)' };
