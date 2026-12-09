@@ -483,6 +483,8 @@ async function entrarConcbanco() {
   try {
     // 12/11/2026 (usabilidade 07/11): sairam as 4 consultas sem uso na tela (saldo do dia, maturidade,
     // avisos da rotina e conferencia SALDO NAO FECHA) — a tela abre mais rapido; nada delas era desenhado.
+    // 09/12/2026 (dono 16:11): o dono vê os botões nas linhas "Em conferência" — souODono() precisa do e-mail do dono carregado
+    if (typeof carregarEmailDono === 'function') await carregarEmailDono().catch(() => null);
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
            diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
@@ -1858,16 +1860,35 @@ function renderConcbanco() {
   const valDe = {};
   (cru.validacao || []).forEach(v => { valDe[v.conta + '|' + v.fitid] = v; });
   const validadaP = (p) => (valDe[p.conta + '|' + p.fitid] || {}).vai_para === 'HELLEN';
-  const blocoConferencia = (lista) => !lista.length ? '' :
-    '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
+  // 09/12/2026 (dono 16:11: "a grade de pendencias perdeu a tabulação, e não está vindo mais os botões"): o bloco usa a MESMA
+  // grade das pendências (Data | Descrição | Valor | Categoria | O que é | Ação | ✓, valor sempre na 3ª coluna). O dono
+  // (souODono: Neto e Fabio) tem "ensinar" / "Não sei" / recado e a caixa de CONCILIADO em cada linha; a Hellen segue sem
+  // botão até validarmos (regra de 05/12 continua). Teste: conciliacao_casos.py c33.
+  const blocoConferencia = (conta, lista) => {
+    if (!lista.length) return '';
+    const dono = typeof souODono === 'function' && souODono();
+    const idTabela = 'tabelaConcbFila' + conta.replace(/[^A-Za-z]/g, '') + 'conf';
+    return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
     + '<b style="color:var(--tx-3);font-size:13px">🔎 Em conferência (' + lista.length + ') · R$ '
     + rs(lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '</b>'
-    + '<span style="font-size:12px;color:var(--tx-3)"> · Não precisa fazer nada agora.</span></div>'
-    + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
+    + '<span style="font-size:12px;color:var(--tx-3)"> · ' + (dono ? 'Ainda não validada para a Hellen — dê a regra ou marque conciliado.' : 'Não precisa fazer nada agora.') + '</span></div>'
+    + '<div style="overflow-x:auto" id="' + idTabela + '"><table style="width:100%">'
+    + '<thead><tr><th style="text-align:left">Data</th><th style="text-align:left">Descrição</th><th style="text-align:left">Valor</th>'
+    + '<th style="text-align:left">Categoria</th><th style="text-align:left">O que é</th><th style="text-align:left">Ação</th>'
+    + '<th style="text-align:center">✓</th></tr></thead><tbody>'
     + lista.map(p => '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
         + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
-        + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td></tr>').join('')
-    + '</tbody></table></div>';
+        + '<td style="text-align:left;font-weight:600;white-space:nowrap">' + rs(p.valor) + '</td>'
+        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.categoria ? esc(p.categoria) : '—') + '</td>'
+        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.pista ? esc(p.pista) : '—') + '</td>'
+        + '<td style="text-align:left;white-space:nowrap">' + (dono ? botoes(p) : '🔎 Em conferência') + '</td>'
+        + '<td style="text-align:center">' + (dono ? marcar(p) : '') + '</td></tr>').join('')
+    + '</tbody></table></div>'
+    + (dono ? '<div style="margin:6px 0 2px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+        + '<label style="font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px">'
+        + '<input type="checkbox" class="concb-todos" data-alvo="' + idTabela + '" style="width:18px;height:18px;cursor:pointer">marcar todas</label>'
+        + '<button class="preset-btn concb-conciliar" data-alvo="' + idTabela + '">conciliar as marcadas</button></div>' : '');
+  };
   // 07/12/2026 [dono]: desde quando a linha espera o robô (o primeiro dia em que o comparador a viu)
   const concbEsperaDesde = (p) => p.vista_primeiro ? ' · esperando desde ' + ddmm(String(p.vista_primeiro).slice(0, 10)) : '';
   const concbRoboAviso = () => CONCB_ROBO_LANCA.confirmado ? 'Não precisa fazer nada.'
@@ -1921,7 +1942,7 @@ function renderConcbanco() {
       + esc(nomeConta(conta)) + '</div>' +
       tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
       tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false) + blocoRobo(doRobo)
-      + blocoConferencia(emConf);
+      + blocoConferencia(conta, emConf);
   }).join('');
 
   // DUVIDA REGISTRADA E DUVIDA QUE APARECE. Quem concilia clicou "nao sei" e
