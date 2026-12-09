@@ -310,7 +310,7 @@ window.CASCA_MENU = [
    },
    {
     "chave": "contaspagar",
-    "rotulo": "Contas a pagar",
+    "rotulo": "Contas a pagar e receber",
     "icone": "📑"
    },
    {

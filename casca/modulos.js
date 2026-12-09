@@ -45,6 +45,9 @@ window.CASCA_MODULOS_CFG = {
     projecao: { abas: [['projecao', 'Projetado'], ['fluxo', 'Realizado']] },
     evolucao: { abas: [['evolucao', 'Evolução de vendas'], ['resumo', 'Resumo do iFood']] },
     ordens: { abas: [['ordens', 'Ordens'], ['prodhist', 'Históricos']] },
+    // 08/12/2026 (dono 23:41: "vamos juntar o a pagar e receber, só ficou essa pendente das junções de tela"; nome do Organizador):
+    // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
+    contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
   },
 };
 // 18/11/2026 23:20 (dono: "tem como já ordenar o menu com a sugestão do artefato da junção? ele ficou bom e vai ser melhor pra irmos
@@ -56,7 +59,7 @@ window.CASCA_MODULOS = [
   { id: 'agora', nome: 'Agora', icone: '📍',
     lancar: [], acompanhar: ['hoje', 'agenda', 'biblioteca', 'estudos', 'regras', 'compliance', 'vendasagora', 'reuniao'] },   // 16/11: Regras em vigor (só o dono)   // 12/11 16:55: o Controle das atividades virou o bloco Equipe da agenda   // 12/11 16:39: o Plano (Em desenvolvimento) entrou na agenda   // 07/11: Esta semana virou a "Semana em curso" da Hoje
   { id: 'dinheiro', nome: 'Dinheiro', icone: '💰',
-    lancar: ['contaspagar', 'contasreceber', 'concbanco', 'caixa', 'cartao', 'contabfech', 'reembolsos', 'pagarmoto', 'motoboys'],   // 08/12: Fechamento da contabilidade (dono 13:08)
+    lancar: ['contaspagar', 'concbanco', 'caixa', 'cartao', 'contabfech', 'reembolsos', 'pagarmoto', 'motoboys'],   // 08/12: Fechamento da contabilidade (dono 13:08); 23:41 Contas a receber virou aba de Contas a pagar e receber (juncoes)
     acompanhar: ['projecao', 'rede'] },   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes); 03:55 dono: a tela passa a se chamar "Fluxo de caixa" (menu.js)
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar', 'dre',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 05/12: Semana e Indicadores = abas do Placar; Despesas e Lucro por unidade = abas da DRE; Resumo do iFood = aba da Evolução
