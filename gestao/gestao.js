@@ -7282,7 +7282,7 @@ async function sispagCard() {
   if (!box) { box = document.createElement('div'); box.id = 'sispagCard'; alvo.parentNode.insertBefore(box, alvo); }
   let L;
   try {
-    L = await consultarTudo('itau_sispag_remessa?select=id,empresa,conta,tipo,nome_arquivo,qtd_pagamentos,valor_total,resumo,gerado_em,baixado_em,baixado_por,retorno_status,retorno_em&order=gerado_em.desc&limit=20');
+    L = await consultarTudo('itau_sispag_remessa?select=id,empresa,conta,tipo,nome_arquivo,qtd_pagamentos,valor_total,resumo,gerado_em,baixado_em,baixado_por,retorno_status,retorno_em,dia,itens,conferida_em,conferida_por&order=gerado_em.desc&limit=20');
   } catch (e) { box.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler os arquivos do SISPAG: ${trEscH(e.message)} <button class="preset-btn" onclick="sispagCard()">Tentar de novo</button></div>`; return; }
   const dh = (t) => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
   const rs = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -7298,9 +7298,36 @@ async function sispagCard() {
         <td style="white-space:nowrap;">${Number(x.qtd_pagamentos) || 0} · ${rs(x.valor_total)}</td><td style="white-space:normal;font-size:12.5px;">${trEscH(x.resumo || '')}</td>
         <td style="white-space:nowrap;">${x.baixado_em ? `${dh(x.baixado_em)}${x.baixado_por ? ' · ' + trEscH(String(x.baixado_por).split('@')[0]) : ''}` : '<span style="color:var(--tx-4);">ainda não</span>'}</td>
         <td style="white-space:normal;">${x.retorno_status ? trEscH(x.retorno_status) + (x.retorno_em ? `<div class="caption-label">${dh(x.retorno_em)}</div>` : '') : '<span style="color:var(--tx-4);">aguardando retorno</span>'}</td>
-        <td><button class="preset-btn active" onclick="sispagBaixar(${Number(x.id)}, this)">Baixar</button></td></tr>`).join('')}</tbody></table></div>`
+        <td style="white-space:nowrap;">${sispagAcao(x)}</td></tr>${sispagItens(x, rs)}`).join('')}</tbody></table></div>`
     : '<div class="caption-label" style="text-align:left;">Nenhum arquivo gerado ainda.</div>'}</details>
     <div style="height:14px;"></div>`;
+}
+// 09/12/2026 (dono 15:44: "tem que ter esse check em algum momento"; livro sispag-check-da-hellen-antes-de-pagar): arquivo de
+// PRODUÇÃO mostra a lista (favorecido, valor, data, conta a pagar de origem, total); "Conferido" grava quem e quando
+// (rpc itau_sispag_conferir); Baixar só depois. O banco também recusa (itau_sispag_baixar + gatilho). Teste: sispag_casos.
+function sispagAcao(x) {
+  if (x.tipo === 'PRODUCAO' && !x.conferida_em)
+    return `<button class="preset-btn active" onclick="sispagConferir(${Number(x.id)}, this)" title="confira a lista abaixo; depois o Baixar libera">Conferido</button>
+      <button class="preset-btn" disabled title="Confira a lista antes de baixar">Baixar</button><div class="caption-label" style="text-align:left;">Confira a lista antes de baixar</div>`;
+  const quem = x.conferida_em ? `<div class="caption-label" style="text-align:left;">conferido ${new Date(x.conferida_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '')}${x.conferida_por ? ' · ' + trEscH(String(x.conferida_por).split('@')[0]) : ''}</div>` : '';
+  return `<button class="preset-btn active" onclick="sispagBaixar(${Number(x.id)}, this)">Baixar</button>${quem}`;
+}
+function sispagItens(x, rs) {
+  const it = Array.isArray(x.itens) ? x.itens : [];
+  if (x.tipo !== 'PRODUCAO' || !it.length) return '';
+  const tot = it.reduce((a, i) => a + Number(i.valor || 0), 0);
+  const dd = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '–';
+  return `<tr class="sispag-itens"><td colspan="8" style="padding:4px 8px 12px;"><table style="width:100%;font-size:12.5px;"><thead><tr><th>Favorecido</th><th>Valor</th><th>Data</th><th>Conta a pagar de origem</th></tr></thead><tbody>
+    ${it.map((i) => `<tr><td style="white-space:normal;">${trEscH(i.favorecido || '')}</td><td style="white-space:nowrap;">${rs(i.valor)}</td><td>${dd(i.data)}</td><td style="white-space:normal;">${trEscH(i.origem || '')}${i.id_origem != null ? ' #' + trEscH(String(i.id_origem)) : ''}</td></tr>`).join('')}
+    <tr><td><b>Total</b></td><td style="white-space:nowrap;"><b>${rs(tot)}</b></td><td colspan="2"></td></tr></tbody></table></td></tr>`;
+}
+async function sispagConferir(id, bt) {
+  bt.disabled = true;
+  const r = await trRpcSeguro('itau_sispag_conferir', { p_id: id });
+  bt.disabled = false;
+  if (!r.ok) { avisoAcao('erro', '✗ Não gravou a conferência: ' + (await trErroDe(r)), () => sispagConferir(id, bt)); return; }
+  avisoAcao('ok', `✓ Conferido às ${avisoHora()}. O Baixar está liberado.`);
+  sispagCard();
 }
 async function sispagBaixar(id, bt) {
   const txt = bt.textContent; bt.disabled = true; bt.textContent = 'baixando…';
