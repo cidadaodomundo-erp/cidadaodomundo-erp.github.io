@@ -3609,7 +3609,7 @@ function cgRescConfHtml() {
   // 09/12/2026 (dono, passagem 09i): "Levar ao fluxo" mora aqui, na Conferência — vai o valor da contabilidade (líquido + guia)
   RESCC.atual = at;
   if (at.liquido_contabilidade != null)
-    h += `<div style="margin:0 0 10px;">${cgBotaoPasso(`Levar ao fluxo · ${cgR(cgN(at.liquido_contabilidade) + cgN(at.guia_fgts))} em ${cgData(cgRescDataFluxoConf(at))}`, 'cgRescFluxoConf()')}</div>`;
+    h += `<div style="margin:0 0 10px;">${cgBotaoPasso(`Levar ao fluxo · ${cgR(cgN(at.liquido_contabilidade) - cgN(at.desconto_por_fora) + cgN(at.guia_fgts))} em ${cgData(cgRescDataFluxoConf(at))}`, 'cgRescFluxoConf()')}</div>`;
   const consT = Array.isArray(at.consideracoes) ? at.consideracoes : [];
   const cons = consT.filter((c) => c.nivel !== 'pedido'), ped = consT.find((c) => c.nivel === 'pedido');
   // 09/12/2026 (dono 12:58): o que pedir à contabilidade sai pronto para a Hellen copiar
