@@ -156,12 +156,14 @@ function desenhar() {
     m: `meta ${pct(N.metaRes, 0)} da venda · ${rA != null ? (rA >= 0 ? 'sobrou ' : 'faltou ') + mil(Math.abs(N.resAnt)) : ''}`,
     selo: rA == null ? ['cinza', 'sem número'] : rA >= N.metaRes ? ['ok', 'dentro da meta'] : rA >= N.metaRes - 2 ? ['perto', 'perto da meta'] : ['fora', 'fora da meta'],
     f: `o previsto de ${D.mesNome} no ritmo está no Placar ›` });
-  // 3 CMV
-  const cmv = N.pc > 0 && N.pv > 0 ? N.pc / N.pv * 100 : null;
-  cards.push({ t: 'CMV do mês', quando: N.notasAte ? `notas até ${dm(N.notasAte)}` : '', ir: 'semana', v: cmv != null ? pct(cmv) : '—',
-    m: cmv != null ? `meta ${pct(D.metaCusto)} · compras ${mil(N.pc)} ÷ vendas ${mil(N.pv)}` : `meta ${pct(D.metaCusto)} · sem nota de compra no mês`,
-    selo: cmv == null ? ['cinza', 'sem nota no mês'] : cmv <= D.metaCusto ? ['ok', 'dentro da meta'] : cmv <= D.metaCusto + 1 ? ['perto', 'perto da meta'] : ['fora', 'acima da meta'],
-    f: (N.semNota.length ? `${N.semNota.join(', ')} sem nota no mês (o custo vem pelas listas) · ` : '') + 'sobe conforme as notas entram · o mesmo da A semana' });
+  // 3 CMV — pela nota, só a Água Verde (quem compra pela nota). Ahú e São Braz recebem quase tudo pelas listas: o CMV de nota
+  // delas (e o da rede somado) sairia baixo demais. Na Rede o cartão mostra o da Água Verde, escrito.
+  const AV = numeros('AGUA VERDE'), soAV = LOJA === 'REDE' || LOJA === 'AGUA VERDE';
+  const cmv = soAV && AV.pc > 0 && AV.pv > 0 ? AV.pc / AV.pv * 100 : null;
+  cards.push({ t: 'CMV do mês' + (LOJA === 'REDE' ? ' · Água Verde' : ''), quando: soAV && AV.notasAte ? `notas até ${dm(AV.notasAte)}` : '', ir: 'semana', v: cmv != null ? pct(cmv) : '—',
+    m: cmv != null ? `meta ${pct(D.metaCusto)} · compras ${mil(AV.pc)} ÷ vendas ${mil(AV.pv)}` : `meta ${pct(D.metaCusto)} · o custo de ${NOME[LOJA]} vem pelas listas da Água Verde`,
+    selo: cmv == null ? ['cinza', 'na A semana'] : cmv <= D.metaCusto ? ['ok', 'dentro da meta'] : cmv <= D.metaCusto + 1 ? ['perto', 'perto da meta'] : ['fora', 'acima da meta'],
+    f: soAV ? 'notas de compra ÷ vendas · sobe conforme as notas entram · o mesmo da A semana' + (LOJA === 'REDE' ? ' · Ahú e São Braz compram pelas listas' : '') : 'listas recebidas por semana: A semana ›' });
   // 4 pedidos
   const ticket = N.ped ? N.pv / N.ped : 0;
   cards.push({ t: 'Pedidos', quando: `até ${dm(D.hoje)}`, ir: 'hoje', v: int(N.ped), m: `ticket médio ${brl(ticket)}`, selo: ['cinza', 'meta a definir'],

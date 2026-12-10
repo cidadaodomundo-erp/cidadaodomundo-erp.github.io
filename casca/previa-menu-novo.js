@@ -16,7 +16,7 @@
   // exemplo de login da equipe, só para mostrar como fica "Minhas telas" (botão "Ver como equipe" na faixa da prévia)
   window.PREVIA_EXEMPLO_EQUIPE = { nome: 'gerente de loja (exemplo)', telas: ['caixa', 'listas', 'contagem', 'conferencias', 'cartao', 'manutencao', 'compliance'] };
   const G = (id, nome, icone, setores) => ({ id, nome, icone, lancar: [],
-    acompanhar: setores.flatMap((s) => s[2]), setores: setores.map((s) => ({ id: id + '-' + s[0].toLowerCase(), nome: s[0], icone: s[1], chaves: s[2] })) });
+    acompanhar: setores.flatMap((s) => s[2]), setores: setores.length < 2 ? undefined : setores.map((s) => ({ id: id + '-' + s[0].toLowerCase(), nome: s[0], icone: s[1], chaves: s[2] })) });
   window.CASCA_MODULOS = [
     G('agora', 'Agora', '📍', [
       ['Agora', '🎯', ['agoratela', 'hoje', 'placar', 'evolucao', 'vendasagora', 'reuniao']],
