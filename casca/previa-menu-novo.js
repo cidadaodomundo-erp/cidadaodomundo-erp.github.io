@@ -10,7 +10,7 @@
   cfg.rotulos = Object.assign({}, cfg.rotulos, { caixa: 'Fechamento de caixas', placar: 'Placar', evolucao: 'Evolução de vendas' });
   // a tela nova da prévia
   window.CASCA_PAGINAS = Object.assign({}, window.CASCA_PAGINAS, { agoratela: 'previa-agora.html' });
-  window.PREVIA_FORA_DO_MENU = ['pacertos'];   // Acertos da folha no Saipos sai do menu (o robô resolve; Organizador 10/12 16:40)
+  window.PREVIA_FORA_DO_MENU = ['pacertos', 'reembolsos'];   // reembolsos: arquivada pelo dono em 09/12 (modulos.js)   // Acertos da folha no Saipos sai do menu (o robô resolve; Organizador 10/12 16:40)
   // quem tem até 8 telas abre direto em "Minhas telas", sem grupos
   window.PREVIA_MINHAS_TELAS_ATE = 8;
   // exemplo de login da equipe, só para mostrar como fica "Minhas telas" (botão "Ver como equipe" na faixa da prévia)
