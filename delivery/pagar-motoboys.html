@@ -210,6 +210,11 @@ function exigirLogin(recado) {
   }
   // 26/11 [dono] Planilha da Hellen, Pix feito e diferença: função à parte do Financeiro (c2c1378), sem mexer na conta do Fabio.
   // Cruza pelo loja + id_entregador. Se falhar, as colunas ficam "—" e a conta segue igual.
+  // 10/12/2026 [dono]: motoboy que rodou por outra loja no mesmo dia (ex.: Rhyan AV + São Braz). Ex.: "São Braz R$ 40,50".
+  function outrasTxt(l) {
+    const o = Array.isArray(l.outras_lojas) ? l.outras_lojas : [];
+    return o.map((x) => esc(x.loja) + ' ' + brl(x.pagar)).join(', ');
+  }
   async function juntarConferencia(dia, seq) {
     let c = null;
     try { const r = await trRpc('pagar_motoboys_conferencia', { p_dia: dia }); if (r.ok) c = await r.json(); } catch (e) {}
@@ -220,7 +225,7 @@ function exigirLogin(recado) {
     (DADOS.linhas || []).forEach((l) => {
       const x = m[l.loja + '|' + l.id_entregador]; if (!x) return;
       l.planilha = x.planilha; l.pix_pago = x.pix_pago; l.diferenca = x.diferenca;
-      l.pix_segunda_somado = x.pix_segunda_somado; l.pix_sem_mapa = x.pix_sem_mapa;
+      l.pix_segunda_somado = x.pix_segunda_somado; l.pix_sem_mapa = x.pix_sem_mapa; l.outras_lojas = x.outras_lojas || null;
     });
   }
   // Chegada no pátio: a MESMA fonte da tela Chegada (fila do TrackEat, GPS do pátio, anotado no balcão e a decisão à mão
@@ -402,8 +407,10 @@ function exigirLogin(recado) {
     if (Math.abs(aj) > 0.004) { h += '<tr><td><b>Acerto à mão</b></td><td colspan="5">' + esc(l.ajuste_motivos || 'combinado pela loja') + '</td><td><b>' + (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) + '</b></td></tr>'; partes.push((aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)).replace('R$ ', '')); }
     h += '<tr class="tot"><td>Total a pagar</td><td colspan="5">' + partes.join(' + ').replace(/\+ −/g, '−').replace(/\+ \+/g, '+') + '</td><td>' + brl(l.pagar) + '</td></tr></table>';
     if (l.planilha != null) {
-      const d = Math.round((Number(l.pagar || 0) - Number(l.planilha)) * 100) / 100;
+      // 10/12/2026 [dono] "pagamos de lojas separadas": a diferença do banco já soma o motoboy em todas as lojas do dia
+      const d = l.diferenca != null ? Number(l.diferenca) : Math.round((Number(l.pagar || 0) - Number(l.planilha)) * 100) / 100;
       h += '<p>Planilha da loja: <b>' + brl(l.planilha) + '</b> · ' + (Math.abs(d) < 0.005 ? '<span class="pm-sim">bateu</span>' : 'diferença de <b>' + (d > 0 ? '+ ' : '− ') + brl(Math.abs(d)) + '</b>') + '</p>';
+      if (outrasTxt(l)) h += '<p class="pm-fraco">No mesmo dia rodou também por: ' + outrasTxt(l) + '. Cada loja paga a sua parte; a planilha foi comparada com a soma.</p>';
     }
     h += '<div class="fonte">Entregas: TrackEat (aprovadas; reprovadas ficam fora)' + (P ? ', as entregues antes das ' + esc(P.corte) + ' contam no 1º turno' : '') + '. Escala: grupo do Jaison. Chegada: o menor entre a entrada no pátio (tela Chegada) e a 1ª entrega do turno. Lanches: Saipos, comanda Z Motoboys. Atraso acima de ' + esc(tol) + ' min tira o garantido e a refeição só daquele turno.</div>';
     const itens = String(l.detalhe || '').split(' · ').filter(Boolean);
@@ -450,7 +457,8 @@ function exigirLogin(recado) {
         l.pix_segunda_somado != null ? '<span class="pm-fraco" title="Pix de sexta a domingo cai somado na segunda: ' + esc(brl(l.pix_segunda_somado)) + ' nos 3 dias">somado na seg</span><br>' :
         l.pix_sem_mapa ? '<span class="pm-nao" title="Pix sem nome ligado a este motoboy">sem mapa</span><br>' : '') +
         (l.chave_pix ? '<small class="pm-chave" title="Chave Pix" onclick="event.stopPropagation()">' + esc(l.chave_pix) + '</small>' : '<span class="pm-nao">sem chave</span>') + '</td>' +
-      '<td data-rot="Diferença">' + (difv == null ? din(null) : Math.abs(difv) < 0.005 ? '<span class="pm-sim">bateu</span>' : '<span class="pm-nao">' + (difv < 0 ? '− ' : '+ ') + brl(Math.abs(difv)) + '</span>') + '</td>' +
+      '<td data-rot="Diferença">' + (difv == null ? din(null) : Math.abs(difv) < 0.005 ? '<span class="pm-sim">bateu</span>' : '<span class="pm-nao">' + (difv < 0 ? '− ' : '+ ') + brl(Math.abs(difv)) + '</span>') +
+        (outrasTxt(l) ? '<br><small class="pm-fraco" title="A planilha foi comparada com a soma das lojas; cada loja paga a sua parte">+ ' + outrasTxt(l) + '</small>' : '') + '</td>' +
       '<td class="pm-fraco">' + (ABERTO[k] ? '▾' : '▸') + '</td></tr>';
     if (ABERTO[k]) {
       const itens = String(l.detalhe || '').split(' · ').filter(Boolean);
