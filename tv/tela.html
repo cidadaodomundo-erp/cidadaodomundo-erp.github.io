@@ -137,11 +137,15 @@ function som(url, tv){
   if (url === somAtual) return;
   somAtual = url; somFalhas = 0; somConectar();
 }
-function somParar(){ if (somPc) { const pc = somPc; somPc = null; try { pc.close(); } catch(e) {} } somAudio.srcObject = null; }
+function somParar(){ if (somPc) { const pc = somPc; somPc = null; try { pc.close(); } catch(e) {} } somAudio.srcObject = null; if (somAudio.getAttribute('src')) { somAudio.pause(); somAudio.removeAttribute('src'); somAudio.load(); } }
 function whepDe(url){ const u = new URL(url); u.search = ''; u.hash = ''; if (!u.pathname.endsWith('/')) u.pathname += '/'; return u.origin + u.pathname + 'whep'; }
+// 10/12/2026 (Fábio): "pode até ser uma rádio". Som "radio:<endereço https>" toca direto na caixinha,
+// sem depender de nenhum PC (o vigia abaixo religa se a rádio cair).
+function ehRadio(u){ return typeof u === 'string' && u.indexOf('radio:') === 0; }
 async function somConectar(){
   somParar();
   if (!somAtual) return;
+  if (ehRadio(somAtual)) { somDesde = Date.now(); somAudio.srcObject = null; somAudio.src = somAtual.slice(6) + (somAtual.indexOf('?') < 0 ? '?t=' : '&t=') + Date.now(); somAudio.play().catch(() => { somFalhas++; }); return; }
   const alvo = somAtual, pc = new RTCPeerConnection(); somPc = pc; somDesde = Date.now();
   try {
     pc.addTransceiver('audio', {direction:'recvonly'});
@@ -158,6 +162,12 @@ async function somConectar(){
 // vigia do som: a cada 10 s confere se está tocando; se caiu (PC do salão reiniciou, rede piscou), reconecta.
 setInterval(() => {
   if (!somAtual) return;
+  if (ehRadio(somAtual)) {
+    const caiu = somAudio.error || somAudio.ended || somAudio.networkState === 3 || (somAudio.paused && Date.now() - somDesde > 15000);
+    if (caiu && Date.now() - somDesde > Math.min(60000, 10000 * (1 + somFalhas))) { somFalhas++; somConectar(); }
+    else if (!caiu) somFalhas = 0;
+    return;
+  }
   const st = somPc ? somPc.connectionState : 'closed';
   const parado = !somPc || st === 'failed' || st === 'closed' || st === 'disconnected' || (st !== 'connected' && Date.now() - somDesde > 20000);
   if (parado) { if (Date.now() - somDesde > Math.min(60000, 10000 * (1 + somFalhas))) somConectar(); }
