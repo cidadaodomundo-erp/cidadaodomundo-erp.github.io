@@ -5814,8 +5814,14 @@ function renderModuloDFC() {
     .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
 
   const nSemClass = Math.abs(total(semClass));
+  // 10/12/2026 (Word do dono, OK 16:43; proposta 2026-12-10-financeiro-word-contas-fluxo, Fluxo itens 1 e 2): linha de estado
+  // no topo e o bloco 1 "Quanto sobra esta semana" (a Sobra das filiais que saiu do Contas a pagar: filial → lista → lucro → AV)
+  setTimeout(() => { if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.erro) sobraFilialCarregar(); }, 0);
   alvo.innerHTML = plcCabecalhoQuebra('fluxo') + seletorLojaFin() + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de Caixa — ${nomeLojaFin()}</div>
+  ${cpEstadoHtml('FLUXO')}
+  <div class="section-label" style="text-align:left;">Quanto sobra esta semana</div>
+  ${sobraFilialHtml()}
   <div class="caption-label" style="text-align:center;" title="Clique nas linhas com ▶ para abrir o detalhe.">
     Pelo caixa: o que entra e sai do banco · realizado mês a mês, todos os canais da loja escolhida no topo.
   </div>
@@ -7943,7 +7949,8 @@ function cpDoSentido(sentido) { const lim = cpLimIso(); return CP.itens.filter(r
 
 // cada dimensao conta com os OUTROS filtros aplicados (padrao da Evolucao)
 function cpPassa(f, r, sem) {
-  return (sem === 'situacao' || !f.situacao || r.situacao === f.situacao)
+  return (sem === 'per' || cpNoPeriodo(f, r))
+      && (sem === 'situacao' || !f.situacao || r.situacao === f.situacao)
       && (sem === 'origem' || !f.origem || r.origem === f.origem)
       && (sem === 'unidade' || !f.unidade || (r.unidade || '—') === f.unidade)
       && (sem === 'faixa' || !f.faixa || (r.vencimento >= f.faixa.de && r.vencimento <= f.faixa.ate));
@@ -7955,11 +7962,91 @@ const cpMil = (v) => Math.abs(v) < 50 ? '—' : (v / 1000).toLocaleString('pt-BR
 // 12/11/2026: R$ sem centavos (tabelaCpDias) — sai o "R$ mil" ao lado do R$ da lista
 const cpR0 = (v) => Math.abs(v) < 0.5 ? '—' : Math.round(v).toLocaleString('pt-BR');
 
+// ---- PERÍODO (10/12/2026, Word do dono, proposta 2026-12-10-financeiro-word-contas-fluxo item 3): a tela abre em Hoje
+// (o que vence até hoje, com o atrasado); 7 dias · 8 a 45 dias · mês · escolher datas · tudo. O período vai escrito no título.
+const CP_PER = [['hoje', 'Hoje'], ['7', '7 dias'], ['45', '8 a 45 dias'], ['mes', 'Mês'], ['datas', 'Escolher datas'], ['tudo', 'Tudo']];
+function cpSomaDias(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
+function cpPerFaixa(f) {
+  const hoje = trHoje(), p = f.per || 'hoje';
+  if (p === 'hoje') return { de: '0000-00-00', ate: hoje, rot: `Hoje (vence até ${ffDdmm(hoje)})` };
+  if (p === '7') return { de: cpSomaDias(hoje, 1), ate: cpSomaDias(hoje, 7), rot: `Próximos 7 dias (${ffDdmm(cpSomaDias(hoje, 1))} a ${ffDdmm(cpSomaDias(hoje, 7))})` };
+  if (p === '45') return { de: cpSomaDias(hoje, 8), ate: cpSomaDias(hoje, 45), rot: `De 8 a 45 dias (${ffDdmm(cpSomaDias(hoje, 8))} a ${ffDdmm(cpSomaDias(hoje, 45))})` };
+  if (p === 'mes') { const fim = new Date(hoje.slice(0, 4), Number(hoje.slice(5, 7)), 0).toLocaleDateString('en-CA'); return { de: hoje.slice(0, 8) + '01', ate: fim, rot: `Mês (${ffDdmm(hoje.slice(0, 8) + '01')} a ${ffDdmm(fim)})` }; }
+  if (p === 'datas' && f.perDe && f.perAte) return { de: f.perDe, ate: f.perAte, rot: `${ffDdmm(f.perDe)} a ${ffDdmm(f.perAte)}` };
+  return null;   // tudo (ou datas sem as duas pontas)
+}
+function cpNoPeriodo(f, r) { const x = cpPerFaixa(f); return !x || (r.vencimento >= x.de && r.vencimento <= x.ate); }
+function cpPeriodo(k) {
+  const f = CP.filtros[cpSentidoAtual()];
+  f.per = k; f.situacao = '';
+  CP.tudo = k === 'tudo' || k === 'datas';
+  cpRender();
+}
+function cpPeriodoDatas() {
+  const f = CP.filtros[cpSentidoAtual()];
+  f.perDe = (document.getElementById('cpPerDe') || {}).value || ''; f.perAte = (document.getElementById('cpPerAte') || {}).value || '';
+  if (f.perDe && f.perAte) cpPeriodo('datas');
+}
+function cpPeriodoRot(sentido) { const x = cpPerFaixa(CP.filtros[sentido]); return x ? x.rot : 'Tudo'; }
+
+// ---- LINHA DE ESTADO (10/12/2026, Word item 1): uma linha no topo, letra normal; clique abre o que falta. fin_linha_estado(tela)
+const CPEST = {};
+async function cpEstadoCarregar(tela) {
+  CPEST[tela] = { carregando: true };
+  try { const r = await trRpcSeguro('fin_linha_estado', { p_tela: tela }); if (!r.ok) throw new Error(await trErroDe(r)); CPEST[tela] = { j: await r.json() }; }
+  catch (e) { CPEST[tela] = { erro: e.message }; }
+  document.querySelectorAll('.cp-estado-' + tela).forEach(w => { w.outerHTML = cpEstadoHtml(tela); });
+}
+function cpEstadoHtml(tela) {
+  const s = CPEST[tela];
+  if (!s) { setTimeout(() => cpEstadoCarregar(tela), 0); CPEST[tela] = { carregando: true }; }
+  const cls = `cp-estado-${tela}`;
+  if (!s || s.carregando) return `<div class="${cls} caption-label" style="text-align:left;margin:0 0 8px;">Conferindo o que falta…</div>`;
+  if (s.erro) return `<div class="${cls} caption-label" style="text-align:left;margin:0 0 8px;">✗ Não consegui ler o que falta. <a href="javascript:void(0)" style="color:inherit;text-decoration:underline;" onclick="cpEstadoCarregar('${tela}')">tentar de novo</a></div>`;
+  const j = s.j || {}, it = Array.isArray(j.itens) ? j.itens : [];
+  const cor = j.ok ? 'var(--farol-ok)' : 'var(--amber-2)';
+  if (!it.length) return `<div class="${cls}" style="text-align:left;margin:0 0 8px;font-size:14px;color:${cor};">${trEscH(j.texto || '')}</div>`;
+  return `<details class="${cls}" style="text-align:left;margin:0 0 8px;font-size:14px;"><summary style="cursor:pointer;color:${cor};">${trEscH(j.texto || '')}</summary>
+    <ul style="margin:4px 0 0 18px;padding:0;">${it.map(i => `<li>${trEscH(i.texto || '')}${i.conta ? ' · ' + trEscH(i.conta) : ''}${i.valor != null ? ' · R$ ' + fmt(Number(i.valor)) : ''}${i.quem ? ` <span class="caption-label">(${trEscH(i.quem)})</span>` : ''}</li>`).join('')}</ul></details>`;
+}
+
+// ---- 3 CARTÕES (10/12/2026, Word item 2): fin_contas_cartoes() (o mesmo dia 0 do fluxo limpo). A pagar: Vencidas ·
+// Aguardando conciliação · Vence hoje; a receber: Atrasado · Aguardando conciliação · Entra hoje. Clique filtra a lista.
+const CPCART = { linhas: null, carregando: false, erro: null };
+async function cpCartoesCarregar() {
+  CPCART.carregando = true; CPCART.erro = null;
+  try { const r = await trRpcSeguro('fin_contas_cartoes', {}); if (!r.ok) throw new Error(await trErroDe(r)); CPCART.linhas = await r.json(); }
+  catch (e) { CPCART.erro = e.message; }
+  CPCART.carregando = false;
+  document.querySelectorAll('.cp-cartoes3').forEach(w => { w.outerHTML = cpCartoes3(w.dataset.sentido); });
+}
+const CP_CART3 = { PAGAR: [['VENCIDAS', 'Vencidas', 'neg', 'VENCIDA'], ['AGUARDANDO', 'Aguardando conciliação', 'neutral', 'AGUARDANDO EXTRATO'], ['VENCE_HOJE', 'Vence hoje', 'highlight', 'VENCE HOJE']],
+                   RECEBER: [['VENCIDAS', 'Atrasado', 'neg', 'VENCIDA'], ['AGUARDANDO', 'Aguardando conciliação', 'neutral', 'AGUARDANDO EXTRATO'], ['VENCE_HOJE', 'Entra hoje', 'highlight', 'VENCE HOJE']] };
+function cpCartoes3(sentido) {
+  if (CPCART.linhas === null && !CPCART.carregando && !CPCART.erro) setTimeout(cpCartoesCarregar, 0);
+  const wrap = (h) => `<div class="cp-cartoes3" data-sentido="${sentido}">${h}</div>`;
+  if (CPCART.erro) return wrap(`<div class="caption-label" style="text-align:left;">✗ Os cartões não carregaram. <button type="button" class="preset-btn" onclick="CPCART.erro=null;cpCartoesCarregar()">Tentar de novo</button></div>`);
+  const L = (CPCART.linhas || []).filter(r => r.sentido === sentido && (!CP.loja || r.unidade === CP.loja));
+  const f = CP.filtros[sentido];
+  return wrap(`<div class="cards">${CP_CART3[sentido].map(([k, rot, cls, sit]) => {
+    const l = L.filter(r => r.cartao === k);
+    const v = l.reduce((s, r) => s + Number(r.valor || 0), 0);
+    const ativo = f.situacao === sit;
+    return `<div class="card ${cls}" style="cursor:pointer;${ativo ? 'outline:2px solid var(--brand);' : ''}" onclick="cpCartao3('${sit}')">
+      <div class="card-lbl">${rot}</div><div class="card-val">${CPCART.linhas === null ? '…' : 'R$ ' + fmt(v)}</div>
+      <div class="card-pct">${CPCART.linhas === null ? 'carregando' : l.length + ' título(s)'}</div></div>`;
+  }).join('')}</div>`);
+}
+function cpCartao3(sit) { const f = CP.filtros[cpSentidoAtual()]; if (f.situacao !== sit) { f.per = 'hoje'; CP.tudo = false; } cpFiltro('situacao', sit); }
+
 function cpBarra() {
   const hoje = trHoje();
   const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+  const f = CP.filtros[cpSentidoAtual()], per = f.per || 'hoje';
   return `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-      <button class="preset-btn ${CP.tudo ? 'active' : ''}" onclick="cpTudo()" title="por padrão a lista vai até 45 dias à frente">${CP.tudo ? 'até 45 dias' : 'ver tudo'}</button>
+      <span class="caption-label" style="margin:0 2px 0 0;">Período</span>
+      ${CP_PER.map(([k, rot]) => k === 'datas' ? `<span style="display:inline-flex;gap:4px;align-items:center;"><input type="date" id="cpPerDe" value="${f.perDe || ''}" onchange="cpPeriodoDatas()" title="de"><input type="date" id="cpPerAte" value="${f.perAte || ''}" onchange="cpPeriodoDatas()" title="até"></span>`
+        : `<button class="preset-btn ${per === k ? 'active' : ''}" onclick="cpPeriodo('${k}')">${rot}</button>`).join('')}
       <span style="flex:1;"></span>
       <span class="caption-label" style="margin:0;" title="O botão pede uma carga completa do Saipos à máquina das rotinas (2 a 3 minutos) e relê a lista quando ela termina.">lido às ${hora(CP.lidoEm)}${CP.saiposEm ? ` · Saipos carregado ${CP.saiposEm.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) === hoje ? 'hoje' : 'em ' + CP.saiposEm.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })} às ${hora(CP.saiposEm)}` : ''}</span>
       <button class="preset-btn" id="cpBtnAtualizar" onclick="cpAtualizar()" ${CP_PEDIDO ? 'disabled' : ''} title="puxa o Saipos de novo (2 a 3 minutos) e relê as contas, mantendo filtros e ordem">${cpRotuloAtualizar()}</button>
@@ -8221,35 +8308,17 @@ function renderContasPagar() {
   const semTitulo = (h) => h.replace(/<div class="section-label"[^>]*>[\s\S]*?<\/div>/, '');
   // 09/12/2026 (dono 18:20: "tinha um resumo das comissões do atacado, esse não achei"): a comissão não espera mais o motor do
   // Fluxo (CP.temMotor) — com o motor lento ou caído o quadro nunca aparecia; carrega sozinha (comAtacadoCarregar, ~0,04 s)
-  if (PROJ_COM_ATACADO === null && !COMAT.carregando && !COMAT.tentou) comAtacadoCarregar();
-  const comissao = PROJ_COM_ATACADO && PROJ_COM_ATACADO.length ? semTitulo(blocoComissaoAtacado()) : '';
-  const bonus = CP.temMotor ? semTitulo(blocoBeneficio()) : '';
+  // 10/12/2026 (Word do dono, OK 16:43 "pode aplicar as mudanças do word"; proposta 2026-12-10-financeiro-word-contas-fluxo):
+  // linha de estado no topo (sai o quadro longo vw_fin_contas_aviso); 3 cartões (fin_contas_cartoes); abre em Hoje com o
+  // filtro de período; saem Planejar a semana, 5 maiores, Comissão do atacado, Bônus do iFood e Sobra das filiais (foi para o Fluxo).
+  void semTitulo;
   alvo.innerHTML = `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar — o que pagar hoje e nos próximos dias · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('PAGAR'))}${rgSub(RG_CAIXA)}</div>
+  ${cpEstadoHtml('CONTAS')}
+  ${cpCartoes3('PAGAR')}
   ${cpBarra()}
-  ${cpCartoes('PAGAR')}
-  ${cpAvisoHtml()}
-  ${CP.temMotor ? (FXL ? `<div id="cpHojeWrap">${cpHojeLimpo()}</div>` : cpFxlFalhou('pagar')) : ''}
-  <div class="section-label">Todas as contas a pagar${rgSub(RG_CAIXA)}</div>
-  ${cpTabela('PAGAR')}
-  ${(() => {
-    // 12/11/2026 (usabilidade 07/11, T1/T3): a lista do que pagar sobe para logo depois dos cartões; "os próximos dias"
-    // e "as 5 maiores" (planejamento, não o pagar de hoje) ficam num recolhido "Planejar a semana", a um clique
-    const plano = cpProximosDias() + cpMaioresAteAperto();
-    const f = CP.filtros.PAGAR;
-    return plano ? `<details class="detalhes-extra"${f.faixa ? ' open' : ''}><summary>Planejar a semana — os próximos dias por grupo de conta e as maiores contas <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span></summary>${plano}</details>` : '';
-  })()}
-  ${comissao ? `<details class="detalhes-extra"><summary>Comissão do atacado — ${(() => { const pend = (PROJ_COM_PAG || []).filter(x => ['EM_ABERTO', 'PAGO_DIFERENTE', 'PAGO_SEM_BANCO'].includes(x.situacao)).length;
-        return !PROJ_COM_PAG ? 'carregando o valor da semana' : pend ? `<span style="color:var(--amber-2);">${pend} pendência${pend > 1 ? 's' : ''}</span>` : '<span style="color:var(--farol-ok);">✓ tudo pago até a última semana fechada</span>'; })()}</summary>${comissao}</details>` : ''}
-  ${bonus ? `<details class="detalhes-extra"><summary>Bônus do iFood — o que vai para a aplicação, semana a semana</summary>${bonus}</details>` : ''}
-  ${sobraFilialHtml()}`;
-  // só depois do motor do Fluxo (a tela já desenhada): as duas views da sobra levam ~5 s cada e, junto com a carga da tela,
-  // passavam dos 8 s do painel (18/11 15:45, statement timeout)
-  // não depende do motor terminar (18/11 15:58: com o motor lento o bloco nunca carregava): espera 6 s se o motor ainda roda
-  if (!CPAVISO.linhas && !CPAVISO.carregando) cpAvisoCarregar();
-  // 09/12/2026 (dono 18:19: "demora pra carregar essa parte da tela"): as views da sobra levam 0,04 s desde a
-  // fin_sobra_filial_plano_rapido (medido como dono, teto de 8 s); a espera de 6 s pelo motor saiu — carrega na hora
-  if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.erro) sobraFilialCarregar();
+  <div class="section-label">Contas a pagar · ${trEscH(cpPeriodoRot('PAGAR'))}${rgSub(RG_CAIXA)}</div>
+  ${cpTabela('PAGAR')}`;
 }
 
 // ---- COMISSÃO DO ATACADO por fora do motor (09/12/2026): as mesmas duas views do projCarregar; uma tentativa só
@@ -8640,14 +8709,13 @@ function renderContasReceber() {
     : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}
   ${pagosAguardando.length ? `<div class="caption-label" style="text-align:left;">Já pago, não é atraso: ${pagosAguardando.map(r => `<b>${trEscH(r.fornecedor || r.descricao)}</b> ${fmt(r.valor)} — <span style="color:var(--amber-2);">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`).join(' · ')}</div>` : ''}`;
   alvo.innerHTML = `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber — o que vai entrar, de quem, e quem está atrasado · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
+  ${cpEstadoHtml('CONTAS')}
+  ${cpCartoes3('RECEBER')}
   ${cpBarra()}
-  ${topo}
-  ${tabela}
-  ${blocoAtraso}
-  <div class="section-label">Todos os títulos a receber${rgSub(RG_CAIXA)}</div>
-  ${cpCartoes('RECEBER')}
-  ${cpTabela('RECEBER')}`;
+  <div class="section-label">Títulos a receber · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
+  ${cpTabela('RECEBER')}
+  <details class="detalhes-extra"><summary>O que vai entrar por origem e quem está atrasado</summary>${topo}${tabela}${blocoAtraso}</details>`;
   // 12/11/2026 (lote 3 dinheiro-16): saiu a legenda "Aqui só o que tem título…" — a coluna "Como sabemos" da tabela de
   // cima já diz de onde vem cada linha (e o iFood não entra mais "pela média" com o Fluxo limpo)
 }
