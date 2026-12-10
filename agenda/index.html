@@ -895,14 +895,25 @@ function agRolarAteTarefa(caixa) {
   setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
 }
 async function agTarefaDoDono() {
-  const n = agTarefaAlvo(); if (!n || !document.getElementById('agEquipeLista')) return;
+  const n = agTarefaAlvo(), v = document.getElementById('view-agenda'); if (!n || !v) return;
   let L = [];
-  try { L = await consultarTudo(`vw_cobranca_tela?select=email&id=eq.${n}`); } catch (e) {}
+  try { L = await consultarTudo(`vw_cobranca_tela?select=email,pessoa&id=eq.${n}`); } catch (e) {}
   const email = L[0] && L[0].email;
   if (!email) { AG_TAREFA_FEITA = true; avisoAcao('atencao', `A atividade #${n} não está mais em cobrança: já foi feita ou conferida.`); return; }
-  if (AGP.verComo === email) AGP.verComo = null;   // agEquipeVer alterna: garante abrir
-  await agEquipeVer(email);
-  agRolarAteTarefa(document.getElementById('agEquipeLista'));
+  if (document.getElementById('agEquipeLista')) {   // com a Agenda da equipe na tela: abre a da pessoa
+    if (AGP.verComo === email) AGP.verComo = null;   // agEquipeVer alterna: garante abrir
+    await agEquipeVer(email);
+    agRolarAteTarefa(document.getElementById('agEquipeLista'));
+    return;
+  }
+  // sem a Agenda da equipe (o Neto a escondeu): o card vem no topo, só leitura (os botões são da pessoa)
+  let P = [];
+  try { P = (await agPessoaLer(email)).filter((x) => Number(x.tarefa_id) === n); } catch (e) {}
+  let box = document.getElementById('agTarefaBox');
+  if (!box) { box = document.createElement('div'); box.id = 'agTarefaBox'; const h2 = v.querySelector('h2'); if (h2) h2.after(box); else v.prepend(box); }
+  box.innerHTML = `<div class="ag-bloco">Atividade #${n} · agenda de ${agE(L[0].pessoa || email)} <span class="f">· só leitura: os botões são dela · <a href="#" onclick="document.getElementById('agTarefaBox').remove();return false;">fechar</a></span></div>`
+    + (P.length ? agPessoaHtml(P, true) : '');
+  agRolarAteTarefa(box);
 }
 function agPessoaRedesenhar() {
   const v = document.getElementById('view-agenda');
