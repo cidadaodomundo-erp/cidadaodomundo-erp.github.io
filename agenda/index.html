@@ -92,7 +92,7 @@ async function entrarAgenda(silencioso) {   // silencioso = releitura sozinha (s
   }
   // 07/11/2026 (dono 03:11): cada login tem a sua agenda (minha_agenda). Fica escondida da equipe até o "manda" do dono na
   // mensagem do Avisos (AGENDA_TODOS); até lá o dono confere a de cada um pelo "ver como".
-  if (!souODono()) {
+  if (!agDonoDaAgenda()) {
     // 07/11/2026 (dono 03:59): o Fabio vê a agenda da equipe (só leitura), nunca o "Depende de você" do dono
     if (AGP.veEquipe === null) { const r = await trRpcSeguro('agenda_ve_equipe', {}); AGP.veEquipe = r.ok ? (await r.json()) === true : false; }
     if (AGENDA_TODOS) await agPessoaEntrar(silencioso ? AGP.verComo || null : null);
@@ -148,7 +148,11 @@ const AG_PLANO_NA_AGENDA_DO_NETO = false;
 // acompanha a equipe é a Hellen e o Fabio; "Agenda da equipe" e "Equipe" saem só da visão do Neto. Nada apagado; para voltar, true.
 const AG_EQUIPE_NA_AGENDA_DO_NETO = false;
 const agSemEquipeNeto = () => { if (AG_EQUIPE_NA_AGENDA_DO_NETO || !agSouONeto()) return false; ['agEquipe', 'agAtiv'].forEach((i) => { const b = document.getElementById(i); if (b) b.remove(); }); return true; };
-const agSouONeto = () => (typeof souODonoPrincipal === 'function' ? souODonoPrincipal() : souODono());
+// 10/12/2026 (dono 09/12 17:28): a Hellen é dona no painel (rmb_config.emails_dono), mas a agenda dela segue a DELA — o "Depende
+// de você" do dono é só do Neto e do Fabio. Teste usuarios_casos u08.
+const AG_DONOS_DA_AGENDA = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
+function agDonoDaAgenda() { const s = rmbSessao(); return souODono() && !!(s && s.email && AG_DONOS_DA_AGENDA.includes(s.email.toLowerCase())); }
+const agSouONeto = () => (typeof souODonoPrincipal === 'function' ? souODonoPrincipal() : agDonoDaAgenda());
 function agDesenhar() {
   const { hoje, fim, pend, cp, fer, prev, calc, rmb, ext, folhaUlt, folhaVal, conf } = AG.dados;
   // 07/11/2026 (dono: "sempre espere o tempo de conciliação nas baixas do a pagar do painel"): conta vencida só é "vencida"
@@ -272,7 +276,8 @@ function agDesenhar() {
   const alvoIt = agItemAlvo(); if (alvoIt) { const k = ['dep', 'anda', 'saber'].find((g) => G[g].some((x) => x.id === alvoIt)); if (k) f = k; }
   const ROT = { dep: ['Depende de você', 'pede uma ação sua'], anda: ['Em andamento', 'respondido ou feito, esperando aplicar ou conferir'], saber: ['Para saber', 'sem ação sua'] };
   const corC = { dep: G.dep.length ? 'neg' : 'pos', anda: 'blue', saber: 'neutral' };
-  const nCard = (k) => k === 'dep' ? G.dep.length + Math.max(0, (AG.avEsp || 0) - 1) : G[k].length;   // os avisos contam um a um (eram cartões da agenda)
+  // 09/12/2026 (dono 18:57: "avisos que não batem com as pendencias"): o cartão mostra o MESMO número do menu (AG.sinal, que vai à casca)
+  const nCard = (k) => k === 'dep' ? AG.sinal : G[k].length;
   h += `<div class="cards ag-filtros">
     <div class="card ${AG.avEsp ? 'highlight' : 'neutral'}" style="cursor:pointer;${f === 'avisos' ? ' outline:2px solid var(--marca-amarelo);' : ''}" onclick="agFiltrar('avisos')">
       <div class="card-lbl">Avisos à equipe</div><div class="card-val">${AG.avEsp || 0}</div><div class="card-pct">esperando o seu "manda"</div></div>${['dep', 'anda', 'saber'].map((k) => `<div class="card ${corC[k]}" style="cursor:pointer;${f === k ? ' outline:2px solid var(--marca-amarelo);' : ''}" onclick="agFiltrar('${k}')">
@@ -496,7 +501,7 @@ function agOrdemHtml(comFrente) {
 }
 function agOrdemMudar(v) {
   try { localStorage.setItem('agOrdem', v); } catch (e) {}
-  if (AG.dados && souODono()) agDesenhar(); else agPessoaRedesenhar();
+  if (AG.dados && agDonoDaAgenda()) agDesenhar(); else agPessoaRedesenhar();
 }
 function agOrdenar(a, b) {
   const o = agOrdemLer(), s = (v) => String(v || '9999');
@@ -609,7 +614,7 @@ async function agPlanoMontar(reler) {
   const P = Array.isArray(AGPL.pend) ? AGPL.pend : [], D = Array.isArray(AGPL.dev) ? AGPL.dev : [];
   let box = document.getElementById('agPlano');
   if (!P.length && !D.length) { if (box) box.remove(); return; }
-  const dono = souODono(), hoje = agHoje();
+  const dono = agDonoDaAgenda(), hoje = agHoje();
   // para o Fabio, no topo (é a agenda dele); para o dono, depois da agenda dele e antes da equipe
   if (!box) { box = document.createElement('div'); box.id = 'agPlano'; const h2 = alvo.querySelector('h2'), eq = document.getElementById('agEquipe');
     if (dono) { if (eq) alvo.insertBefore(box, eq); else alvo.appendChild(box); } else if (h2 && h2.nextSibling) alvo.insertBefore(box, h2.nextSibling); else alvo.appendChild(box); }
@@ -826,7 +831,7 @@ async function agBuscaAplicar() {
   const dmh = (x) => x ? `${agDm(new Date(x).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }))} ${agHm(x)}` : '';
   const quem = (e) => e ? String(e).split('@')[0].replace(/^./, (c) => c.toUpperCase()) : '';
   res.innerHTML = !L.length ? `<div class="caption-label" style="text-align:left;">Nada com "${agE(t)}"${num ? ' (o item não existe ou não é da sua agenda)' : ''}.</div>`
-    : `<div class="caption-label" style="text-align:left;">${L.length} ${L.length === 1 ? 'item encontrado' : 'itens encontrados'} — inclui os resolvidos${souODono() ? ' e os da agenda de outras pessoas' : ''}</div>`
+    : `<div class="caption-label" style="text-align:left;">${L.length} ${L.length === 1 ? 'item encontrado' : 'itens encontrados'} — inclui os resolvidos${agDonoDaAgenda() ? ' e os da agenda de outras pessoas' : ''}</div>`
     + L.map((p) => {
       const est = p.resolvido_em ? `<span style="color:var(--farol-ok);font-weight:700;">✓ resolvido ${dmh(p.resolvido_em)}${p.resolvido_por ? ' · ' + agE(quem(p.resolvido_por)) : ''}</span>`
         : p.feito_em ? '<span style="color:var(--farol-ok);">feito — conferindo</span>' : p.resposta ? '<span style="color:var(--info);">respondido — esperando aplicar</span>'
@@ -924,7 +929,7 @@ function agPessoaAjuda(id) {
 // a parte do dono: a agenda de cada pessoa da equipe, como ela vai ver (só leitura)
 async function agEquipeMontar() {
   const alvo = document.getElementById('view-agenda');
-  if (!alvo || !(souODono() || AGP.veEquipe) || agSemEquipeNeto()) return;
+  if (!alvo || !(agDonoDaAgenda() || AGP.veEquipe) || agSemEquipeNeto()) return;
   let box = document.getElementById('agEquipe');
   if (!box) { box = document.createElement('div'); box.id = 'agEquipe'; box.className = 'ag-eq'; alvo.appendChild(box); }
   if (!AGP.pessoas) { const r = await trRpcSeguro('agenda_pessoas', {}); AGP.pessoas = r.ok ? await r.json() : []; }
@@ -958,7 +963,7 @@ async function agEquipeVer(email) {
 // =====================================================================================================================
 // BLOCO "EQUIPE" (dono 12/11/2026 16:55: "pode pedir ao telas o Agora conforme sugeriu"). O antigo "Controle das atividades"
 // (docs/atividades, de 02/11) entrou aqui: o que está com cada pessoa pelo WhatsApp do robô e o estado. Só o dono: o bloco só
-// é montado para souODono() e a vw_wa_atividade só devolve linhas ao login do dono. #atividades na casca abre a agenda aqui.
+// é montado para agDonoDaAgenda() e a vw_wa_atividade só devolve linhas ao login do dono. #atividades na casca abre a agenda aqui.
 // =====================================================================================================================
 const AGA_ABERTOS = ['Travada', 'Respondeu', 'Enviada', 'A enviar'];
 const AGA_ORDEM = AGA_ABERTOS.concat(['Feita', 'Cancelada']);
@@ -966,7 +971,7 @@ const AGA_COR = { Travada: 'var(--farol-fora)', Respondeu: 'var(--farol-perto)',
 const AGA = { linhas: null, filtro: null, fechadas: false, erro: null, lidoEm: 0 };
 async function agAtivMontar(reler) {
   const alvo = document.getElementById('view-agenda');
-  if (!alvo || !souODono() || agSemEquipeNeto()) return;
+  if (!alvo || !agDonoDaAgenda() || agSemEquipeNeto()) return;
   if (reler || AGA.linhas === null || Date.now() - AGA.lidoEm > 60000) {
     try { AGA.linhas = await consultarTudo('vw_wa_atividade?select=*&order=pessoa,id.desc'); AGA.erro = null; }
     catch (e) { AGA.erro = e.message; if (!Array.isArray(AGA.linhas)) AGA.linhas = []; }

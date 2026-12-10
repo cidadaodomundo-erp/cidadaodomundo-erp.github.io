@@ -532,8 +532,12 @@ const SO_DONO = new Set(['atividades', 'regras', 'usuarios']);   // 18/11: Usuá
 let VE_EQUIPE = null;
 const EMAIL_DONO = 'neto@cidadaodomundo.com.br';
 // 22/11/2026 (Fábio): dois donos, Neto e Fábio — a mesma lista de rmb_config.emails_dono que eh_dono() confere no banco
-const EMAILS_DONO = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
+const EMAILS_DONO = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br', 'hellen@cidadaodomundo.com.br'];
 function ehDono() { return EMAILS_DONO.includes(String((sessao() || {}).email || '').toLowerCase()); }
+// 10/12/2026 (dono 09/12 17:28: "a Hellen pode ter acesso de dono no painel inteiro"): a Hellen é dona no painel, mas a Minha agenda
+// dela segue a DELA (minha_agenda) — o "Depende de você" do dono e o sinal dele são só do Neto e do Fabio. Teste usuarios_casos u08.
+const EMAILS_DONO_AGENDA = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
+function ehDonoDaAgenda() { return EMAILS_DONO_AGENDA.includes(String((sessao() || {}).email || '').toLowerCase()); }
 let VE_GESTAO = null;
 function visivel(chave) {
   const it = ITENS[chave];
@@ -1061,26 +1065,33 @@ async function carregarDescricoes() {
 // o que depende do dono com prazo até hoje + contas vencidas DE VERDADE (situação VENCIDA, sem as "aguardando
 // conciliação"), contadas por título como no Contas a pagar
 async function carregarSinalAgenda() {
-  if (!ehDono() || !visivel('agenda')) return;
+  if (!ehDonoDaAgenda() || !visivel('agenda')) return;
+  // 09/12/2026 (dono 18:57: "minha agenda tá com avisos e que não batem com as pendencias"): o menu somava 4 contas vencidas que
+  // desde 08/12 não aparecem na agenda do Neto (AG_CONTAS_NA_AGENDA_DO_NETO = false: "pagar é da Hellen"). Agora o número usa
+  // AS MESMAS regras do AG.sinal de docs/agenda/index.html (agDesenhar), e a agenda, ao abrir, manda o dela (casca-sinal).
+  // Teste: script/testes/agenda_sinal_casos.py.
   try {
     const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const souNeto = String((sessao() || {}).email || '').toLowerCase() === 'neto@cidadaodomundo.com.br';
     const ler = async (q) => { const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cabecalho() }); if (!r.ok) throw new Error(r.status); return r.json(); };
     const opc = (q) => ler(q).catch(() => []);
-    const [pend, venc, rmb, fer, fUlt, fVal] = await Promise.all([
-      ler('dono_pendencia?select=id,prazo&para=is.null&resolvido_em=is.null'),
-      ler(`vw_fin_contas_pagar?select=vencimento,origem,id_titulo,conta_exibida&sentido=eq.PAGAR&situacao=eq.VENCIDA&dia_pagamento=lt.${hoje}`),
+    const [pend, venc, rmb, fer, fUlt, fVal, avs, ext] = await Promise.all([
+      ler('dono_pendencia?select=id,prazo,resposta,feito_em&para=is.null&resolvido_em=is.null'),
+      souNeto ? [] : opc(`vw_fin_contas_pagar?select=vencimento,origem,id_titulo,conta_exibida&sentido=eq.PAGAR&situacao=eq.VENCIDA&vencimento=lt.${hoje}`),
       opc('vw_rmb_pedidos?select=id&situacao=eq.PEDIDO&so_o_dono=is.true'),
-      opc(`vw_rh_ferias_alertas?select=pagar_ate,pagamento&situacao=eq.programada&pagar_ate=lt.${hoje}`),
+      opc(`vw_rh_ferias_alertas?select=pagar_ate,pagamento,situacao&situacao=eq.programada&pagar_ate=lt.${hoje}`),
       opc('vw_rh_pagamento_mes?select=competencia&liquido_folha=not.is.null&order=competencia.desc&limit=1'),
-      opc('rh_folha_validada?select=competencia')]);
-    // 07/11/2026 (dono 03:44): só o bloco "Depende de você" da agenda conta — pendências até hoje, vencidas de verdade (por
-    // título), reembolso que só o dono aprova, férias vencidas e não pagas (as "aguardando conciliação" não), folha a validar
-    const nPend = pend.filter((p) => !p.prazo || p.prazo <= hoje).length;
+      opc('rh_folha_validada?select=competencia'),
+      opc('vw_avisos_painel_dono_le?select=grupo,estado&estado=eq.ESPERA'),
+      opc('vw_fin_conciliado_ate?select=conta,conciliado_ate')]);
+    const nPend = pend.filter((p) => !(p.resposta || p.feito_em) && (!p.prazo || p.prazo <= hoje)).length;
     const nVenc = new Set(venc.map((c, i) => c.id_titulo ? `${c.origem}|${c.id_titulo}|${c.vencimento}|${c.conta_exibida || ''}` : `l${i}`)).size;
-    const nFer = fer.filter((x) => x.pagamento ? x.pagamento !== 'AGUARDANDO_CONCILIACAO' : false).length;
+    const ultMin = ext.map((x) => String(x.conciliado_ate || '').slice(0, 10)).filter(Boolean).sort()[0] || null;
+    const nFer = fer.filter((x) => !(x.pagamento ? x.pagamento === 'AGUARDANDO_CONCILIACAO' : !(ultMin && String(x.pagar_ate) <= ultMin))).length;
+    const nAv = avs.filter((a) => Number(a.grupo) === 1).length;
     const comp = fUlt[0] ? String(fUlt[0].competencia).slice(0, 10) : null;
     const nFolha = comp && !fVal.some((v) => String(v.competencia).slice(0, 10) === comp) ? 1 : 0;
-    SINAIS.agenda = nPend + nVenc + rmb.length + nFer + nFolha;
+    SINAIS.agenda = nPend + nAv + rmb.length + nVenc + nFer + nFolha;
     desenharMenu();
   } catch (e) {}   // sem o número, o menu segue igual
 }
@@ -1102,7 +1113,7 @@ async function carregarCobranca(primeiraDoDia) {
   $('cobFaixa').innerHTML = `<span>⚠ ${L.length === 1 ? '1 pendência vencida' : L.length + ' pendências vencidas'}</span>`
     + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">Resolver</button>`;
   $('cobFaixa').hidden = false;
-  if (!ehDono() && !(SINAIS.agenda > 0)) { SINAIS.agenda = L.length; desenharMenu(); }
+  if (!ehDonoDaAgenda() && !(SINAIS.agenda > 0)) { SINAIS.agenda = L.length; desenharMenu(); }
   const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
   const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const varios = new Set(L.map((x) => x.pessoa)).size > 1;
@@ -1187,7 +1198,7 @@ async function montar() {
   else if (PODE && minhas.length) abrir(minhas[0]);     // acesso restrito abre direto no que é dele, como o painel
   // 07/11/2026 (dono, pelo Organizador: "a tela inicial poderia abrir já na tela da agenda"): por ora só o dono;
   // os outros logins quando a agenda deles for ao ar
-  else if (visivel('agenda') && ehDono()) abrir('agenda');
+  else if (visivel('agenda') && ehDonoDaAgenda()) abrir('agenda');
   else inicio();
   carregarSinalAgenda();
   carregarCobranca(primeira);
