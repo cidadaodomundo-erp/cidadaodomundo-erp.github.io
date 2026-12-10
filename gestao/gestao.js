@@ -7364,7 +7364,7 @@ async function sispagPixAba() {
   const contas = [...new Set(P.map(p => p.conta).concat(['ITAU AV', 'ITAU SB', 'ITAU AHU', 'ITAU FF AV', 'ITAU FF SB']))];
   const ordem = (x) => SISPAG_GRUPOS.findIndex(k => k[0] === sispagGrupo(x));
   const pronto = (p) => p.pronto === 'chave' ? '<span style="color:var(--farol-ok);">chave ✓</span>'
-    : p.pronto === 'conta do extrato' ? '<span style="color:var(--farol-perto);">conta do extrato</span><div class="caption-label" style="text-align:left;">vale depois do teste do Itaú</div>'
+    : p.pronto === 'conta do extrato' ? '<span style="color:var(--farol-ok);">conta do extrato ✓</span>'   // Pix por conta liberado (teste do Itaú aceito, 10/12)
     : `<span style="color:var(--farol-fora);">⚠ ${trEscH(p.pronto || 'falta chave')}</span>${p.favorecido_id ? `<div><button type="button" class="preset-btn" style="padding:1px 8px;font-size:11px;" onclick="sispagPorChave(${JSON.stringify(trEscH(p.favorecido || '')).replace(/"/g, '&quot;')})">Pôr a chave</button></div>` : ''}`;
   const sit = (s) => s === 'PAGO' ? '<span style="color:var(--farol-ok);font-weight:700;">saiu no extrato ✓</span>'
     : s === 'REMOVIDO' ? '<span style="color:var(--tx-4);">tirado</span>' : s === 'PROPOSTO' ? 'no arquivo' : trEscH(String(s || '').toLowerCase());
@@ -7476,8 +7476,8 @@ function sispagQuemTabela() {
   const b = SISPAG_BUSCA.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const F = (SISPAG_FAV || []).filter(f => (SISPAG_TODOS || !String(f.situacao || '').startsWith('PRONTO'))
     && (!b || String(f.nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(b)));
-  const cor = (s) => s === 'PRONTO (chave)' ? 'var(--farol-ok)' : s === 'FALTA CHAVE' ? 'var(--farol-fora)' : 'var(--farol-perto)';
-  const sit = (s) => ({ 'PRONTO (chave)': 'pronto (chave)', 'PRONTO (conta do extrato)': 'conta do extrato (vale depois do teste do Itaú)', 'CONFIRMAR A CHAVE': 'confirmar a chave', 'FALTA CHAVE': 'falta chave' })[s] || String(s || '').toLowerCase();
+  const cor = (s) => String(s || '').startsWith('PRONTO') ? 'var(--farol-ok)' : s === 'FALTA CHAVE' ? 'var(--farol-fora)' : 'var(--farol-perto)';
+  const sit = (s) => ({ 'PRONTO (chave)': 'pronto (chave)', 'PRONTO (conta do extrato)': 'pronto (conta do extrato)', 'CONFIRMAR A CHAVE': 'confirmar a chave', 'FALTA CHAVE': 'falta chave' })[s] || String(s || '').toLowerCase();
   box.innerHTML = F.length ? `<div id="tabelaSispagQuem" style="overflow-x:auto;"><table><thead><tr><th>Quem recebe</th><th>Banco</th><th>Chave Pix</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
     ${F.map(f => `<tr><td style="white-space:normal;">${trEscH(f.nome || '')}<div class="caption-label" style="text-align:left;">${trEscH(f.doc || 'sem CPF/CNPJ')}${f.ultimo_pix ? ' · último Pix ' + sispagDD(f.ultimo_pix) : ''}</div></td>
       <td style="white-space:normal;font-size:12.5px;">${f.instituicao ? trEscH(f.instituicao) + (f.agencia ? ` · ag ${trEscH(f.agencia)}` : '') + (f.conta ? ` · cc ${trEscH(f.conta)}` : '') : '<span style="color:var(--tx-4);">—</span>'}</td>
