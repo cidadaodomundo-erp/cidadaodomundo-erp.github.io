@@ -94,8 +94,9 @@ async function carregar() {
   const [a, m] = hoje.split('-').map(Number);
   const mesIni = `${a}-${String(m).padStart(2, '0')}-01`;
   const pa = m === 1 ? a - 1 : a, pm = m === 1 ? 12 : m - 1, antIni = `${pa}-${String(pm).padStart(2, '0')}-01`;
+  const b3 = new Date(a, m - 4, 1), b3Ini = `${b3.getFullYear()}-${String(b3.getMonth() + 1).padStart(2, '0')}-01`;   // 3 meses fechados (base das metas de pedidos e itens)
   const [fato, metaVenda, metasDre, metasMes, kpi, parcial, x] = await Promise.all([
-    ler(`vw_fin_resultado_fato?select=mes,unidade,rec_bruta,base,resultado&mes=gte.${antIni}&mes=lte.${mesIni}`),
+    ler(`vw_fin_resultado_fato?select=mes,unidade,rec_bruta,base,resultado&mes=gte.${b3Ini}&mes=lte.${mesIni}`),
     ler('fin_meta_venda_loja?select=unidade,vale_desde,receita_mes,resultado_meta_pct&order=vale_desde'),
     ler('fin_metas_dre?select=chave,pct_meta'),
     ler(`fin_metas_dre_mes?select=chave,mes,pct_meta&mes=eq.${mesIni}`),
@@ -131,7 +132,19 @@ function numeros(L) {
   const nt = us.map((u) => (X.nota || {})[u]).filter(Boolean), ntQ = soma(nt, (c) => n(c.qtd)), ntS = soma(nt, (c) => n(c.soma));
   const sup = (X.super || []).filter((s) => us.includes(s.unidade));
   const niveis = {}; sup.forEach((s) => { const k = /(\d)/.test(s.nivel || '') ? s.nivel.match(/(\d)/)[1] : 'ne'; niveis[k] = (niveis[k] || 0) + 1; });
-  return { us, venda, metaV, resAnt, baseAnt, metaRes, pv, pc, ped, notasAte, semNota, itens, entN, entOk, entMed, canP, canT, ntQ, ntS, sup, niveis };
+  // METAS APROVADAS (dono 16:46, "aprovo as três metas sugeridas do Agora"; livro chat-frente-telas/respostas/agora-meta-*):
+  // pedidos = meta de venda ÷ ticket médio; itens = meta de pedidos × itens por pedido — loja a loja, base nos 3 meses fechados
+  let metaPed = 0, metaItens = 0, ticket3 = 0, ipp3 = 0;
+  us.forEach((u) => {
+    const b = (X.base3 || {})[u], rec = soma(D.fato.filter((r) => r.unidade === u && r.mes >= X.base3_ini && r.mes < D.mesIni), (r) => n(r.rec_bruta));
+    if (!b || !n(b.pedidos) || !rec) return;
+    const mp = n((D.meta[u] || {}).receita_mes) / (rec / n(b.pedidos));
+    metaPed += mp; metaItens += mp * (n(b.itens) / n(b.pedidos));
+  });
+  const b3 = us.map((u) => (X.base3 || {})[u]).filter(Boolean), p3 = soma(b3, (b) => n(b.pedidos)), i3 = soma(b3, (b) => n(b.itens));
+  const r3 = soma(D.fato.filter((r) => us.includes(r.unidade) && r.mes >= X.base3_ini && r.mes < D.mesIni), (r) => n(r.rec_bruta));
+  if (p3) { ticket3 = r3 / p3; ipp3 = i3 / p3; }
+  return { metaPed, metaItens, ticket3, ipp3, us, venda, metaV, resAnt, baseAnt, metaRes, pv, pc, ped, notasAte, semNota, itens, entN, entOk, entMed, canP, canT, ntQ, ntS, sup, niveis };
 }
 
 // tipo 'soma': cresce no mês (compara com a meta × ritmo); taxa: compara direto
@@ -165,29 +178,32 @@ function desenhar() {
     selo: cmv == null ? ['cinza', 'na A semana'] : cmv <= D.metaCusto ? ['ok', 'dentro da meta'] : cmv <= D.metaCusto + 1 ? ['perto', 'perto da meta'] : ['fora', 'acima da meta'],
     f: soAV ? 'notas de compra ÷ vendas · sobe conforme as notas entram · o mesmo da A semana' + (LOJA === 'REDE' ? ' · Ahú e São Braz compram pelas listas' : '') : 'listas recebidas por semana: A semana ›' });
   // 4 pedidos
-  const ticket = N.ped ? N.pv / N.ped : 0;
-  cards.push({ t: 'Pedidos', quando: `até ${dm(D.hoje)}`, ir: 'hoje', v: int(N.ped), m: `ticket médio ${brl(ticket)}`, selo: ['cinza', 'meta a definir'],
-    sug: N.metaV && ticket ? `Sugestão: meta de venda ÷ ticket médio dos últimos 3 meses (#3722). Com o ticket de ${D.mesNome}, daria ≈ ${int(N.metaV / ticket)} no mês.` : 'Sugestão: meta de venda ÷ ticket médio dos últimos 3 meses (#3722).',
-    f: 'todos os canais (Saipos) · o mesmo da A semana' });
+  const b3txt = `${MESES[Number(String(D.x.base3_ini).slice(5, 7)) - 1].slice(0, 3)}–${D.antNome.slice(0, 3)}`;
+  const fP = N.metaPed ? N.ped / N.metaPed : null;
+  cards.push({ t: 'Pedidos', quando: `até ${dm(D.hoje)}`, ir: 'hoje', v: int(N.ped),
+    m: N.metaPed ? `<b>${pct(fP * 100, 0)}</b> da meta de ${int(N.metaPed)} · no ritmo seria ${pct(D.ritmo * 100, 0)}` : 'sem base para a meta',
+    frac: fP, selo: fP != null ? seloSoma(fP) : ['cinza', 'sem meta'],
+    f: `meta = meta de venda ÷ ticket médio (${brl(N.ticket3)} em ${b3txt}) · todos os canais (Saipos)` });
   // 5 itens
-  const vItem = N.itens ? N.pv / N.itens : 0;
-  cards.push({ t: 'Itens vendidos', quando: D.x.itens_ate ? `até ${dm(D.x.itens_ate)}` : '', ir: 'semana', v: int(N.itens), m: N.ped ? `${(N.itens / N.ped).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} itens por pedido` : '',
-    selo: ['cinza', 'meta a definir'],
-    sug: N.metaV && vItem ? `Sugestão: meta de venda ÷ valor médio do item (#3722). Com o valor de ${D.mesNome} (${brl(vItem)}), daria ≈ ${int(N.metaV / vItem)} no mês.` : 'Sugestão: meta de venda ÷ valor médio do item (#3722).',
-    f: 'itens do Saipos, sem os cancelados · a regra da A semana' });
-  // 6 entregas
-  const eP = N.entN ? N.entOk / N.entN * 100 : null;
+  const fI = N.metaItens ? N.itens / N.metaItens : null;
+  cards.push({ t: 'Itens vendidos', quando: D.x.itens_ate ? `até ${dm(D.x.itens_ate)}` : '', ir: 'semana', v: int(N.itens),
+    m: N.metaItens ? `<b>${pct(fI * 100, 0)}</b> da meta de ${int(N.metaItens)} · no ritmo seria ${pct(D.ritmo * 100, 0)}` : 'sem base para a meta',
+    frac: fI, selo: fI != null ? seloSoma(fI) : ['cinza', 'sem meta'],
+    f: `meta = meta de pedidos × ${N.ipp3.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} itens por pedido (${b3txt}) · hoje ${N.ped ? (N.itens / N.ped).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—'} · itens do Saipos sem cancelados` });
+  // 6 entregas — meta 85% em todas as lojas (dono 16:46)
+  const eP = N.entN ? N.entOk / N.entN * 100 : null, mE = 85;
   cards.push({ t: 'Entregas no prazo', quando: D.x.entregas_ate ? `até ${dm(D.x.entregas_ate)}` : '', ir: 'atrasos', v: eP != null ? pct(eP, 0) : '—',
-    m: N.entN ? `${int(N.entOk)} de ${int(N.entN)} no prazo prometido ao cliente · tempo médio ${Math.round(N.entMed)} min` : 'sem entrega no mês',
-    selo: ['cinza', 'meta a definir'], sug: 'Sugestão: 85% em todas as lojas (#3723).', f: 'entrega própria · prazo = o prometido ao cliente' });
+    m: N.entN ? `meta ${mE}% · ${int(N.entOk)} de ${int(N.entN)} no prazo prometido ao cliente · tempo médio ${Math.round(N.entMed)} min` : 'sem entrega no mês',
+    selo: eP == null ? ['cinza', 'sem entrega'] : eP >= mE ? ['ok', 'dentro da meta'] : eP >= mE - 5 ? ['perto', 'perto da meta'] : ['fora', 'abaixo da meta'],
+    f: 'entrega própria · prazo = o prometido ao cliente · meta igual em todas as lojas' });
   // 7 super
   const nv = N.niveis, partes = ['5', '4', '3', '2', '1'].filter((k) => nv[k]).map((k) => `${nv[k]} no nível ${k}`).concat(nv.ne ? [`${nv.ne} não elegível`] : []);
   const abaixo4 = soma(['3', '2', '1'], (k) => nv[k] || 0);
   cards.push({ t: 'Super do iFood', quando: D.x.super_ini ? `semana ${dm(D.x.super_ini)}–${dm(D.x.super_fim)}` : '', ir: 'qualidel',
     v: N.sup.length ? `${nv['5'] || 0} <small style="font-size:14px;color:var(--tx-3)">no nível 5</small>` : '—',
-    m: partes.join(' · ') || 'sem leitura', selo: ['cinza', 'meta a definir'],
-    sug: `Sugestão: nenhuma loja abaixo do nível 4 (#3724)${N.sup.length ? ` — hoje ${abaixo4 ? abaixo4 + ' abaixo' : 'nenhuma abaixo'}` : ''}.`,
-    f: 'o nível só vem do portal; a última semana lida é esta (a API não traz o nível)' });
+    m: 'meta: nenhuma loja abaixo do nível 4 · ' + (partes.join(' · ') || 'sem leitura'),
+    selo: !N.sup.length ? ['cinza', 'sem leitura'] : abaixo4 ? ['fora', `${abaixo4} ${abaixo4 === 1 ? 'loja' : 'lojas'} abaixo do nível 4`] : ['ok', 'dentro da meta'],
+    f: (abaixo4 ? 'abaixo do 4: ' + N.sup.filter((s) => /[123]/.test(s.nivel || '')).map((s) => s.loja).join(', ') + ' · ' : '') + 'o nível só vem do portal; a última semana lida é esta' });
   // 8 nota e cancelamento
   const nota = N.ntQ ? N.ntS / N.ntQ : null, canc = N.canP ? N.canT / N.canP * 100 : null;
   const mN = n((K.nota_media || {}).meta) || 4.8, mC = n((K.taxa_cancelamento || {}).meta) || 0.8;
