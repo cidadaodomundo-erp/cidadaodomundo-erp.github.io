@@ -3605,6 +3605,23 @@ function cgRescPassoHtml(r) {
   const atual = s.passo === 'Tem erro' ? 0 : passos.indexOf(s.passo);
   return `<div class="resc-passos" style="font-size:11px;color:var(--tx-4);margin-bottom:2px;">${passos.map((p, i) => i === atual && s.passo !== 'Tem erro' ? `<b style="color:${s.cor};">${p}</b>` : (i === 1 && s.passo === 'Tem erro' ? `<b style="color:${s.cor};">Tem erro</b>` : p)).join(' → ')}</div><div>${cgEsc(s.txt)}</div>`;
 }
+// 10/12/2026 (dono, pelo Organizador): de quem é cada diferença, pela regra (CCT 2026/27 e CLT, skill trabalhista).
+// · contabilidade errou → a Hellen pede à Tereza (o texto pronto sai em "Pedir correção à contabilidade"):
+//   média que ficou fora (CCT cl. 12: variável em 13º, férias e rescisão = média dos últimos 6 meses), falta/atraso do ponto
+//   não descontado (regra do ciclo 26–25, Flash), e o que a régua já manda "pedir correção";
+// · consequência → INSS e FGTS acompanham a base: mudam junto com as verbas acima, não são um erro à parte;
+// · conferir → depende de um dado da pessoa (ex.: usa vale-transporte? CCT cl. 20, desconto de até 5%);
+// · nossa conta → a contabilidade lançou e o painel não tem (ponto/gratificação não informados): corrigir do nosso lado.
+function cgRescCausa(g) {
+  const m = String(g.motivo || '').trim();
+  const limpo = m.replace(/^pedir corre[çc][ãa]o [àa] contabilidade:\s*/i, '');
+  if (/acompanha a base/i.test(m)) return { quem: 'consequencia', rot: 'Consequência', cor: 'var(--tx-2)', txt: 'muda junto com as verbas acima (' + limpo.replace(/^acompanha a base:?\s*/i, '') + ')' };
+  if (/confira se|conferir se/i.test(m)) return { quem: 'conferir', rot: 'Conferir', cor: 'var(--farol-perto)', txt: limpo };
+  if (/a contabilidade lan[çc]ou e o painel n[ãa]o tem/i.test(m)) return { quem: 'nossa', rot: 'Nossa conta', cor: 'var(--info)', txt: limpo.replace(/^a contabilidade lan[çc]ou e o painel n[ãa]o tem:\s*/i, 'faltou informar ao painel: ') };
+  if (/^pedir corre/i.test(m) || /deixou fora da m[ée]dia/i.test(m) || /n[ãa]o foram descontad|n[ãa]o descontad/i.test(m))
+    return { quem: 'contabilidade', rot: 'Contabilidade errou', cor: 'var(--farol-fora)', txt: limpo + (/m[ée]dia/i.test(m) ? ' — a média é dos últimos 6 meses (CCT cl. 12)' : '') };
+  return { quem: 'conferir', rot: 'Conferir', cor: 'var(--farol-perto)', txt: limpo || 'diferença sem motivo da régua' };
+}
 function cgRescConfHtml() {
   if (RESCC.L === null && !RESCC.erro) cgRescConfCarregar();
   if (RESCC.erro) return `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler as conferências: ${cgEsc(RESCC.erro)} <button type="button" class="preset-btn" onclick="RESCC.erro=null;cgRescConfCarregar()">Tentar de novo</button></div>`;
@@ -3660,13 +3677,36 @@ function cgRescConfHtml() {
   if (comp.length) {
     const v = (x) => x == null ? '–' : cgR(x);
     const itens = (L2) => (L2 || []).map((i) => `<div>${cgEsc(i.nome || '')}${i.ref ? ` <span style="color:var(--tx-4);">(${cgEsc(String(i.ref))})</span>` : ''}: <b>${cgR(i.valor)}</b></div>`).join('') || '<div style="color:var(--tx-4);">—</div>';
-    h += tit('Verba a verba', 'clique na verba para ver os lançamentos') + `<div id="tabelaRescConf" style="overflow-x:auto;"><table><thead><tr><th>Verba</th><th>Nossa conta</th><th>Contabilidade</th><th>Diferença</th><th>Motivo provável</th></tr></thead><tbody>
-      ${comp.map((g, i) => { const ruim = g.bate === false && g.diferenca != null; const ab = RESCC.aberto === i;
-        return `<tr style="cursor:pointer;" onclick="RESCC.aberto=RESCC.aberto===${i}?null:${i};cgRescConfPintar()"><td>${ab ? '▼' : '▶'} ${cgEsc(g.rotulo || g.grupo || '')}</td><td>${v(g.simulado)}</td><td>${v(g.contabilidade)}</td>
-          <td${ruim ? ' style="color:var(--farol-fora);font-weight:700;"' : ''}>${g.diferenca == null ? '' : (cgN(g.diferenca) > 0 ? '+' : '') + cgR(g.diferenca)}${ruim ? ' ✗' : g.bate ? ' <span style="color:var(--farol-ok);">✓</span>' : ''}</td>
-          <td style="white-space:normal;font-size:12px;color:var(--tx-3);min-width:180px;">${g.bate ? '' : cgEsc(g.motivo || '')}</td></tr>`
-          + (ab ? `<tr><td colspan="5" style="white-space:normal;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:12.5px;">
-            <div><b>Nossa conta</b>${itens(g.itens_simulado)}</div><div><b>Contabilidade</b>${itens(g.itens_contabilidade)}</div></div></td></tr>` : ''); }).join('')}</tbody></table></div>`;
+    // 10/12/2026 (dono, pelo Organizador, print da Cristina: "o que confunde eu acho é saber o que é desconto e o que é provento"):
+    // a grade em blocos — A RECEBER (proventos) com subtotal, DESCONTOS com subtotal, LÍQUIDO = a receber − descontos e o FGTS à parte
+    // (guia, não entra no líquido). A coluna Diferença é o EFEITO NO LÍQUIDO (+ a contabilidade paga mais, − paga menos) e a soma das
+    // diferenças fecha com a diferença do líquido. Cada diferença diz de quem é (cgRescCausa). Teste rescisoes_casos c35; ficha regra 19.
+    const ef = (g) => g.diferenca == null ? null : (g.lado === 'D' ? -cgN(g.diferenca) : cgN(g.diferenca));
+    const sinal = (x) => x == null ? '' : (Math.abs(x) < 0.005 ? cgR(0) : (x > 0 ? '+' : '−') + cgR(Math.abs(x)));
+    const linhaV = (g) => { const i = comp.indexOf(g), ab = RESCC.aberto === i, e = ef(g), ruim = g.bate === false && e != null && Math.abs(e) >= 0.005;
+      const c = ruim ? cgRescCausa(g) : null;
+      return `<tr class="resc-verba" style="cursor:pointer;" onclick="RESCC.aberto=RESCC.aberto===${i}?null:${i};cgRescConfPintar()"><td>${ab ? '▼' : '▶'} ${cgEsc(g.rotulo || g.grupo || '')}</td><td>${v(g.simulado)}</td><td>${v(g.contabilidade)}</td>
+        <td${ruim ? ` style="color:${e > 0 ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-weight:700;"` : ''}>${e == null ? '' : sinal(e)}${ruim ? '' : g.bate ? ' <span style="color:var(--farol-ok);">✓</span>' : ''}</td>
+        <td class="resc-causa" style="white-space:normal;font-size:12px;color:var(--tx-3);min-width:200px;">${c ? `<b style="color:${c.cor};">${cgEsc(c.rot)}:</b> ${cgEsc(c.txt)}` : ''}</td></tr>`
+        + (ab ? `<tr><td colspan="5" style="white-space:normal;"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:12.5px;">
+          <div><b>Nossa conta</b>${itens(g.itens_simulado)}</div><div><b>Contabilidade</b>${itens(g.itens_contabilidade)}</div></div></td></tr>` : ''); };
+    const P = comp.filter((g) => g.lado !== 'D' && g.lado !== 'T' && g.lado !== 'G'), D = comp.filter((g) => g.lado === 'D');
+    const T = comp.find((g) => g.lado === 'T'), G = comp.filter((g) => g.lado === 'G');
+    const soma = (L2, k) => L2.reduce((a, g) => a + cgN(g[k]), 0);
+    const pS = soma(P, 'simulado'), pC = soma(P, 'contabilidade'), dS = soma(D, 'simulado'), dC = soma(D, 'contabilidade');
+    const efTot = P.concat(D).reduce((a, g) => a + (ef(g) || 0), 0);
+    const difLiq = T && T.diferenca != null ? cgN(T.diferenca) : (pC - dC) - (pS - dS);
+    const fecha = Math.abs(efTot - difLiq) < 0.015;
+    const cab = (t, sub) => `<tr class="resc-bloco"><td colspan="5" style="background:var(--surface-2);font-weight:700;letter-spacing:.3px;">${t}${sub ? ` <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">${sub}</span>` : ''}</td></tr>`;
+    const sub = (t, s, c) => `<tr class="resc-subtotal" style="font-weight:700;"><td>${t}</td><td>${cgR(s)}</td><td>${cgR(c)}</td><td></td><td></td></tr>`;
+    h += tit('Verba a verba', 'clique na verba para ver os lançamentos') + `<div id="tabelaRescConf" style="overflow-x:auto;"><table><thead><tr><th>Verba</th><th>Nossa conta</th><th>Contabilidade</th><th>Diferença no líquido</th><th>Por quê</th></tr></thead><tbody>
+      ${cab('A RECEBER', 'proventos')}${P.map(linhaV).join('')}${sub('Total a receber', pS, pC)}
+      ${cab('DESCONTOS', 'saem do que a pessoa recebe')}${D.map(linhaV).join('')}${sub('Total de descontos', dS, dC)}
+      <tr class="resc-liquido" style="font-weight:800;border-top:2px solid var(--line);"><td>LÍQUIDO <span style="font-weight:400;font-size:11.5px;color:var(--tx-4);">= a receber − descontos</span></td><td>${cgR(pS - dS)}</td><td>${cgR(pC - dC)}</td>
+        <td style="color:${Math.abs(difLiq) < 0.005 ? 'var(--farol-ok)' : 'var(--tx-1)'};">${sinal(difLiq)}</td><td style="white-space:normal;font-size:12px;color:var(--tx-3);">soma das diferenças ${sinal(efTot)} ${fecha ? '= diferença do líquido ✓' : '≠ diferença do líquido: confira as verbas'}</td></tr>
+      ${G.length ? cab('FGTS', 'guia à parte, não entra no líquido') + G.map((g) => { const d = g.diferenca == null ? null : cgN(g.diferenca), ruim = g.bate === false && d != null && Math.abs(d) >= 0.005, c = ruim ? cgRescCausa(g) : null;
+        return `<tr class="resc-fgts"><td>${cgEsc(g.rotulo || g.grupo || '')}</td><td>${v(g.simulado)}</td><td>${v(g.contabilidade)}</td><td>${d == null ? '' : sinal(d) + ' <span style="font-size:11px;color:var(--tx-4);">na guia</span>'}</td><td style="white-space:normal;font-size:12px;color:var(--tx-3);">${c ? `<b style="color:${c.cor};">${cgEsc(c.rot)}:</b> ${cgEsc(c.txt)}` : ''}</td></tr>`; }).join('') : ''}
+      </tbody></table></div>`;
   }
   if (at.situacao === 'ANALISADA') {
     const est = cons.some((c) => /^Desconto por fora|^Desconto em folha em aberto não descontado/.test(c.texto || '')) ? 'falta' : cons.some((c) => /^Desconto em folha em aberto \(/.test(c.texto || '')) ? 'ok' : undefined;
