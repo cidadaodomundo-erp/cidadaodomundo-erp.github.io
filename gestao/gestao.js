@@ -9341,7 +9341,14 @@ async function fxlCarregar() {
   for (let t = 0; t < 2; t++) {
     try {
       const r = await trRpc('fin_fluxo_limpo', { p_dias: 90 });
-      if (r.ok) { const j = await r.json(); FXL = fxlMontar(j.partida || [], j.dia0 || [], j.detalhe || []); FXL_ERRO = null; await fxlMarcas(j.partida); return; }
+      if (r.ok) {
+        const j = await r.json(); FXL = fxlMontar(j.partida || [], j.dia0 || [], j.detalhe || []); FXL_ERRO = null;
+        // 10/12/2026 (dono, Tesouraria 4; ficha fluxo-projetado F8/F9): saldo das 00:00 de cada conta e o estado de cada
+        // título em aberto (em processo × pendência real) — o banco decide, a tela só mostra
+        FXL.inicio = j.inicio_dia || []; FXL.pend = {};
+        (j.pendencias || []).forEach((p) => { if (p.id_titulo != null) FXL.pend[p.id_titulo] = p.estado; });
+        await fxlMarcas(j.partida); return;
+      }
       motivo = r.status === 500 || r.status === 503 || r.status === 504 ? 'o banco demorou demais para responder' : 'o banco respondeu ' + r.status;
     } catch (e) { motivo = 'sem conexão com o banco'; }
     console.warn('fin_fluxo_limpo falhou (tentativa ' + (t + 1) + '):', motivo);
@@ -9414,7 +9421,7 @@ function fxlMontar(par, tit, det) {
   const lin = (r, dia) => ({ unidade: r.unidade, conta: r.conta, lado: (r.sentido === 'PAGAR' || Number(r.efeito) < 0) ? 'PAGAR' : 'RECEBER',
     origem: r.origem, entre_lojas: r.entre_lojas === true || (r.entre_lojas == null && (r.origem === 'LISTAS' || projEntreLojas(r))), situacao: r.situacao || 'PREVISTO', descricao: String(r.descricao_tela || r.descricao || r.subtipo || '').replace(/\s*\(parc\.[^)]*\)\s*$/i, ''),   // dono 05/11: "(parc. …)" é da nossa carga, não está no Saipos
     subtipo: r.subtipo, tem_titulo: r.tem_titulo == null ? !!r.situacao && r.situacao !== 'PREVISTO' : r.tem_titulo,
-    valor: Math.abs(Number(r.valor || r.efeito || 0)), efeito: Number(r.efeito || 0), vencimento: r.vencimento || dia });
+    valor: Math.abs(Number(r.valor || r.efeito || 0)), efeito: Number(r.efeito || 0), vencimento: r.vencimento || dia, id_titulo: r.id_titulo || null });
   const porDia = {};
   for (let i = 0; i <= N; i++) porDia[fxSomaDias(hoje, i)] = [];
   (tit || []).filter((r) => !fxlConta(r.conta)).forEach((r) => porDia[hoje].push(lin(r, hoje)));
@@ -9484,6 +9491,30 @@ function fxlLoja(u) { FXL.aberto = null; finPedirLoja(u); }
 // é feito, uma linha no título do bloco — NF: média por fornecedor, some quando a nota entra · iFood: pelas vendas
 const FXL_COMO = { PROVISAO_NF: 'média por fornecedor, sai quando a nota entra', PROVISAO_RECEITA: 'iFood: pelas vendas' };
 
+// 10/12/2026 (dono, Tesouraria 4; ficha fluxo-projetado F9): o título em aberto leva o estado que o banco deu
+// (fin_fluxo_limpo.pendencias): "em processo" = o dia ainda não conciliou, cinza, NÃO é erro; "pendencia real" = o dia
+// fechou batendo e o título segue aberto, vermelho. "vence hoje" e "no banco" não levam selo.
+function fxlPendSelo(x) {
+  const e = FXL && FXL.pend && x.id_titulo != null ? FXL.pend[x.id_titulo] : null;
+  if (e === 'em processo') return ' <span style="color:var(--tx-4); font-size:11px;" title="o dia ainda não foi conciliado: não é erro">· em conciliação</span>';
+  if (e === 'pendencia real') return ' <span style="color:var(--farol-fora); font-size:11px; font-weight:700;" title="o dia já fechou com o saldo batendo e o título continua aberto: pagar ou dizer o que houve">· pendência</span>';
+  return '';
+}
+// 10/12/2026 (dono, Tesouraria 4; ficha fluxo-projetado F8): de onde vem o saldo inicial de cada conta (vw_fin_saldo_inicio_dia)
+function fxlInicioDiaHtml(loja) {
+  const L = ((FXL && FXL.inicio) || []).filter((c) => !fxlConta(c.conta) && (!loja || loja === 'REDE' || c.unidade === loja));
+  if (!L.length) return '';
+  const dm = (s) => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
+  const nome = (c) => trEscH(c.conta_exibida || c.conta);
+  const api = L.filter((c) => !(Number(c.dias_sem_extrato) > 0) && c.origem === 'API');
+  const calc = L.filter((c) => !(Number(c.dias_sem_extrato) > 0) && c.origem !== 'API');
+  const atr = L.filter((c) => Number(c.dias_sem_extrato) > 0);
+  const partes = [];
+  if (api.length) partes.push(`<b>saldo do banco às 00:00</b>: ${api.map(nome).join(', ')}`);
+  if (calc.length) partes.push(`<b>calculado pelo extrato</b>: ${calc.map(nome).join(', ')}`);
+  if (atr.length) partes.push(`<b style="color:var(--amber-2);">extrato atrasado</b> — ${atr.map((c) => `${nome(c)} (último de ${dm(c.extrato_ate || c.data_base)})`).join(', ')}`);
+  return `<div class="caption-label" style="text-align:left;">Saldo inicial · ${partes.join(' · ')}.</div>`;
+}
 function fxlComposicao(itens, titulo) {
   const reais = (v) => 'R$ ' + fmt(v);
   const dm = (s) => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
@@ -9496,7 +9527,7 @@ function fxlComposicao(itens, titulo) {
       ${grupos[g].map((x) => {
         const incerto = /EMPRESTIMO/i.test(x.subtipo || '') || /EMPRESTIMO/i.test(x.descricao || '');
         return `<div style="display:flex; justify-content:space-between; gap:12px; font-size:12.5px; padding:2px 0 2px 10px; border-bottom:1px solid var(--line);">
-          <span>${trEscH(x.descricao)}${x.situacao && x.situacao !== 'PREVISTO' ? ` <span style="color:var(--tx-5); font-size:11px;">· ${trEscH(x.situacao.toLowerCase())}${x.situacao === 'EM ABERTO' && x.vencimento ? ', venceu ' + dm(x.vencimento) : ''}</span>` : ''}${
+          <span>${trEscH(x.descricao)}${fxlPendSelo(x)}${x.situacao && x.situacao !== 'PREVISTO' ? ` <span style="color:var(--tx-5); font-size:11px;">· ${trEscH(x.situacao.toLowerCase())}${x.situacao === 'EM ABERTO' && x.vencimento ? ', venceu ' + dm(x.vencimento) : ''}</span>` : ''}${
             incerto ? ' <span style="color:var(--amber-2); font-size:11px;">· pode não cair</span>' : ''}${x.unidade && lojaFin() === 'REDE' ? ` <span style="color:var(--tx-5); font-size:11px;">· ${trEscH(x.unidade)}</span>` : ''}</span>
           <b style="white-space:nowrap;">${reais(x.valor)}</b></div>`; }).join('')}`).join('')}
   </div>`;
@@ -9548,6 +9579,7 @@ function blocoFluxoLimpo() {
         + (atr.length ? `<div class="contexto" style="text-align:left; border-color:var(--amber-2);"><b style="color:var(--amber-2);">Extrato atrasado:</b>
           ${atr.map((p) => `${trEscH(p.conta)} — o último é de ${dm(p.data_partida)}`).join(' · ')}. O que entrou e saiu depois disso ainda não está no número.</div>` : '');
     })()}
+    ${fxlInicioDiaHtml(typeof lojaFin === 'function' ? lojaFin() : null)}
     ${finConciliadoAteHtml(FXL.conc, typeof lojaFin === 'function' ? lojaFin() : null)}
     <div class="caption-label" style="text-align:left;">Em R$ · clique num valor para ver o que o compõe.</div>`;
   const ab = FXL.aberto && FXL.aberto.startsWith('Q|') && FXL.aberto.split('|');
