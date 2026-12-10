@@ -7418,10 +7418,10 @@ async function sispagPixAba() {
       ? `<button type="button" class="preset-btn" onclick="sispagPixTirar(${Number(p.id)}, false, this)">Devolver</button>`
       : `<button type="button" class="preset-btn" onclick="sispagPixTirar(${Number(p.id)}, true, this)">Tirar</button>`;
     const trocar = mexe && p.situacao === 'PROPOSTO'
-      ? `<div><a href="javascript:void(0)" style="font-size:12px;" onclick="sispagTrocarAbrir(${Number(p.id)}, this)">trocar quem recebe</a></div>` : '';
+      ? `<div><a href="javascript:void(0)" style="font-size:12px;color:inherit;text-decoration:underline;" onclick="sispagTrocarAbrir(${Number(p.id)}, this)">trocar quem recebe</a></div>` : '';
     const antes = p.favorecido_robo ? `<div class="caption-label" style="text-align:left;">o robô tinha posto: ${trEscH(p.favorecido_robo)}</div>` : '';
     const rej = p.retorno_motivo ? `<div style="color:var(--farol-fora);font-size:12.5px;font-weight:700;text-align:left;">⚠ rejeitado: ${trEscH(p.retorno_motivo)} — corrija</div>` : '';
-    const arq = p.no_arquivo ? `<div class="caption-label" style="text-align:left;">no arquivo ${trEscH(p.no_arquivo)}</div>` : '';
+    const arq = p.no_arquivo && p.situacao === 'PROPOSTO' ? `<div class="caption-label" style="text-align:left;">${trEscH(p.no_arquivo)}</div>` : '';
     return `<tr><td style="white-space:normal;${riscado}">${trEscH(p.favorecido || 'sem favorecido')}${p.descricao ? `<div class="caption-label" style="text-align:left;">${trEscH(p.descricao)}</div>` : ''}${antes}${rej}${trocar}</td>
       <td style="white-space:nowrap;">${val}${robo}${tela}<span class="sispag-ok"></span></td><td style="white-space:normal;">${pronto(p)}</td><td style="white-space:normal;">${sit(p.situacao)}${arq}</td><td style="white-space:nowrap;">${acao}</td></tr>`;
   };
@@ -7623,13 +7623,13 @@ function sispagAcao(x) {
   // 10/12/2026 (SISPAG 4, contrato): o botão sai do estado da view. Sem estado (view fora), como era.
   if (x.estado) {
     const id = Number(x.id);
-    const nao = `<div style="margin-top:4px;"><a href="javascript:void(0)" style="font-size:12px;" onclick="sispagNaoVouAbrir(${id}, this)">Não vou enviar</a></div>`;
+    const nao = `<div style="margin-top:4px;"><a href="javascript:void(0)" style="font-size:12px;color:inherit;text-decoration:underline;" onclick="sispagNaoVouAbrir(${id}, this)">Não vou enviar</a></div>`;
     switch (x.estado) {
       case 'PRONTO_PARA_CONFERIR':
         return `<button class="preset-btn active" onclick="sispagConferir(${id}, this)" title="confira a lista abaixo${x.qtd_avisos ? ' e resolva os avisos' : ''}; depois o Baixar libera">Conferido</button>${nao}`;
       case 'ESPERANDO_ROBO':
         return `<button class="preset-btn" disabled title="o arquivo mudou; o robô refaz sozinho">Conferido</button>
-          <div><a href="javascript:void(0)" style="font-size:12px;" onclick="sispagRefazer('${trEscH(x.conta || '')}', '${trEscH(sispagGrupo(x))}', this)">Refazer agora</a></div>`;
+          <div><a href="javascript:void(0)" style="font-size:12px;color:inherit;text-decoration:underline;" onclick="sispagRefazer('${trEscH(x.conta || '')}', '${trEscH(sispagGrupo(x))}', this)">Refazer agora</a></div>`;
       case 'PRONTO_PARA_ENVIO':
         return `<button class="preset-btn active" onclick="sispagBaixar(${id}, this)">Baixar</button>${nao}`;
       case 'BAIXADO':
