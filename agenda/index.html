@@ -26,6 +26,7 @@
   .ag-dia.hoje { color:var(--marca-amarelo); }
   .ag-lin { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:7px 10px; border:1px solid var(--line); border-radius:8px; margin:4px 0; background:var(--surface); }
   .ag-lin .t { flex:1 1 auto; }
+  .ag-lin.ag-alvo { outline:2px solid var(--info); outline-offset:2px; }
   .ag-lin .f { font-size:11px; color:var(--tx-4); white-space:nowrap; }
   /* 13/11/2026 (dono 01:23): o número do item é a referência dos chats — grande, no canto, maior que o título */
   .ag-lin .ag-id { display:inline-block; font-size:17px; font-weight:800; color:var(--tx-1); white-space:nowrap; margin-right:8px;
@@ -295,7 +296,7 @@ function agDesenhar() {
   agRolarAteItem();
   // o número do menu (casca): o que depende de mim com prazo até hoje + contas vencidas de verdade (por título)
   avisarCasca({ tipo: 'casca-sinal', nome: 'agenda', n: AG.sinal });
-  agEquipeMontar().then(agGuia).then(() => agAtivMontar());
+  agEquipeMontar().then(agGuia).then(() => agAtivMontar()).then(agTarefaDoDono);
   agPlanoMontar();
 }
 // ---- ABA AVISOS (dono 13/11/2026 10:07: "um resumo dos avisos na agenda, uma aba só pra isso, talvez assim eu consiga autorizar
@@ -871,10 +872,43 @@ function agRolarAteItem() {
   const i = document.getElementById('agBusca'); if (i) i.value = AG_BUSCA;
   agBuscaAplicar();
 }
+// 10/12/2026 (dono 11:14, caso da Rita: "o botão resolver leva pra agenda e não traz o card do item"): o Resolver do pop-up
+// manda ?tarefa=N (a atividade da equipe, wa_tarefa — o ?item=N é a pendência do dono, outro número). Abre o CARD dela:
+// destacado, rolado até ele e com a conversa aberta; os outros cards ficam (não é busca). Dono: abre a agenda da pessoa
+// na "Agenda da equipe". Livro chat-frente-telas/respostas/resolver-abre-o-card-do-item; teste agenda_casos.py r10.
+let AG_TAREFA_FEITA = false;
+function agTarefaAlvo() {
+  if (AG_TAREFA_FEITA) return null;
+  let q = ''; try { q = (window.parent !== window ? parent.location.search : '') || location.search; } catch (e) { q = location.search; }
+  const n = Number(new URLSearchParams(q).get('tarefa')); return n > 0 ? n : null;
+}
+function agRolarAteTarefa(caixa) {
+  const n = agTarefaAlvo(); if (!n || !caixa) return;
+  AG_TAREFA_FEITA = true;
+  const el = caixa.querySelector('#agItem_' + n);
+  if (!el) {
+    caixa.insertAdjacentHTML('afterbegin', `<div class="contexto" id="agTarefaSumiu" style="border-color:var(--info);">A atividade #${n} não está mais aberta nesta agenda: já foi feita ou conferida. Se o aviso continuar, toque em Responder em outra atividade ou fale com quem passou.</div>`);
+    return;
+  }
+  el.classList.add('ag-alvo');
+  el.querySelectorAll('details').forEach((d) => { d.open = true; });
+  setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+}
+async function agTarefaDoDono() {
+  const n = agTarefaAlvo(); if (!n || !document.getElementById('agEquipeLista')) return;
+  let L = [];
+  try { L = await consultarTudo(`vw_cobranca_tela?select=email&id=eq.${n}`); } catch (e) {}
+  const email = L[0] && L[0].email;
+  if (!email) { AG_TAREFA_FEITA = true; avisoAcao('atencao', `A atividade #${n} não está mais em cobrança: já foi feita ou conferida.`); return; }
+  if (AGP.verComo === email) AGP.verComo = null;   // agEquipeVer alterna: garante abrir
+  await agEquipeVer(email);
+  agRolarAteTarefa(document.getElementById('agEquipeLista'));
+}
 function agPessoaRedesenhar() {
   const v = document.getElementById('view-agenda');
   v.innerHTML = '<h2>Minha agenda</h2>' + (AGP.linhas.length ? agOrdemHtml(false) + agPessoaHtml(AGP.linhas, false)
     : '<div class="ag-lin"><span class="t" style="color:var(--farol-ok);">✓ nada na sua agenda nos próximos 7 dias</span></div>');
+  agRolarAteTarefa(v);
   agRolarAteItem();
   avisarCasca({ tipo: 'casca-sinal', nome: 'agenda', n: AGP.linhas.filter((x) => ['Atrasada', 'Travada', 'Falta', 'Voltou'].includes(x.estado) || (x.estado === 'A fazer' && x.dia <= agHoje())).length });
   agPlanoMontar();
