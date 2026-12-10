@@ -7291,14 +7291,28 @@ async function sispagCard() {
   const cols = 'id,empresa,conta,tipo,nome_arquivo,qtd_pagamentos,valor_total,resumo,gerado_em,baixado_em,baixado_por,retorno_status,retorno_em,dia,itens,conferida_em,conferida_por';   // retorno_detalhe não tem GRANT ao painel
   const filtro = `&tipo=eq.PRODUCAO&dia=eq.${hoje}&order=conta.asc,gerado_em.asc,id.asc`;
   let L;
+  // 10/12/2026 (Telas 35; SISPAG 4, dono 15:52 "um fluxo com ela até o arquivo estiver correto para envio" e "o que já foi
+  // resolvido pode ficar numa linha abaixo recolhido, com filtro"): o estado de cada arquivo vem de vw_sispag_arquivo_estado
+  // (estado, estado_texto, avisos, resolvido, refazer_ate). Em cima: o que não está resolvido (de qualquer dia) + os de hoje;
+  // embaixo, recolhido: os resolvidos dos últimos 45 dias. Os itens e o resumo vêm da remessa (mesmo id).
   try {
-    L = await consultarTudo(`itau_sispag_remessa?select=${cols},grupo${filtro}`);
-  } catch (e) { box.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler os arquivos do SISPAG: ${trEscH(e.message)} <button class="preset-btn" onclick="sispagCard()">Tentar de novo</button></div>`; return; }
-  L = (L || []).filter(x => x.tipo === 'PRODUCAO' && String(x.dia || '').slice(0, 10) === hoje);
-  const novos = L.filter(x => !x.baixado_em && x.retorno_status !== 'NAO_TRANSMITIR').length;
+    const E = await consultarTudo('vw_sispag_arquivo_estado?select=*&order=dia.desc,conta.asc,id.asc');
+    const ids = (E || []).map(x => x.id);
+    const R = ids.length ? await consultarTudo(`itau_sispag_remessa?select=${cols},grupo&id=in.(${ids.join(',')})`) : [];
+    const porId = new Map((R || []).map(x => [x.id, x]));
+    L = (E || []).map(x => Object.assign({ tipo: 'PRODUCAO' }, porId.get(x.id) || {}, x));
+  } catch (e) {
+    // sem a view (404): como era, só a remessa de hoje
+    try { L = await consultarTudo(`itau_sispag_remessa?select=${cols},grupo${filtro}`); }
+    catch (e2) { box.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler os arquivos do SISPAG: ${trEscH(e2.message)} <button class="preset-btn" onclick="sispagCard()">Tentar de novo</button></div>`; return; }
+    L = (L || []).filter(x => x.tipo === 'PRODUCAO' && String(x.dia || '').slice(0, 10) === hoje);
+  }
+  window._sispagL = L;
+  const novos = L.filter(x => x.estado ? !x.resolvido && x.estado !== 'TRANSMITIDO' && x.estado !== 'AGENDADO' && x.estado !== 'PARCIAL'
+    : (!x.baixado_em && x.retorno_status !== 'NAO_TRANSMITIR')).length;
   const aberto = box.querySelector('details') ? box.querySelector('details').open : (novos > 0 || SISPAG_ABA !== 'arquivos');
   const aba = (k, t) => `<button type="button" class="preset-btn${SISPAG_ABA === k ? ' active' : ''}" onclick="sispagAba('${k}')">${t}</button>`;
-  box.innerHTML = `<details${aberto ? ' open' : ''}><summary class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;cursor:pointer;">Pagamentos pelo Itaú (SISPAG) · ${sispagDD(hoje)} · ${novos ? `<b style="color:var(--marca-laranja);">${novos} arquivo(s) para baixar</b>` : `${L.length} arquivo(s) hoje${L.length ? ', todos baixados' : ''}`}</summary>
+  box.innerHTML = `<details${aberto ? ' open' : ''}><summary class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;cursor:pointer;">Pagamentos pelo Itaú (SISPAG) · ${sispagDD(hoje)} · ${novos ? `<b style="color:var(--marca-laranja);">${novos} arquivo(s) com você</b>` : `${L.filter(x => String(x.dia || '').slice(0, 10) === hoje).length} arquivo(s) hoje, nada com você`}</summary>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;">${aba('arquivos', 'Arquivos de hoje')}${aba('pix', 'Pix de hoje')}${aba('quem', 'Quem recebe')}</div>
     <div id="sispagCorpo">${SISPAG_ABA === 'arquivos' ? sispagArquivosHtml(L) : '<div class="caption-label" style="text-align:left;">Carregando…</div>'}</div></details>
     <div style="height:14px;"></div>`;
@@ -7333,19 +7347,37 @@ function sispagRetorno(x) {
 function sispagArquivosHtml(L) {
   const dh = (t) => t ? new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '';
   const ordem = (x) => SISPAG_GRUPOS.findIndex(k => k[0] === sispagGrupo(x));
-  const lin = [...L].sort((a, b) => String(a.conta || '').localeCompare(String(b.conta || '')) || ordem(a) - ordem(b) || a.id - b.id);
-  const tot = lin.reduce((a, x) => a + Number(x.valor_total || 0), 0);
-  return `<div class="caption-label" style="text-align:left;">Até 3 arquivos por conta: Motoboys (M), Taxas (T) e Pagamentos (P; boleto fora do DDA vem num arquivo B à parte). Confira, baixe e suba no Bankline: Transmissão de produção.</div>
-    ${lin.length ? `<div id="tabelaSispag" style="overflow-x:auto;"><table><thead><tr><th>Conta</th><th>Arquivo</th><th>Pagamentos</th><th>Baixado</th><th>Saiu no extrato?</th><th>Ação</th></tr></thead><tbody>
-      ${lin.map((x) => `<tr><td style="white-space:nowrap;">${trEscH(x.conta || x.empresa || '')}</td>
+  const hoje = sispagHoje();
+  const ord = (arr) => [...arr].sort((a, b) => String(b.dia || '').localeCompare(String(a.dia || '')) || String(a.conta || '').localeCompare(String(b.conta || '')) || ordem(a) - ordem(b) || a.id - b.id);
+  // em cima: o que não está resolvido (qualquer dia) e os de hoje; embaixo, recolhido: os resolvidos
+  const abertos = ord(L.filter(x => !x.resolvido || (!x.estado && String(x.dia || '').slice(0, 10) === hoje)));
+  const feitos = ord(L.filter(x => x.resolvido));
+  const linha = (x) => {
+    const outroDia = String(x.dia || '').slice(0, 10) !== hoje ? ` <span class="caption-label">(${sispagDD(x.dia)})</span>` : '';
+    const avisos = Array.isArray(x.avisos) && x.avisos.length
+      ? `<div style="color:var(--farol-fora);font-size:12.5px;text-align:left;">${x.avisos.map(a => '⚠ ' + trEscH(typeof a === 'string' ? a : JSON.stringify(a))).join('<br>')}</div>` : '';
+    const estado = x.estado
+      ? `<b>${trEscH(x.estado_texto || x.estado)}</b>${x.refazer_ate ? `<div class="caption-label" style="text-align:left;">o robô refaz até ${dh(x.refazer_ate)}</div>` : ''}${avisos}`
+      : sispagRetorno(x);
+    return `<tr><td style="white-space:nowrap;">${trEscH(x.conta || x.empresa || '')}${outroDia}</td>
         <td style="white-space:normal;min-width:150px;"><b>${trEscH(sispagGrupoNome(sispagGrupo(x)))}</b> · <span style="user-select:all;">${trEscH(x.nome_arquivo || '')}</span><div class="caption-label" style="text-align:left;">gerado ${dh(x.gerado_em)}${x.resumo ? ' · ' + trEscH(x.resumo) : ''}</div></td>
         <td style="white-space:nowrap;">${Number(x.qtd_pagamentos) || 0} · ${sispagRS(x.valor_total)}</td>
-        <td style="white-space:nowrap;">${x.baixado_em ? `${dh(x.baixado_em)}${x.baixado_por ? ' · ' + trEscH(String(x.baixado_por).split('@')[0]) : ''}` : '<span style="color:var(--tx-4);">ainda não</span>'}</td>
-        <td style="white-space:normal;">${sispagRetorno(x)}</td>
-        <td style="white-space:nowrap;">${x.retorno_status === 'NAO_TRANSMITIR' ? '' : sispagAcao(x)}</td></tr>${sispagItens(x, sispagRS)}`).join('')}
-      <tr class="liq"><td><b>Total</b></td><td></td><td style="white-space:nowrap;"><b>${sispagRS(tot)}</b></td><td></td><td></td><td></td></tr></tbody></table></div>`
-    : '<div class="caption-label" style="text-align:left;">Nenhum arquivo de hoje ainda. O robô monta a partir das 07:30, de 30 em 30 min; os motoboys entram por volta das 10:00.</div>'}`;
+        <td style="white-space:normal;min-width:160px;">${estado}</td>
+        <td style="white-space:nowrap;">${sispagAcao(x)}</td></tr>${x.resolvido ? '' : sispagItens(x, sispagRS)}`;
+  };
+  const tabela = (arr, id) => `<div id="${id}" style="overflow-x:auto;"><table><thead><tr><th>Conta</th><th>Arquivo</th><th>Pagamentos</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
+      ${arr.map(linha).join('')}
+      <tr class="liq"><td><b>Total</b></td><td></td><td style="white-space:nowrap;"><b>${sispagRS(arr.reduce((a, x) => a + Number(x.valor_total || 0), 0))}</b></td><td></td><td></td></tr></tbody></table></div>`;
+  const filtro = (SISPAG_FILTRO_FEITOS || '').toLowerCase();
+  const feitosVis = filtro ? feitos.filter(x => [x.conta, x.nome_arquivo, x.estado_texto, sispagDD(x.dia), sispagGrupoNome(sispagGrupo(x))].join(' ').toLowerCase().includes(filtro)) : feitos;
+  return `<div class="caption-label" style="text-align:left;">Até 3 arquivos por conta: Motoboys (M), Taxas (T) e Pagamentos (P; boleto fora do DDA vem num arquivo B à parte). Confira, baixe, suba no Bankline (Transmissão de produção) e marque "Enviei".</div>
+    ${abertos.length ? tabela(abertos, 'tabelaSispag')
+    : '<div class="caption-label" style="text-align:left;">Nada com você agora. O robô monta a partir das 07:30, de 30 em 30 min; os motoboys entram por volta das 10:00.</div>'}
+    ${feitos.length ? `<details id="sispagFeitos" style="margin-top:10px;"${SISPAG_FILTRO_FEITOS ? ' open' : ''}><summary style="cursor:pointer;text-align:left;">Resolvidos · ${feitos.length} arquivo(s) nos últimos 45 dias</summary>
+      <input class="trc-in" placeholder="filtrar: conta, dia (10/12), arquivo…" value="${trEscH(SISPAG_FILTRO_FEITOS || '')}" style="margin:6px 0;min-width:240px;" onchange="SISPAG_FILTRO_FEITOS=this.value; document.getElementById('sispagCorpo').innerHTML = sispagArquivosHtml(window._sispagL || [])">
+      ${feitosVis.length ? tabela(feitosVis, 'tabelaSispagFeitos') : '<div class="caption-label" style="text-align:left;">Nenhum com esse filtro.</div>'}</details>` : ''}`;
 }
+let SISPAG_FILTRO_FEITOS = '';
 
 // ---- aba "Pix de hoje": a lista que o robô propõe; a Hellen tira, devolve, muda o valor ou inclui (o robô refaz o arquivo)
 async function sispagPixAba() {
@@ -7518,6 +7550,27 @@ async function sispagNovo(bt) {
 // PRODUÇÃO mostra a lista (favorecido, valor, data, conta a pagar de origem, total); "Conferido" grava quem e quando
 // (rpc itau_sispag_conferir); Baixar só depois. O banco também recusa (itau_sispag_baixar + gatilho). Teste: sispag_casos.
 function sispagAcao(x) {
+  // 10/12/2026 (SISPAG 4, contrato): o botão sai do estado da view. Sem estado (view fora), como era.
+  if (x.estado) {
+    const id = Number(x.id);
+    const nao = `<div style="margin-top:4px;"><a href="javascript:void(0)" style="font-size:12px;" onclick="sispagNaoVouAbrir(${id}, this)">Não vou enviar</a></div>`;
+    switch (x.estado) {
+      case 'PRONTO_PARA_CONFERIR':
+        return `<button class="preset-btn active" onclick="sispagConferir(${id}, this)" title="confira a lista abaixo${x.qtd_avisos ? ' e resolva os avisos' : ''}; depois o Baixar libera">Conferido</button>${nao}`;
+      case 'ESPERANDO_ROBO':
+        return `<button class="preset-btn" disabled title="o arquivo mudou; o robô refaz sozinho">Conferido</button>
+          <div><a href="javascript:void(0)" style="font-size:12px;" onclick="sispagRefazer('${trEscH(x.conta || '')}', '${trEscH(sispagGrupo(x))}', this)">Refazer agora</a></div>`;
+      case 'PRONTO_PARA_ENVIO':
+        return `<button class="preset-btn active" onclick="sispagBaixar(${id}, this)">Baixar</button>${nao}`;
+      case 'BAIXADO':
+        return `<button class="preset-btn active" onclick="sispagEnviei(${id}, this)" title="já subi no Bankline (Transmissão de produção)">Enviei</button>
+          <button class="preset-btn" onclick="sispagBaixar(${id}, this)" title="baixar de novo">Baixar</button>${nao}`;
+      case 'NAO_APARECEU': case 'REJEITADO':
+        return `<label class="preset-btn" style="cursor:pointer;">Anexar retorno .RET<input type="file" accept=".ret,.RET,.txt" style="display:none;" onchange="sispagRetornoAnexar(this)"></label>`;
+      default: return '';
+    }
+  }
+  if (x.retorno_status === 'NAO_TRANSMITIR') return '';
   if (x.tipo === 'PRODUCAO' && !x.conferida_em)
     return `<button class="preset-btn active" onclick="sispagConferir(${Number(x.id)}, this)" title="confira a lista abaixo; depois o Baixar libera">Conferido</button>
       <button class="preset-btn" disabled title="Confira a lista antes de baixar">Baixar</button><div class="caption-label" style="text-align:left;">Confira a lista antes de baixar</div>`;
@@ -7540,6 +7593,50 @@ async function sispagConferir(id, bt) {
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou a conferência: ' + (await trErroDe(r)), () => sispagConferir(id, bt)); return; }
   avisoAcao('ok', `✓ Conferido às ${avisoHora()}. O Baixar está liberado.`);
   sispagCard();
+}
+// ---- o fluxo até o arquivo sair (10/12/2026, SISPAG 4: Enviei, Não vou enviar, Refazer agora, Anexar retorno) ----
+function sispagNaoVouAbrir(id, a) {
+  a.parentNode.innerHTML = `<input class="trc-in" id="sispagMot${id}" placeholder="por que não vai (obrigatório)" style="min-width:180px;">
+    <button class="preset-btn" onclick="sispagDescartar(${id}, this)">Não vou enviar</button>`;
+}
+async function sispagDescartar(id, bt) {
+  const m = ((document.getElementById('sispagMot' + id) || {}).value || '').trim();
+  if (m.length < 3) { avisoAcao('atencao', 'Escreva por que este arquivo não vai ser enviado.'); return; }
+  bt.disabled = true;
+  const r = await trRpcSeguro('itau_sispag_descartar', { p_id: id, p_motivo: m });
+  bt.disabled = false;
+  if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => sispagDescartar(id, bt)); return; }
+  avisoAcao('ok', `✓ Arquivo fora do envio às ${avisoHora()}. Os Pix voltaram para a lista.`);
+  sispagCard();
+}
+async function sispagEnviei(id, bt) {
+  bt.disabled = true;
+  const r = await trRpcSeguro('itau_sispag_transmitido', { p_id: id });
+  bt.disabled = false;
+  if (!r.ok) { avisoAcao('erro', '✗ Não gravou o envio: ' + (await trErroDe(r)), () => sispagEnviei(id, bt)); return; }
+  avisoAcao('ok', `✓ Envio registrado às ${avisoHora()}. Agora é esperar sair no extrato.`);
+  sispagCard();
+}
+async function sispagRefazer(conta, grupo, a) {
+  const r = await trRpcSeguro('sispag_refazer_pedir', { p_conta: conta || null, p_grupo: grupo || null });
+  if (!r.ok) { avisoAcao('erro', '✗ Não pedi: ' + (await trErroDe(r))); return; }
+  const t = await r.json();
+  const h = t ? new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '';
+  avisoAcao('ok', `✓ Pedido ao robô${h ? ': o arquivo novo sai até ' + h : ''}.`);
+  if (a) a.replaceWith(Object.assign(document.createElement('span'), { className: 'caption-label', textContent: 'pedido ao robô' }));
+}
+function sispagRetornoAnexar(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const r = await trRpcSeguro('itau_sispag_retorno_enviar', { p_nome: f.name, p_conteudo: String(rd.result || '') });
+    inp.value = '';
+    if (!r.ok) { avisoAcao('erro', '✗ Não li o retorno: ' + (await trErroDe(r))); return; }
+    avisoAcao('ok', `✓ Retorno ${f.name} lido às ${avisoHora()}.`);
+    sispagCard();
+  };
+  rd.readAsText(f, 'latin1');
 }
 async function sispagBaixar(id, bt) {
   const txt = bt.textContent; bt.disabled = true; bt.textContent = 'baixando…';
