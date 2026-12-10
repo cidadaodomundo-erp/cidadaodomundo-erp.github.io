@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Agora · prévia</title>
+<!-- TELA "AGORA" DA PRÉVIA DO MENU NOVO (qui 10/12/2026, chat "Telas do painel (36)"). Abre dentro de previa-menu-novo.html.
+     Proposta: contexto/propostas-telas/2026-12-10-novo-menu-e-agora.md (seção 2). Nenhuma conta nova: cada cartão lê a fonte da
+     tela de origem — vendas e resultado: vw_fin_resultado_fato (Placar/DRE); metas: fin_meta_venda_loja, fin_metas_dre(_mes),
+     metas_kpi; CMV e pedidos do mês: vw_mes_cmv_parcial (A semana); itens, entregas, cancelamento, nota e Super:
+     rpc previa_agora_numeros (só Neto e Fabio; script/sql/previa_agora_numeros_2026_12_10.sql). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="nucleo/nucleo.css?v=20261209abas">
+<script>try { if (sessionStorage.getItem('temaProposta') === '1') document.documentElement.classList.add('tema-proposta'); } catch (e) {}</script>
+<style>
+  body { margin:0; background:var(--bg); color:var(--tx-1); font-family:'Inter','Segoe UI',system-ui,sans-serif; }
+  .ag { max-width:1100px; margin:0 auto; padding:18px 16px 40px; }
+  .ag h1 { margin:0; font-size:22px; font-weight:800; }
+  .ag-sub { color:var(--tx-3); font-size:13px; margin:3px 0 12px; }
+  .ag-lojas { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .ag-lojas button { background:var(--surface); border:1px solid var(--line); color:var(--tx-2); border-radius:999px; padding:6px 14px;
+                     font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+  .ag-lojas button.on { background:var(--brand); border-color:var(--brand); color:var(--tx-1); }
+  .ag-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(245px,1fr)); gap:12px; }
+  .ag-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column;
+             gap:6px; text-align:left; color:inherit; font:inherit; cursor:pointer; }
+  .ag-card:hover { border-color:var(--brand); }
+  .ag-card:focus-visible { outline:2px solid var(--marca-amarelo); outline-offset:1px; }
+  .ag-t { font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--tx-3); font-weight:700; display:flex; justify-content:space-between; gap:8px; }
+  .ag-t i { font-style:normal; color:var(--tx-5); text-transform:none; letter-spacing:0; font-weight:600; }
+  .ag-v { font-size:26px; font-weight:800; line-height:1.1; }
+  .ag-m { color:var(--tx-2); font-size:13px; line-height:1.4; }
+  .ag-barra { height:8px; border-radius:999px; background:var(--surface-2); position:relative; overflow:hidden; }
+  .ag-barra i { position:absolute; left:0; top:0; bottom:0; border-radius:999px; }
+  .ag-barra b { position:absolute; top:0; bottom:0; width:2px; background:var(--tx-1); opacity:.6; }
+  .ag-selo { align-self:flex-start; font-size:12px; font-weight:800; border-radius:999px; padding:2px 10px; border:1px solid currentColor; }
+  .ok { color:var(--farol-ok); } .perto { color:var(--farol-perto); } .fora { color:var(--farol-fora); } .cinza { color:var(--tx-3); }
+  .bg-ok { background:var(--farol-ok); } .bg-perto { background:var(--farol-perto); } .bg-fora { background:var(--farol-fora); } .bg-cinza { background:var(--tx-5); }
+  .ag-f { font-size:11.5px; color:var(--tx-5); border-top:1px solid var(--line); padding-top:6px; margin-top:auto; line-height:1.4; }
+  .ag-sug { font-size:12px; color:var(--marca-amarelo); line-height:1.4; }
+  .ag-nota { margin-top:14px; font-size:12.5px; color:var(--tx-3); line-height:1.5; }
+  .ag-nota a, .ag-link { color:var(--marca-amarelo); cursor:pointer; text-decoration:underline; background:none; border:0; font:inherit; padding:0; }
+  .ag-erro { border:1px solid var(--farol-fora); color:var(--farol-fora); border-radius:10px; padding:10px 14px; margin-bottom:12px; font-size:13px; }
+  @media (max-width:760px) { .ag { padding:12px 12px 30px; } .ag-v { font-size:23px; } .ag-grade { grid-template-columns:1fr; gap:10px; } }
+</style>
+</head>
+<body>
+<div class="ag">
+  <h1>🎯 Agora</h1>
+  <div class="ag-sub" id="sub">Carregando os números do mês…</div>
+  <div class="ag-lojas" id="lojas"></div>
+  <div id="erro"></div>
+  <div class="ag-grade" id="grade"></div>
+  <div class="ag-nota">A barra é quanto da meta do mês já foi feito; o traço é onde deveria estar hoje, no ritmo do mês. Cada cartão abre a tela que já
+    calcula o número. Pendências por loja: <button class="ag-link" type="button" data-ir="hoje">Hoje na rede ›</button>.
+    Lojas: Água Verde, Ahú e São Braz (o Boqueirão é outra instância e não tem meta no banco).</div>
+</div>
+<script>
+const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const UNS = ['AGUA VERDE', 'AHU', 'SÃO BRAZ'];
+const NOME = { REDE: 'Rede', 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRAZ': 'São Braz' };
+let LOJA = 'REDE', D = null;
+
+function cab() {
+  let s = null; try { s = JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) {}
+  return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((s && s.access_token) || SUPABASE_ANON_KEY) };
+}
+async function ler(q) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
+  if (r.status === 401) { try { parent.postMessage({ tipo: 'casca-login' }, location.origin); } catch (e) {} }
+  if (!r.ok) throw new Error(q.split('?')[0] + ' (' + r.status + ')');
+  return r.json();
+}
+async function rpc(f) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + f, { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: '{}' });
+  if (!r.ok) throw new Error(f + ' (' + r.status + ')');
+  return r.json();
+}
+const n = (v) => Number(v) || 0;
+const brl = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+const mil = (v) => Math.abs(v) >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil' : brl(v);
+const int = (v) => Math.round(v).toLocaleString('pt-BR');
+const pct = (v, c = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }) + '%';
+const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+async function carregar() {
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const [a, m] = hoje.split('-').map(Number);
+  const mesIni = `${a}-${String(m).padStart(2, '0')}-01`;
+  const pa = m === 1 ? a - 1 : a, pm = m === 1 ? 12 : m - 1, antIni = `${pa}-${String(pm).padStart(2, '0')}-01`;
+  const [fato, metaVenda, metasDre, metasMes, kpi, parcial, x] = await Promise.all([
+    ler(`vw_fin_resultado_fato?select=mes,unidade,rec_bruta,base,resultado&mes=gte.${antIni}&mes=lte.${mesIni}`),
+    ler('fin_meta_venda_loja?select=unidade,vale_desde,receita_mes,resultado_meta_pct&order=vale_desde'),
+    ler('fin_metas_dre?select=chave,pct_meta'),
+    ler(`fin_metas_dre_mes?select=chave,mes,pct_meta&mes=eq.${mesIni}`),
+    ler('metas_kpi?select=chave,meta,sentido&ativo=eq.true'),
+    ler('vw_mes_cmv_parcial?select=*'),
+    rpc('previa_agora_numeros'),
+  ]);
+  const dias = new Date(a, m, 0).getDate(), dia = Number(hoje.slice(8, 10));
+  const meta = {};   // a meta vigente de cada unidade (a última com vale_desde até hoje)
+  metaVenda.filter((r) => r.vale_desde <= hoje).forEach((r) => { meta[r.unidade] = r; });
+  const custoMes = metasMes.find((r) => r.chave === 'CUSTO'), custoGeral = metasDre.find((r) => r.chave === 'CUSTO');
+  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, meta, parcial, x,
+        metaCusto: n((custoMes || custoGeral || {}).pct_meta), metaResGeral: n((metasDre.find((r) => r.chave === 'RESULTADO') || {}).pct_meta),
+        kpi: Object.fromEntries(kpi.map((k) => [k.chave, k])), mesNome: MESES[m - 1], antNome: MESES[pm - 1] };
+}
+
+function soma(lst, f) { return lst.reduce((t, r) => t + f(r), 0); }
+function numeros(L) {
+  const us = L === 'REDE' ? UNS : [L], X = D.x;
+  const doMes = D.fato.filter((r) => r.mes === D.mesIni && us.includes(r.unidade));
+  const doAnt = D.fato.filter((r) => r.mes === D.antIni && us.includes(r.unidade));
+  const venda = soma(doMes, (r) => n(r.rec_bruta)), metaV = soma(us, (u) => n((D.meta[u] || {}).receita_mes));
+  const resAnt = soma(doAnt, (r) => n(r.resultado)), baseAnt = soma(doAnt, (r) => n(r.base));
+  const metaRes = us.length === 1 && D.meta[us[0]] ? n(D.meta[us[0]].resultado_meta_pct) : D.metaResGeral;
+  const par = D.parcial.filter((r) => us.includes(r.unidade));
+  const pv = soma(par, (r) => n(r.vendas)), pc = soma(par, (r) => n(r.compras)), ped = soma(par, (r) => n(r.pedidos));
+  const notasAte = par.map((r) => r.compras_ate).filter(Boolean).sort()[0] || null;
+  const semNota = par.filter((r) => !n(r.compras)).map((r) => NOME[r.unidade]);
+  const itens = soma(us, (u) => n((X.itens || {})[u]));
+  const ent = us.map((u) => (X.entregas || {})[u]).filter(Boolean);
+  const entN = soma(ent, (e) => n(e.n)), entOk = soma(ent, (e) => n(e.no_prazo)), entMed = entN ? soma(ent, (e) => n(e.medio) * n(e.n)) / entN : null;
+  const can = us.map((u) => (X.cancel || {})[u]).filter(Boolean), canP = soma(can, (c) => n(c.pedidos)), canT = soma(can, (c) => n(c.total));
+  const nt = us.map((u) => (X.nota || {})[u]).filter(Boolean), ntQ = soma(nt, (c) => n(c.qtd)), ntS = soma(nt, (c) => n(c.soma));
+  const sup = (X.super || []).filter((s) => us.includes(s.unidade));
+  const niveis = {}; sup.forEach((s) => { const k = /(\d)/.test(s.nivel || '') ? s.nivel.match(/(\d)/)[1] : 'ne'; niveis[k] = (niveis[k] || 0) + 1; });
+  return { us, venda, metaV, resAnt, baseAnt, metaRes, pv, pc, ped, notasAte, semNota, itens, entN, entOk, entMed, canP, canT, ntQ, ntS, sup, niveis };
+}
+
+// tipo 'soma': cresce no mês (compara com a meta × ritmo); taxa: compara direto
+function seloSoma(frac) { const r = frac / D.ritmo; return r >= 1 ? ['ok', 'no ritmo'] : r >= 0.9 ? ['perto', 'perto do ritmo'] : ['fora', 'abaixo do ritmo']; }
+function card(o) {
+  const barra = o.frac != null ? `<div class="ag-barra" title="${esc(pct(o.frac * 100, 0))} da meta; o traço é o ritmo do dia ${D.dia}"><i class="bg-${o.selo[0]}" style="width:${Math.min(o.frac, 1) * 100}%"></i><b style="left:${D.ritmo * 100}%"></b></div>` : '';
+  return `<button class="ag-card" type="button" data-ir="${esc(o.ir)}"><span class="ag-t"><span>${esc(o.t)}</span><i>${esc(o.quando || '')}</i></span>
+    <span class="ag-v">${o.v}</span><span class="ag-m">${o.m}</span>${barra}
+    <span class="ag-selo ${o.selo[0]}">${esc(o.selo[1])}</span>${o.sug ? `<span class="ag-sug">${o.sug}</span>` : ''}<span class="ag-f">${o.f}</span></button>`;
+}
+
+function desenhar() {
+  const N = numeros(LOJA), K = D.kpi, cards = [];
+  // 1 vendas
+  const fV = N.metaV ? N.venda / N.metaV : null;
+  cards.push({ t: 'Vendas do mês', quando: `até ${dm(D.hoje)}`, ir: 'evolucao', v: mil(N.venda),
+    m: N.metaV ? `<b>${pct(fV * 100, 0)}</b> da meta de ${mil(N.metaV)} · no ritmo seria ${pct(D.ritmo * 100, 0)}` : 'sem meta no banco',
+    frac: fV, selo: fV != null ? seloSoma(fV) : ['cinza', 'meta a definir'], f: 'venda cheia (com a promoção paga pela loja) · a mesma da DRE e do Placar' });
+  // 2 resultado
+  const rA = N.baseAnt ? N.resAnt / N.baseAnt * 100 : null;
+  cards.push({ t: 'Resultado', quando: `${D.antNome} fechado`, ir: 'placar', v: rA != null ? pct(rA) : '—',
+    m: `meta ${pct(N.metaRes, 0)} da venda · ${rA != null ? (rA >= 0 ? 'sobrou ' : 'faltou ') + mil(Math.abs(N.resAnt)) : ''}`,
+    selo: rA == null ? ['cinza', 'sem número'] : rA >= N.metaRes ? ['ok', 'dentro da meta'] : rA >= N.metaRes - 2 ? ['perto', 'perto da meta'] : ['fora', 'fora da meta'],
+    f: `o previsto de ${D.mesNome} no ritmo está no Placar ›` });
+  // 3 CMV
+  const cmv = N.pc > 0 && N.pv > 0 ? N.pc / N.pv * 100 : null;
+  cards.push({ t: 'CMV do mês', quando: N.notasAte ? `notas até ${dm(N.notasAte)}` : '', ir: 'semana', v: cmv != null ? pct(cmv) : '—',
+    m: cmv != null ? `meta ${pct(D.metaCusto)} · compras ${mil(N.pc)} ÷ vendas ${mil(N.pv)}` : `meta ${pct(D.metaCusto)} · sem nota de compra no mês`,
+    selo: cmv == null ? ['cinza', 'sem nota no mês'] : cmv <= D.metaCusto ? ['ok', 'dentro da meta'] : cmv <= D.metaCusto + 1 ? ['perto', 'perto da meta'] : ['fora', 'acima da meta'],
+    f: (N.semNota.length ? `${N.semNota.join(', ')} sem nota no mês (o custo vem pelas listas) · ` : '') + 'sobe conforme as notas entram · o mesmo da A semana' });
+  // 4 pedidos
+  const ticket = N.ped ? N.pv / N.ped : 0;
+  cards.push({ t: 'Pedidos', quando: `até ${dm(D.hoje)}`, ir: 'hoje', v: int(N.ped), m: `ticket médio ${brl(ticket)}`, selo: ['cinza', 'meta a definir'],
+    sug: N.metaV && ticket ? `Sugestão: meta de venda ÷ ticket médio dos últimos 3 meses (#3722). Com o ticket de ${D.mesNome}, daria ≈ ${int(N.metaV / ticket)} no mês.` : 'Sugestão: meta de venda ÷ ticket médio dos últimos 3 meses (#3722).',
+    f: 'todos os canais (Saipos) · o mesmo da A semana' });
+  // 5 itens
+  const vItem = N.itens ? N.pv / N.itens : 0;
+  cards.push({ t: 'Itens vendidos', quando: D.x.itens_ate ? `até ${dm(D.x.itens_ate)}` : '', ir: 'semana', v: int(N.itens), m: N.ped ? `${(N.itens / N.ped).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} itens por pedido` : '',
+    selo: ['cinza', 'meta a definir'],
+    sug: N.metaV && vItem ? `Sugestão: meta de venda ÷ valor médio do item (#3722). Com o valor de ${D.mesNome} (${brl(vItem)}), daria ≈ ${int(N.metaV / vItem)} no mês.` : 'Sugestão: meta de venda ÷ valor médio do item (#3722).',
+    f: 'itens do Saipos, sem os cancelados · a regra da A semana' });
+  // 6 entregas
+  const eP = N.entN ? N.entOk / N.entN * 100 : null;
+  cards.push({ t: 'Entregas no prazo', quando: D.x.entregas_ate ? `até ${dm(D.x.entregas_ate)}` : '', ir: 'atrasos', v: eP != null ? pct(eP, 0) : '—',
+    m: N.entN ? `${int(N.entOk)} de ${int(N.entN)} no prazo prometido ao cliente · tempo médio ${Math.round(N.entMed)} min` : 'sem entrega no mês',
+    selo: ['cinza', 'meta a definir'], sug: 'Sugestão: 85% em todas as lojas (#3723).', f: 'entrega própria · prazo = o prometido ao cliente' });
+  // 7 super
+  const nv = N.niveis, partes = ['5', '4', '3', '2', '1'].filter((k) => nv[k]).map((k) => `${nv[k]} no nível ${k}`).concat(nv.ne ? [`${nv.ne} não elegível`] : []);
+  const abaixo4 = soma(['3', '2', '1'], (k) => nv[k] || 0);
+  cards.push({ t: 'Super do iFood', quando: D.x.super_ini ? `semana ${dm(D.x.super_ini)}–${dm(D.x.super_fim)}` : '', ir: 'qualidel',
+    v: N.sup.length ? `${nv['5'] || 0} <small style="font-size:14px;color:var(--tx-3)">no nível 5</small>` : '—',
+    m: partes.join(' · ') || 'sem leitura', selo: ['cinza', 'meta a definir'],
+    sug: `Sugestão: nenhuma loja abaixo do nível 4 (#3724)${N.sup.length ? ` — hoje ${abaixo4 ? abaixo4 + ' abaixo' : 'nenhuma abaixo'}` : ''}.`,
+    f: 'o nível só vem do portal; a última semana lida é esta (a API não traz o nível)' });
+  // 8 nota e cancelamento
+  const nota = N.ntQ ? N.ntS / N.ntQ : null, canc = N.canP ? N.canT / N.canP * 100 : null;
+  const mN = n((K.nota_media || {}).meta) || 4.8, mC = n((K.taxa_cancelamento || {}).meta) || 0.8;
+  const okN = nota == null || nota >= mN, okC = canc == null || canc <= mC;
+  cards.push({ t: 'Nota e cancelamento', quando: `semana ${dm(D.x.semana_ini)}–${dm(D.x.semana_fim)}`, ir: 'indicadores',
+    v: `${nota != null ? nota.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small style="font-size:14px;color:var(--tx-3)">· ${canc != null ? pct(canc) : '—'}</small>`,
+    m: `nota ≥ ${mN.toLocaleString('pt-BR')} (${int(N.ntQ)} avaliações) · cancelamento total ≤ ${pct(mC)} (${int(N.canT)} de ${int(N.canP)})`,
+    selo: okN && okC ? ['ok', 'dentro da meta'] : !okN && !okC ? ['fora', 'nota e cancelamento fora'] : !okN ? ['fora', 'nota abaixo da meta'] : ['fora', 'cancelamento acima da meta'],
+    f: 'iFood · a última semana fechada · as metas do Indicadores' });
+  $('grade').innerHTML = cards.map(card).join('');
+  const d = new Date(D.hoje + 'T12:00:00');
+  $('sub').textContent = `${D.mesNome[0].toUpperCase() + D.mesNome.slice(1)} até ${DIAS[d.getDay()]} ${dm(D.hoje)} · dia ${D.dia} de ${D.dias} · no ritmo = ${pct(D.ritmo * 100, 0)} do mês · ${LOJA === 'REDE' ? 'Rede (Água Verde, Ahú, São Braz)' : NOME[LOJA]}`;
+  $('lojas').innerHTML = ['REDE', ...UNS].map((l) => `<button type="button" class="${l === LOJA ? 'on' : ''}" data-loja="${esc(l)}">${esc(NOME[l])}</button>`).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const l = e.target.closest('[data-loja]'); if (l) { LOJA = l.dataset.loja; desenhar(); return; }
+  const c = e.target.closest('[data-ir]');
+  if (c) { try { parent.postMessage({ tipo: 'casca-modulo', nome: c.dataset.ir }, location.origin); } catch (x) {} }
+});
+// a loja do topo da casca: se for uma das 3, o Agora acompanha
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.tipo !== 'casca-loja') return;
+  const u = String(e.data.loja || '').toUpperCase(); LOJA = UNS.includes(u) ? u : 'REDE'; if (D) desenhar();
+});
+window.reentrarTela = () => { carregar().then(desenhar).catch(() => {}); };
+carregar().then(desenhar).catch((e) => {
+  $('sub').textContent = '';
+  $('erro').innerHTML = `<div class="ag-erro">Não consegui ler os números (${esc(e.message)}). ${/42501|403/.test(e.message) ? 'Esta prévia é só para Neto e Fabio.' : 'Toque em ↻ no alto para tentar de novo.'}</div>`;
+});
+</script>
+</body>
+</html>

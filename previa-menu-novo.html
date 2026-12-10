@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#111110">
+<title>Prévia do menu novo · Cidadão do Mundo</title>
+<!-- PRÉVIA DO MENU NOVO E DA TELA "AGORA" (qui 10/12/2026, chat "Telas do painel (36)"). Cópia da casca (sistema.html) com o
+     menu de casca/previa-menu-novo.js. Pedido do dono (16:43): "tem como simular a tela com esse novo modelo de menu? pra eu
+     avaliar melhor e compartilhar com o Fabio". Só Neto e Fabio (pode_ver_plano). O painel de verdade não muda. -->
+<style>
+  .previa-faixa { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:7px 16px; font-size:12.5px; color:var(--bg);
+                  background:var(--marca-amarelo); font-weight:700; }
+  .previa-faixa .btn { padding:3px 10px; font-size:12px; background:var(--bg); color:var(--marca-amarelo); border-color:var(--bg); }
+  .previa-faixa .btn.on { background:var(--brand); color:var(--tx-1); border-color:var(--brand); }
+  .previa-faixa a { color:var(--bg); }
+  .previa-bloqueio { position:fixed; inset:0; z-index:95; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:20px; text-align:center; color:var(--tx-2); }
+  .previa-bloqueio[hidden] { display:none; }
+  .minhas-tit { color:var(--marca-amarelo); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.8px; padding:14px 12px 6px; border-top:1px solid var(--line); margin-top:6px; }
+  .cel-barra { display:none; }
+  @media (max-width:760px) {
+    .cel-barra { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:40; background:var(--surface); border-top:1px solid var(--line);
+                 padding:6px 4px calc(6px + env(safe-area-inset-bottom)); justify-content:space-around; }
+    .cel-barra button { flex:1; background:none; border:none; color:var(--tx-3); font:inherit; font-size:11.5px; font-weight:700; cursor:pointer;
+                        display:flex; flex-direction:column; align-items:center; gap:2px; min-height:44px; justify-content:center; }
+    .cel-barra button span { font-size:19px; line-height:1; }
+    .cel-barra button.on { color:var(--marca-amarelo); }
+    .main { padding-bottom:calc(60px + env(safe-area-inset-bottom)); }
+    .previa-faixa { font-size:11.5px; padding:5px 12px; }
+  }
+</style>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<!-- 22/11/2026 (Fábio, app da Lanna no celular): ícone e tela cheia também no iPhone ao "Adicionar à tela inicial" -->
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cidadão">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<!--
+  A CASCA DO PAINEL (14/10/2026)
+
+  Pedido do dono: "Pode começar pela casca, no mesmo modelo do portal do Fabio, com o
+  painel atual dentro dela." É o passo 0 da divisão do painel em módulos — o mapa e a
+  ordem dos blocos estão em contexto/project_painel_em_modulos.md.
+
+  Como funciona:
+  - LOGIN: o mesmo do painel (Supabase, e-mail e senha) e a MESMA sessão ('rmbSessao' no
+    localStorage). Quem entra aqui entra no painel, e vice-versa.
+  - MENU: docs/casca/menu.js, GERADO do menu lateral do dashboard.html por
+    script/gerar_menu_casca.py. Não se escreve menu aqui. Quem vê o quê continua sendo
+    painel_acesso / rpc meus_modulos — e, como no painel, isso organiza a tela, não é cofre.
+  - MOLDURA: toda tela abre dentro do painel antigo (dashboard.html?casca=1), que esconde
+    o menu dele e avisa a casca de qual tela está aberta. Tela que já saiu para página
+    própria está em docs/casca/paginas.js e abre na sua moldura, sem carregar o painel.
+  - RENOVAÇÃO DE SESSÃO: a casca só renova o token na abertura, ANTES de existir a
+    moldura. Depois quem renova é o painel. O refresh_token do Supabase é de uso único:
+    dois renovando ao mesmo tempo derrubam o login (a lição de 21/08 no dashboard.html).
+-->
+<script>
+  // CLARO OU ESCURO, CADA UM ESCOLHE (dono 07/11/2026 04:34). Vale o que o login gravou no banco (painel_meu_tema, lido
+  // depois de entrar); até lá, a cópia deste navegador. Sem escolha = escuro (o de hoje). ?tema=proposta|claro e
+  // ?tema=oficial|escuro ainda funcionam (links da simulação). As telas de dentro leem o sessionStorage (nucleo.js).
+  function temaAplicar(t) {
+    const claro = t === 'claro';
+    try { localStorage.setItem('painelTema', claro ? 'claro' : 'escuro'); if (claro) sessionStorage.setItem('temaProposta', '1'); else sessionStorage.removeItem('temaProposta'); } catch (e) {}
+    document.documentElement.classList.toggle('tema-proposta', claro);
+    document.querySelectorAll('iframe').forEach((f) => { try { f.contentDocument.documentElement.classList.toggle('tema-proposta', claro); } catch (e) {} });
+    const b = document.getElementById('btnTema');
+    if (b) { b.textContent = claro ? '🌙' : '☀️'; b.title = claro ? 'Mudar para o visual escuro' : 'Mudar para o visual claro'; }
+  }
+  try {
+    const t = new URLSearchParams(location.search).get('tema');
+    const pedido = t === 'proposta' || t === 'claro' ? 'claro' : t === 'oficial' || t === 'escuro' ? 'escuro' : null;
+    temaAplicar(pedido || localStorage.getItem('painelTema') || 'escuro');
+    if (pedido) window.TEMA_DO_LINK = pedido;   // o link manda: grava no login depois de entrar
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    /* os mesmos tokens do painel (docs/dashboard.html, :root) */
+    --bg:#111110; --surface:#1e1e1c; --surface-2:#2a2a27; --zebra:#171716;
+    --line:#34332f; --line-2:#45443f;
+    --tx-1:#fff; --tx-2:#c3c2b7; --tx-3:#a5a49a; --tx-5:#82817a; --tx-6:#6b6a61;
+    --brand:#c8102e; --farol-fora:#ff6b6b;
+    --marca-amarelo:#f6c63e; --marca-laranja:#ee8a3c; --marca-laranja-q:#e2622b;
+    --marca-fabio:#5fb3c9;   /* 18/11/2026: o ponto das telas da operação (Fabio) no menu, só para Neto e Fabio */
+  }
+  .fab-marca { color:var(--marca-fabio); font-size:10px; margin-left:5px; }
+  .fab-legenda { font-size:11px; color:var(--tx-5); padding:8px 12px 2px; }
+  /* SIMULAÇÃO DO VISUAL CLARO (dono 07/11 04:01): só com ?tema=proposta. A barra lateral fica ESCURA (dono, 03/09: a moldura
+     que ele quer manter); o resto clareia. Mesmas cores do tema .papel do nucleo.css. */
+  html.tema-proposta { --bg:#f6f5f1; --surface:#fff; --surface-2:#efede6; --zebra:#f6f5f1;
+    --line:#ebe9e3; --line-2:#dcdad3;
+    --tx-1:#1e2226; --tx-2:#4d545b; --tx-3:#5f666d; --tx-4:#7d858c; --tx-5:#7d858c; --tx-6:#a5a49a; --tx-creme:#1e2226;
+    --farol-ok:#1f6d3f; --farol-perto:#b26a00; --farol-fora:#b3261e; --info:#345a86; --amber-2:#b26a00;
+    --th-claro:#efede6; --th-claro-tx:#1e2226; --brand-wine:#efede6; }
+  html.tema-proposta .side { --bg:#111110; --surface:#1e1e1c; --surface-2:#2a2a27; --zebra:#171716; --line:#34332f; --line-2:#45443f;
+    --tx-1:#fff; --tx-2:#c3c2b7; --tx-3:#a5a49a; --tx-4:#9c9b90; --tx-5:#82817a; --tx-6:#6b6a61; --farol-fora:#ff6b6b; }
+  .tema-faixa { display:none; }
+  html.tema-proposta .tema-faixa { display:block; margin:0 0 10px; padding:6px 8px; border:1px solid var(--marca-amarelo); border-radius:8px; font-size:11.5px; line-height:1.4; color:var(--tx-2); }
+
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--tx-1);
+         font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif; font-size:14px; }
+  body::before { content:''; position:fixed; top:0; left:0; right:0; height:3px; z-index:60;
+    background:linear-gradient(90deg,var(--marca-amarelo),var(--marca-laranja),var(--marca-laranja-q)); }
+  button { font-family:inherit; }
+
+  .app { display:flex; height:100%; }
+  .side { width:250px; flex:0 0 250px; background:var(--surface); border-right:1px solid var(--line);
+          padding:16px 12px 12px; display:flex; flex-direction:column; overflow-y:auto; }
+  .marca { display:flex; align-items:center; gap:10px; padding:12px 14px; margin:0 0 12px; border-radius:12px;
+           background:linear-gradient(135deg,var(--marca-amarelo),var(--marca-laranja) 70%,var(--marca-laranja-q)); }
+  .marca img { height:38px; width:38px; border-radius:9px; object-fit:cover; flex-shrink:0; }
+  .marca span { color:var(--bg); font-size:14px; font-weight:800; letter-spacing:.3px; flex:1; text-align:center; }
+  .mi { display:flex; align-items:center; gap:9px; width:100%; background:none; border:none; color:var(--tx-2);
+        font-size:13.5px; font-weight:700; text-align:left; padding:9px 12px; border-radius:10px; cursor:pointer; }
+  .mi:hover { background:var(--surface-2); color:var(--tx-1); }
+  .mi.on { background:var(--brand); color:var(--tx-1); }
+  .mi:focus-visible, .grp:focus-visible, .btn:focus-visible, .card:focus-visible { outline:2px solid var(--marca-amarelo); outline-offset:1px; }
+  .mi .ic { width:18px; text-align:center; flex-shrink:0; font-size:13px; }
+  /* 12/11/2026: setores dentro do "Operação das lojas" (casca/setores-fabio.js); tela com integração pendente fica sem botão ativo */
+  .sub-setor { color:var(--tx-6); font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; padding:8px 12px 2px; }
+  .mi[disabled] { opacity:.5; cursor:default; }
+  .setor-aviso { grid-column:1 / -1; color:var(--tx-6); font-size:12px; padding:2px 2px 6px; }
+  .mi[disabled]:hover { background:none; color:var(--tx-2); }
+  .mi .obs { margin-left:auto; font-size:10.5px; font-weight:600; color:var(--tx-5); }
+  .sinal { margin-left:auto; min-width:18px; padding:0 6px; border-radius:9px; background:var(--farol-fora); color:var(--bg); font-size:11px; font-weight:700; line-height:18px; text-align:center; flex-shrink:0; }
+  .grp .sinal { margin-left:8px; }
+  .grp { display:flex; align-items:center; width:100%; background:none; border:none; border-top:1px solid var(--line);
+         color:var(--tx-5); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.8px;
+         padding:14px 12px 6px; margin-top:6px; cursor:pointer; text-align:left; }
+  .grp .seta { margin-left:auto; font-size:9px; transition:transform .15s; }
+  .grp.aberto .seta { transform:rotate(90deg); }
+  .itens { display:none; flex-direction:column; gap:2px; }
+  .grp.aberto + .itens { display:flex; }
+  .rodape { margin-top:auto; padding:12px 6px 0; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px;
+            font-size:11px; color:var(--tx-5); }
+  .rodape span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .top { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); min-height:52px; }
+  .ham { display:block; background:none; border:none; color:var(--tx-1); font-size:20px; cursor:pointer; padding:2px 6px; }
+  @media (min-width:761px) { .app.menu-fechado .side { display:none; } }
+  .ti { font-weight:800; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .acoes { margin-left:auto; display:flex; gap:8px; flex-shrink:0; }
+  /* 07/11/2026: a busca de telas (casca/busca.js) */
+  .busca { position:relative; margin-left:auto; flex-shrink:1; min-width:0; }
+  .busca + .acoes, #btnTema + .acoes { margin-left:0; }
+  #btnTema { flex-shrink:0; margin-left:auto; }   /* 18/11: com a busca na lateral, o tema puxa os botões para a direita */
+  .busca input { width:230px; max-width:100%; box-sizing:border-box; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--surface-2); color:var(--tx-1); font:inherit; font-size:13px; }
+  .busca input:focus { outline:none; border-color:var(--marca-amarelo); }
+  .busca-res { position:absolute; right:0; top:calc(100% + 4px); width:320px; max-width:90vw; max-height:60vh; overflow:auto; background:var(--surface); border:1px solid var(--line-2); border-radius:8px; padding:4px; z-index:60; }
+  /* 18/11/2026 (dono 02:30: "o buscar poderia ao lado do inicio"): a busca mora na lateral, logo abaixo do Início; o resultado
+     abre embaixo dela, dentro da lateral (a lateral rola; lista solta seria cortada) */
+  .side .busca { margin:4px 0 8px; flex-shrink:0; }
+  .side .busca input { width:100%; }
+  .side .busca-res { position:static; width:auto; max-width:none; max-height:50vh; margin-top:4px; }
+  /* 18/11/2026 (dono 02:30: "o ajuda é importante que a galera use, e o botão do guia ... poderia ser do lado dele, com um
+     destaque nos dois"): Ajuda e Guia lado a lado, em amarelo da marca */
+  #btnAjuda.btn, .btn.btn-destaque { background:var(--marca-amarelo); border-color:var(--marca-amarelo); color:var(--bg); font-weight:800; flex-shrink:0; }
+  #btnAjuda.btn:hover, .btn.btn-destaque:hover { filter:brightness(1.08); }
+  #btnGuia[hidden] { display:none; }
+  .busca-res .br { display:flex; gap:8px; align-items:baseline; width:100%; text-align:left; padding:7px 9px; border:none; border-radius:6px; background:none; color:var(--tx-2); font:inherit; font-size:13.5px; cursor:pointer; }
+  .busca-res .br.sel, .busca-res .br:hover { background:var(--surface-2); color:var(--tx-1); }
+  .busca-res .br small { margin-left:auto; color:var(--tx-4); font-size:11px; white-space:nowrap; }
+  .busca-res .vazio { padding:8px 9px; color:var(--tx-4); font-size:12.5px; }
+  .btn { background:var(--surface-2); border:1px solid var(--line); color:var(--tx-2); border-radius:8px;
+         padding:6px 12px; font-size:12.5px; font-weight:700; cursor:pointer; text-decoration:none; }
+  .btn:hover { border-color:var(--brand); color:var(--tx-1); }
+  /* seletor de loja único (28/10/2026) */
+  .vendo { display:flex; align-items:center; gap:6px; flex-shrink:0; font-size:13px; font-weight:700; color:var(--marca-amarelo);
+           border:2px solid var(--marca-amarelo); border-radius:999px; padding:3px 6px 3px 12px; margin-left:8px;
+           background:rgba(246,198,62,.10); }
+  .vendo:empty { display:none; }
+  .vendo b { color:var(--tx-1); font-size:14.5px; padding-right:8px; }
+  .vendo select { background:var(--bg); border:1px solid var(--marca-amarelo); color:var(--tx-1); border-radius:999px;
+                  padding:5px 10px; font:inherit; font-size:14.5px; font-weight:800; cursor:pointer; }
+  .vendo .sem { color:var(--farol-fora); font-weight:700; }
+  .home-loja { max-width:900px; margin:14px auto 0; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
+               border:2px solid var(--marca-amarelo); border-radius:12px; padding:10px 14px; background:rgba(246,198,62,.10);
+               color:var(--marca-amarelo); font-weight:700; }
+  .home-loja b { color:var(--tx-1); }
+  .home-loja-op { display:flex; flex-wrap:wrap; gap:6px; }
+  .faixa-loja { padding:7px 16px; font-size:12.5px; color:var(--tx-2); background:var(--surface-2); border-bottom:1px solid var(--line); }
+  .faixa-loja[hidden] { display:none; }
+  /* 12/11/2026: abas de uma junção (Cancelamentos | Contestações; Motoboys: Financeiro | Acertos) */
+  .abas-juncao { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px; border-bottom:1px solid var(--line); }
+  .abas-juncao[hidden] { display:none; }
+  .abas-juncao .aba { padding:5px 14px; font-size:12.5px; }
+  .vista { flex:1; position:relative; min-height:0; }
+  .vista > * { position:absolute; inset:0; }
+  .vista iframe { width:100%; height:100%; border:0; background:var(--bg); }
+  .carregando { display:flex; align-items:center; justify-content:center; color:var(--tx-3); pointer-events:none; }
+
+  .home { overflow-y:auto; padding:28px 16px 48px; }
+  .home-cab { max-width:900px; margin:0 auto; display:flex; flex-direction:column; gap:4px; }
+  .home h1 { margin:0; font-size:22px; font-weight:800; }
+  .home .sub { color:var(--tx-3); font-size:13px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; max-width:900px; margin:8px auto 0; }
+  .gh { grid-column:1/-1; color:var(--tx-5); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.8px; margin:18px 2px 0; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; text-align:left;
+          cursor:pointer; color:inherit; display:flex; flex-direction:column; gap:4px; }
+  .card:hover { border-color:var(--brand); }
+  .card .t { font-weight:800; font-size:14.5px; display:flex; gap:8px; align-items:center; }
+  .card .d { color:var(--tx-3); font-size:12.5px; line-height:1.4; }
+  .card .n { color:var(--tx-5); font-size:11.5px; margin-top:2px; }
+  .card.vazio { opacity:.55; cursor:default; }
+  .abas { display:flex; gap:6px; max-width:900px; margin:12px auto 0; }
+  .aba { background:var(--surface); border:1px solid var(--line); color:var(--tx-2); border-radius:999px; padding:7px 16px;
+         font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+  .aba.on { background:var(--brand); border-color:var(--brand); color:var(--tx-1); }
+  .voltar { background:none; border:none; color:var(--tx-3); font:inherit; font-size:13px; cursor:pointer; padding:0; }
+
+  #porta { position:fixed; inset:0; z-index:100; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:20px; }
+  #porta[hidden] { display:none; }
+  .porta-caixa { width:100%; max-width:340px; border-radius:16px; padding:30px 26px; text-align:center;
+                 background:linear-gradient(135deg,var(--marca-amarelo),var(--marca-laranja) 70%,var(--marca-laranja-q)); }
+  .porta-caixa img { height:56px; width:56px; border-radius:13px; object-fit:cover; display:block; margin:0 auto 12px; }
+  .porta-caixa h2 { color:var(--bg); font-size:18px; font-weight:800; margin:0 0 6px; }
+  .porta-caixa p { color:var(--tx-6); font-size:12.5px; margin:0 0 18px; }
+  .porta-caixa input { width:100%; background:var(--tx-1); border:1px solid var(--bg); color:var(--bg); border-radius:10px;
+                       padding:12px 14px; font-size:16px; margin-bottom:10px; outline:none; text-align:center; }
+  .porta-caixa button { width:100%; background:var(--bg); border:none; color:var(--marca-amarelo); font-size:14px; font-weight:800;
+                        padding:12px; border-radius:10px; cursor:pointer; }
+  .porta-erro { color:var(--bg); background:rgba(255,255,255,.55); border-radius:8px; font-size:12.5px; margin-top:10px; padding:6px 8px; }
+  .porta-erro:empty { display:none; }
+
+  /* 09/12/2026 (dono 01:29, formato C): pop-up "Não pode acumular" — só o VERMELHO da pessoa (vw_cobranca_tela). Fechar não
+     resolve: volta a cada entrada enquanto houver linha; a linha só some quando o dado prova que foi feito. Sem botão "Feito". */
+  #cobranca { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:16px; }
+  #cobranca[hidden] { display:none; }
+  /* 09/12/2026 (dono 10:10, "aviso fixo pros mais urgentes"): faixa vermelha fixa no topo de toda tela; não fecha, não cobre nada */
+  .cob-faixa { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 8px; padding:7px 12px; border-radius:10px;
+               border:1px solid var(--farol-fora); color:var(--farol-fora); font-size:13px; font-weight:700; background:var(--surface); }
+  .cob-faixa[hidden] { display:none; }
+  .cob-faixa .btn { padding:3px 10px; font-size:12.5px; }
+  .cob-caixa { width:100%; max-width:520px; max-height:88vh; overflow-y:auto; background:var(--surface); border:1px solid var(--line);
+               border-top:4px solid var(--farol-fora); border-radius:14px; padding:18px 16px 14px; }
+  .cob-caixa h2 { margin:0 0 4px; font-size:17px; font-weight:800; color:var(--farol-fora); }
+  .cob-sub { margin:0 0 12px; font-size:12.5px; line-height:1.4; color:var(--tx-3); }
+  .cob-pessoa { margin:12px 0 4px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; color:var(--tx-5); }
+  .cob-lin { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
+  .cob-lin .cob-tx { flex:1; min-width:0; }
+  .cob-lin .cob-ti { font-size:13.5px; font-weight:700; color:var(--tx-1); line-height:1.3; }
+  .cob-lin .cob-meta { font-size:12px; color:var(--tx-3); margin-top:2px; }
+  .cob-conf { color:var(--marca-amarelo); font-weight:700; }
+  .cob-lin .btn { flex-shrink:0; }
+  .cob-pe { display:flex; justify-content:flex-end; margin-top:12px; }
+  .veu { display:none; position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.5); }
+  @media (max-width:760px) {
+    .side { position:fixed; inset:0 auto 0 0; z-index:50; transform:translateX(-100%); transition:transform .2s; box-shadow:0 0 40px rgba(0,0,0,.6); }
+    .side.aberta { transform:none; }
+    /* véu atrás da gaveta: tocar fora fecha o menu (pedido do dono, 15/10/2026). Sem ele
+       o toque caía dentro da moldura do painel, que é outra página e não avisa a casca. */
+    .side.aberta + .veu { display:block; }
+    .ham { display:block; }
+    .acoes .so-largo { display:none; }
+    /* 01/11/2026 (dono: "o cabeçalho em cima não é legal"): o seletor encolhia o título até virar "🏠 .". Título inteiro na
+       primeira linha; a loja, sempre escrita (decisão de 28/10), numa segunda linha fina. Computador não muda. */
+    .top { flex-wrap:wrap; gap:2px 8px; min-height:0; padding:calc(8px + env(safe-area-inset-top)) 12px 6px; }
+    .ham { min-width:40px; min-height:40px; padding:0; }
+    .ti { flex:1; min-width:0; }
+    .acoes { margin-left:0; }
+    .acoes .btn { min-height:40px; padding:6px 10px; }
+    .busca { margin:4px 0 8px; }
+    .busca input { width:100%; font-size:16px; min-height:38px; }
+    #btnRecarregar { display:none; }
+    .vendo { order:9; flex:1 0 100%; min-width:0; margin:0; padding:0; border:0; border-radius:0; background:none; color:var(--tx-3); font-size:12.5px; font-weight:600; }
+    .vendo b { font-size:13px; padding:0; }
+    /* 16 px: com menos que isso o iPhone dá zoom na tela ao tocar */
+    .vendo select { flex:1; min-width:0; min-height:36px; padding:4px 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); font-size:16px; font-weight:700; }
+    .home { padding-top:16px; }
+    .home-loja { display:none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .side, .grp .seta { transition:none; } }
+.rotina-hellen{max-width:56rem;line-height:1.5}.rotina-hellen li,.rotina-hellen dl>div{margin:.65rem 0}.rotina-hellen dt{font-weight:700}.rotina-hellen dd{margin:0}.rotina-link{font:inherit;color:inherit;text-decoration:underline;cursor:pointer;background:transparent;border:0;padding:0}.rotina-hellen h3{margin-bottom:.3rem}.rotina-hellen p{margin:.35rem 0}
+</style>
+</head>
+<body>
+
+<div id="porta" hidden>
+  <form class="porta-caixa" id="portaForm" autocomplete="on">
+    <img src="logo-preta.png" onerror="this.onerror=null;this.src='logo.png';" alt="Cidadão do Mundo">
+    <h2>PAINEL CDM</h2>
+    <p>Acesso restrito. Entre com seu e-mail e senha.</p>
+    <input type="text" autocapitalize="none" autocorrect="off" spellcheck="false" id="portaEmail" placeholder="seu nome (ex.: rita)" autocomplete="username" required>
+    <input type="password" id="portaSenha" placeholder="Senha" autocomplete="current-password" required>
+    <button type="submit" id="portaBtn">Entrar</button>
+    <div class="porta-erro" id="portaErro"></div>
+  </form>
+</div>
+
+<div class="app">
+  <aside class="side" id="side">
+    <div class="marca"><img src="logo.png" alt=""><span>Cidadão do Mundo</span></div>
+    <button class="mi" id="miInicio" type="button"><span class="ic">🏠</span>Início</button>
+    <div class="busca" id="buscaCx"><input id="busca" type="search" placeholder="🔎 Buscar tela… (Ctrl+K)" autocomplete="off" spellcheck="false" aria-label="Buscar tela" aria-controls="buscaRes"><div class="busca-res" id="buscaRes" role="listbox" hidden></div></div>
+    <nav id="menu"></nav>
+    <div class="rodape"><span id="quem"></span><button class="btn" type="button" id="btnSair">Sair</button></div>
+  </aside>
+  <div class="veu" id="veu"></div>
+  <div class="main">
+    <div class="previa-faixa" id="previaFaixa"><span>👀 PRÉVIA do menu novo — o painel de verdade não mudou</span>
+      <button class="btn" type="button" id="previaEquipe" title="Mostra o menu de quem tem poucas telas">Ver como equipe</button>
+      <a href="sistema.html" target="_blank" rel="noopener">abrir o painel atual ↗</a></div>
+    <div class="top">
+      <button class="ham" type="button" id="btnHam" aria-label="Abrir o menu">☰</button>
+      <div class="ti" id="titulo">Início</div>
+      <div class="vendo" id="vendo"></div>
+      <button class="btn" type="button" id="btnTema" title="Mudar para o visual claro">☀️</button>
+      <div class="acoes" id="acoes"></div>
+      <button class="btn btn-destaque" type="button" id="btnGuia" hidden title="O passo a passo desta tela">Guia</button>
+    </div>
+    <div class="cob-faixa" id="cobFaixa" hidden role="status"></div>
+    <div class="abas-juncao" id="abasJuncao" hidden></div>
+    <div class="faixa-loja" id="faixaLoja" hidden></div>
+    <div class="vista" id="vista"></div>
+  </div>
+</div>
+<nav class="cel-barra" id="celBarra" aria-label="Atalhos">
+  <button type="button" data-cel="agora"><span>🎯</span><b id="celAgoraTx">Agora</b></button>
+  <button type="button" data-cel="agenda"><span>🗓️</span>Agenda</button>
+  <button type="button" data-cel="buscar"><span>🔎</span>Buscar</button>
+  <button type="button" data-cel="modulos"><span>☰</span>Módulos</button>
+</nav>
+<div class="previa-bloqueio" id="previaBloqueio" hidden><div><b style="color:var(--tx-1);font-size:16px;">Prévia só para Neto e Fabio.</b><br>
+  Este login não abre a prévia do menu novo. <a href="sistema.html" style="color:var(--marca-amarelo);">Ir para o painel</a></div></div>
+<div id="cobranca" hidden role="dialog" aria-modal="true" aria-labelledby="cobTitulo">
+  <div class="cob-caixa">
+    <h2 id="cobTitulo">Não pode acumular</h2>
+    <p class="cob-sub" id="cobSub"></p>
+    <div id="cobLista"></div>
+    <div class="cob-pe"><button class="btn" type="button" id="cobFechar">Fechar</button></div>
+  </div>
+</div>
+
+<script src="casca/menu.js?v=20261208t"></script>
+<script src="casca/paginas.js?v=20261126pm"></script>
+<script src="casca/modulos.js?v=20261209abas"></script>
+<script src="casca/setores-fabio.js?v=20261122q"></script>
+<script src="casca/busca.js?v=20261124a"></script>
+<script src="casca/previa-menu-novo.js?v=20261210a"></script>
+<script src="nucleo/loja.js?v=20261207lojas"></script>
+<script>
+const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const MENU = Array.isArray(window.CASCA_MENU) ? window.CASCA_MENU : [];
+const PAGINAS = window.CASCA_PAGINAS || {};
+const ITENS = {};                       // chave -> { rotulo, icone, link, grupo }
+MENU.forEach((g) => g.itens.forEach((i) => { ITENS[i.chave] = Object.assign({ grupo: g.id }, i); }));
+// TELAS SÓ DA CASCA, em validação com o dono (15/10/2026): existem no painel mas não têm
+// botão no menu dele, por isso não vêm do menu.js. Ficam no alto, logo abaixo do Início.
+// Quando o dono validar, a tela ganha botão no painel e sai daqui.
+const SO_NA_CASCA = [{ chave: 'hoje', rotulo: 'Hoje na rede', icone: '📍' }];
+SO_NA_CASCA.forEach((i) => { ITENS[i.chave] = Object.assign({ grupo: null }, i); });
+// 03/11/2026 (dono 14:48 e 14:54, junção com o Fabio: "a parte financeira no nosso, operacional no dele"): Avaliações,
+// Qualidade & Super e Negociações saem do menu e viram um atalho para o portal da operação; o endereço antigo ainda abre
+// 07/11/2026 (junções aprovadas no artefato do menu): Esta semana virou a "Semana em curso" da Hoje e o Fechamento, aba do
+// Placar — os endereços antigos ainda abrem o lugar novo (gestao/index.html), mas não são mais item de menu
+// 16/11/2026 (Fábio): 'prh' (Gestão do RH) sai da Operação das lojas porque o módulo Pessoas já cobre; 'encomendas' sai (sem uso).
+// O endereço #prh / #encomendas continua abrindo.
+// 16/11/2026 (Fábio): 'peventos' sai do menu: virou o modo "Todos da loja" da Consulta de ponto.
+// 19/11/2026 (dono, pelo Organizador: "pode seguir com tudo"): Clientes do iFood, Resumos semanais e Telas do painel saem do menu
+// (só o Neto usava); as páginas continuam abrindo pelo endereço.
+const FORA_DO_MENU = new Set(['avaliacoes', 'qualidade', 'negociacoes', 'estasemana', 'fechamento', 'prh', 'encomendas', 'peventos', 'clientes', 'relatorios', 'telas', ...(window.PREVIA_FORA_DO_MENU || [])]);
+// PRÉVIA: "Ver como equipe" mostra o menu de um login com poucas telas (Minhas telas, sem grupos)
+let PREVIA_EQUIPE = false;
+// 22/11/2026 (Fábio: "nao pode ter coisas que levem ao portal antigo"): sai o atalho 'Qualidade e avaliações → portal da
+// operação'. No lugar dele, a tela Qualidade e avaliações do Delivery (qualidel), deste portal.
+// MENU NOVO OFICIAL (dono, sáb 07/11/2026 03:51: "gostei do menu, pode aplicar"): nomes e telas extras do menu novo vêm de
+// casca/modulos.js (CASCA_MODULOS_CFG). O ?menu=proposta da simulação continua abrindo, com este mesmo menu (alias).
+const MOD_CFG = window.CASCA_MODULOS_CFG || {};
+Object.entries(MOD_CFG.extras || {}).forEach(([k, v]) => { if (!ITENS[k]) ITENS[k] = Object.assign({ grupo: null }, v); });
+Object.entries(MOD_CFG.rotulos || {}).forEach(([k, r]) => { if (ITENS[k]) ITENS[k] = Object.assign({}, ITENS[k], { rotulo: r }); });
+// 12/11/2026: setores do agrupamento "Operação das lojas" (casca/setores-fabio.js). Só arrumam telas
+// deste portal; nenhum atalho para o portal antigo.
+const SETORES_CFG = window.CASCA_SETORES_FABIO || {};
+// JUNÇÕES (dono 12/11/2026 00:32): um item no menu, as telas antigas viram abas dele (casca/modulos.js, juncoes). A aba que
+// não é o próprio item sai do menu e da busca (FORA_DO_MENU), mas o endereço dela continua abrindo a aba.
+const JUNCOES = MOD_CFG.juncoes || {};
+function abasJuncao(k) { return ((JUNCOES[k] || {}).abas || []).map((a) => a[0]); }
+Object.keys(JUNCOES).forEach((j) => abasJuncao(j).forEach((k) => { if (k !== j) FORA_DO_MENU.add(k); }));
+function juncaoDe(k) { return Object.keys(JUNCOES).find((j) => abasJuncao(j).includes(k)) || null; }
+// o que o item do menu abre: ele mesmo (se for tela e o login puder) ou a primeira aba que o login pode abrir
+function alvoMenu(k) { const ab = abasJuncao(k); if (!ab.length) return visivel(k) ? k : null; return ab.find((x) => visivel(x)) || null; }
+
+// FORMATO A (22/10/2026): os módulos de casca/modulos.js. Tela do menu que não está em nenhum módulo cai em "Outras
+// telas" — nada some por esquecimento.
+const MODULOS = (Array.isArray(window.CASCA_MODULOS) ? window.CASCA_MODULOS : []).map((m) => Object.assign({}, m));
+(function outrasTelas() {
+  const usadas = new Set(MODULOS.flatMap((m) => [...(m.lancar || []), ...(m.acompanhar || [])]));
+  const sobra = Object.keys(ITENS).filter((k) => !usadas.has(k) && !FORA_DO_MENU.has(k));
+  if (sobra.length) MODULOS.push({ id: 'outras', nome: 'Operação das lojas', icone: '📁', lancar: [], acompanhar: sobra, setores: setoresDe(sobra) });
+})();
+// 12/11/2026: os setores só ARRUMAM a sobra para mostrar; a lista do agrupamento (acompanhar) continua a sobra inteira.
+// Cada tela entra em um setor só; o que não estiver em setor nenhum vai para "Demais telas".
+function setoresDe(sobra) {
+  const ja = new Set();
+  const lista = (SETORES_CFG.setores || []).map((s) => {
+    const chaves = (s.chaves || []).filter((k) => sobra.includes(k) && !ja.has(k));
+    chaves.forEach((k) => ja.add(k));
+    return { id: s.id, nome: s.nome, icone: s.icone, chaves, aviso: s.aviso || '' };
+  }).filter((s) => s.chaves.length);
+  const resto = sobra.filter((k) => !ja.has(k));
+  const d = SETORES_CFG.demais || { id: 'demais', nome: 'Demais telas', icone: '📁' };
+  if (resto.length) lista.push({ id: d.id, nome: d.nome, icone: d.icone, chaves: resto });
+  return lista;
+}
+// tela do agrupamento Operação das lojas com integração pendente (sem rota em casca/paginas.js, mesmo que o arquivo exista): sem botão ativo, nunca abre a moldura
+// do painel antigo (dashboard.html virou redirecionamento e, numa moldura, só mostra "esta tela mudou de lugar")
+function semPagina(k) {
+  // 18/11/2026: as telas do Fabio saíram da "Operação das lojas" para os módulos; a tela dele sem página (Cozinha, TVs) segue sem botão
+  const it = ITENS[k], o = MODULOS.find((m) => m.id === 'outras');
+  return !!(it && ((o && o.acompanhar.includes(k)) || it.origem === 'fabio') && !it.link && !JUNCOES[k] && !PAGINAS[k]);
+}
+let MODULO_ATUAL = null, ABA_ATUAL = 'lancar';
+function telasDo(m, aba) { return (m[aba] || []).filter((k) => ITENS[k] && alvoMenu(k)); }
+let PODE = null;                        // null = vê tudo (regra do painel_acesso)
+let DESC = {};                          // chave -> painel_telas.responde
+let ATUAL = null;                       // chave aberta (null = Início)
+let PAINEL_PRONTO = false;              // o painel antigo terminou de carregar os dados
+let PAINEL_ALVO = null;                 // tela que o painel deve mostrar quando ficar pronto
+const MOLDURAS = {};                    // url -> iframe
+const CASCA_CB = Date.now().toString(36); // 26/11: renova a página do módulo a cada abertura da casca
+
+// ------------------------------------------------------------- sessão
+function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
+function gravarSessao(d, email) {
+  localStorage.setItem('rmbSessao', JSON.stringify({
+    access_token: d.access_token, refresh_token: d.refresh_token,
+    email: (d.user && d.user.email) || email,
+    expira_em: Date.now() + ((d.expires_in || 3600) * 1000),
+  }));
+}
+function cabecalho() {
+  const s = sessao();
+  return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((s && s.access_token) || SUPABASE_ANON_KEY) };
+}
+// Só roda na abertura, antes de existir moldura (ver o comentário do topo).
+async function renovarNaAbertura() {
+  const s = sessao();
+  if (!s || !s.refresh_token) return false;
+  const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: s.refresh_token }) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok || !d.access_token) {
+    if (r.status === 400 || r.status === 401) localStorage.removeItem('rmbSessao');
+    return false;
+  }
+  gravarSessao(d, s.email);
+  return true;
+}
+async function sessaoValida() {
+  const s = sessao();
+  if (!s || !s.access_token) return false;
+  if (s.expira_em && s.expira_em - Date.now() < 120000) await renovarNaAbertura();
+  let r = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: cabecalho() });
+  if (r.status === 401 && await renovarNaAbertura()) r = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: cabecalho() });
+  if (r.ok) return true;
+  if (r.status === 401 || r.status === 403) { localStorage.removeItem('rmbSessao'); return false; }
+  throw new Error('sem conexão com o servidor (' + r.status + ')');
+}
+
+function mostrarPorta(recado) {
+  Object.keys(MOLDURAS).forEach((u) => { MOLDURAS[u].remove(); delete MOLDURAS[u]; });
+  PAINEL_PRONTO = false;
+  $('porta').hidden = false;
+  $('portaErro').textContent = recado || '';
+  setTimeout(() => { try { $('portaEmail').focus(); } catch (e) {} }, 50);
+}
+
+$('portaForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  // 29/10/2026 (dono): só o nome basta — "rita" vira rita@cidadaodomundo.com.br
+  const email = ((t) => { t = String(t || '').trim(); return !t || t.includes('@') ? t : t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').toLowerCase() + '@cidadaodomundo.com.br'; })($('portaEmail').value), senha = $('portaSenha').value;
+  if (!email || !senha) { $('portaErro').textContent = 'Preencha e-mail e senha.'; return; }
+  $('portaBtn').disabled = true; $('portaBtn').textContent = 'Entrando...';
+  try {
+    const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: senha }) });
+    const d = await r.json();
+    if (!r.ok || !d.access_token) {
+      $('portaErro').textContent = (d.error_description || d.msg || 'E-mail ou senha errados.') + ' Se você ainda não tem conta, peça ao Neto para criar.';
+      $('portaSenha').value = '';
+      return;
+    }
+    gravarSessao(d, email);
+    LOJA_INFO = null; try { sessionStorage.removeItem('painelLoja'); } catch (x) {}
+    $('portaSenha').value = '';
+    $('porta').hidden = true;
+    await montar();
+  } catch (e) {
+    $('portaErro').textContent = 'Não consegui falar com o servidor: ' + e.message;
+  } finally {
+    $('portaBtn').disabled = false; $('portaBtn').textContent = 'Entrar';
+  }
+});
+
+$('btnSair').addEventListener('click', () => {
+  localStorage.removeItem('rmbSessao');
+  location.replace('previa-menu-novo.html');
+});
+
+// A sessão é compartilhada com o painel: se ele derrubar o login (senha trocada,
+// sessão recusada), a casca fica sabendo pelo evento de storage e volta para a porta.
+window.addEventListener('storage', (e) => {
+  if (e.key === 'rmbSessao' && !e.newValue && $('porta').hidden) mostrarPorta('Sua sessão acabou. Entre de novo.');
+});
+
+// ------------------------------------------------------- loja (28/10/2026)
+// Telas que já seguem a loja do topo (passo 2 da proposta, módulo a módulo). As outras ganham a faixa abaixo.
+const TELAS_POR_LOJA = new Set(window.CASCA_TELAS_POR_LOJA || []);
+function desenharLoja() {
+  const v = $('vendo');
+  if (!LOJA_INFO) { v.innerHTML = ''; return; }                       // o banco não respondeu: não inventa loja
+  if (!LOJA_INFO.lojas.length) { v.innerHTML = '<span class="sem">sem loja liberada — toque em Ajuda</span>'; return; }
+  const atual = lojaAtual();
+  v.innerHTML = LOJA_INFO.travado
+    ? `<span class="rot">📍 Vendo:</span> <b>${esc(lojaNome(atual))}</b>`
+    : `<span class="rot">📍 Vendo:</span> <select id="selLoja" aria-label="Loja">${LOJA_INFO.lojas.map((l) =>
+        `<option value="${esc(l)}"${l === atual ? ' selected' : ''}>${esc(lojaNome(l))}</option>`).join('')}</select>`;
+  const s = $('selLoja');
+  if (s) s.onchange = () => trocarLoja(s.value);
+}
+function trocarLoja(l) {
+  if (!lojaEscolher(l)) return;
+  Object.values(MOLDURAS).forEach((f) => { try { f.contentWindow.postMessage({ tipo: 'casca-loja', loja: l }, location.origin); } catch (e) {} });
+  desenharLoja();
+  atualizarFaixaLoja();
+  if (ATUAL === null && MODULO_ATUAL === null && $('vista').querySelector('.home')) inicio();   // o cartão do Início
+}
+// 05/11/2026 (dono, 23/10: "tirar esse filtro da rede de cima" no Plano): tela que não tem loja não mostra o seletor
+const TELAS_SEM_LOJA = new Set(window.CASCA_TELAS_SEM_LOJA || []);
+function atualizarFaixaLoja() {
+  $('vendo').style.display = ATUAL && TELAS_SEM_LOJA.has(ATUAL) ? 'none' : '';   // .vendo tem display:flex, que vence o hidden
+  const f = $('faixaLoja'), l = lojaAtual();
+  const mostra = !!(ATUAL && l && l !== LOJA_REDE && !lojaTravada() && !TELAS_POR_LOJA.has(ATUAL) && !TELAS_SEM_LOJA.has(ATUAL));
+  f.hidden = !mostra;
+  if (mostra) f.textContent = `Esta tela ainda não separa pela loja escolhida em cima: o que aparece aqui não é só de ${lojaNome(l)}.`;
+}
+
+// -------------------------------------------------------------- menu
+// tela só de quem vê pessoal: quem não vê não acha no menu (o banco também recusa)
+const SO_PESSOAL = new Set(['macertos', 'pcartao']);
+// Eventos e ausências exige as DUAS permissões (ver e cadastrar pessoal), ambas === true: sem as duas a tela recusaria, então o item nem aparece
+const SO_PESSOAL_E_CADASTRO = new Set(['peventos']);
+let VE_CADASTRA = null;
+let VE_PESSOAL = null;
+let EH_OPERACIONAL = null;   // 09/12/2026: operacional (tr_eh_operacional: Rita) vê telas sem valores, ex.: Escala da equipe
+let VE_PLANO = null;   // 18/11/2026: Neto e Fabio (pode_ver_plano) veem a marca das telas da operação no menu
+// tela só de DONO e FINANCEIRO
+const SO_GESTAO = new Set(['lojaempresas']);
+// 02/11/2026 (dono): Controle das atividades é só do dono; a view também só devolve linhas a este login
+// 07/11/2026: a Minha agenda também (até a agenda de cada pessoa ir ao ar, com o "manda" do dono)
+// 07/11/2026 12:15: a agenda saiu daqui — cada login vê a sua ("manda" do dono no chat Avisos, 12:09)
+const SO_DONO = new Set(['atividades', 'regras', 'usuarios']);   // 18/11: Usuários do painel (o banco confere eh_dono)   // 16/11: Regras em vigor (a view também só devolve ao dono)
+// 07/11/2026 (dono 03:59): a Minha agenda também abre para quem vê a agenda da equipe (agenda_quem_ve_equipe: o Fabio)
+let VE_EQUIPE = null;
+const EMAIL_DONO = 'neto@cidadaodomundo.com.br';
+// 22/11/2026 (Fábio): dois donos, Neto e Fábio — a mesma lista de rmb_config.emails_dono que eh_dono() confere no banco
+const EMAILS_DONO = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br', 'hellen@cidadaodomundo.com.br'];
+function ehDono() { return EMAILS_DONO.includes(String((sessao() || {}).email || '').toLowerCase()); }
+// 10/12/2026 (dono 09/12 17:28: "a Hellen pode ter acesso de dono no painel inteiro"): a Hellen é dona no painel, mas a Minha agenda
+// dela segue a DELA (minha_agenda) — o "Depende de você" do dono e o sinal dele são só do Neto e do Fabio. Teste usuarios_casos u08.
+const EMAILS_DONO_AGENDA = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
+function ehDonoDaAgenda() { return EMAILS_DONO_AGENDA.includes(String((sessao() || {}).email || '').toLowerCase()); }
+let VE_GESTAO = null;
+function visivel(chave) {
+  const it = ITENS[chave];
+  if (!it) return false;
+  if (chave === 'agoratela') return VE_PLANO === true;   // PRÉVIA: a tela Agora (a função do banco confere de novo)
+  // 12/11/2026: a Chegada dos motoboys usa a MESMA permissão do Delivery do dia (sem chave nova no painel_acesso)
+  if (chave === 'chegada') return visivel('delivery');
+  // 16/11/2026: Pagar motoboys só para quem vê pessoal (dono, Fábio, Hellen) e vê o Delivery; o banco confere de novo (pode_ver_pessoal)
+  if (chave === 'pagarmoto') return VE_PESSOAL === true && visivel('delivery');
+  // 17/11/2026: Documentos dos motoboys, mesma regra do Pagar motoboys; o banco confere de novo (pode_ver_pessoal)
+  // 22/11/2026 (Fábio): Garantido e escala (página do Jaison) — donos e quem vê pessoal, ou login com 'garantido' no painel_acesso; o banco confere (pode_ver_garantido)
+  if (chave === 'garantido') return VE_PESSOAL === true || (Array.isArray(PODE) && PODE.includes('garantido'));
+  // 22/11/2026 (Fábio): o Jaison (painel_acesso só com 'motodocs') também abre; o banco confere de novo (pode_ver_garantido)
+  if (chave === 'motodocs') return (VE_PESSOAL === true && visivel('delivery')) || (Array.isArray(PODE) && PODE.includes('motodocs'));
+  // 16/11/2026: Itens pausados do Delivery usa a MESMA permissão dos Itens pausados do Salão (sem chave nova no painel_acesso)
+  if (chave === 'pausadosdel') return visivel('pausados');
+  // 16/11/2026: Avaliações do dia usam a permissão da tela do setor (Delivery do dia / Salão); o banco filtra as lojas (painel_minhas_lojas)
+  if (chave === 'avaldel') return visivel('delivery');
+  // 22/11/2026 (Fábio): Qualidade e avaliações do Delivery só para os donos (Neto e Fábio); o banco confere de novo (eh_dono)
+  if (chave === 'qualidel') return ehDono();
+  // 04/12/2026 (Fábio): Mapa de Pedidos direto do iFood (backup do TrackEat) — só quem vê pessoal; o banco confere de novo (pode_ver_pessoal)
+  // 04/12/2026 (Fábio): equipe do delivery vê o mapa (login com 'mapaped' ou 'chegada'); mexer só com modo emergência — o banco confere (mapa_entrega_pode)
+  if (chave === 'mapaped') return VE_PESSOAL === true || (Array.isArray(PODE) && (PODE.includes('mapaped') || PODE.includes('chegada')));
+  // 17/11/2026: Escala e Clima usa a permissão do Delivery do dia; o banco filtra as lojas (painel_minhas_lojas)
+  if (chave === 'escalaclima') return visivel('delivery');
+  // 17/11/2026: Ponto dos taxas (QR) abre para quem vê Taxas e Freelas; o banco confere o papel (DONO, FINANCEIRO, FILIAL ou pessoal)
+  if (chave === 'taxaponto') return visivel('freelas');
+  // 04/12/2026 (Fábio): Escala da equipe só para quem vê pessoal (dono, Fábio, Hellen); o banco confere de novo (pode_ver_pessoal)
+  // 09/12/2026 (Organizador: "operacional sem valores"): a escala não tem R$ — abre também ao operacional (Rita); o banco confere (tr_eh_operacional)
+  if (chave === 'escalaequipe') return VE_PESSOAL === true || EH_OPERACIONAL === true;
+  if (chave === 'avalsalao') return visivel('salao');
+  // 19/11/2026 (Organizador 00:03): Temperaturas das câmaras (tela do Fabio) abre para quem vê a Produção (Apontar produção)
+  // 07/12/2026: Apontar produção virou parte de Ordens (saiu do menu); a permissão segue a de quem vê Ordens ou tinha Apontar
+  if (chave === 'temperaturas') return visivel('ordens') || (Array.isArray(PODE) && PODE.includes('producao'));
+  // 13/11/2026: o Seguro de vida (RH) abre para quem vê Cargos e salários e vê pessoal (sem chave nova no painel_acesso)
+  if (chave === 'pseguro') return VE_PESSOAL !== false && visivel('cargos');
+  // 13/11/2026: Compra no cartão abre para todo login; o banco decide o que cada um vê (fin_cartao_meus_cartoes: filial só o cartão da loja)
+  if (chave === 'cartao') return true;
+  // 08/12/2026 (dono 13:08): Fechamento da contabilidade abre para quem vê a Conciliação bancária; o banco confere (fin_contab_pode: DONO ou FINANCEIRO)
+  if (chave === 'contabfech') return visivel('concbanco');
+  // 13/11/2026: Documentos e renovações — cada responsável vê a sua lista; a view já filtra a filial
+  if (chave === 'compliance') return true;
+  // 18/11/2026: Biblioteca abre para todo login; a RLS de painel_biblioteca mostra a cada um só o que é dele
+  if (chave === 'biblioteca') return true;
+  // 19/11/2026 (dono pelo Organizador 15:51): Estudos do Neto só para quem vê o plano (Neto e Fabio); a RLS de artefato_copia confere de novo
+  if (chave === 'estudos') return VE_PLANO === true;
+  // 16/11/2026: Código que falhou no Saipos usa a MESMA permissão das Fichas técnicas (sem chave nova no painel_acesso); o banco filtra a filial
+  if (chave === 'saiposcod') return visivel('fichas');
+  // 17/11/2026: Notas que chegaram — quem vê a contagem do estoque ou o teto de compras; o banco confere o papel ao gravar
+  if (chave === 'notaschegou') return visivel('contagem') || visivel('comprateto');
+  // item de junção que não é tela (Motoboys): visível se o login abre alguma das abas
+  if (JUNCOES[chave] && !abasJuncao(chave).includes(chave)) return abasJuncao(chave).some((k) => visivel(k));
+  // 26/11/2026: quem tem a chave só do ponto (rmb_config.emails_ponto) e a tela no painel_acesso também abre; o banco confere (pode_ver_ponto)
+  if (SO_PESSOAL.has(chave) && VE_PESSOAL === false && !(chave === 'pcartao' && Array.isArray(PODE) && PODE.includes('pcartao'))) return false;
+  if (SO_PESSOAL_E_CADASTRO.has(chave) && !(VE_PESSOAL === true && VE_CADASTRA === true)) return false;
+  if (SO_GESTAO.has(chave) && VE_GESTAO === false) return false;
+  if (SO_DONO.has(chave) && !ehDono() && !(chave === 'agenda' && VE_EQUIPE === true)) return false;
+  // 12/11/2026 02:22 (dono não viu a agenda no acesso da Rita): a Minha agenda é de TODO login — o banco (minha_agenda) só
+  // devolve o que é da própria pessoa, então ela não depende da lista de telas do painel_acesso (nenhum login restrito a tinha)
+  if (chave === 'agenda') return true;
+  if (!PODE) return true;
+  // atalhos também somem para acesso restrito (igual ao painel)
+  if (it.link) return false;
+  return PODE.includes(chave);
+}
+let GRUPOS_ABERTOS = {};
+try { GRUPOS_ABERTOS = JSON.parse(localStorage.getItem('cascaGrupos') || '{}') || {}; } catch (e) {}
+
+// 07/11/2026 (dono, pelo Organizador: "no menu aparecer um sinal quando a agenda tiver mensagem não resolvida"):
+// número ao lado da tela; some quando zera. Grupo fechado mostra a soma no próprio título.
+const SINAIS = {};
+function sinalHtml(n) { return n > 0 ? `<span class="sinal" title="${n} sem resolver">${n}</span>` : ''; }
+function desenharMenu() {
+  // menu novo (07/11/2026): a Hoje mora dentro de "Agora" (não fica solta no alto)
+  let h = '';
+  if (!MOD_CFG.hojeNoModulo) h += SO_NA_CASCA.filter((i) => visivel(i.chave)).map((i) =>
+    `<button class="mi${i.chave === ATUAL ? ' on' : ''}" type="button" data-chave="${esc(i.chave)}"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${sinalHtml(SINAIS[i.chave])}</button>`).join('');
+  // 18/11/2026 (dono: "minha agenda acho que poderia ficar solta no topo do menu"): primeiro item, fora dos grupos, com o sinal
+  // de pendências; vale para todo login (cada um tem a sua)
+  if (ITENS.agenda && visivel('agenda')) { const a = ITENS.agenda;
+    h += `<button class="mi${ATUAL === 'agenda' ? ' on' : ''}" type="button" data-chave="agenda"><span class="ic">${esc(a.icone)}</span>${esc(a.rotulo)}${sinalHtml(SINAIS.agenda)}</button>`; }
+  const marcaFab = (i) => VE_PLANO === true && i.origem === 'fabio' ? '<span class="fab-marca" title="tela da operação (Fabio)">●</span>' : '';
+  // PRÉVIA: quem tem até 8 telas vê "Minhas telas", uma lista só, sem grupos
+  const minhas = minhasTelas();
+  if (minhas) {
+    h += '<div class="minhas-tit">⭐ Minhas telas</div>' + minhas.map((k) => { const i = ITENS[k];
+      return `<button class="mi${emItem(k) ? ' on' : ''}" type="button" data-chave="${esc(k)}"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${sinalHtml(SINAIS[k])}</button>`; }).join('');
+    $('menu').innerHTML = h; $('miInicio').classList.toggle('on', ATUAL === null); desenharAbasJuncao(); celMarcar(); return;
+  }
+  // 22/10/2026: o menu segue os MÓDULOS do formato A (o mesmo agrupamento dos cartões do Início)
+  MODULOS.forEach((g) => {
+    const itens = [...telasDo(g, 'lancar'), ...telasDo(g, 'acompanhar')].filter((k) => (MOD_CFG.hojeNoModulo || k !== 'hoje') && k !== 'agenda').map((k) => Object.assign({ chave: k }, ITENS[k]));
+    if (!itens.length) return;
+    const tem = itens.some((i) => emItem(i.chave));
+    const aberto = tem || GRUPOS_ABERTOS[g.id] || PODE;   // acesso restrito: tudo aberto, são poucas telas
+    h += `<button class="grp${aberto ? ' aberto' : ''}" type="button" data-grupo="${esc(g.id)}" aria-expanded="${aberto ? 'true' : 'false'}">${esc(g.nome)}${aberto ? '' : sinalHtml(itens.reduce((a, i) => a + (SINAIS[i.chave] || 0), 0))}<span class="seta">▶</span></button>`;
+    const botao = (i) => semPagina(i.chave)
+      ? `<button class="mi" type="button" disabled title="Integração pendente: acesso ainda não conectado nesta casca"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${marcaFab(i)}<span class="obs">integração pendente</span></button>`
+      : `<button class="mi${emItem(i.chave) ? ' on' : ''}" type="button" data-chave="${esc(i.chave)}"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${i.link ? ' ↗' : ''}${marcaFab(i)}${sinalHtml(SINAIS[i.chave])}</button>`;
+    // 12/11/2026: o agrupamento Operação das lojas mostra as telas por setor (mesmas telas, mesma ordem dentro do setor)
+    const corpo = g.setores
+      ? g.setores.map((s) => { const ks = s.chaves.filter((k) => itens.some((i) => i.chave === k));
+          return ks.length ? `<div class="sub-setor">${esc(s.icone)} ${esc(s.nome)}</div>` + ks.map((k) => botao(itens.find((i) => i.chave === k))).join('') : ''; }).join('')
+      : itens.map(botao).join('');
+    h += '<div class="itens">' + corpo + '</div>';
+  });
+  if (VE_PLANO === true) h += '<div class="fab-legenda"><span class="fab-marca" style="margin:0 4px 0 0;">●</span>telas da operação (Fabio)</div>';
+  $('menu').innerHTML = h;
+  $('miInicio').classList.toggle('on', ATUAL === null);
+  desenharAbasJuncao();
+  celMarcar();
+}
+// PRÉVIA: as telas do login, na ordem do menu; null = usa os grupos (mais de 8 telas)
+function minhasTelas() {
+  if (PREVIA_EQUIPE) return (window.PREVIA_EXEMPLO_EQUIPE || {}).telas.filter((k) => ITENS[k]);
+  if (!PODE) return null;
+  const ordem = MODULOS.flatMap((m) => (m.setores || []).flatMap((s) => s.chaves));
+  const L = [...new Set(ordem)].filter((k) => k !== 'agenda' && ITENS[k] && alvoMenu(k) && !semPagina(k) && !FORA_DO_MENU.has(k));
+  return L.length <= (window.PREVIA_MINHAS_TELAS_ATE || 8) ? L : null;
+}
+// PRÉVIA: atalhos do celular (Agora · Agenda · Buscar · Módulos); para a equipe, "Minhas telas" no lugar de Agora
+function celMarcar() {
+  const eq = !!minhasTelas();
+  $('celAgoraTx').textContent = eq ? 'Minhas telas' : 'Agora';
+  document.querySelectorAll('#celBarra [data-cel]').forEach((b) => {
+    const c = b.dataset.cel;
+    b.classList.toggle('on', (c === 'agora' && (eq ? false : ATUAL === 'agoratela')) || (c === 'agenda' && ATUAL === 'agenda') || (c === 'modulos' && ATUAL === null));
+  });
+}
+$('celBarra').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cel]'); if (!b) return;
+  const c = b.dataset.cel;
+  if (c === 'agora') { if (minhasTelas()) { $('side').classList.add('aberta'); } else abrir('agoratela'); }
+  else if (c === 'agenda') abrir('agenda');
+  else if (c === 'buscar') { $('side').classList.add('aberta'); setTimeout(() => { $('busca').focus(); }, 220); }
+  else inicio();
+});
+$('previaEquipe').addEventListener('click', () => {
+  PREVIA_EQUIPE = !PREVIA_EQUIPE;
+  $('previaEquipe').classList.toggle('on', PREVIA_EQUIPE);
+  $('previaEquipe').textContent = PREVIA_EQUIPE ? 'Voltar ao meu menu' : 'Ver como equipe';
+  $('previaEquipe').title = PREVIA_EQUIPE ? '' : 'Mostra o menu de quem tem poucas telas';
+  desenharMenu();
+  if (PREVIA_EQUIPE) { abrir('agenda'); if (ehCelular()) $('side').classList.add('aberta'); } else abrir('agoratela');
+});
+// o item do menu fica aceso também quando a tela aberta é uma aba dele (junção)
+function emItem(k) { return k === ATUAL || (ATUAL !== null && abasJuncao(k).includes(ATUAL)); }
+// 12/11/2026: as abas da junção logo abaixo do título (só as que o login pode abrir; com uma só, não aparece)
+function desenharAbasJuncao() {
+  const box = $('abasJuncao');
+  if (!box) return;
+  const j = ATUAL ? juncaoDe(ATUAL) : null;
+  const abas = j ? JUNCOES[j].abas.filter((a) => visivel(a[0])) : [];
+  if (abas.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = abas.map(([k, r]) => `<button class="aba${k === ATUAL ? ' on' : ''}" type="button" data-aba-juncao="${esc(k)}">${esc(r)}</button>`).join('');
+  box.hidden = false;
+}
+
+$('menu').addEventListener('click', (e) => {
+  const g = e.target.closest('.grp');
+  if (g) {
+    const aberto = !g.classList.contains('aberto');
+    g.classList.toggle('aberto', aberto); g.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    GRUPOS_ABERTOS[g.dataset.grupo] = aberto;
+    try { localStorage.setItem('cascaGrupos', JSON.stringify(GRUPOS_ABERTOS)); } catch (x) {}
+    return;
+  }
+  const b = e.target.closest('.mi');
+  if (b) abrir(b.dataset.chave);
+});
+$('miInicio').addEventListener('click', () => inicio());
+$('abasJuncao').addEventListener('click', (e) => { const b = e.target.closest('[data-aba-juncao]'); if (b && b.dataset.abaJuncao !== ATUAL) abrir(b.dataset.abaJuncao); });
+
+// -------------------------------------------------------------- busca de telas (07/11/2026, dono 03:44 pelo Organizador)
+// Acha TELA pelo nome, pelo grupo, pelas palavras de casca/busca.js e pela descrição da tela (painel_telas.responde, em DESC).
+// Sem acento, sem maiúscula. Só o que o login pode abrir (visivel). Enter abre a primeira (ou a marcada com as setas).
+const BUSCA_SIN = window.CASCA_BUSCA || {};
+Object.entries(SETORES_CFG.busca || {}).forEach(([k, v]) => { if (!BUSCA_SIN[k] && Array.isArray(v)) BUSCA_SIN[k] = v; });   // 12/11: só o que faltava
+const buscaNorm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+const BUSCA_PARADAS = new Set(['a', 'o', 'as', 'os', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas', 'um', 'uma', 'para', 'pra', 'por', 'com', 'que', 'tela', 'ver', 'onde', 'como', 'qual', 'meu', 'minha']);
+let BUSCA_SEL = 0, BUSCA_ACHOU = [];
+function buscaGrupoNome(it) { const k = Object.keys(ITENS).find((c) => ITENS[c] === it); const m = MODULOS.find((x) => [...(x.lancar || []), ...(x.acompanhar || [])].includes(k)); return m ? m.nome : ''; }
+function buscaPontos(k, q, palavras) {
+  const it = ITENS[k], rot = buscaNorm(it.rotulo), sin = (BUSCA_SIN[k] || []).map(buscaNorm);
+  const desc = buscaNorm((typeof DESC === 'object' && DESC && DESC[k]) || ''), grupo = buscaNorm(buscaGrupoNome(it));
+  let p = 0;
+  if (rot === q) p = 120; else if (rot.startsWith(q)) p = 100; else if (rot.includes(q)) p = 85;
+  sin.forEach((x) => { if (x === q) p = Math.max(p, 110); else if (x.startsWith(q)) p = Math.max(p, 80); else if (x.length >= 4 && q.includes(x)) p = Math.max(p, 75); });
+  if (p) return p;
+  // palavra a palavra: todas precisam aparecer (começo de palavra) no nome, nas palavras, no grupo ou na descrição
+  if (!palavras.length) return 0;
+  const onde = [rot, ...sin, grupo, desc].join(' ').split(' ');
+  const acha = (w) => onde.some((x) => x.startsWith(w));
+  if (!palavras.every(acha)) return 0;
+  const noNome = palavras.filter((w) => rot.split(' ').some((x) => x.startsWith(w))).length;
+  return 40 + 10 * noNome;
+}
+function buscaProcurar(texto) {
+  const q = buscaNorm(texto);
+  if (!q) return [];
+  const palavras = q.split(' ').filter((w) => w.length >= 2 && !BUSCA_PARADAS.has(w));
+  return Object.keys(ITENS).filter((k) => alvoMenu(k) && !FORA_DO_MENU.has(k))
+    .map((k) => ({ k, p: buscaPontos(k, q, palavras) })).filter((x) => x.p > 0)
+    .sort((a, b) => b.p - a.p || String(ITENS[a.k].rotulo).localeCompare(String(ITENS[b.k].rotulo), 'pt-BR')).slice(0, 8).map((x) => x.k);
+}
+function buscaDesenhar() {
+  const box = $('buscaRes'), v = $('busca').value;
+  if (!v.trim()) { box.hidden = true; return; }
+  BUSCA_ACHOU = buscaProcurar(v);
+  if (BUSCA_SEL >= BUSCA_ACHOU.length) BUSCA_SEL = 0;
+  box.innerHTML = BUSCA_ACHOU.length ? BUSCA_ACHOU.map((k, i) => { const it = ITENS[k];
+    return `<button type="button" class="br${i === BUSCA_SEL ? ' sel' : ''}" role="option" data-busca="${esc(k)}"><span>${esc(it.icone || '')}</span><span>${esc(it.rotulo)}${it.link ? ' ↗' : ''}</span><small>${esc(buscaGrupoNome(it))}</small></button>`; }).join('')
+    : '<div class="vazio">Nenhuma tela com esse nome. Tente outra palavra (ex.: "férias", "quanto devo", "estoque").</div>';
+  box.hidden = false;
+}
+function buscaAbrir(k) {
+  $('busca').value = ''; $('buscaRes').hidden = true; $('busca').blur();
+  registrarUsoCasca('busca');
+  abrir(k);
+}
+$('busca').addEventListener('input', () => { BUSCA_SEL = 0; buscaDesenhar(); });
+$('busca').addEventListener('focus', () => { if ($('busca').value.trim()) buscaDesenhar(); });
+$('busca').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!BUSCA_ACHOU.length) return;
+    BUSCA_SEL = (BUSCA_SEL + (e.key === 'ArrowDown' ? 1 : -1) + BUSCA_ACHOU.length) % BUSCA_ACHOU.length;
+    buscaDesenhar();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    BUSCA_ACHOU = buscaProcurar($('busca').value);
+    if (BUSCA_ACHOU.length) buscaAbrir(BUSCA_ACHOU[Math.min(BUSCA_SEL, BUSCA_ACHOU.length - 1)]);
+  } else if (e.key === 'Escape') { $('busca').value = ''; $('buscaRes').hidden = true; $('busca').blur(); }
+});
+$('buscaRes').addEventListener('mousedown', (e) => {   // mousedown: antes do blur fechar a lista
+  const b = e.target.closest('[data-busca]');
+  if (b) { e.preventDefault(); buscaAbrir(b.dataset.busca); }
+});
+$('busca').addEventListener('blur', () => setTimeout(() => { $('buscaRes').hidden = true; }, 150));
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); $('busca').focus(); $('busca').select(); }
+});
+function ehCelular() { return window.matchMedia('(max-width:760px)').matches; }
+$('btnHam').addEventListener('click', () => {
+  if (ehCelular()) { $('side').classList.toggle('aberta'); return; }
+  const fechado = document.querySelector('.app').classList.toggle('menu-fechado');
+  $('btnHam').title = fechado ? 'Mostrar o menu' : 'Esconder o menu';
+  try { localStorage.setItem('cascaMenuFechado', fechado ? '1' : '0'); } catch (e) {}
+});
+try {
+  if (localStorage.getItem('cascaMenuFechado') === '1') document.querySelector('.app').classList.add('menu-fechado');
+} catch (e) {}
+$('btnHam').title = document.querySelector('.app').classList.contains('menu-fechado') ? 'Mostrar o menu' : 'Esconder o menu';
+$('veu').addEventListener('click', () => $('side').classList.remove('aberta'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('side').classList.remove('aberta'); });
+
+// ---------------------------------------------------------- molduras
+function urlDoPainel(chave) { return 'dashboard.html?casca=1' + (chave ? '&m=' + encodeURIComponent(chave) : ''); }
+// 30/10/2026 (dono): link que cai direto numa aba, ex.: sistema.html#cargos/fcaixa. Vale só na abertura; o login não perde o endereço.
+let ABA_PEDIDA = null;
+
+function moldura(chave) {
+  // tela que já saiu do painel abre a página dela; o resto abre no painel antigo
+  const url = PAGINAS[chave] || 'painel';
+  if (!MOLDURAS[url]) {
+    const f = document.createElement('iframe');
+    f.title = url === 'painel' ? 'Painel' : (ITENS[chave] || {}).rotulo || url;
+    f.setAttribute('allow', 'fullscreen; screen-wake-lock; clipboard-write');
+    if (url === 'painel') { PAINEL_PRONTO = false; PAINEL_ALVO = chave; f.src = urlDoPainel(chave); }
+    // 26/11/2026 [conserto] (dono 15:14: "o botão atualizar ainda não aparece"): a página do módulo ficava até 10 min no cache do
+    // navegador e o Ctrl+F5 da casca não a renova; cada abertura da casca pede a página nova (os .js seguem no cache pelo ?v=)
+    else { const q = (ABA_PEDIDA ? 'aba=' + encodeURIComponent(ABA_PEDIDA) + '&' : '') + 'cb=' + CASCA_CB;
+      f.src = url.includes('#') ? url.replace('#', (url.split('#')[0].includes('?') ? '&' : '?') + q + '#') : url + (url.includes('?') ? '&' : '?') + q; }
+    f.hidden = true;
+    $('vista').appendChild(f);
+    MOLDURAS[url] = f;
+  }
+  return { url, f: MOLDURAS[url] };
+}
+
+function mostrarSo(el) {
+  [...$('vista').children].forEach((c) => { c.hidden = c !== el; });
+}
+
+function abrir(chave, deDentro) {
+  // 12/11/2026 (dono 16:39: "junção do em desenvolvimento com a agenda"): o Plano virou o bloco Desenvolvimentos da agenda
+  if (chave === 'plano') { const f = MOLDURAS[PAGINAS.agenda]; ABA_PEDIDA = 'desenvolvimentos'; abrir('agenda', deDentro); ABA_PEDIDA = null;
+    try { if (f && f.contentWindow.agIrDesenv) f.contentWindow.agIrDesenv(); } catch (e) {} return; }
+  // 12/11/2026 (dono 16:55, grupo "Agora"): o Controle das atividades virou o bloco "Equipe" da agenda do dono
+  if (chave === 'atividades') { const f = MOLDURAS[PAGINAS.agenda]; ABA_PEDIDA = 'atividades'; abrir('agenda', deDentro); ABA_PEDIDA = null;
+    try { if (f && f.contentWindow.agIrAtiv) f.contentWindow.agIrAtiv(); } catch (e) {} return; }
+  // item de junção: abre a primeira aba que o login pode abrir (Motoboys → Financeiro da logística ou Acertos)
+  if (JUNCOES[chave]) { const a = alvoMenu(chave); if (a && a !== chave) { abrir(a, deDentro); return; } }
+  const it = ITENS[chave];
+  if (!it || !visivel(chave)) { inicio(); return; }
+  // link: outra aba, sem referência à casca e sem levar token (12/11/2026: + noreferrer)
+  // 18/11/2026 (foco na entrega, lista de telas sem uso): o link e as telas do portal do Fabio (origem fabio) não gravam o uso
+  // sozinhas — a casca grava ao abrir, senão a tela aparece como "nunca usada" sem ter sido medida
+  if (it.link) { registrarUsoCasca(chave); window.open(it.link, '_blank', 'noopener,noreferrer'); return; }
+  if (semPagina(chave)) { inicio(); abrirModulo('outras'); return; }   // integração pendente (sem rota): mostra o agrupamento, com o aviso
+  ATUAL = chave;
+  if (it.origem === 'fabio' && !deDentro) registrarUsoCasca(chave);
+  $('titulo').textContent = it.icone + ' ' + it.rotulo;
+  atualizarFaixaLoja();
+  history.replaceState(null, '', '#' + chave);
+  $('side').classList.remove('aberta');
+  desenharMenu();
+  const jaAberta = !!MOLDURAS[PAGINAS[chave] || 'painel'];
+  const { url, f } = moldura(chave);
+  mostrarSo(f);
+  // página própria reaberta: recarrega os dados da tela, como o painel antigo faz no mostrarModulo (24/10/2026)
+  if (url !== 'painel' && jaAberta && !deDentro) { try { if (typeof f.contentWindow.reentrarTela === 'function') f.contentWindow.reentrarTela(); } catch (e) {} }
+  // 18/11/2026 (dono 02:30: "o atualizar funciona? o abrir acho que não precisa"): o "↗ abrir" saiu. O ↻ antes trocava o
+  // endereço da moldura pelo mesmo endereço — nas páginas com várias telas só mudava o "#" e nada recarregava; agora recarrega.
+  $('acoes').innerHTML = '<button class="btn" type="button" id="btnRecarregar" title="Recarregar esta tela (lê tudo de novo)">↻</button>';
+  $('btnRecarregar').onclick = () => {
+    if (url === 'painel') { PAINEL_PRONTO = false; PAINEL_ALVO = ATUAL; f.src = urlDoPainel(ATUAL); return; }
+    try { f.contentWindow.location.reload(); } catch (e) { f.src = url; }
+  };
+  guiaCascaVer();
+  if (url === 'painel' && !deDentro) {
+    if (PAINEL_PRONTO && f.contentWindow && typeof f.contentWindow.mostrarModulo === 'function') {
+      f.contentWindow.mostrarModulo(chave);
+    } else {
+      PAINEL_ALVO = chave;                    // aplicado quando o painel avisar que está pronto
+    }
+  }
+}
+
+// 18/11/2026: o Guia da barra abre o passo a passo da tela aberta (o "?" que cada página punha no canto de baixo, guiaRegistrar
+// no nucleo). Aparece só quando a tela tem passo a passo; a página, dentro da casca, esconde o "?" dela.
+function guiaCascaFrame() { const k = ATUAL && (PAGINAS[ATUAL] || 'painel'); return k ? MOLDURAS[k] : null; }
+function guiaCascaVer() {
+  const b = $('btnGuia'); if (!b) return;
+  let tem = false;
+  try { const f = guiaCascaFrame(); tem = !!(f && !f.hidden && f.contentDocument && f.contentDocument.getElementById('guiaRever')); } catch (e) {}
+  b.hidden = !tem;
+}
+$('btnGuia').onclick = () => {
+  try { const f = guiaCascaFrame(), g = f && f.contentDocument.getElementById('guiaRever'); if (g) g.click(); } catch (e) {}
+};
+setInterval(guiaCascaVer, 1500);
+
+// O painel antigo conversa com a casca por mensagem (só da mesma origem).
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || typeof e.data !== 'object') return;
+  const f = MOLDURAS.painel;
+  // página própria (Listas, Estoque, 24/10/2026): atalho para outra tela e aviso de sessão vencida
+  if (!f || e.source !== f.contentWindow) {
+    const daPagina = Object.values(MOLDURAS).find((m) => m.contentWindow === e.source);
+    if (!daPagina) return;
+    // 05/11/2026: moldura ESCONDIDA não troca a tela. Com uma moldura por tela (Gestão, Canal), trocar a loja redesenha
+    // também as escondidas, e a "Esta semana" de fundo puxava a casca para ela no meio do Contas a pagar.
+    if (e.data.tipo === 'casca-modulo' && ITENS[e.data.nome] && e.data.nome !== ATUAL) { if (!daPagina.hidden) abrir(e.data.nome); }
+    else if (e.data.tipo === 'casca-titulo' && ITENS[e.data.nome] && !daPagina.hidden) {
+      // 05/11/2026: a página trocou de tela por dentro (Placar → DRE na Gestão): a casca acompanha o título e o menu, e a
+      // moldura fica a mesma
+      const it = ITENS[e.data.nome];
+      ATUAL = e.data.nome;
+      $('titulo').textContent = it.icone + ' ' + it.rotulo;
+      history.replaceState(null, '', '#' + e.data.nome);
+      desenharMenu();
+    }
+    else if (e.data.tipo === 'casca-sinal' && ITENS[e.data.nome]) { SINAIS[e.data.nome] = Math.max(0, Number(e.data.n) || 0); desenharMenu(); }
+    else if (e.data.tipo === 'casca-login') mostrarPorta(e.data.recado || 'Sua sessão acabou. Entre de novo.');
+    else if (e.data.tipo === 'casca-loja-pedir') trocarLoja(e.data.loja);   // a tela pediu uma loja (ex.: Estoque na Rede)
+    return;
+  }
+  if (e.data.tipo === 'casca-loja-pedir') { trocarLoja(e.data.loja); return; }   // clicar numa loja da tabela troca a loja do topo
+  if (e.data.tipo === 'casca-pronto') {
+    PAINEL_PRONTO = true;
+    const atual = e.data.modulo;
+    if (PAINEL_ALVO && PAINEL_ALVO !== atual && typeof f.contentWindow.mostrarModulo === 'function') {
+      f.contentWindow.mostrarModulo(PAINEL_ALVO);
+    }
+    PAINEL_ALVO = null;
+  } else if (e.data.tipo === 'casca-modulo') {
+    // a tela mudou por dentro (atalho do Placar, link de um módulo para outro)
+    if (ITENS[e.data.nome] && ATUAL !== null && ATUAL !== e.data.nome && !PAGINAS[e.data.nome]) abrir(e.data.nome, true);
+  } else if (e.data.tipo === 'casca-login') {
+    mostrarPorta(e.data.recado || 'Sua sessão acabou. Entre de novo.');
+  }
+});
+
+// -------------------------------------------------------------- início
+function inicio() {
+  ATUAL = null;
+  atualizarFaixaLoja();
+  history.replaceState(null, '', location.pathname + location.search);   // mantém o ?menu=proposta da simulação
+  $('titulo').textContent = 'Início';
+  $('acoes').innerHTML = '';
+  $('side').classList.remove('aberta');
+  desenharMenu();
+  let casa = $('vista').querySelector('.home');
+  if (!casa) { casa = document.createElement('div'); casa.className = 'home'; $('vista').appendChild(casa); }
+  const s = sessao() || {};
+  MODULO_ATUAL = null;
+  // FORMATO A (22/10/2026): um cartão por módulo, com quantas telas tem para lançar e para acompanhar
+  let h = `<div class="home-cab"><h1>Painel Cidadão do Mundo</h1><div class="sub">${esc(s.email || '')} · escolha um módulo</div></div>`;
+  // 28/10/2026: a loja que se está vendo, logo na entrada (a mesma do seletor do topo)
+  if (LOJA_INFO && LOJA_INFO.lojas.length) {
+    const la = lojaAtual();
+    h += `<div class="home-loja"><span>📍 Você está vendo: <b>${esc(lojaNome(la))}</b></span>${LOJA_INFO.travado ? '' :
+      `<span class="home-loja-op">${LOJA_INFO.lojas.map((l) => `<button type="button" class="aba${l === la ? ' on' : ''}" data-loja="${esc(l)}">${esc(lojaNome(l))}</button>`).join('')}</span>`}</div>`;
+  }
+  h += `<div class="cards">`;
+  MODULOS.forEach((m) => {
+    if (m.externo) { h += `<a class="card" style="text-decoration:none;" href="${esc(m.externo)}" target="_blank" rel="noopener"><span class="t"><span>${esc(m.icone)}</span>${esc(m.nome)} ↗</span><span class="n">abre em outra aba</span></a>`; return; }
+    const nl = telasDo(m, 'lancar').length, na = telasDo(m, 'acompanhar').length;
+    if (!nl && !na && !m.emConstrucao) return;           // acesso restrito: só os módulos com tela dele
+    if (!nl && !na && PODE) return;
+    const n = m.emConstrucao && !nl && !na ? 'em construção'
+      : MOD_CFG.semAbas ? `${nl + na} ${nl + na === 1 ? 'tela' : 'telas'}`
+      : [nl ? `${nl} para lançar` : '', na ? `${na} para acompanhar` : ''].filter(Boolean).join(' · ');
+    h += `<button class="card${!nl && !na ? ' vazio' : ''}" type="button" data-modulo="${esc(m.id)}"><span class="t"><span>${esc(m.icone)}</span>${esc(m.nome)}</span><span class="n">${n}</span></button>`;
+  });
+  h += '</div>';
+  casa.innerHTML = h;
+  registrarUsoCasca('inicio');
+  casa.onclick = (e) => {
+    const lj = e.target.closest('[data-loja]');
+    if (lj) { trocarLoja(lj.dataset.loja); return; }
+    const c = e.target.closest('[data-modulo]');
+    if (c && !c.classList.contains('vazio')) { abrirModulo(c.dataset.modulo); return; }
+    const t = e.target.closest('[data-chave]');
+    if (t) abrir(t.dataset.chave);
+  };
+  mostrarSo(casa);
+}
+function abrirModulo(id, aba) {
+  const m = MODULOS.find((x) => x.id === id);
+  if (!m) { inicio(); return; }
+  MODULO_ATUAL = id;
+  const nl = telasDo(m, 'lancar').length;
+  ABA_ATUAL = aba || (nl ? 'lancar' : 'acompanhar');
+  $('titulo').textContent = m.icone + ' ' + m.nome;
+  const casa = $('vista').querySelector('.home');
+  const semAbas = !!MOD_CFG.semAbas;   // menu novo (07/11/2026): uma lista só, na ordem do menu
+  const lista = semAbas ? [...telasDo(m, 'lancar'), ...telasDo(m, 'acompanhar')] : telasDo(m, ABA_ATUAL);
+  let h = `<div class="home-cab"><button class="voltar" type="button" data-inicio="1">← Início</button><h1>${esc(m.icone)} ${esc(m.nome)}</h1></div>
+    <div class="abas"${semAbas ? ' style="display:none;"' : ''}>${['lancar', 'acompanhar'].map((a) => `<button class="aba${a === ABA_ATUAL ? ' on' : ''}" type="button" data-aba="${a}">${a === 'lancar' ? 'Lançar' : 'Acompanhar'} (${telasDo(m, a).length})</button>`).join('')}</div>
+    <div class="cards">`;
+  const cartao = (k) => { const i = ITENS[k];
+    // 12/11/2026: tela do agrupamento Operação das lojas com acesso ainda não conectado (sem rota) = cartão sem botão ativo, com o aviso
+    if (semPagina(k)) return `<div class="card vazio" aria-disabled="true"><span class="t"><span>${esc(i.icone)}</span>${esc(i.rotulo)}</span><span class="n">integração pendente · acesso ainda não conectado</span></div>`;
+    const d = DESC[k];
+    return `<button class="card" type="button" data-chave="${esc(k)}"><span class="t"><span>${esc(i.icone)}</span>${esc(i.rotulo)}${i.link ? ' ↗' : ''}</span>` +
+      (d ? `<span class="d">${esc(d)}</span>` : '') + '</button>'; };
+  // 12/11/2026: o agrupamento Operação das lojas separa as telas por setor (as mesmas telas da lista, nenhuma a mais)
+  const porSetor = m.setores && lista.length
+    ? m.setores.map((s) => { const ks = s.chaves.filter((k) => lista.includes(k)); if (!ks.length) return '';
+        const ativo = ks.some((k) => !semPagina(k));
+        // aviso do setor: só texto, sem botão nem link (ex.: telas do Delivery ainda em migração)
+        const aviso = s.aviso ? `<div class="setor-aviso">${esc(s.aviso)}</div>` : '';
+        return `<div class="gh">${esc(s.icone)} ${esc(s.nome)}${ativo ? '' : ' · em construção'}</div>` + ks.map(cartao).join('') + aviso; }).join('')
+    : null;
+  h += porSetor !== null ? porSetor : lista.length ? lista.map(cartao).join('')
+    : `<div class="gh" style="text-transform:none; letter-spacing:0;">${semAbas ? 'Nenhuma tela neste módulo.' : ABA_ATUAL === 'lancar' ? 'Nada para lançar neste módulo.' : 'Nada para acompanhar neste módulo.'}</div>`;
+  h += '</div>';
+  if (id === 'pessoas' && visivel('phoje')) {
+    const rotina = aba === 'hellen';
+    const tabs = '<div class="abas" aria-label="Área de Pessoas">' +
+      '<button type="button" class="aba' + (rotina ? '' : ' on') + '" data-aba="lancar">Telas de Pessoas</button>' +
+      '<button type="button" class="aba' + (rotina ? ' on' : '') + '" data-aba="hellen">Rotina da Hellen</button></div>';
+    const pos = h.indexOf('<div class="abas"');
+    h = h.slice(0, pos) + tabs + (rotina ? `<div class="rotina-hellen"><section id="dia"><h2>Sequência do dia</h2><ol>
+<li><h3>${visivel('phoje') ? '<button type="button" class="rotina-link" data-chave="phoje">O que fazer hoje</button>' : 'O que fazer hoje'}</h3><p>Veja os avisos e vencimentos. Comece pelo que vence hoje. Para cada item que depende da loja, da Arissa ou da contabilidade, identifique de quem falta o retorno.</p></li>
+<li><h3>${visivel('caixa') ? '<button type="button" class="rotina-link" data-chave="caixa">Fechamento de Caixas</button>' : 'Fechamento de Caixas'}</h3><p>Escolha a loja e abra o dia pendente mais antigo. Se o caixa estiver aberto no Saipos, peça à loja para clicar em <strong>Fechar</strong>. A contagem é feita no painel.</p>
+<p>Grave o envelope de Salão e Delivery e a contagem do cofre. Leia a diferença, abra <strong>Pendentes</strong> e grave a explicação de cada ocorrência. Quando zerar, clique em <strong>Atualizar este dia</strong>.</p><p><strong>Pronto quando</strong> o painel confirmar a atualização e os lançamentos do robô. Enquanto estiver na fila, aguarde. Se houver erro recorrente, encaminhe a loja, a data e o aviso para o suporte.</p></li>
+<li><h3>${visivel('contaspagar') ? '<button type="button" class="rotina-link" data-chave="contaspagar">Contas a pagar</button>' : 'Contas a pagar'}</h3><p>Confira os vencimentos, os comprovantes e os pedidos que aguardam sua decisão. Antes de repetir um lançamento, confira se já entrou no Saipos. Um pedido aprovado ainda precisa da confirmação de pagamento.</p></li>
+<li><h3>${visivel('pcartao') ? '<button type="button" class="rotina-link" data-chave="pcartao">Consulta de ponto</button>' : 'Consulta de ponto'}</h3><p>Abra as ocorrências sinalizadas pela Arissa. Confira pessoa, loja e dia. Deixe cada caso com a correção confirmada ou com o responsável pela informação que falta.</p></li>
+</ol></section>
+<section id="semana"><h2>Rotina semanal sugerida</h2><p class="note">Use a sequência do dia em cada plantão. A quinta-feira já tem uma tarefa definida. Os demais focos são uma proposta para distribuir o trabalho e podem acompanhar sua escala.</p><dl>
+<div><dt>Segunda</dt><dd>Revise os caixas do fim de semana por loja. Comece pelo mais antigo e encaminhe as diferenças que dependem da equipe.</dd></div>
+<div><dt>Terça</dt><dd>Revise as ocorrências de ponto com a Arissa e as admissões com documentação pendente.</dd></div>
+<div><dt>Quarta</dt><dd>Confira comprovantes e vencimentos até sexta. Separe os itens que precisam de aprovação.</dd></div>
+<div><dt>Quinta</dt><dd><strong>Envie o OFX do Santander.</strong> Confira o período do arquivo e verifique se o extrato apareceu na ${visivel('concbanco') ? '<button type="button" class="rotina-link" data-chave="concbanco">Conciliação bancária</button>' : 'Conciliação bancária'}.</dd></div>
+<div><dt>Sexta</dt><dd>Confira os pagamentos previstos. Deixe as pendências do fim de semana com loja, responsável e próxima ação.</dd></div>
+<div><dt>Sábado</dt><dd>Se estiver de plantão, priorize os avisos com vencimento no dia e os caixas que aguardam sua conferência.</dd></div>
+<div><dt>Domingo</dt><dd>Se estiver de plantão, encaminhe urgências. Registre o que a equipe de segunda precisará retomar.</dd></div>
+</dl></section>
+<section id="eventos"><h2>Folha e movimentações</h2><p>Quando houver ${visivel('padm') ? '<button type="button" class="rotina-link" data-chave="padm">admissão</button>' : 'admissão'}, ${visivel('pferias') ? '<button type="button" class="rotina-link" data-chave="pferias">férias</button>' : 'férias'} ou ${visivel('presc') ? '<button type="button" class="rotina-link" data-chave="presc">rescisão</button>' : 'rescisão'}, abra o caso e siga a data indicada na tela. No ciclo da folha, abra a ${visivel('pconf') ? '<button type="button" class="rotina-link" data-chave="pconf">Conferência da folha</button>' : 'Conferência da folha'} e compare a versão da contabilidade com os acertos do período antes de concluir.</p></section>
+</div>` : h.slice(pos));
+  }
+  casa.innerHTML = h;
+  casa.onclick = (e) => {
+    if (e.target.closest('[data-inicio]')) { inicio(); return; }
+    const a = e.target.closest('[data-aba]');
+    if (a) { abrirModulo(id, a.dataset.aba); return; }
+    const t = e.target.closest('[data-chave]');
+    if (t) abrir(t.dataset.chave);
+  };
+  mostrarSo(casa);
+}
+
+// O Início da casca também entra na medição de uso (as telas do painel registram lá dentro).
+function registrarUsoCasca(tela) {
+  return;   // PRÉVIA: não entra na medição de uso do painel (painel_uso)
+  try {
+    fetch(SUPABASE_URL + '/rest/v1/rpc/painel_registrar_uso', {
+      method: 'POST', keepalive: true, headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ p_tela: tela, p_origem: 'casca' }) }).catch(() => {});
+  } catch (e) {}
+}
+
+// ------------------------------------------------------------ abertura
+async function carregarAcesso() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/meus_modulos', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    if (!r.ok) return null;
+    const m = await r.json();
+    return (Array.isArray(m) && m.length) ? m : null;
+  } catch (e) { return null; }             // na dúvida, não tranca ninguém fora (igual ao painel)
+}
+async function carregarEhOperacional() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/tr_eh_operacional', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? (await r.json()) === true : null;
+  } catch (e) { return null; }
+}
+async function carregarVePessoal() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pode_ver_pessoal', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? (await r.json()) === true : null;
+  } catch (e) { return null; }
+}
+async function carregarVePlano() {   // 18/11/2026 (dono: "uma indicação de cor no que for tela do Fabio"): a marca só para quem vê o plano
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pode_ver_plano', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? (await r.json()) === true : null;
+  } catch (e) { return null; }
+}
+async function carregarPodeCadastrar() {   // mesma rpc que a tela já usa; só a casca passa a guardar o valor
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pode_cadastrar_pessoal', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? (await r.json()) === true : null;
+  } catch (e) { return null; }
+}
+async function carregarVeEquipe() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/agenda_ve_equipe', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? (await r.json()) === true : null;
+  } catch (e) { return null; }
+}
+async function carregarVeGestao() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/tr_meu_papel', {
+      method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    return r.ok ? ['DONO', 'FINANCEIRO'].includes(await r.json()) : null;
+  } catch (e) { return null; }
+}
+async function carregarDescricoes() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/painel_telas?select=chave,responde', { headers: cabecalho() });
+    if (!r.ok) return {};
+    const d = {}; (await r.json()).forEach((t) => { if (t.responde) d[t.chave] = t.responde; });
+    return d;
+  } catch (e) { return {}; }
+}
+
+// o sinal da Minha agenda, calculado pela casca ao entrar (a mesma regra da agenda, que manda o número de novo ao abrir):
+// o que depende do dono com prazo até hoje + contas vencidas DE VERDADE (situação VENCIDA, sem as "aguardando
+// conciliação"), contadas por título como no Contas a pagar
+async function carregarSinalAgenda() {
+  if (!ehDonoDaAgenda() || !visivel('agenda')) return;
+  // 09/12/2026 (dono 18:57: "minha agenda tá com avisos e que não batem com as pendencias"): o menu somava 4 contas vencidas que
+  // desde 08/12 não aparecem na agenda do Neto (AG_CONTAS_NA_AGENDA_DO_NETO = false: "pagar é da Hellen"). Agora o número usa
+  // AS MESMAS regras do AG.sinal de docs/agenda/index.html (agDesenhar), e a agenda, ao abrir, manda o dela (casca-sinal).
+  // Teste: script/testes/agenda_sinal_casos.py.
+  try {
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const souNeto = String((sessao() || {}).email || '').toLowerCase() === 'neto@cidadaodomundo.com.br';
+    const ler = async (q) => { const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cabecalho() }); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const opc = (q) => ler(q).catch(() => []);
+    const [pend, venc, rmb, fer, fUlt, fVal, avs, ext] = await Promise.all([
+      ler('dono_pendencia?select=id,prazo,resposta,feito_em&para=is.null&resolvido_em=is.null'),
+      souNeto ? [] : opc(`vw_fin_contas_pagar?select=vencimento,origem,id_titulo,conta_exibida&sentido=eq.PAGAR&situacao=eq.VENCIDA&vencimento=lt.${hoje}`),
+      opc('vw_rmb_pedidos?select=id&situacao=eq.PEDIDO&so_o_dono=is.true'),
+      opc(`vw_rh_ferias_alertas?select=pagar_ate,pagamento,situacao&situacao=eq.programada&pagar_ate=lt.${hoje}`),
+      opc('vw_rh_pagamento_mes?select=competencia&liquido_folha=not.is.null&order=competencia.desc&limit=1'),
+      opc('rh_folha_validada?select=competencia'),
+      opc('vw_avisos_painel_dono_le?select=grupo,estado&estado=eq.ESPERA'),
+      opc('vw_fin_conciliado_ate?select=conta,conciliado_ate')]);
+    const nPend = pend.filter((p) => !(p.resposta || p.feito_em) && (!p.prazo || p.prazo <= hoje)).length;
+    const nVenc = new Set(venc.map((c, i) => c.id_titulo ? `${c.origem}|${c.id_titulo}|${c.vencimento}|${c.conta_exibida || ''}` : `l${i}`)).size;
+    const ultMin = ext.map((x) => String(x.conciliado_ate || '').slice(0, 10)).filter(Boolean).sort()[0] || null;
+    const nFer = fer.filter((x) => !(x.pagamento ? x.pagamento === 'AGUARDANDO_CONCILIACAO' : !(ultMin && String(x.pagar_ate) <= ultMin))).length;
+    const nAv = avs.filter((a) => Number(a.grupo) === 1).length;
+    const comp = fUlt[0] ? String(fUlt[0].competencia).slice(0, 10) : null;
+    const nFolha = comp && !fVal.some((v) => String(v.competencia).slice(0, 10) === comp) ? 1 : 0;
+    SINAIS.agenda = nPend + nAv + rmb.length + nVenc + nFer + nFolha;
+    desenharMenu();
+  } catch (e) {}   // sem o número, o menu segue igual
+}
+
+// 09/12/2026 (dono 01:29, formato C): o pop-up da cobrança. Fonte única: vw_cobranca_tela (o banco já filtra: cada login vê
+// só o dele, o dono vê tudo). Só o vermelho em aberto. Fechar não resolve — abre de novo a cada entrada; a linha só some
+// quando a prova do dado zera. Não tem botão "Feito": quem clicou Feito na agenda aparece "em conferência".
+// 09/12/2026 (dono 10:10): a faixa vermelha fica em toda tela enquanto houver item; o pop-up abre só na 1ª entrada do dia
+// (por login, guardado no navegador); o contador da Minha agenda no menu mostra os vencidos de quem não é o dono.
+async function carregarCobranca(primeiraDoDia) {
+  let L = [];
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id',
+                          { headers: cabecalho() });
+    if (!r.ok) return;
+    L = await r.json();
+  } catch (e) { return; }   // sem a lista, o painel abre normal
+  if (!Array.isArray(L) || !L.length) { $('cobFaixa').hidden = true; return; }
+  $('cobFaixa').innerHTML = `<span>⚠ ${L.length === 1 ? '1 pendência vencida' : L.length + ' pendências vencidas'}</span>`
+    + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">Resolver</button>`;
+  $('cobFaixa').hidden = false;
+  if (!ehDonoDaAgenda() && !(SINAIS.agenda > 0)) { SINAIS.agenda = L.length; desenharMenu(); }
+  const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
+  const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const varios = new Set(L.map((x) => x.pessoa)).size > 1;
+  let html = '', quem = null;
+  L.forEach((x) => {
+    if (varios && x.pessoa !== quem) { quem = x.pessoa; html += `<div class="cob-pessoa">${esc(quem)}</div>`; }
+    const meta = [x.prazo ? 'prazo ' + dm(x.prazo) : '', x.valor != null ? brl(x.valor) : '',
+                  x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje'].filter(Boolean).join(' · ');
+    const conf = x.em_conferencia ? ' · <span class="cob-conf">em conferência</span>' : '';
+    html += `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}</div></div>`
+          + `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button></div>`;
+  });
+  $('cobLista').innerHTML = html;
+  $('cobSub').textContent = (L.length === 1 ? '1 item vencido' : L.length + ' itens vencidos') + ' ou travando o painel. '
+    + 'Fechar não resolve: some sozinho quando o dado mostrar que foi feito.';
+  if (primeiraDoDia) $('cobranca').hidden = false;
+}
+$('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') $('cobranca').hidden = false; });
+// a 1ª entrada do dia por login (o navegador guarda o dia; sem guarda, conta como 1ª)
+function primeiraEntradaDoDia() {
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const ch = 'cdm_entrada_' + String((sessao() || {}).email || '').toLowerCase();
+  try { if (localStorage.getItem(ch) === hoje) return false; localStorage.setItem(ch, hoje); } catch (e) {}
+  return true;
+}
+$('cobFechar').addEventListener('click', () => { $('cobranca').hidden = true; });
+// 09/12/2026 (dono pelo Organizador): o Esc também fecha (fechar não resolve: volta na próxima entrada); clique fora da caixa idem
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('cobranca').hidden) { e.stopPropagation(); $('cobranca').hidden = true; } }, true);
+$('cobranca').addEventListener('click', (e) => { if (e.target === $('cobranca')) $('cobranca').hidden = true; });
+$('cobLista').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-link]');
+  if (!b) return;
+  let u; try { u = new URL(b.dataset.link, location.href); } catch (e) { return; }
+  $('cobranca').hidden = true;
+  if (u.pathname !== location.pathname) { location.href = u.href; return; }
+  // ?item=N (agenda rolada até o item): troca o endereço sem recarregar (recarregar abriria o pop-up de novo) e, se a agenda
+  // já estava aberta, recria a moldura para ela ler o item novo
+  if (u.search !== location.search) {
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+    const pa = PAGINAS.agenda; if (pa && MOLDURAS[pa]) { MOLDURAS[pa].remove(); delete MOLDURAS[pa]; }
+  }
+  const [k, aba] = decodeURIComponent(u.hash.replace('#', '')).split('/');
+  if (k && alvoMenu(k)) { ABA_PEDIDA = aba || null; abrir(k); ABA_PEDIDA = null; }
+});
+
+// o tema do login (banco) manda; o clique troca e grava (o navegador guarda uma cópia)
+async function temaDoLogin() {
+  try {
+    if (window.TEMA_DO_LINK) { temaGravar(window.TEMA_DO_LINK); return; }
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/painel_meu_tema', { method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: '{}' });
+    if (!r.ok) return;
+    const t = await r.json();
+    if (t === 'claro' || t === 'escuro') temaAplicar(t);
+  } catch (e) {}
+}
+async function temaGravar(t) {
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/rpc/painel_tema_gravar', { method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_tema: t }) });
+  } catch (e) {}   // sem rede: fica a cópia deste navegador
+}
+$('btnTema').addEventListener('click', () => {
+  const novo = document.documentElement.classList.contains('tema-proposta') ? 'escuro' : 'claro';
+  temaAplicar(novo);
+  temaGravar(novo);
+});
+temaAplicar(document.documentElement.classList.contains('tema-proposta') ? 'claro' : 'escuro');   // acerta o ícone
+
+async function montar() {
+  $('quem').textContent = (sessao() || {}).email || '';
+  temaDoLogin();
+  [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO, EH_OPERACIONAL] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano(), carregarEhOperacional()]);
+  desenharLoja();
+  // PRÉVIA: só Neto e Fabio (pode_ver_plano, o modelo da página travada docs/plano-saida.html); os outros logins param aqui
+  if (VE_PLANO !== true) { $('previaBloqueio').hidden = false; return; }
+  // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
+  const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
+  const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));
+  // PRÉVIA: não gasta a "1ª entrada do dia" do painel de verdade (nem o pop-up) e abre no Agora, a tela nova
+  const primeira = false;
+  if (!pedido) { abrir('agoratela'); carregarSinalAgenda(); carregarCobranca(false); return; }
+  // 09/12/2026 (dono 10:10: "temos que fazer com que eles acompanhem a agenda ... criar o hábito de consultar"):
+  // na 1ª entrada do dia, sem endereço pedido, todo login abre na Minha agenda; depois navega normal
+  if (primeira && !pedido && visivel('agenda')) abrir('agenda');
+  else if (pedido === 'pessoas' && abaPedida === 'hellen' && visivel('phoje')) abrirModulo('pessoas', 'hellen');
+  else if (pedido && alvoMenu(pedido)) { ABA_PEDIDA = abaPedida || null; abrir(pedido); ABA_PEDIDA = null; }
+  else if (PODE && minhas.length) abrir(minhas[0]);     // acesso restrito abre direto no que é dele, como o painel
+  // 07/11/2026 (dono, pelo Organizador: "a tela inicial poderia abrir já na tela da agenda"): por ora só o dono;
+  // os outros logins quando a agenda deles for ao ar
+  else if (visivel('agenda') && ehDonoDaAgenda()) abrir('agenda');
+  else inicio();
+  carregarSinalAgenda();
+  carregarCobranca(primeira);
+}
+
+(async function abrirCasca() {
+  if (!MENU.length) { document.body.textContent = 'O menu da casca (casca/menu.js) não carregou.'; return; }
+  desenharMenu();
+  try {
+    if (!(await sessaoValida())) { mostrarPorta(); return; }
+  } catch (e) { mostrarPorta('Não consegui falar com o servidor. Confira a internet e entre de novo.'); return; }
+  await montar();
+})();
+</script>
+<script src="nucleo/ajuda.js?v=20261117rt"></script>
+<script>
+// 22/11/2026 (Fábio, app da Lanna no celular): a casca também liga o sw.js (rede primeiro), para o portal
+// instalar como aplicativo na tela inicial do celular. As telas já faziam isso; faltava a casca.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
+
