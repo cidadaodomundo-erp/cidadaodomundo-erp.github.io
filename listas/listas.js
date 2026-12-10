@@ -444,8 +444,10 @@ function trRenderOperacao() {
       ${telas.map(([id, rotulo]) => `<button class="aba ${trTela === id ? 'on' : ''}" onclick="trTelaSet('${id}')">${rotulo}</button>`).join('')}
     </div>` : ''}
     <div id="trDivergAviso"></div>
+    <div id="trAvulsosPedidos"></div>
     <div id="trTelaConteudo"><div class="contexto">Carregando...</div></div>`;
   trDivergCarregar();   // só a central vê (dono 08/12: a filial não resolve)
+  trAvulsosPedidosCarregar();   // dono 10/12 16:30: a linha escrita à mão é da Rita e mora em Listas · Pedidos
   // ilha clara cobre o MODULO Listas · Pedidos inteiro (titulo, abas e todas
   // as telas — aprovado tela a tela pelo dono em 05/09); o Financeiro segue escuro
   const mod = document.getElementById('view-listas');
@@ -509,6 +511,28 @@ async function trDivergCarregar() {
       </table></div>
     </div>`;
 }
+// ---- linha escrita à mão, sem preço: em Listas · Pedidos (dono, qui 10/12/2026 16:30) ----
+// "essa parte do lista financeiro tem que ir pro lista pedidos, porque é da Rita e envolve o envio. Deixa só que for
+// financeiro mesmo." O bloco (trAvulsosBloco) saiu do Fechamento do mês; lá fica uma linha de aviso. Só a central vê.
+// Livro chat-frente-listas/respostas/listas-financeiro-so-financeiro-botao-conferir; teste listas_casos c41.
+async function trAvulsosPedidosCarregar() {
+  const alvo = document.getElementById('trAvulsosPedidos');
+  if (!alvo || !TR_OP) return;
+  if (TR_MODULO !== 'pedidos' || !['DONO', 'SEPARACAO'].includes(TR_OP.papel) || TR_OP.veValores === false) { alvo.innerHTML = ''; return; }
+  let avulsos = [];
+  try {
+    const ra = await trFetch('vw_tr_avulsos_pendentes?select=id,id_lista,unidade,status_lista,item,un_medida,qtd,avulso');
+    avulsos = ra.ok ? await ra.json() : [];
+  } catch (e) { avulsos = []; }
+  if (!avulsos.length) { alvo.innerHTML = ''; return; }
+  const extra = await trAvulsosExtra(avulsos);
+  try { const rp = await trFetch('vw_tr_avulso_pedidos?select=*&order=pedido_em.desc'); window._trAvPed = rp.ok ? await rp.json() : []; } catch (e) { window._trAvPed = []; }
+  if (TR_MODULO !== 'pedidos') return;
+  alvo.innerHTML = trAvulsosBloco(avulsos, extra);
+  (window._trAvulsos || []).forEach(a => { const c = document.getElementById('travg_' + a.id); if (c && c.value) trAvulsoRegra(a.id); });
+}
+// depois de corrigir, tirar, dar preço ou pedir correção: redesenha onde o bloco mora
+function trAvulsosRecarregar() { return TR_MODULO === 'pedidos' ? trAvulsosPedidosCarregar() : trTelaFechamento(); }
 function trDivergAbrir(id) {
   const tr = document.getElementById('trDivForm' + id);
   if (tr) tr.style.display = tr.style.display === 'none' ? '' : 'none';
@@ -2974,9 +2998,8 @@ async function trTelaFechamento() {
   ]);
   if (!ru.ok) { alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">${await trErroDe(ru)}</div>`; return; }
   const avulsos = ra.ok ? await ra.json() : [];
-  const avulsosExtra = await trAvulsosExtra(avulsos);   // 18/10/2026: a Rita corrige aqui (trAvulsosBloco)
-  // 30/11/2026 [dono] (14:45; Estoque): pedidos de correção da Rita e a resposta do dono (vw_tr_avulso_pedidos)
-  try { const rp = await trFetch('vw_tr_avulso_pedidos?select=*&order=pedido_em.desc'); window._trAvPed = rp.ok ? await rp.json() : []; } catch (e) { window._trAvPed = []; }
+  // 10/12/2026 (dono 16:30: "tem que ir pro lista pedidos, porque é da Rita e envolve o envio"): o bloco de correção
+  // mora em Listas · Pedidos (trAvulsosPedidosCarregar); aqui só a linha de aviso de que o mês não fecha
   // regras sao versionadas por vigencia (desde 01/09 ha duas por unidade):
   // o dropdown mostra so a vigente — a primeira de cada unidade, ja que a
   // consulta vem ordenada por vigencia decrescente.
@@ -2988,7 +3011,8 @@ async function trTelaFechamento() {
   // 12/11/2026: saíram a faixa vazia (#trFechFaixa) e o select escondido (#trFechUn); a lista de filiais dos cartões
   // vem daqui (as regras vigentes por filial), como vinha do select.
   window._trFechUnidades = regras.map(g => g.unidade);
-  const blocoAvulsos = trAvulsosBloco(avulsos, avulsosExtra);
+  const nAv = avulsos.length;
+  const blocoAvulsos = nAv ? `<div class="contexto" style="border-color:var(--farol-perto); margin-top:12px;">⚠️ O mês não fecha: ${nAv} ${nAv === 1 ? 'item sem preço' : 'itens sem preço'}, com a Rita em Listas · Pedidos.</div>` : '';
   // o que trava o mês sobe para o alto da tela (logo abaixo do título); sem a caixa do alto, fica aqui
   const caixaAlto = document.getElementById('trFinAvulsos');
   if (caixaAlto) caixaAlto.innerHTML = blocoAvulsos;
@@ -3006,8 +3030,6 @@ async function trTelaFechamento() {
     <div id="trFechGeral"></div>
 
     ${caixaAlto ? '' : blocoAvulsos}`;
-  // 08/12/2026: a sugestão já escolhida mostra "como cobra" sem clique
-  (window._trAvulsos || []).forEach(a => { const c = document.getElementById('travg_' + a.id); if (c && c.value) trAvulsoRegra(a.id); });
   trFechGeralMontar();
 }
 
@@ -3083,7 +3105,7 @@ function trAvulsosBloco(avulsos, extra) {
     // sem papel de correção: quem corrige é a Rita (a mesma frase de tr_fechar_lista); com papel
     // mas sem as funções no banco (SQL de 18/10 ainda não aplicado): é com o Neto, como antes
     const quem = extra && extra.pode ? 'Use "Pedir correção" na linha para vincular:'
-      : 'Avise a Rita: ela corrige em Listas · Financeiro → Fechamento do mês; depois é só fechar.';
+      : 'Avise a Rita: ela corrige em Listas · Pedidos; depois é só fechar.';
     return `<div class="contexto" style="border-color:var(--farol-perto); margin-top:12px;">${topo}
       ${quem}<br>
       ${lista.map(a => `· <b>${trEscH(a.item)}</b> (${a.qtd == null ? '?' : String(Number(a.qtd)).replace('.', ',')} ${trEscH(a.un_medida || '')}, ${trEscH(a.unidade)}, lista #${a.id_lista})`).join('<br>')}
@@ -3135,7 +3157,7 @@ function trAvulsosBloco(avulsos, extra) {
         <span style="font-size:12px; color:var(--tx-3);">Sem nota?</span>
         <input id="travpn_${a.id}" class="trc-in" inputmode="decimal" placeholder="preço de compra R$/un" style="width:150px;" title="o item escolhido no campo acima, sem custo de nota: cobra este preço, sem os 19%">
         <button class="preset-btn" onclick="trAvulsoSemNota(${a.id})">cobrar com este preço</button>
-        <button class="preset-btn" title="o nome não está na base: o Fabio cadastra e a linha volta para você dar o preço" onclick="window._trAvPedAberto=${a.id}; window._trAvPedTexto='Cadastrar na base (item de pedido esporádico): ${trEscH(String(a.item).replace(/['"\\`]/g, ''))}'; trTelaFechamento()">Fora da base: pedir cadastro</button></span>`;
+        <button class="preset-btn" title="o nome não está na base: o Fabio cadastra e a linha volta para você dar o preço" onclick="window._trAvPedAberto=${a.id}; window._trAvPedTexto='Cadastrar na base (item de pedido esporádico): ${trEscH(String(a.item).replace(/['"\\`]/g, ''))}'; trAvulsosRecarregar()">Fora da base: pedir cadastro</button></span>`;
     const tirar = (saiu
       ? `<span style="color:var(--tx-3); font-size:12px;">saiu mercadoria: ligue a um item</span>`
       : `<span style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 220px; min-width:0;">
@@ -3172,8 +3194,8 @@ function trAvulsoPedidosHtml(a) {
   const aberto = window._trAvPedAberto === a.id;
   return `${lista}<div style="margin-top:4px;">${aberto
     ? `<div style="display:flex; gap:6px; flex-wrap:wrap;"><input id="travped_${a.id}" class="trc-in" placeholder="o que precisa corrigir (10 letras ou mais)" style="${inp}" value="${trEscH(window._trAvPedTexto || '')}">
-       <button class="preset-btn" onclick="trAvulsoPedir(${a.id})">Enviar</button><button class="preset-btn" onclick="window._trAvPedAberto=null; window._trAvPedTexto=null; trTelaFechamento()">Cancelar</button></div>`
-    : `<a href="javascript:void(0)" style="font-size:12px;" onclick="window._trAvPedAberto=${a.id}; window._trAvPedTexto=null; trTelaFechamento()">Pedir correção</a>`}</div>`;
+       <button class="preset-btn" onclick="trAvulsoPedir(${a.id})">Enviar</button><button class="preset-btn" onclick="window._trAvPedAberto=null; window._trAvPedTexto=null; trAvulsosRecarregar()">Cancelar</button></div>`
+    : `<a href="javascript:void(0)" style="font-size:12px;" onclick="window._trAvPedAberto=${a.id}; window._trAvPedTexto=null; trAvulsosRecarregar()">Pedir correção</a>`}</div>`;
 }
 async function trAvulsoPedir(id) {
   const t = ((document.getElementById('travped_' + id) || {}).value || '').trim();
@@ -3182,7 +3204,7 @@ async function trAvulsoPedir(id) {
   const r = await trRpcSeguro('tr_avulso_pedir_correcao', { p_id: id, p_texto: t });
   if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
   window._trAvPedAberto = null; window._trAvPedTexto = null;
-  await trTelaFechamento();
+  await trAvulsosRecarregar();
   trAvulsoAvisa('Pedido de correção enviado: a resposta aparece na linha.', 'var(--farol-ok)');
 }
 async function trAvulsoResponder(pedido) {
@@ -3191,7 +3213,7 @@ async function trAvulsoResponder(pedido) {
   avisoAcao('enviando', 'Gravando a resposta…');
   const r = await trRpcSeguro('tr_avulso_responder_pedido', { p_pedido: pedido, p_resposta: t });
   if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
-  await trTelaFechamento();
+  await trAvulsosRecarregar();
   trAvulsoAvisa('Resposta gravada.', 'var(--farol-ok)');
 }
 // 30/11 (dono: "não deveria ser só cobra ou não cobra...?"): como cobrar o sistema decide; a tela mostra a regra (simulação)
@@ -3263,7 +3285,7 @@ async function trAvulsoSemNota(id) {
   avisoAcao('enviando', 'Gravando o preço…');
   const r = await trRpc('tr_avulso_preco_sem_nota', { ...args, p_simular: false });
   if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
-  await trTelaFechamento();
+  await trAvulsosRecarregar();
   trAvulsoAvisa(`Corrigido: “${a.item}” agora é ${x.item}, cobra R$ ${nq(x.valor_linha)} (preço sem nota).`, 'var(--farol-ok)');
 }
 // "é este item da grade": simula no banco, mostra preço/valor/total e os avisos, e só então grava
@@ -3308,7 +3330,7 @@ async function trAvulsoCorrigir(id) {
   const r = await trRpcSeguro(fn, { ...args, p_simular: false });
   if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
   LISTAS = null;   // o Histórico e as listas leem o mesmo valor: recarregam na próxima entrada
-  await trTelaFechamento();
+  await trAvulsosRecarregar();
   trAvulsoAvisa(`Corrigido: “${s.escrito}” agora é ${s.item}${s.conversao ? ' · ' + s.conversao : ''} · ${cobra === 'NAO_COBRA' ? 'não cobra' : s.cobranca === 'COBRA_NF' ? 'cobra pela NF (sem 19%)' : 'cobra'}.`, 'var(--farol-ok)');
 }
 // o botão da sugestão só preenche o campo; quem corrige é o "corrigir" (com a simulação e a pergunta)
@@ -3337,7 +3359,7 @@ async function trAvulsoTirar(id) {
   const r = await trRpcSeguro('tr_avulso_tirar', { p_id: id, p_motivo: motivo, p_simular: false });
   if (!r.ok) return trAvulsoAvisa('Não deu: ' + await trErroDe(r), 'var(--farol-fora)');
   LISTAS = null;
-  await trTelaFechamento();
+  await trAvulsosRecarregar();
   trAvulsoAvisa(`Tirado da lista #${a.id_lista}: “${a.item}”.`, 'var(--farol-ok)');
 }
 
@@ -3448,8 +3470,10 @@ async function trFechGeral() {
         <button class="preset-btn" onclick="trFechDocVer(${ix})">ver o documento</button>
         <button class="preset-btn" onclick="trFechDocPdf(${ix})">PDF do mês</button>
         <button class="preset-btn" onclick="trConfListaPdf(${ix})" title="Uma lista por folha e, no fim, o resumo do mês com o mesmo total do documento">PDF lista a lista</button>
+        <button class="preset-btn" onclick="trConferirLoja(${ix})" title="Antes de fechar: quantidade, unidade e valor fora do padrão, linha a linha">Conferir</button>
         ${x.pode_fechar ? `<button class="preset-btn" style="border-color:var(--farol-ok); color:var(--tx-1);" onclick="trFechFecharDaqui(${ix})">fechar o mês</button>` : ''}
-      </div>` : ''}
+      </div>
+      <div id="trConf_${ix}"></div>` : ''}
     </div>`;
   });
   const comTotal = linhas.filter(x => x.valor_total != null);
@@ -3926,6 +3950,58 @@ async function trFechFecharDaqui(ix) {
     ? { ok: true, txt: `${un} fechado em R$ ${fmt(nu(gravado.valor_total))} — igual à prévia. Já está em Contas a pagar.` }
     : { ok: false, txt: `${un} fechou${gravado && gravado.origem === 'COBRANCA' ? ' em R$ ' + fmt(nu(gravado.valor_total)) : ''}, mas não consegui confirmar que é o mesmo valor da prévia (R$ ${fmt(nu(r.valor_total))}) — abra o documento e confira.` };
   trTelaFechamento();
+}
+
+// ---- "Conferir" no cartão de cada loja (dono, qui 10/12/2026 16:30) ----
+// "poderia ter um botão conferir ... pra rodar aquela conferencia eu te peço antes de fechar, pra ver se nada está com
+// quantidades, unidade e valores fora do padrão." A conferência é do banco, sem IA: tr_conferir_mes(loja, mês) — recebido
+// longe do separado, fora do normal da loja, chegou zero, fantasma de arredondamento, unidade ≠ base, preço fora da faixa
+// do mês e da última nota, sem preço, fora da base, não-cobrado cobrado, peso por embalagem e lista ÷ venda acima do teto.
+// Ficha contexto/fichas/listas.md (c41–c48); teste script/testes/listas_casos.py.
+const TR_CONF_ROT = {
+  TETO: 'Acima do teto', FORA_DA_BASE: 'Fora da base', SEM_PRECO: 'Sem preço', QTD_LONGE_DO_SEPARADO: 'Quantidade',
+  CHEGOU_ZERO: 'Chegou zero', FANTASMA: 'Arredondamento', QTD_FORA_DO_NORMAL: 'Quantidade', UNIDADE: 'Unidade',
+  PRECO_FORA: 'Preço', NAO_COBRA_COBRADO: 'Não se cobra', PESO_POR_EMBALAGEM: 'Peso por embalagem',
+};
+async function trConferirLoja(ix) {
+  const g = window._trFechGeral, alvo = document.getElementById('trConf_' + ix);
+  if (!g || !alvo) return;
+  if (alvo.dataset.aberto === '1') { alvo.innerHTML = ''; alvo.dataset.aberto = ''; return; }
+  const un = g.filiais[ix];
+  alvo.dataset.aberto = '1';
+  alvo.innerHTML = '<div style="margin-top:8px; font-size:12.5px; color:var(--tx-3);">Conferindo…</div>';
+  const r = await trRpc('tr_conferir_mes', { p_unidade: un, p_mes: g.mes + '-01' });
+  if (!r.ok) { alvo.innerHTML = `<div style="margin-top:8px; font-size:12.5px; color:var(--farol-fora);">Não consegui conferir: ${trEscH(await trErroDe(r))}</div>`; return; }
+  const linhas = await r.json();
+  window['_trConfLinhas_' + ix] = linhas;
+  if (!linhas.length) {
+    alvo.innerHTML = '<div style="margin-top:8px; font-size:13px; color:var(--farol-ok);"><b>✓ nada fora do padrão</b> — quantidade, unidade e valor conferidos.</div>';
+    return;
+  }
+  const dia = d => d ? d.split('-').reverse().slice(0, 2).join('/') : '';
+  alvo.innerHTML = `<div style="margin-top:8px; font-size:12.5px; border-top:1px solid var(--line); padding-top:6px;">
+    <b style="color:var(--farol-perto);">${linhas.length} ${linhas.length === 1 ? 'ponto' : 'pontos'} fora do padrão</b>
+    ${linhas.map((c, k) => `<div style="border-bottom:1px solid var(--line); padding:5px 0;">
+      <b>${trEscH(TR_CONF_ROT[c.regra] || c.regra)}</b>${c.id_lista ? ` · <a href="javascript:void(0)" onclick="trConfVerLinha(${ix}, ${k})">lista #${c.id_lista}</a> · ${dia(c.data_pedido)} · ${trEscH(c.item || '')}` : ''}
+      <br>${trEscH(c.motivo)}
+      <br><span style="color:var(--tx-3);">→ ${trEscH(c.o_que_fazer)}</span>
+      <div id="trConfLin_${ix}_${k}"></div></div>`).join('')}
+  </div>`;
+}
+// "link para a linha": abre a lista ali mesmo, com a linha marcada
+async function trConfVerLinha(ix, k) {
+  const c = (window['_trConfLinhas_' + ix] || [])[k], el = document.getElementById(`trConfLin_${ix}_${k}`);
+  if (!c || !el) return;
+  if (el.innerHTML) { el.innerHTML = ''; return; }
+  el.innerHTML = '<span style="color:var(--tx-3);">carregando…</span>';
+  const itens = await consultarTudo(`tr_lista_itens?id_lista=eq.${c.id_lista}&order=item&select=id,item,un_medida,qtd_solicitada,qtd_separada,qtd_recebida`);
+  const n = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  el.innerHTML = `<table style="font-size:12px; margin-top:4px;"><tr><th style="text-align:left;">Item</th><th>Pedido</th><th>Separado</th><th>Recebido</th></tr>
+    ${(itens || []).map(i => `<tr${Number(i.id) === Number(c.id_linha) ? ' style="background:var(--surface-2); font-weight:700;"' : ''}>
+      <td style="text-align:left;">${trEscH(i.item)} <span class="dre-av">${trEscH(i.un_medida || '')}</span></td>
+      <td>${n(i.qtd_solicitada)}</td><td>${n(i.qtd_separada)}</td><td>${n(i.qtd_recebida)}</td></tr>`).join('')}</table>`;
+  const marc = el.querySelector('tr[style]');
+  if (marc) marc.scrollIntoView({ block: 'nearest' });
 }
 
 // trFecharMes (o "fechar" do quadro de cima, com o select de filial) saiu em 12/11/2026: sem botão desde 04/11; o
