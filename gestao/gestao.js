@@ -7938,6 +7938,16 @@ function cpSinc() {
   CP.filtros.PAGAR.unidade = u; CP.filtros.RECEBER.unidade = u;
   PROJ_FILTRO.conta = '';
 }
+// o pedido do Fluxo (fxlIrContas): aplicado uma vez, na tela do lado pedido
+function cpAplicarIr() {
+  if (!CP_IR || !CP) return;
+  const ir = CP_IR; CP_IR = null;
+  const f = CP.filtros[ir.lado];
+  f.situacao = ''; f.grupo = ''; f.faixa = null; f.origem = '';
+  f.unidade = ir.u === 'REDE' ? '' : ir.u;
+  if (ir.de <= trHoje() && ir.ate === trHoje()) { f.per = 'hoje'; CP.tudo = false; }
+  else { f.per = 'datas'; f.perDe = ir.de < trHoje() ? trHoje() : ir.de; f.perAte = ir.ate; CP.tudo = true; }
+}
 
 const cpNomeLoja = () => lojaNome(lojaFin());
 
@@ -7953,7 +7963,50 @@ function cpPassa(f, r, sem) {
       && (sem === 'situacao' || !f.situacao || r.situacao === f.situacao)
       && (sem === 'origem' || !f.origem || r.origem === f.origem)
       && (sem === 'unidade' || !f.unidade || (r.unidade || '—') === f.unidade)
-      && (sem === 'faixa' || !f.faixa || (r.vencimento >= f.faixa.de && r.vencimento <= f.faixa.ate));
+      && (sem === 'faixa' || !f.faixa || (r.vencimento >= f.faixa.de && r.vencimento <= f.faixa.ate))
+      && (sem === 'grupo' || !f.grupo || cpGrupoDfc(r) === f.grupo);
+}
+
+// 10/12/2026 (Word do dono, itens 4 e 5): o grupo da conta é o GRUPO DO DFC (o "tipo" do plano de contas do Saipos, o mesmo de
+// vw_fin_dfc_mensal); título com rateio fica no grupo da parte maior
+function cpGrupoDfc(r) {
+  if (r._gdfc) return r._gdfc;
+  const v = {};
+  (r.partes || []).forEach(p => { const k = String(p.tipo || '').trim() || 'SEM GRUPO'; v[k] = (v[k] || 0) + Math.abs(p.valor); });
+  const k = Object.entries(v).sort((a, b) => b[1] - a[1])[0];
+  r._gdfc = k ? k[0] : 'SEM GRUPO';
+  return r._gdfc;
+}
+const cpGrupoRot = (g) => { const s = String(g || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+// a pizza "a pagar por grupo" do período (Word item 5): as 4 maiores fatias + "outros" (a paleta tem 4 cores de série; a 5ª não se
+// inventa). A legenda traz todos os grupos; clique num grupo (fatia ou legenda) filtra a lista; clique de novo solta.
+function cpPizza(sentido) {
+  const f = CP.filtros[sentido];
+  const L = cpDoSentido(sentido).filter(r => cpPassa(f, r, 'grupo'));
+  const g = {};
+  L.forEach(r => { const k = cpGrupoDfc(r); g[k] = (g[k] || 0) + r.valor; });
+  const tot = Object.values(g).reduce((s, v) => s + v, 0);
+  if (tot < 1) return '';
+  const ord = Object.entries(g).sort((a, b) => b[1] - a[1]);
+  const cores = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)'];
+  const fatias = ord.slice(0, 4).map(([k, v], i) => ({ k, v, cor: cores[i] }));
+  const resto = ord.slice(4).reduce((s, [, v]) => s + v, 0);
+  if (resto > 0) fatias.push({ k: '', v: resto, cor: 'var(--tx-5)' });
+  const R = 15.915, C = 2 * Math.PI * R;
+  let acc = 0;
+  const arcos = fatias.map(x => {
+    const len = x.v / tot * C, off = C - acc; acc += len;
+    const on = f.grupo && x.k === f.grupo;
+    return `<circle r="${R}" cx="21" cy="21" fill="none" stroke="${x.cor}" stroke-width="${on ? 9 : 7}" stroke-dasharray="${len.toFixed(3)} ${(C - len).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"${x.k ? ` style="cursor:pointer;" onclick="cpFiltro('grupo','${x.k.replace(/'/g, "\\'")}')"` : ''}><title>${trEscH(x.k ? cpGrupoRot(x.k) : 'Outros grupos')}: R$ ${fmt(x.v)} (${Math.round(x.v / tot * 100)}%)</title></circle>`;
+  }).join('');
+  const corDe = (k) => (fatias.find(x => x.k === k) || {}).cor || 'var(--tx-5)';
+  const leg = ord.map(([k, v]) => `<button type="button" class="preset-btn ${f.grupo === k ? 'active' : ''}" style="display:flex;gap:6px;align-items:center;" onclick="cpFiltro('grupo','${k.replace(/'/g, "\\'")}')">
+      <i style="width:10px;height:10px;border-radius:2px;background:${corDe(k)};display:inline-block;"></i>${trEscH(cpGrupoRot(k))} · R$ ${fmt(v)} · ${Math.round(v / tot * 100)}%${f.grupo === k ? ' ✕' : ''}</button>`).join('');
+  return `<div class="section-label">${sentido === 'PAGAR' ? 'A pagar' : 'A receber'} por grupo · ${trEscH(cpPeriodoRot(sentido))}</div>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:6px 0 10px;">
+      <svg viewBox="0 0 42 42" width="150" height="150" role="img" aria-label="a pagar por grupo" style="transform:rotate(-90deg);flex:none;">${arcos}</svg>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:220px;">${leg}</div></div>`;
 }
 
 const cpSoma = (l) => l.reduce((s, r) => s + r.valor, 0);
@@ -8025,16 +8078,21 @@ const CP_CART3 = { PAGAR: [['VENCIDAS', 'Vencidas', 'neg', 'VENCIDA'], ['AGUARDA
 function cpCartoes3(sentido) {
   if (CPCART.linhas === null && !CPCART.carregando && !CPCART.erro) setTimeout(cpCartoesCarregar, 0);
   const wrap = (h) => `<div class="cp-cartoes3" data-sentido="${sentido}">${h}</div>`;
-  if (CPCART.erro) return wrap(`<div class="caption-label" style="text-align:left;">✗ Os cartões não carregaram. <button type="button" class="preset-btn" onclick="CPCART.erro=null;cpCartoesCarregar()">Tentar de novo</button></div>`);
-  const L = (CPCART.linhas || []).filter(r => r.sentido === sentido && (!CP.loja || r.unidade === CP.loja));
+  // sem a função (erro do banco), os 3 cartões saem da própria lista (mesma situação), sem quadro de erro
+  const daLista = () => cpDoSentido(sentido).filter(r => cpDaLoja(r)).map(r => ({ sentido, unidade: r.unidade, valor: r.valor,
+    cartao: r.situacao === 'VENCIDA' ? 'VENCIDAS' : r.situacao === 'AGUARDANDO EXTRATO' ? 'AGUARDANDO' : r.situacao === 'VENCE HOJE' ? 'VENCE_HOJE' : null }));
+  const L = (CPCART.erro ? daLista() : (CPCART.linhas || [])).filter(r => r.sentido === sentido && (!CP.loja || r.unidade === CP.loja));
   const f = CP.filtros[sentido];
   return wrap(`<div class="cards">${CP_CART3[sentido].map(([k, rot, cls, sit]) => {
     const l = L.filter(r => r.cartao === k);
     const v = l.reduce((s, r) => s + Number(r.valor || 0), 0);
     const ativo = f.situacao === sit;
     return `<div class="card ${cls}" style="cursor:pointer;${ativo ? 'outline:2px solid var(--brand);' : ''}" onclick="cpCartao3('${sit}')">
-      <div class="card-lbl">${rot}</div><div class="card-val">${CPCART.linhas === null ? '…' : 'R$ ' + fmt(v)}</div>
-      <div class="card-pct">${CPCART.linhas === null ? 'carregando' : l.length + ' título(s)'}</div></div>`;
+      <div class="card-lbl">${rot}</div><div class="card-val">${CPCART.linhas === null && !CPCART.erro ? '…' : 'R$ ' + fmt(v)}</div>
+      <div class="card-pct">${CPCART.linhas === null && !CPCART.erro ? 'carregando' : l.length + ' título(s)'}${(() => {
+        // 10/12 (Financeiro 4, regra b do dono: vence hoje = tudo que vence no dia, pago ou não): o cartão explica a lista de baixo
+        const pago = l.filter(r => r.situacao && r.situacao !== 'EM ABERTO').reduce((s, r) => s + Number(r.valor || 0), 0);
+        return pago > 0.005 ? `<div>R$ ${fmt(pago)} ${sentido === 'RECEBER' ? 'já entrou' : 'já pago'} · R$ ${fmt(v - pago)} em aberto</div>` : ''; })()}</div></div>`;
   }).join('')}</div>`);
 }
 function cpCartao3(sit) { const f = CP.filtros[cpSentidoAtual()]; if (f.situacao !== sit) { f.per = 'hoje'; CP.tudo = false; } cpFiltro('situacao', sit); }
@@ -8083,7 +8141,8 @@ function cpTabela(sentido) {
   let h = `<div id="cpLista" style="display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 4px;"><span class="caption-label" style="margin:0 4px 0 0;">Origem</span>${chips('origem', r => r.origem, c => (CP_ORIGEM[c] || { rot: c }).rot)}</div>
     <div style="display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px;">
     ${f.faixa ? `<button class="preset-btn active" onclick="cpFaixa('${f.faixa.de}','${f.faixa.ate}','')">Vencimento: ${f.faixa.rot} ✕</button>` : ''}
-    ${f.situacao ? `<button class="preset-btn active" onclick="cpFiltro('situacao','${f.situacao}')">${((CP_SIT[sentido].find(x => x[0] === f.situacao) || [])[1]) || 'Situação'} ✕</button>` : ''}</div>`;
+    ${f.situacao ? `<button class="preset-btn active" onclick="cpFiltro('situacao','${f.situacao}')">${((CP_SIT[sentido].find(x => x[0] === f.situacao) || [])[1]) || 'Situação'} ✕</button>` : ''}
+    ${f.grupo ? `<button class="preset-btn active" onclick="cpFiltro('grupo','${f.grupo.replace(/'/g, "\\'")}')">Grupo: ${trEscH(cpGrupoRot(f.grupo))} ✕</button>` : ''}</div>`;
   const lista = doSentido.filter(r => cpPassa(f, r));
   // LISTA EM GRUPOS (dono, 16/10/2026: "pra ficar menor, faz essa lista com listas agrupadas"). Cada grupo e' uma
   // linha com quantos titulos e quanto soma; clicar abre os titulos dele. Por padrao, por DIA de vencimento (o que ja
@@ -8101,9 +8160,10 @@ function cpTabela(sentido) {
   };
   const chaveDe = (r) => agr === 'dia' ? (r.vencimento < hoje ? '0000-00-00' : r.vencimento)
     : agr === 'fornecedor' ? (r.fornecedor || r.categoria || '—')
-    : agr === 'grupo' ? grupoConta(r)
+    : agr === 'grupo' ? cpGrupoDfc(r)   // 10/12/2026 (Word item 4): os grupos do DFC, não mais os 4 de CP_GRUPOS
     : (CP_ORIGEM[r.origem] || { rot: r.origem || '—' }).rot;
-  const rotuloDe = (k) => agr !== 'dia' ? trEscH(k)
+  void grupoConta;
+  const rotuloDe = (k) => agr === 'grupo' ? trEscH(cpGrupoRot(k)) : agr !== 'dia' ? trEscH(k)
     // 12/11/2026: "Antes de hoje" (vencidas + aguardando conciliação), para não brigar com o cartão "Vencidas"
     : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Antes de hoje (atrasados e aguardando conciliação)')
     : `${ffDdmm(k)} (${SEM[new Date(k + 'T12:00:00').getDay()]})${k === hoje ? ' · hoje' : ''}`;
@@ -8129,8 +8189,11 @@ function cpTabela(sentido) {
     const jaNoTitulo = r.fornecedor && String(r.descricao || '').toUpperCase().includes(String(r.fornecedor).toUpperCase());
     const sub = [agr !== 'fornecedor' && !jaNoTitulo ? r.fornecedor : '', cat(r.categoria), agr !== 'origem' && r.origem !== 'SAIPOS' ? og.rot : '']
       .filter(Boolean).map(trEscH).join(' · ');
+    // 10/12/2026 (Word item 1): "provisão sem boleto" virou selo na linha (vw_fin_contas_aviso, tipo PROVISAO_SEM_BOLETO)
+    const selo = sentido === 'PAGAR' && r.idTitulo != null && cpProvSemBoleto().has(String(r.idTitulo))
+      ? ' <span style="font-size:11px;font-weight:700;color:var(--farol-perto);border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap;" title="provisão que vence em até 7 dias e ainda não tem boleto nem código para pagar">provisão sem boleto</span>' : '';
     return `<tr>${comData ? `<td class="cp-venc" style="white-space:nowrap; color:${cor}; width:1%;">${venc}${nota ? '<br>' + nota : ''}</td>` : ''}
-      <td class="cp-desc" style="text-align:left; white-space:normal;"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}>${trEscH(limpa(r.descricao))}
+      <td class="cp-desc" style="text-align:left; white-space:normal;"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}>${trEscH(limpa(r.descricao))}${selo}
         <div style="font-size:11px; color:var(--tx-4);">${sub}${!comData && nota ? ' · ' + nota : ''}</div>${sentido === 'PAGAR' ? cpCodigoHtml(r.codigo) : ''}</td>
       <td class="cp-banco" style="width:1%; white-space:nowrap;">${trEscH(r.conta_exibida || '—')}</td>
       <td class="cp-val" style="width:1%; white-space:nowrap;"><b>${fmt(r.valor)}</b></td><td class="cp-baixa" style="text-align:left; font-size:12px; width:1%;">${baixa}</td></tr>`;
@@ -8301,7 +8364,7 @@ function cpMaioresAteAperto() {
 }
 
 function renderContasPagar() {
-  if (CP) cpSinc();
+  if (CP) { cpSinc(); cpAplicarIr(); }
   const alvo = document.getElementById('view-contaspagar');
   if (!alvo || !CP) return;
   // recolhidos: o titulo vai no proprio "abrir" (sem repetir o titulo do bloco por dentro)
@@ -8317,6 +8380,7 @@ function renderContasPagar() {
   ${cpEstadoHtml('CONTAS')}
   ${cpCartoes3('PAGAR')}
   ${cpBarra()}
+  ${cpPizza('PAGAR')}
   <div class="section-label">Contas a pagar · ${trEscH(cpPeriodoRot('PAGAR'))}${rgSub(RG_CAIXA)}</div>
   ${cpTabela('PAGAR')}`;
 }
@@ -8340,7 +8404,12 @@ async function comAtacadoCarregar() {
 // depois dos cartões. Fonte única: vw_fin_contas_aviso (filial não vê). VENCIDA_NAO_PAGA = título vencido sem par no extrato +
 // boleto fora do DDA vencido e não pago (COGECOM 04/12 sem título no Saipos); PROVISAO_SEM_BOLETO = provisão da COGECOM que
 // vence em até 7 dias sem boleto (Copel e Sanepar saem por débito automático e não entram). Carrega por fora, sem segurar a tela.
-const CPAVISO = { linhas: null, carregando: false, erro: null };
+const CPAVISO = { linhas: null, carregando: false, erro: null, tentou: false };
+// os id_titulo das provisões sem boleto (selo na linha); carrega uma vez por fora, sem segurar a tela
+function cpProvSemBoleto() {
+  if (!CPAVISO.tentou) { CPAVISO.tentou = true; setTimeout(cpAvisoCarregar, 0); }
+  return new Set((CPAVISO.linhas || []).filter(x => x.tipo === 'PROVISAO_SEM_BOLETO' && x.id_titulo != null).map(x => String(x.id_titulo)));
+}
 async function cpAvisoCarregar() {
   CPAVISO.carregando = true; CPAVISO.erro = null;
   // ~2 s no login do dono; junto com a carga da tela pode cair: segunda tentativa 3 s depois (como a Sobra das filiais)
@@ -8348,6 +8417,7 @@ async function cpAvisoCarregar() {
   try { CPAVISO.linhas = await consultarTudo(q).catch(async () => { await new Promise((ok) => setTimeout(ok, 3000)); return consultarTudo(q); }); }
   catch (e) { CPAVISO.erro = e.message; CPAVISO.linhas = null; }
   CPAVISO.carregando = false;
+  if (MODULO_ATUAL === 'contaspagar' && cpProvSemBoleto().size) cpRender();   // o selo "provisão sem boleto" entra na lista
   const w = document.getElementById('cpAvisoWrap');
   if (w) w.outerHTML = cpAvisoHtml();
 }
@@ -8577,7 +8647,7 @@ async function cpFxlTentarDeNovo(qual, auto) {
 function crFxlAbrir(k) { CP.crAberto = CP.crAberto === k ? null : k; renderContasReceber(); }
 
 function renderContasReceber() {
-  if (CP) cpSinc();
+  if (CP) { cpSinc(); cpAplicarIr(); }
   const alvo = document.getElementById('view-contasreceber');
   if (!alvo || !CP) return;
   const hoje = trHoje();
@@ -9987,14 +10057,22 @@ function fxlInicioDiaHtml(loja) {
   if (atr.length) partes.push(`<b style="color:var(--amber-2);">extrato atrasado</b> — ${atr.map((c) => `${nome(c)} (último de ${dm(c.extrato_ate || c.data_base)})`).join(', ')}`);
   return `<div class="caption-label" style="text-align:left;">Saldo inicial · ${partes.join(' · ')}.</div>`;
 }
-function fxlComposicao(itens, titulo) {
+// 10/12/2026 (Word do dono, Fluxo item 3): o número de a pagar/a receber abre o Contas filtrado pela loja e pelo(s) dia(s).
+// O pedido fica em CP_IR e o Contas aplica ao desenhar (cpSinc): período = o dia (hoje = "Hoje", com o atrasado), loja = a do número.
+let CP_IR = null;
+function fxlIrContas(lado, u, de, ate) {
+  CP_IR = { lado, u, de, ate };
+  mostrarModulo(lado === 'PAGAR' ? 'contaspagar' : 'contasreceber');
+}
+function fxlComposicao(itens, titulo, ir) {
   const reais = (v) => 'R$ ' + fmt(v);
   const dm = (s) => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
   const l = itens.slice().sort((a, b) => b.valor - a.valor);
   const grupos = {};
   l.forEach((x) => { const g = FXL_ORIGEM[x.origem] || String(x.origem || '').toLowerCase(); (grupos[g] = grupos[g] || []).push(x); });
   const ordem = Object.keys(grupos).sort((a, b) => grupos[b].reduce((s, x) => s + x.valor, 0) - grupos[a].reduce((s, x) => s + x.valor, 0));
-  return `<div class="contexto" data-fxl="1" style="text-align:left; margin:6px 0 10px;"><b>${titulo}</b> · ${l.length} ${l.length === 1 ? 'item' : 'itens'} · ${reais(l.reduce((s, x) => s + x.valor, 0))}
+  const irLink = ir ? ` · <a href="javascript:void(0)" style="color:var(--marca-amarelo);font-weight:700;" onclick="fxlIrContas('${ir.lado}','${ir.u}','${ir.de}','${ir.ate}')">abrir no Contas a ${ir.lado === 'PAGAR' ? 'pagar' : 'receber'} ›</a>` : '';
+  return `<div class="contexto" data-fxl="1" style="text-align:left; margin:6px 0 10px;"><b>${titulo}</b> · ${l.length} ${l.length === 1 ? 'item' : 'itens'} · ${reais(l.reduce((s, x) => s + x.valor, 0))}${irLink}
     ${ordem.map((g) => `<div style="margin-top:8px; font-weight:700;">${trEscH(g)} <span style="font-weight:400; color:var(--tx-4);">· ${reais(grupos[g].reduce((s, x) => s + x.valor, 0))}${FXL_COMO[grupos[g][0].origem] ? ` · ${FXL_COMO[grupos[g][0].origem]}` : ''}</span></div>
       ${grupos[g].map((x) => {
         const incerto = /EMPRESTIMO/i.test(x.subtipo || '') || /EMPRESTIMO/i.test(x.descricao || '');
@@ -10059,7 +10137,8 @@ function blocoFluxoLimpo() {
     const [, u, de, ate, lado] = ab;
     const itens = FXL.dias.slice(Number(de), Number(ate) + 1).flatMap((d) => d.unidades[u].composicao.filter((x) => x.lado === lado));
     const nome = lojaNome(u);
-    h += fxlComposicao(itens, `${lado === 'PAGAR' ? 'A pagar' : 'A receber'} · ${nome} · ${de === ate ? 'hoje' : 'hoje até ' + dm(FXL.dias[Number(ate)].dia)}`);
+    h += fxlComposicao(itens, `${lado === 'PAGAR' ? 'A pagar' : 'A receber'} · ${nome} · ${de === ate ? 'hoje' : 'hoje até ' + dm(FXL.dias[Number(ate)].dia)}`,
+      { lado, u, de: FXL.dias[Number(de)].dia, ate: FXL.dias[Number(ate)].dia });
   }
   // ---- as linhas, por dia ----
   const u = lojaFin();
@@ -10078,7 +10157,7 @@ function blocoFluxoLimpo() {
       <td style="font-weight:700; color:${x.saldo_final < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${reais(x.saldo_final)}</td></tr>`;
     if (FXL.aberto === kR || FXL.aberto === kP) {
       const lado = FXL.aberto === kR ? 'RECEBER' : 'PAGAR';
-      h += `<tr><td colspan="5" style="white-space:normal;">${fxlComposicao(x.composicao.filter((c) => c.lado === lado), `${lado === 'PAGAR' ? 'A pagar' : 'A receber'} · ${nomeU} · ${rot(d.dia)}`)}</td></tr>`;
+      h += `<tr><td colspan="5" style="white-space:normal;">${fxlComposicao(x.composicao.filter((c) => c.lado === lado), `${lado === 'PAGAR' ? 'A pagar' : 'A receber'} · ${nomeU} · ${rot(d.dia)}`, { lado, u, de: d.dia, ate: d.dia })}</td></tr>`;
     }
   });
   h += `</tbody></table></div>`;
