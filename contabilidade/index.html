@@ -86,15 +86,18 @@ function cfDesenhar() {
   const frase = t.enviado ? '✓ Enviado à contabilidade.' : t.falta_para_enviar === 0 ? '✓ Tudo verde: pode enviar.' : `Faltam ${t.falta_para_enviar} item(ns) para enviar.`;
   h += `<div class="contexto" style="text-align:left;border-color:${cor};"><b style="color:${cor};">${frase}</b> ${ok} de ${itens.length} itens verdes em ${cfMesNome(CF.mes)}.</div>`;
   h += '<table class="cf-tab"><tbody>';
-  let grupo = null;
+  let grupo = null, grupoSubir = null;
   for (const x of itens) {
     if (x.grupo !== grupo) { grupo = x.grupo; h += `<tr class="cf-grupo"><td colspan="4">${cfE(grupo)}</td></tr>`; }
     // PARCIAL (Organizador 08/12 14:55): a NF de comissão sai depois; amarelo, não trava o envio, a nota nova reabre para o complemento
     const sit = x.situacao === 'OK' ? '<span class="cf-sit cf-ok">✓ ok</span>' : x.situacao === 'PARCIAL' ? '<span class="cf-sit cf-falta">◐ parcial</span>' : x.situacao === 'ERRO' ? '<span class="cf-sit cf-erro">✗ errado</span>' : '<span class="cf-sit cf-falta">• falta</span>';
+    // 10/12/2026 (dono, pelo Organizador: "pode ser um subir arquivos só pra OFX e consolidados?"): extrato não tem mais botão
+    // por linha — um "Subir arquivos" no alto do bloco recebe todos os OFX e PDFs e acha a conta pelo conteúdo (cfReconhecer)
+    if (x.grupo !== grupoSubir && !t.enviado && itens.some((i) => i.grupo === x.grupo && (i.tipo === 'OFX' || i.tipo === 'PDF'))) {
+      grupoSubir = x.grupo; h += `<tr><td colspan="4">${cfSubirHtml()}</td></tr>`;
+    }
     let acao = '';
-    if (!t.enviado && (x.tipo === 'OFX' || x.tipo === 'PDF')) {
-      acao = `<label class="preset-btn" style="cursor:pointer;display:inline-block;">${x.arquivo_id ? 'Trocar' : 'Subir'} ${x.tipo}<input type="file" accept="${x.tipo === 'OFX' ? '.ofx' : '.pdf'}" style="display:none;" onchange='cfSubir(this, ${cfE(JSON.stringify({ tipo: x.tipo, conta: x.conta }))})'></label>`;
-    } else if (x.tipo === 'NFIFOOD') {   // depois do envio também: a nota nova reabre o mês para o complemento
+    if (x.tipo === 'NFIFOOD') {   // depois do envio também: a nota nova reabre o mês para o complemento
       acao = `<label class="preset-btn" style="cursor:pointer;display:inline-block;">Subir notas<input type="file" accept=".pdf" multiple style="display:none;" onchange='cfSubir(this, ${cfE(JSON.stringify({ tipo: 'NFIFOOD', cnpj: x.cnpj }))})'></label>`;
     }
     let extra = '';
@@ -122,7 +125,7 @@ function cfDesenhar() {
   else h += `<div style="margin-top:10px;"><button type="button" class="preset-btn active" style="padding:10px 14px;" ${t.falta_para_enviar === 0 ? '' : 'disabled title="Falta deixar tudo verde"'} onclick="cfEnviar()">Enviar à contabilidade</button>${t.envio_erro ? ` <span class="cf-erro">✗ ${cfE(t.envio_erro)}</span>` : ''}</div>`;
   alvo.innerHTML = h;
 }
-function cfMes(m) { CF.mes = m; cfDesenhar(); }
+function cfMes(m) { CF.mes = m; CF.naoRec = []; CF.res = []; cfDesenhar(); }
 
 let CF_PDFJS = null;
 async function cfPdfTexto(arq) {
@@ -156,6 +159,82 @@ async function cfSubir(input, alvo) {
   }
   const erro = res.some((x) => x.startsWith('✗'));
   avisoAcao(erro ? 'erro' : 'ok', res.join(' · ') + (erro ? ' — baixe o arquivo certo e suba de novo.' : ` — às ${avisoHora()}.`));
+  await entrarContab();
+}
+// ---- SUBIR ARQUIVOS (10/12/2026, dono; proposta 2026-12-10-fechamento-contabil-subir-arquivos, chat Fechamento de novembro)
+// A conta vem do CONTEÚDO, nunca do nome do arquivo. As contas saem do rótulo do checklist (fin_contab_conta.rotulo:
+// "… · ag 1568 cc 27004-3"): número do OFX = agência + conta só com dígitos (a regra do fin_contab_conferir:
+// position(numero IN acctid)); no PDF, a conta com o traço ("27004-3"), ou só os dígitos quando não há agência (Santander).
+// Nenhuma ou duas contas → "Não reconheci", escolha à mão. O banco segue conferindo período e saldo (fin_contab_conferir).
+CF.naoRec = []; CF.res = [];
+function cfContas() {
+  const vistas = {}, L = [];
+  CF.itens.filter((x) => x.mes === CF.mes && x.tipo === 'OFX' && x.conta).forEach((x) => {
+    if (vistas[x.conta]) return; vistas[x.conta] = 1;
+    const m = String(x.item || '').match(/(?:ag\s*(\d+)\s*)?cc\s*([\d-]+)/i);
+    const ag = m && m[1] ? m[1] : '', cc = m ? m[2] : '';
+    L.push({ conta: x.conta, nome: String(x.item || x.conta).split(' · ')[0], ag, numero: (ag + cc).replace(/\D/g, ''), pdf: ag ? cc : cc.replace(/\D/g, '') });
+  });
+  return L;
+}
+function cfReconhecer(nome, texto, contas) {
+  const t = String(texto || ''), C = contas || cfContas();
+  if (/\.ofx$/i.test(nome || '') || /<OFX>/i.test(t)) {
+    const m = t.match(/<ACCTID>\s*([^<\r\n]+)/i), acc = m ? m[1].replace(/\D/g, '') : '';
+    const ach = acc ? C.filter((c) => c.numero && acc.includes(c.numero)) : [];
+    return { tipo: 'OFX', conta: ach.length === 1 ? ach[0].conta : null, motivo: !acc ? 'o OFX não traz o número da conta' : ach.length ? 'casou com mais de uma conta' : `a conta ${acc} não está no fechamento` };
+  }
+  let ach = C.filter((c) => c.pdf && t.includes(c.pdf));
+  if (ach.length > 1) { const comAg = ach.filter((c) => c.ag && t.includes(c.ag)); if (comAg.length === 1) ach = comAg; }
+  return { tipo: 'PDF', conta: ach.length === 1 ? ach[0].conta : null, motivo: ach.length ? 'achei mais de uma conta no arquivo' : 'não achei a conta no arquivo' };
+}
+function cfSubirHtml() {
+  const C = cfContas(), nomeDe = (c) => (C.find((x) => x.conta === c) || {}).nome || c;
+  let h = `<div id="cfZona" ondragover="event.preventDefault();this.style.borderColor='var(--info)';" ondragleave="this.style.borderColor='';" ondrop="event.preventDefault();this.style.borderColor='';cfSubirArquivos([...event.dataTransfer.files])"
+      style="border:2px dashed var(--line-2);border-radius:10px;padding:12px;text-align:left;">
+    <label class="preset-btn active" style="cursor:pointer;display:inline-block;padding:9px 14px;">Subir arquivos<input type="file" multiple accept=".ofx,.pdf" style="display:none;" onchange="cfSubirArquivos([...this.files]); this.value='';"></label>
+    <span class="cf-det"> Escolha (ou arraste para cá) todos os OFX e PDFs do mês de uma vez: a tela acha a conta pelo conteúdo de cada arquivo.</span>`;
+  if (CF.res.length) h += `<div style="margin-top:8px;">${CF.res.map((r) => `<div class="${r.ok ? 'cf-ok' : 'cf-erro'}" style="font-size:12.5px;">${cfE(r.txt)}</div>`).join('')}</div>`;
+  if (CF.naoRec.length) {
+    h += `<div style="margin-top:10px;"><b class="cf-falta">Não reconheci a conta — escolha abaixo:</b>${CF.naoRec.map((n, i) => `<div class="cf-est" style="align-items:center;">
+      <span style="font-size:12.5px;">${cfE(n.arq.name)} <span class="cf-det">(${n.tipo}; ${cfE(n.motivo)})</span></span>
+      <select id="cfNr_${i}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px 8px;font:inherit;"><option value="">conta…</option>${C.map((c) => `<option value="${cfE(c.conta)}">${cfE(c.nome)}</option>`).join('')}</select>
+      <button type="button" class="preset-btn" onclick="cfSubirManual(${i})">Subir nesta conta</button></div>`).join('')}</div>`;
+  }
+  return h + '</div>';
+}
+async function cfAnexar(arq, tipo, conta, texto) {
+  const nome = (cfContas().find((c) => c.conta === conta) || {}).nome || conta;
+  try {
+    const r = await cfRpc('fin_contab_arquivo_anexar', { p_mes: CF.mes, p_tipo: tipo, p_conta: conta, p_cnpj: null,
+      p_nome: arq.name, p_base64: await cfBase64(arq), p_texto: tipo === 'PDF' ? texto : null });
+    return r.situacao === 'OK' ? { ok: true, txt: `✓ ${nome} — ${tipo} conferido (${arq.name})` } : { ok: false, txt: `✗ ${nome} — ${tipo}: ${r.motivo} (${arq.name})` };
+  } catch (e) { return { ok: false, txt: `✗ ${arq.name}: ${e.message}` }; }
+}
+async function cfSubirArquivos(arqs) {
+  if (!arqs || !arqs.length) return;
+  CF.res = [];
+  for (const arq of arqs) {
+    if (!/\.(ofx|pdf)$/i.test(arq.name)) { CF.res.push({ ok: false, txt: `✗ ${arq.name}: só OFX ou PDF` }); continue; }
+    if (arq.size > 8000000) { CF.res.push({ ok: false, txt: `✗ ${arq.name}: maior que 8 MB` }); continue; }
+    avisoAcao('enviando', `Conferindo ${arq.name}…`);
+    const ofx = /\.ofx$/i.test(arq.name);
+    const texto = ofx ? await arq.text().catch(() => '') : await cfPdfTexto(arq).catch(() => '');
+    const rec = cfReconhecer(arq.name, texto);
+    if (!rec.conta) { CF.naoRec.push({ arq, tipo: rec.tipo, motivo: rec.motivo, texto }); continue; }
+    CF.res.push(await cfAnexar(arq, rec.tipo, rec.conta, texto));
+  }
+  const erro = CF.res.some((r) => !r.ok) || CF.naoRec.length;
+  avisoAcao(erro ? 'atencao' : 'ok', erro ? 'Veja o resultado de cada arquivo no bloco dos extratos.' : `✓ ${CF.res.length} arquivo(s) conferido(s) — às ${avisoHora()}.`);
+  await entrarContab();
+}
+async function cfSubirManual(i) {
+  const n = CF.naoRec[i], conta = (document.getElementById('cfNr_' + i) || {}).value;
+  if (!n || !conta) return avisoAcao('atencao', '! Escolha a conta do arquivo.');
+  avisoAcao('enviando', `Conferindo ${n.arq.name}…`);
+  const r = await cfAnexar(n.arq, n.tipo, conta, n.texto);
+  CF.naoRec.splice(i, 1); CF.res = [r];
+  avisoAcao(r.ok ? 'ok' : 'erro', r.txt);
   await entrarContab();
 }
 async function cfEstoque() {
