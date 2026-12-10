@@ -42,6 +42,18 @@
   .ag-nota { margin-top:14px; font-size:12.5px; color:var(--tx-3); line-height:1.5; }
   .ag-nota a, .ag-link { color:var(--marca-amarelo); cursor:pointer; text-decoration:underline; background:none; border:0; font:inherit; padding:0; }
   .ag-erro { border:1px solid var(--farol-fora); color:var(--farol-fora); border-radius:10px; padding:10px 14px; margin-bottom:12px; font-size:13px; }
+  /* adendo 10/12 (agora-excecoes): linha de estado, frescor por cartão, frase de conclusão e a faixa "O que fugiu" */
+  .ag-estado { font-size:14px; font-weight:700; margin:0 0 6px; }
+  .ag-conc { font-size:14px; color:var(--tx-2); line-height:1.45; margin:0 0 12px; }
+  .ag-fr { font-size:11.5px; line-height:1.35; }
+  .ag-fugiu { margin-top:16px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 16px; }
+  .ag-fugiu h2 { margin:0 0 8px; font-size:15px; font-weight:800; }
+  .ag-fl { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; gap:4px 12px; align-items:center; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  .ag-fl:first-of-type { border-top:0; }
+  .ag-fl small { display:block; color:var(--tx-5); font-size:11.5px; margin-top:2px; }
+  .ag-fl button { background:none; border:1px solid var(--line-2); color:var(--tx-1); border-radius:8px; padding:5px 10px; font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .ag-fl button:hover { border-color:var(--brand); }
+  @media (max-width:760px) { .ag-fl { grid-template-columns:1fr auto; } .ag-fl .ag-quem { grid-column:1; } }
   @media (max-width:760px) { .ag { padding:12px 12px 30px; } .ag-v { font-size:23px; } .ag-grade { grid-template-columns:1fr; gap:10px; } }
 </style>
 </head>
@@ -51,7 +63,10 @@
   <div class="ag-sub" id="sub">Carregando os números do mês…</div>
   <div class="ag-lojas" id="lojas"></div>
   <div id="erro"></div>
+  <div class="ag-estado" id="estado"></div>
+  <div class="ag-conc" id="conc"></div>
   <div class="ag-grade" id="grade"></div>
+  <div class="ag-fugiu" id="fugiu" hidden></div>
   <div class="ag-nota">A barra é quanto da meta do mês já foi feito; o traço é onde deveria estar hoje, no ritmo do mês. Cada cartão abre a tela que já
     calcula o número. Pendências por loja: <button class="ag-link" type="button" data-ir="hoje">Hoje na rede ›</button>.
     Lojas: Água Verde, Ahú e São Braz (o Boqueirão é outra instância e não tem meta no banco).</div>
@@ -104,11 +119,18 @@ async function carregar() {
     ler('vw_mes_cmv_parcial?select=*'),
     rpc('previa_agora_numeros'),
   ]);
+  // adendo 10/12: a hora da carga do Saipos (vendas e pedidos) e a fila de pendências (a mesma do "Hoje na rede"); opcionais
+  const [imp, fila, filaDono] = await Promise.all([
+    ler('vw_fin_ultima_importacao?select=fonte,importado_em&fonte=eq.SAIPOS').catch(() => []),
+    ler('vw_painel_fila_hoje?select=fila,unidade,qtd,valor,desde,detalhe').catch(() => []),
+    ler('painel_fila_dono?select=fila,unidade,pessoa,rotulo,tela').catch(() => []),
+  ]);
   const dias = new Date(a, m, 0).getDate(), dia = Number(hoje.slice(8, 10));
   const meta = {};   // a meta vigente de cada unidade (a última com vale_desde até hoje)
   metaVenda.filter((r) => r.vale_desde <= hoje).forEach((r) => { meta[r.unidade] = r; });
   const custoMes = metasMes.find((r) => r.chave === 'CUSTO'), custoGeral = metasDre.find((r) => r.chave === 'CUSTO');
-  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, meta, parcial, x,
+  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, meta, parcial, x, fila, filaDono,
+        saiposEm: (imp[0] || {}).importado_em ? new Date(imp[0].importado_em) : null, lidoEm: new Date(),
         metaCusto: n((custoMes || custoGeral || {}).pct_meta), metaResGeral: n((metasDre.find((r) => r.chave === 'RESULTADO') || {}).pct_meta),
         kpi: Object.fromEntries(kpi.map((k) => [k.chave, k])), mesNome: MESES[m - 1], antNome: MESES[pm - 1] };
 }
@@ -153,7 +175,78 @@ function card(o) {
   const barra = o.frac != null ? `<div class="ag-barra" title="${esc(pct(o.frac * 100, 0))} da meta; o traço é o ritmo do dia ${D.dia}"><i class="bg-${o.selo[0]}" style="width:${Math.min(o.frac, 1) * 100}%"></i><b style="left:${D.ritmo * 100}%"></b></div>` : '';
   return `<button class="ag-card" type="button" data-ir="${esc(o.ir)}"><span class="ag-t"><span>${esc(o.t)}</span><i>${esc(o.quando || '')}</i></span>
     <span class="ag-v">${o.v}</span><span class="ag-m">${o.m}</span>${barra}
-    <span class="ag-selo ${o.selo[0]}">${esc(o.selo[1])}</span>${o.sug ? `<span class="ag-sug">${o.sug}</span>` : ''}<span class="ag-f">${o.f}</span></button>`;
+    <span class="ag-selo ${o.selo[0]}">${esc(o.selo[1])}</span>${o.sug ? `<span class="ag-sug">${o.sug}</span>` : ''}<span class="ag-f">${o.fr ? `<span class="ag-fr ${o.velho ? 'perto' : ''}">${o.velho ? '⚠' : '✓'} ${esc(o.fr)}</span><br>` : ''}${o.f}</span></button>`;
+}
+
+// ---- ADENDO 10/12 (contexto/propostas-telas/2026-12-10-agora-excecoes.md) ----
+const dmy = (d) => d ? new Date(d + 'T12:00:00') : null;
+const diasDesde = (d) => d ? Math.round((dmy(D.hoje) - dmy(d)) / 864e5) : 99;
+const hhmm = (t) => t ? t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
+const diaDe = (t) => t ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(t) : null;
+// 2. fonte e hora de cada cartão e quando fica ⚠ (prazos do adendo; o pior manda na linha de estado)
+function frescor(cards, N) {
+  const ontem = new Date(dmy(D.hoje).getTime() - 864e5).toISOString().slice(0, 10);
+  const hLocal = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' }).format(D.lidoEm));
+  const lojaAberta = hLocal >= 11 || hLocal < 1;   // as lojas fecham 01:30–10:00; a 1ª carga do dia sai depois das 10
+  const sp = D.saiposEm, spVelho = !sp || (lojaAberta && (D.lidoEm - sp) > 2 * 3600e3);
+  const spTxt = sp ? `Saipos · carregado ${diaDe(sp) === D.hoje ? 'hoje' : 'em ' + dm(diaDe(sp))} às ${hhmm(sp)}` : 'Saipos · sem hora de carga';
+  const AV = numeros('AGUA VERDE'), X = D.x;
+  const F = [
+    { fr: spTxt, velho: spVelho, falta: `vendas do Saipos paradas desde ${sp ? hhmm(sp) : '?'}`, quem: 'robô do Saipos' },
+    { fr: `DRE de ${D.antNome} fechada`, velho: false },
+    { fr: AV.notasAte ? `notas de compra até ${dm(AV.notasAte)}` : 'sem nota de compra no mês', velho: diasDesde(AV.notasAte) > 2, falta: `CMV com notas só até ${dm(AV.notasAte)}`, quem: 'Compras' },
+    { fr: spTxt, velho: spVelho, falta: `pedidos do Saipos parados desde ${sp ? hhmm(sp) : '?'}`, quem: 'robô do Saipos' },
+    { fr: X.itens_ate ? `itens do Saipos até ${dm(X.itens_ate)}` : 'sem itens no mês', velho: !X.itens_ate || X.itens_ate < ontem, falta: `itens vendidos só até ${dm(X.itens_ate)}`, quem: 'robô do Saipos' },
+    { fr: X.entregas_ate ? `entregas até ${dm(X.entregas_ate)}` : 'sem entrega no mês', velho: !X.entregas_ate || X.entregas_ate < ontem, falta: `entregas só até ${dm(X.entregas_ate)}`, quem: 'robô das entregas' },
+    { fr: X.super_fim ? `portal do iFood · semana até ${dm(X.super_fim)}` : 'sem leitura do portal', velho: diasDesde(X.super_fim) > 8, falta: `Super só até ${dm(X.super_fim)}`, quem: 'robô do portal' },
+    { fr: X.semana_fim ? `API do iFood · semana até ${dm(X.semana_fim)}` : 'sem leitura da API', velho: diasDesde(X.semana_fim) > 8, falta: `nota e cancelamento só até ${dm(X.semana_fim)}`, quem: 'robô do iFood' },
+  ];
+  cards.forEach((c, i) => Object.assign(c, F[i] || {}));
+  void N;
+}
+// 1. linha de estado: o pior manda; as faltas iguais (vendas e pedidos vêm da mesma carga) contam uma vez
+function estadoHtml(cards) {
+  const faltas = [...new Map(cards.filter((c) => c.velho).map((c) => [c.falta.replace(/^(vendas|pedidos) /, 'vendas e pedidos '), c])).entries()]
+    .map(([t, c]) => `${t} (${c.quem})`);
+  if (faltas.length) return `<span class="perto">⚠ Falta: ${esc(faltas.join(' · '))}</span>`;
+  return `<span class="ok">✓ Tudo atualizado · Saipos às ${hhmm(D.saiposEm)}</span>`;
+}
+// 3. frase de conclusão, por regra (nunca texto livre): o que está no ritmo, o que está fora e, na Rede, as lojas abaixo do ritmo
+function conclusao(cards) {
+  const nome = (c) => c.t.replace(/ do mês.*$/, '').replace(/ · .*$/, '').toLowerCase();
+  const ok = cards.filter((c) => c.selo[0] === 'ok').map(nome), fora = cards.filter((c) => c.selo[0] === 'fora'), perto = cards.filter((c) => c.selo[0] === 'perto').map(nome);
+  const partes = [];
+  if (ok.length) partes.push(`<span class="ok">dentro: ${esc(ok.join(', '))}</span>`);
+  if (perto.length) partes.push(`<span class="perto">perto: ${esc(perto.join(', '))}</span>`);
+  if (fora.length) partes.push(`<span class="fora">fora: ${esc(fora.map((c) => `${nome(c)} (${c.selo[1]})`).join(', '))}</span>`);
+  let lojas = '';
+  if (LOJA === 'REDE') {
+    const abaixo = UNS.filter((u) => { const N = numeros(u); return N.metaV && N.venda / N.metaV / D.ritmo < 0.9; }).map((u) => NOME[u]);
+    lojas = abaixo.length ? ` · vendas abaixo do ritmo em ${esc(abaixo.join(', '))}` : ' · as 3 lojas com vendas no ritmo ou perto';
+  }
+  return `<b>${esc(NOME[LOJA])}, dia ${D.dia} de ${D.dias}:</b> ${partes.join(' · ')}${lojas}.`;
+}
+// 4 e 5. "O que fugiu": até 5 linhas — cartão fora da meta (pelo tamanho do desvio), pendência da fila aberta há mais de 1 dia
+// (quem responde: painel_fila_dono), número velho. Situação só com prova: a fila diz desde quando está aberta. A faixa não cria
+// tarefa nem cobrança. A fila "rotina" fica de fora (falhas de rotinas que já são do Fabio; a linha de estado cuida do frescor).
+function fugiuHtml(cards) {
+  const L = [];
+  cards.filter((c) => c.selo[0] === 'fora').map((c) => ({ c, dv: c.frac != null ? (1 - c.frac / D.ritmo) * 100 : 10 }))
+    .sort((a, b) => b.dv - a.dv).forEach(({ c }) => L.push({ o: `${c.t}: ${c.selo[1]}`, quem: 'sem responsável', ir: c.ir, acao: 'Abrir a tela',
+      ev: `${c.v.replace(/<[^>]+>/g, '')} · ${c.fr || ''}`, sit: 'aberta hoje' }));
+  const dono = (f) => (D.filaDono || []).find((d) => d.fila === f.fila && d.unidade === f.unidade) || (D.filaDono || []).find((d) => d.fila === f.fila && !d.unidade) || {};
+  (D.fila || []).filter((f) => f.fila !== 'rotina' && f.desde && diasDesde(f.desde) > 1 && (LOJA === 'REDE' || f.unidade === LOJA))
+    .sort((a, b) => a.desde.localeCompare(b.desde)).forEach((f) => {
+      const d = dono(f);
+      L.push({ o: `${d.rotulo || f.detalhe}${f.unidade ? ' · ' + (NOME[f.unidade] || f.unidade) : ''}`, quem: d.pessoa || 'sem responsável', ir: d.tela || 'hoje', acao: 'Abrir a tela',
+        ev: `${f.qtd} ${f.detalhe}${f.valor != null ? ' · R$ ' + Math.round(f.valor).toLocaleString('pt-BR') : ''} · fila de hoje`, sit: `aberta desde ${dm(f.desde)} (${diasDesde(f.desde)} dias)` });
+    });
+  cards.filter((c) => c.velho).forEach((c) => L.push({ o: `Número velho: ${c.falta}`, quem: c.quem || 'sem responsável', ir: c.ir, acao: 'Ver o cartão', ev: c.fr, sit: 'aberta' }));
+  if (!L.length) return '';
+  const top = L.slice(0, 5);
+  return `<h2>O que fugiu <span class="cinza" style="font-size:12px;font-weight:600;">${top.length} de ${L.length} · os maiores primeiro</span></h2>` + top.map((x) =>
+    `<div class="ag-fl"><div><b>${esc(x.o)}</b><small>${esc(x.ev)} · ${esc(x.sit)}</small></div><div class="ag-quem">${esc(x.quem)}</div>
+      <button type="button" data-ir="${esc(x.ir)}">${esc(x.acao)} ›</button></div>`).join('');
 }
 
 function desenhar() {
@@ -213,7 +306,11 @@ function desenhar() {
     m: `nota ≥ ${mN.toLocaleString('pt-BR')} (${int(N.ntQ)} avaliações) · cancelamento total ≤ ${pct(mC)} (${int(N.canT)} de ${int(N.canP)})`,
     selo: okN && okC ? ['ok', 'dentro da meta'] : !okN && !okC ? ['fora', 'nota e cancelamento fora'] : !okN ? ['fora', 'nota abaixo da meta'] : ['fora', 'cancelamento acima da meta'],
     f: 'iFood · a última semana fechada · as metas do Indicadores' });
+  frescor(cards, N);
+  $('estado').innerHTML = estadoHtml(cards);
+  $('conc').innerHTML = conclusao(cards);
   $('grade').innerHTML = cards.map(card).join('');
+  const fg = fugiuHtml(cards); $('fugiu').innerHTML = fg; $('fugiu').hidden = !fg;
   const d = new Date(D.hoje + 'T12:00:00');
   $('sub').textContent = `${D.mesNome[0].toUpperCase() + D.mesNome.slice(1)} até ${DIAS[d.getDay()]} ${dm(D.hoje)} · dia ${D.dia} de ${D.dias} · no ritmo = ${pct(D.ritmo * 100, 0)} do mês · ${LOJA === 'REDE' ? 'Rede (Água Verde, Ahú, São Braz)' : NOME[LOJA]}`;
   $('lojas').innerHTML = ['REDE', ...UNS].map((l) => `<button type="button" class="${l === LOJA ? 'on' : ''}" data-loja="${esc(l)}">${esc(NOME[l])}</button>`).join('');
