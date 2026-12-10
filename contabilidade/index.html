@@ -109,6 +109,7 @@ function cfDesenhar() {
         <label>São Braz (R$)<input id="cfEstSb" inputmode="decimal" value="${v(t.estoque_sb)}"></label>
         <button type="button" class="preset-btn active" onclick="cfEstoque()">Gravar estoque</button></div>`;
     }
+    if (x.grupo === 'Estoque') extra += cfEstoqueGravadoHtml(t);
     h += `<tr><td>${sit}</td><td>${cfE(x.item)}${x.arquivo_nome ? `<div class="cf-det">arquivo: ${cfE(x.arquivo_nome)}</div>` : ''}<div class="cf-det">${cfE(x.detalhe || '')}</div>${extra}</td>
       <td class="cf-dono">${cfE(x.dono)}</td><td style="text-align:right;">${acao}</td></tr>`;
   }
@@ -244,8 +245,28 @@ async function cfEstoque() {
   avisoAcao('enviando', 'Gravando o estoque…');
   try { await cfRpc('fin_contab_estoque_gravar', { p_mes: CF.mes, p_av: av, p_ahu: ahu, p_sb: sb }); }
   catch (e) { return avisoAcao('erro', '✗ O estoque NÃO foi gravado: ' + e.message, () => cfEstoque()); }
-  avisoAcao('ok', `✓ Estoque gravado — às ${avisoHora()}.`);
+  // 10/12/2026 (dono: "quando gravar, tem que atualizar, se não parece que não foi feito"): relê do banco e só diz ✓ se o
+  // que voltou é o que foi escrito
   await entrarContab();
+  const t = (CF.tela || []).find((x) => x.mes === CF.mes) || {};
+  const igual = (a, b) => a != null && Math.abs(Number(a) - b) < 0.005;
+  if (igual(t.estoque_av, av) && igual(t.estoque_ahu, ahu) && igual(t.estoque_sb, sb)) {
+    avisoAcao('ok', `✓ Estoque gravado: Água Verde ${cfReal(av)} · Ahú ${cfReal(ahu)} · São Braz ${cfReal(sb)} — ${cfQuando(t.estoque_em)}.`);
+  } else {
+    avisoAcao('erro', '✗ O banco não confirmou o estoque gravado. Recarregue a tela e grave de novo.', () => cfEstoque());
+  }
+  const el = document.getElementById('cfEstGravado'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function cfReal(n) { return 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function cfQuando(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), f = (o) => d.toLocaleString('pt-BR', Object.assign({ timeZone: 'America/Sao_Paulo' }, o));
+  return `${f({ day: '2-digit', month: '2-digit' })} às ${f({ hour: '2-digit', minute: '2-digit' })}`;
+}
+function cfEstoqueGravadoHtml(t) {
+  if (t.estoque_em == null) return `<div id="cfEstGravado" class="cf-det cf-falta" style="margin-top:6px;">Estoque ainda não gravado neste mês.</div>`;
+  const quem = String(t.estoque_por || '').split('@')[0] || 'alguém';
+  return `<div id="cfEstGravado" class="cf-ok" style="margin-top:6px;font-size:12.5px;">✓ Gravado ${cfQuando(t.estoque_em)} por ${cfE(quem)}: Água Verde ${cfReal(t.estoque_av)} · Ahú ${cfReal(t.estoque_ahu)} · São Braz ${cfReal(t.estoque_sb)}</div>`;
 }
 async function cfEnviar() {
   avisoAcao('enviando', 'Pedindo o envio…');
