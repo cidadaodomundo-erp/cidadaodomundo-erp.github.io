@@ -1267,7 +1267,13 @@ async function montar() {
   [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO, EH_OPERACIONAL] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano(), carregarEhOperacional()]);
   desenharLoja();
   // PRÉVIA: só Neto e Fabio (pode_ver_plano, o modelo da página travada docs/plano-saida.html); os outros logins param aqui
-  if (VE_PLANO !== true) { $('previaBloqueio').hidden = false; return; }
+  // o banco às vezes não responde (503 passageiro): tenta de novo antes de barrar; só um "não" do banco barra
+  for (let i = 0; i < 4 && VE_PLANO == null; i++) { await new Promise((r) => setTimeout(r, 2000)); VE_PLANO = await carregarVePlano(); }
+  if (VE_PLANO !== true) {
+    if (VE_PLANO == null) $('previaBloqueio').firstElementChild.innerHTML = '<b style="color:var(--tx-1);font-size:16px;">O servidor não respondeu.</b><br>Não consegui confirmar o acesso à prévia. <a href="" style="color:var(--marca-amarelo);">Tentar de novo</a>';
+    $('previaBloqueio').hidden = false; return;
+  }
+  desenharMenu();
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
   const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
   const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));
