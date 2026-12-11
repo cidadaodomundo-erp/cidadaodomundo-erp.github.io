@@ -361,7 +361,12 @@ function vendasPrecisa(dia) {
   if (!alvo || (VENDAS_PEDIDO && VENDAS_PEDIDO <= alvo)) return;
   VENDAS_PEDIDO = alvo;
   const redesenha = () => { if (typeof renderAll === 'function') renderAll(); };
-  vendasGarantirDesde(alvo).then(() => { VENDAS_PEDIDO = null; redesenha(); }, () => vendasAvisoNaoLeu(redesenha));
+  // enquanto lê (uns 2 s) a tela diz que está lendo — sem passar por cima de outro aviso que já esteja no pé da tela
+  const LENDO = 'Lendo as vendas do iFood desse período…';
+  const meu = !document.getElementById('avisoAcao');
+  if (meu) avisoAcao('lendo', LENDO);
+  const tira = () => { const b = document.getElementById('avisoAcao'); if (meu && b && b.textContent.includes(LENDO)) avisoAcao(null); };
+  vendasGarantirDesde(alvo).then(() => { VENDAS_PEDIDO = null; tira(); redesenha(); }, () => vendasAvisoNaoLeu(redesenha));
 }
 
 // ------------------------------------------------------------------

@@ -7131,8 +7131,19 @@ async function entrarProjecao() {
 // A CARGA DO MOTOR, sem desenhar nada (16/10/2026). Fluxo de caixa, Contas a pagar, Contas a receber
 // e Hoje na rede leem o MESMO motor (projCalc): o que entra e o que sai nos proximos dias e' um numero
 // so nas quatro telas.
-async function projCarregar() {
+// 11/12/2026 [conserto] (velocidade; dono 01:41: "está demorando pra carregar as telas"): Contas a pagar e a receber leem a
+// lista de títulos e as vencidas (cpCarregar) e logo depois chamam o motor, que lia as MESMAS duas views de novo — as mais
+// pesadas da tela. Quem já leu entrega as linhas em `jaLido` e o motor não pede de novo. Cópia só com as colunas do motor:
+// ele muda as linhas (vencimento vira o dia do pagamento) e a lista das Contas não pode sentir.
+// Teste que barra a publicação: script/testes/telas_padrao_casos.py p08 (ficha contexto/fichas/padrao-telas.md, R6).
+const PROJ_COLS_PAGAR = 'vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem'.split(',');
+const PROJ_COLS_VENC = 'vencimento,conta,subtipo,tipo,descricao,debito,dias_vencida,data_debito_banco,achou_no_banco,aguarda_extrato'.split(',');
+function projLinhasDe(L, cols) { return Array.isArray(L) ? L.map(r => { const o = {}; cols.forEach(k => { o[k] = r[k]; }); return o; }) : null; }
+
+async function projCarregar(jaLido) {
   await carregarApelidos();
+  const pagarLido = jaLido ? projLinhasDe(jaLido.pagar, PROJ_COLS_PAGAR) : null;
+  const vencLido = jaLido ? projLinhasDe(jaLido.vencStatus, PROJ_COLS_VENC) : null;
   const corte = new Date(); corte.setDate(corte.getDate() - 35);
   const corteIso = corte.toISOString().slice(0, 10);
   // ate onde a tela projeta (90 dias, com um dia de folga; era 45 ate 19/10/2026): so esse pedaco da estimativa e' pedido;
@@ -7142,10 +7153,10 @@ async function projCarregar() {
   const corteLim = new Date(); corteLim.setDate(corteLim.getDate() - 62);
   const corteLimIso = corteLim.toISOString().slice(0, 10);
   const [pagar, receb, ancora, vencStatus, caixaDia, comAtacado, recebSub, benefSem, benefXp, benefCobr, _fin, atacadoReceber, recebConta, feriados, costumaSair, limiteCfg, limiteDias, limiteMeses, recebAtacado, foraExtrato] = await Promise.all([
-    consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem&order=dia_pagamento,vencimento'),
+    pagarLido || consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem&order=dia_pagamento,vencimento'),
     consultarTudo(`vw_fin_receitas_diarias?select=data,recebido&data=gte.${corteIso}&order=data`),
     consultarTudo('vw_fin_saldo_banco_atual?select=conta,data_saldo,saldo_banco,idade_dias,saldo_saipos,diferenca'),
-    consultarTudo('vw_fin_vencidas_status?select=vencimento,conta,subtipo,tipo,descricao,debito,dias_vencida,data_debito_banco,achou_no_banco,aguarda_extrato'),
+    vencLido || consultarTudo('vw_fin_vencidas_status?select=vencimento,conta,subtipo,tipo,descricao,debito,dias_vencida,data_debito_banco,achou_no_banco,aguarda_extrato'),
     consultarTudo('vw_fin_caixa_do_dia?select=*&order=ordem'),
     consultarTudo('vw_comissao_atacado_semanal?select=*&order=semana_ini.desc&limit=6'),
     consultarTudo(`vw_fin_receitas_diarias_subtipo?select=data,subtipo,recebido&data=gte.${corteIso}&order=data`),
@@ -7309,10 +7320,16 @@ const cpFiltroVazio = () => ({ situacao: '', origem: '', unidade: '', faixa: nul
 
 async function cpCarregar() {
   await carregarApelidos();
-  try { await trRpc('rh_ff_baixa_automatica', {}); } catch (e) {}   // sem acesso a pessoal: ignora
+  // 11/12/2026 [conserto] (velocidade): a baixa automática do fora da folha roda JUNTO com a leitura, não antes — com o banco
+  // cheio eram 5 a 8 s parados até a lista começar a ler. Ela devolve as parcelas que baixou agora: se baixou alguma, a lista
+  // é lida de novo no fim (lá embaixo). Sem acesso a pessoal ou sem resposta: ignora, como antes.
+  const baixouAgora = trRpc('rh_ff_baixa_automatica', {})
+    .then(async (r) => { if (!r.ok) return false; const L = await r.json(); return Array.isArray(L) && L.length > 0; }).catch(() => false);
   const [linhas, venc, imp, motor, robo, partida, cobertura, codigos] = await Promise.all([
-    consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta_exibida,unidade,situacao,dias_vencida,subtipo,tipo,descricao,credito,debito,origem,id_titulo,titulo,fornecedor&order=dia_pagamento,vencimento'),
-    consultarTudo('vw_fin_vencidas_status?select=vencimento,descricao,debito,data_debito_banco,achou_no_banco,aguarda_extrato').catch(() => []),
+    // 11/12/2026 (velocidade): os títulos e as vencidas já vêm com as colunas que o motor do Fluxo usa (conta, sentido,
+    // natureza; conta, subtipo, tipo, dias_vencida) — o projCarregar recebe estas linhas e não lê as duas views de novo
+    consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem,id_titulo,titulo,fornecedor&order=dia_pagamento,vencimento'),
+    consultarTudo('vw_fin_vencidas_status?select=vencimento,conta,subtipo,tipo,descricao,debito,dias_vencida,data_debito_banco,achou_no_banco,aguarda_extrato').catch(() => null),
     consultarTudo('vw_fin_ultima_importacao?select=fonte,importado_em').catch(() => []),
     // 07/11/2026: a projeção do fluxo (~20 consultas) NÃO segura mais a lista. Com o servidor cheio ela passava de 30 s e a
     // tela ficava em "Carregando contas a pagar..."; agora a lista sai já, e os quadros que dependem dela entram quando ela chega
@@ -7361,10 +7378,16 @@ async function cpCarregar() {
          loja: CP ? CP.loja : '',                                    // '' = Rede; vale para a tela inteira (16/10/2026)
          lidoEm: new Date(), saiposEm: impSaipos ? new Date(impSaipos.importado_em) : null, temMotor: motor };
   const cpAgora = CP;
-  projCarregar().then(() => true).catch(() => false).then((ok) => {
+  const motorPronto = projCarregar({ pagar: linhas, vencStatus: venc }).then(() => true).catch(() => false).then((ok) => {
     if (!ok || CP !== cpAgora) return;
     CP.temMotor = true;
     if (['contaspagar', 'contasreceber'].includes(MODULO_ATUAL)) cpRender();
+  });
+  // a baixa automática baixou parcela nesta abertura: a lista que saiu é de um instante antes — lê de novo (depois de o
+  // motor desta leitura terminar, para os dois não gravarem um por cima do outro). Na segunda vez ela não tem o que baixar.
+  baixouAgora.then((baixou) => {
+    if (!baixou) return;
+    motorPronto.then(() => { if (CP === cpAgora) return cpCarregar().then(() => { if (['contaspagar', 'contasreceber'].includes(MODULO_ATUAL)) cpRender(); }); }).catch(() => {});
   });
 }
 
