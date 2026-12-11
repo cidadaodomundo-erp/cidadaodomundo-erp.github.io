@@ -2002,8 +2002,10 @@ async function entrarFechaTurno() {
       grupos.get(chave(l)).push(l);
     }
     // o aviso só conta da publicação da tela em diante: antes dela ninguém tinha por onde fechar
+    // 11/12 (Telas 43): aviso só de turno que existe na lista (líder com a tela); filial "só Listas" e quem deixou de ser líder não entram
+    const temTurno = new Set(P.map(chave));
     const avisos = minhas.size ? [] : (await consultarTudo('vw_est_turno_aviso?select=data,unidade,setor,turno,nome,apelido,aviso&data=gte.2026-11-02&order=data.desc,unidade').catch(() => []))
-      .filter((a) => /SEM FECHAR|ORDEM|DEPOIS DE SAIR|NAO FECHADO/.test(a.aviso || '') && (!u || u === LOJA_REDE_EST || a.unidade === u));
+      .filter((a) => /SEM FECHAR|ORDEM|DEPOIS DE SAIR|NAO FECHADO/.test(a.aviso || '') && temTurno.has(chave(a)) && (!u || u === LOJA_REDE_EST || a.unidade === u));
     TURNO = { grupos: [...grupos.values()].sort((a, b) => Number(a[0].turno_fechado) - Number(b[0].turno_fechado)), avisos };
     turnoDesenhar(alvo);
   } catch (e) {
@@ -2046,6 +2048,9 @@ async function turnoFechar(g) {
   const confirmou = ls.filter((t, k) => { const e = document.getElementById(`tnoC_${g}_${k}`); return e && e.checked; }).map((t) => t.codigo);
   const obs = ((document.getElementById(`tnoO_${g}`) || {}).value || '').trim();
   if (turnoPend(ls).length && obs.replace(/\s+/g, ' ').length < 20) return avisoAcao('atencao', '! Ficou coisa aberta: escreva por que (mínimo 20 letras) para fechar com justificativa.');
+  // 11/12 (Telas 43): caixa de confirmar sem marcar ia ao banco e voltava o erro cru; agora a tela diz o que fazer
+  const semMarcar = ls.filter((t) => t.como_confere === 'CONFIRMA' && t.obrigatoria && !confirmou.includes(t.codigo));
+  if (semMarcar.length && obs.replace(/\s+/g, ' ').length < 20) return avisoAcao('atencao', `! Marque: ${semMarcar.map((t) => t.descricao).join(' · ')}. Se não deu, escreva por que (mínimo 20 letras).`);
   if (!estTravar(true)) return;
   avisoAcao('enviando', 'Fechando o turno…');
   let r;
@@ -2531,6 +2536,10 @@ async function plpSalvarUm(k) {
   if (!d || v === '' || v === (d.planejado == null ? '' : plpQtd(d.planejado))) return;
   const qtd = Number(v.replace(',', '.'));
   if (!isFinite(qtd) || qtd < 0) { if (st) { st.style.color = 'var(--farol-fora)'; st.textContent = 'não é número'; } return; }
+  // 11/12 [dono]: o "1,4" e o zero a mais já no plano (est_quantidade_suspeita sem planejado); Cancelar não grava
+  if (qtd > 0 && !(await prdQtdConfirma([{ p_unidade: PLP.unidade, p_receita: k, p_qtd: qtd, p_un: d.un || null, p_planejado: null, p_data: plpAmanha(), nome: k }]))) {
+    if (st) { st.style.color = 'var(--farol-perto)'; st.textContent = 'confira o número'; } return;
+  }
   if (st) { st.style.color = 'var(--tx-4)'; st.textContent = 'salvando…'; }
   try {
     await plpGravarItens([{ nome_base: k, qtd, un: d.un }]);
@@ -4268,7 +4277,7 @@ async function prdOrdemAndar(id, passo) {
 async function prdOrdemGravarCampos(id) {
   const its = (PRD.ordens.itens || []).filter((i) => i.id_ordem === id);
   const num = (k) => { const v = (document.getElementById(k) || {}).value; return v === '' || v == null ? null : Number(String(v).replace(',', '.')); };
-  const linhas = [];
+  const linhas = [], nomes = [];
   for (let k = 0; k < its.length; k++) {
     const i = its[k];
     const qtd = num(`prdOq_${id}_${k}`), perda = num(`prdOp_${id}_${k}`);
@@ -4282,6 +4291,12 @@ async function prdOrdemGravarCampos(id) {
     linhas.push({ p_unidade: PRD.unidade, p_data: PRD.data, p_receita: r.receita, p_qtd: qtd, p_un: i.un || r.un || null,
                   p_quem: (rmbSessao() || {}).email || null, p_perda: perda > 0 ? perda : null, p_perda_motivo: perda > 0 ? motivo : null,
                   p_planejado: Number(i.qtd) || null, p_id_ordem: id });
+    nomes.push(i.nome_base);
+  }
+  // 11/12 [dono] (10:53: "criar um aviso na tela no planejamento ou apontamento quando a quantidade tiver suspeita de erro"):
+  // antes de gravar, o banco diz se o número parece errado (est_quantidade_suspeita); é aviso, não trava
+  if (!(await prdQtdConfirma(linhas.map((l, j) => Object.assign({}, l, { nome: nomes[j] }))))) {
+    avisoAcao('atencao', '! Nada registrado. Corrija a quantidade e registre de novo.'); return null;
   }
   // pela função est_apontar (o vínculo com a ordem, a trava de clique duplo e a mensagem em português moram nela)
   let n = 0;
@@ -4374,6 +4389,22 @@ function prdNaHora(nome) { return !!(PRD && PRD.naHora && nome && PRD.naHora.has
 function prdNaHoraTag() {
   return `<div style="color:var(--tx-4); font-size:11px;" title="No Saipos esta receita é ficha: a venda já baixa a matéria-prima. Apontar serve para o plano do dia e o rendimento, sem mexer no saldo.">feita na hora — o estoque baixa pela venda</div>`;
 }
+// 11/12/2026 [dono] (10:53; proposta do Estoque 2, 2026-12-11-aviso-quantidade-suspeita.md): cada linha passa pela
+// est_quantidade_suspeita (unidade diferente da ficha, casa decimal em unidade, longe do planejado ou do normal, repetida no dia);
+// voltou texto → "Confere?" com o motivo; OK grava assim, Cancelar volta ao campo. Sem resposta do banco, grava (aviso, não trava)
+async function prdQtdConfirma(linhas) {
+  const avisos = [];
+  await Promise.all(linhas.map(async (l) => {
+    try {
+      const r = await trRpcSeguro('est_quantidade_suspeita', { p_unidade: l.p_unidade, p_receita: l.p_receita, p_qtd: l.p_qtd, p_un: l.p_un || null,
+        p_planejado: l.p_planejado || null, p_data: l.p_data || null });
+      const t = r.ok ? await r.json() : null;
+      if (t) avisos.push(`• ${l.nome}: ${t}`);
+    } catch (e) { /* sem resposta: não trava */ }
+  }));
+  if (!avisos.length) return true;
+  return confirm('Confere a quantidade?\n\n' + avisos.join('\n') + '\n\nOK = está certo, gravar assim.  Cancelar = voltar e corrigir.');
+}
 async function prdApontar(receita, un) {
   const campo = document.getElementById(prdId(receita));
   const qtd = Number((campo.value || '').replace(',', '.'));
@@ -4388,6 +4419,7 @@ async function prdApontar(receita, un) {
   if (perda != null && (!isFinite(perda) || perda < 0 || perda > qtd)) { avisoAcao('atencao', '! A perda vai de zero até o que foi produzido.'); return; }
   if (perda > 0 && !motivo) { avisoAcao('atencao', '! Escolha o motivo da perda.'); return; }
   if (planejado != null && !(planejado > 0)) { avisoAcao('atencao', '! O planejado tem de ser maior que zero (ou deixe em branco).'); return; }
+  if (!(await prdQtdConfirma([{ p_unidade: PRD.unidade, p_receita: receita, p_qtd: qtd, p_un: un || null, p_planejado: planejado, p_data: PRD.data, nome: receita }]))) { campo.focus(); return; }
   const s = rmbSessao();
   avisoAcao('enviando', `Gravando o apontamento de ${receita}…`);
   try {

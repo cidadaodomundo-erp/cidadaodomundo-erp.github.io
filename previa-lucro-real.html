@@ -103,6 +103,8 @@
     .uns { grid-template-columns:repeat(4,minmax(0,1fr)); }
   }
   @media (max-width:759px) { .hero-lado { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .mini b { font-size:21px; } }
+  /* 11/12 (Telas 43): no celular estreito os 2 cartões do topo quebravam o título em 4 linhas: um embaixo do outro */
+  @media (max-width:420px) { .hero-lado { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -133,12 +135,32 @@ const NOME = { REDE: 'Rede', 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRA
 const TELA = (chave) => 'sistema.html#' + chave;
 let LOJA = 'REDE', D = null;
 
-// mesma sessão do painel; esta página nunca renova o token (o refresh é de uso único): sessão vencida = entrar de novo
+// mesma sessão do painel. 11/12 (Telas 43): a página renova o token sozinha, como o núcleo do painel (nucleo.js rmbRenovar):
+// UMA renovação por vez (o refresh_token é de uso único); só a recusa do servidor (400/401) pede o login de novo
 function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
 function sessaoValida() { const s = sessao(); return s && s.access_token && (!s.expira_em || s.expira_em > Date.now() + 60000) ? s : null; }
-function cab() { return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + sessaoValida().access_token }; }
+let RENOVANDO = null;
+function renovar() {
+  if (RENOVANDO) return RENOVANDO;
+  RENOVANDO = (async () => {
+    const s = sessao();
+    if (!s || !s.refresh_token) return false;
+    try {
+      const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+      const n = await r.json().catch(() => ({}));
+      if (!r.ok || !n.access_token) { if (r.status === 400 || r.status === 401) localStorage.removeItem('rmbSessao'); return false; }
+      localStorage.setItem('rmbSessao', JSON.stringify({ access_token: n.access_token, refresh_token: n.refresh_token, email: s.email, expira_em: Date.now() + (n.expires_in || 3600) * 1000 }));
+      return true;
+    } catch (e) { return false; }
+  })().finally(() => { setTimeout(() => { RENOVANDO = null; }, 0); });
+  return RENOVANDO;
+}
+function cab() { return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((sessao() || {}).access_token || '') }; }
 async function ler(q) {
-  const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
+  if (!sessaoValida()) await renovar();
+  let r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
+  if (r.status === 401 && await renovar()) r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
   if (r.status === 401) { telaLogin('Sessão vencida, entre de novo.'); throw new Error('401'); }
   if (!r.ok) throw new Error(q.split('?')[0] + ' (' + r.status + ')');
   return r.json();
@@ -149,7 +171,7 @@ async function podeVer() {
   for (let i = 0; i < 4; i++) {
     try {
       const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pode_ver_plano', { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: '{}' });
-      if (r.status === 401) return 401;
+      if (r.status === 401) { if (await renovar()) continue; return 401; }
       if (r.ok) return (await r.json()) === true;
     } catch (e) {}
     await new Promise((ok) => setTimeout(ok, 2000));
@@ -363,7 +385,7 @@ function desenhar() {
 
 document.addEventListener('click', (e) => { const l = e.target.closest('[data-loja]'); if (l && D) { LOJA = l.dataset.loja; desenhar(); } });
 async function abrir() {
-  if (!sessaoValida()) return telaLogin();
+  if (!sessaoValida() && !(await renovar())) return telaLogin();
   app.innerHTML = '<p class="lr-leg" style="margin-top:20px;">Carregando os números de novembro…</p>';
   const pode = await podeVer();
   if (pode === 401) return telaLogin('Sessão vencida, entre de novo.');
