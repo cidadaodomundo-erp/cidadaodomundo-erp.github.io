@@ -280,8 +280,8 @@ function desenhar() {
     <div class="hero-lado">
       <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Lucro do mês (competência)</span>${ate}</div><b class="${sH}">${mil(N.sobra)}</b>
         <span>o que vendeu menos o que gastou, pela data da venda e da compra: ${brl2(N.pSobra)} de cada R$ 100 · ${pct(frac * 100, 0)} da meta (${pct(metaRes, 0)} da venda).${S && Math.abs(dif) >= 1 ? ` ${mil(Math.abs(dif))} ${dif > 0 ? 'a mais' : 'a menos'} que o caixa: venda ainda a receber do iFood, contas lançadas e ainda não pagas e o que foi investido.` : ''}${N.bonus ? ` Inclui ${mil(N.bonus)} do bônus do iFood.` : ''} DRE ›</span></a>
-      <a class="cx mini" href="${TELA('fluxo')}" style="text-decoration:none;"><div class="hero-t"><span>Em ${antN}</span>${ate}</div><b>${mil(A.sobra)}</b>
-        <span>lucro do mês por competência (${brl2(A.pSobra)} de cada R$ 100). Fluxo realizado ›</span></a>
+      <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Em ${antN}</span></div><b>${mil(A.sobra)}</b>
+        <span>lucro do mês por competência (${brl2(A.pSobra)} de cada R$ 100). DRE ›</span></a>
     </div></div>`;
 
   // 2. para onde vai cada R$ 100
