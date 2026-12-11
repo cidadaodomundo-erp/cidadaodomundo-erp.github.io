@@ -1141,8 +1141,8 @@ function renderDiaConcartao(unidade, dia, trs, pix, cobr, forma, descs, onl, cal
   // DINHEIRO = CONTAGEM, por caixa (10/09/2026 noite). Bateu: nada. Sem contagem: "falta
   // contar". Faltou/sobrou: pendencia explicavel. O cofre do Saipos nao entra mais aqui.
   const hojeIso = new Date().toLocaleDateString('en-CA');
-  if (dia < hojeIso) caixaDinheiroDia(unidade, dia).forEach(d => {
-    if (d.bateu) return;
+  if (dia <= hojeIso) caixaDinheiroDia(unidade, dia).forEach(d => {
+    if (d.bateu || (dia === hojeIso && d.aberto)) return;   // 11/12 (c148): hoje, só caixa já fechado no Saipos pede a contagem
     if (d.faltaContar) pend.push({ forma: 'Dinheiro', caixa: d.caixa, chave: 'dinheiro:' + dia + ':' + d.caixa, bloco: 'dinheiro', efeito: d.vendido, p: 1, cor: 'var(--farol-perto)', hora: 'turno',
       saipos: d.rot + ' vendeu em dinheiro ' + reaisCc(d.vendido), real: d.aberto ? 'caixa ainda aberto no Saipos · gaveta não contada' : 'gaveta ainda não contada', valor: d.vendido,
       leitura: 'sem a contagem não dá para saber se o dinheiro chegou',
@@ -2262,7 +2262,12 @@ const cofreTrocoCampo = (k, livre, val) => `<label>Troco da gaveta (já incluíd
 // e a contagem do total de dinheiro do cofre (caixa do dia + o que a Hellen guarda na gaveta dela)"): DOIS cartões —
 // 1) "Dinheiro do fechamento de hoje" (o envelope do dia × o Saipos) e 2) "Contagem do cofre" (envelope + gaveta da Hellen ×
 // o saldo esperado). Uma grade por cédula só com Quantidade e o R$ da linha; um botão por cartão; "digitar só o total" pequeno.
+// 11/12 [dono] (11:52: "a Hellen vai cuidar da contagem geral das 3 lojas"): a contagem do cofre é de quem confere as 3 lojas (Hellen e
+// os donos); a filial (Diego no SB) conta só o envelope do caixa do dia — caso c148
+const cofreContaGeral = () => (typeof souODono === 'function' && souODono())
+  || caixaLojas().every(([u]) => (CAIXA_RESP || []).some(r => r.unidade === u && String(r.email).toLowerCase() === String((rmbSessao() || {}).email || '').toLowerCase()));
 function cofreLinhaDia(unidade, dia) {
+  if (!cofreContaGeral()) return '';
   const r = (COFRE_DIA || []).find((x) => x.unidade === unidade && String(x.dia).slice(0, 10) === dia);
   const k = (unidade + dia).replace(/[^A-Z0-9]/g, '');
   const email = String((rmbSessao() || {}).email || '').toLowerCase();
@@ -2939,7 +2944,9 @@ function caixaQuadroHtml(todos, vis) {
   // 02/12 (dono 17:51: "o botão fechados não ta abrindo os ultimos"): a lista vai a 30 dias; antes do novo fluxo (25/11) o dia entra só
   // entre os fechados, como "✓ fechado (fluxo antigo)"; as pendências continuam começando em CAIXA_NOVO_FLUXO
   const ini = CAIXA_PER ? CAIXA_PER.de : caixaHellenMais(hojeSP, -30);
-  const dias = []; for (let d = CAIXA_PER ? CAIXA_PER.ate : caixaHellenMais(hojeSP, -1); d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
+  // 11/12 [dono] (11:52: o Diego fecha o caixa no mesmo dia, depois de fechar a loja): HOJE entra na lista assim que todo caixa da loja
+  // estiver fechado no Saipos (caixa aberto hoje não aparece; caso c148)
+  const dias = []; for (let d = CAIXA_PER ? CAIXA_PER.ate : hojeSP; d >= ini; d = caixaHellenMais(d, -1)) dias.push(d);
   const soltas = (u, d) => todos.filter(x => x.u === u && x.dia === d && vis.has(x.u) && caixaNaFrente(x.caixa) && !x.pend && !['aguardando', 'contagem', 'aberto'].includes(x.bloco)
     && !(x.bloco === 'quebra' && x.validado_em && !x.desfeita_em));   // 02/12 (dono 22:05): diferença decidida vai para Resolvidas, nada solto em cima
   const abertosDe = (u, d) => { const vs = new Set(); return (CAIXA_TURNOS || []).filter(t => t.unidade === u && t.fechado === false && String(t.aberto_em || t.dia || '').slice(0, 10) === d
@@ -2957,6 +2964,7 @@ function caixaQuadroHtml(todos, vis) {
     const cf = (CAIXA_CONF || []).filter(c => c.unidade === u && c.dia === d);
     const lote = cf.some(caixaFechouLote);
     const ab = abertosDe(u, d);
+    if (d === hojeSP && (ab.length || !CAIXA_TURNOS || !temCaixa(u, d))) return;   // hoje só com o caixa já fechado no Saipos (c148)
     // r13 (A): a MESMA conta do dia aberto (caixaDiaContagem) — cartão e Pix, fiado, descontos e cancelamentos (caso c66)
     const pend = caixaDiaContagem(u, d).nTot;
     const so = soltas(u, d);
@@ -4027,6 +4035,7 @@ function caixaContagemFimHtml() {
   const H = CAIXA_HELLEN, lojas = caixaLojasVis();
   const hojeSP = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const nomeLoja = u => typeof lojaNome === 'function' ? lojaNome(u) : u;
+  if (!cofreContaGeral()) return '';   // 11/12 (c148): a filial não conta o cofre
   return `<div class="section-label" style="text-align:left;margin-top:16px;">Contagem do dinheiro</div>`
     + lojas.map(u => `<div id="cxCont_${u.replace(/[^A-Z]/g, '')}" style="margin-top:6px;"><b>${nomeLoja(u)}</b>${cofreLinhaDia(u, hojeSP)}</div>`).join('');
 }
