@@ -110,6 +110,92 @@ let FLX_MES = null;
 
 function fluxoFixarMes(m) { FLX_MES = (FLX_MES === m) ? null : m; renderModuloDFC(); }
 
+// 11/12/2026 (Word do dono de 10/12, Fluxo img 13: "abrir nos últimos 3 meses, com filtro", "sem rolagem dentro da tela",
+// "clicar no número abre a composição"): a tabela abre nos 3 últimos meses; o filtro troca a janela; cada número de fluxo
+// abre uma janela com os lançamentos (vw_fin_dfc_lancamentos: a mesma conta de vw_fin_dfc_mensal, sem agrupar).
+let DFC_PERIODO = 3;   // 3, 6, 12 ou 0 = tudo
+function dfcPeriodo(n) { DFC_PERIODO = n; renderModuloDFC(); }
+let DFC_COMP = {};     // chave → { rot, nat, tipo, tipoNao, sub }; _meses e _i0 = a janela desenhada
+
+function dfcJanelaFechar() { const cx = document.getElementById('dfcJanela'); if (cx) cx.remove(); }
+function dfcJanela(html) {
+  let cx = document.getElementById('dfcJanela');
+  if (!cx) {
+    cx = document.createElement('div');
+    cx.id = 'dfcJanela';
+    cx.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;'
+      + 'display:flex;align-items:center;justify-content:center';
+    cx.onclick = (e) => { if (e.target === cx) dfcJanelaFechar(); };
+    document.body.appendChild(cx);
+  }
+  cx.innerHTML = '<div style="background:var(--surface);color:var(--tx-1);padding:16px 18px;border-radius:8px;max-width:760px;'
+    + 'width:94%;max-height:88vh;overflow-y:auto;border:1px solid var(--line-2);text-align:left;">' + html + '</div>';
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') dfcJanelaFechar(); });
+
+// i = índice do mês na série, 'tot' = os meses da janela da tabela, 'tudo' = a série inteira (a pizza sem mês fixado)
+async function dfcComposicao(k, i) {
+  const c = DFC_COMP[k];
+  if (!c) return;
+  const meses = DFC_COMP._meses || [];
+  const sel = i === 'tot' ? meses.slice(DFC_COMP._i0 || 0) : i === 'tudo' ? meses : [meses[i]];
+  if (!sel.length || !sel[0]) return;
+  const rotM = (m) => MESES_ABREV[Number(m.slice(5, 7)) - 1] + '/' + m.slice(2, 4);
+  const per = sel.length === 1 ? rotM(sel[0]) : rotM(sel[0]) + ' a ' + rotM(sel[sel.length - 1]);
+  const reais = (v) => (v < -0.005 ? '−' : '') + 'R$ ' + fmt(Math.abs(v));
+  const dm = (s) => s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '';
+  const enc = encodeURIComponent;
+  const rede = lojaFin() === 'REDE';
+  let url = 'vw_fin_dfc_lancamentos?select=id,mes,unidade,subtipo,data,data_caixa,conta,descricao,fornecedor,credito,debito'
+    + '&mes=gte.' + sel[0] + '&mes=lte.' + sel[sel.length - 1];
+  if (c.nat) url += '&natureza=eq.' + enc(c.nat);
+  if (c.tipo) url += '&tipo=eq.' + enc(c.tipo);
+  if (c.tipoNao) url += '&tipo=neq.' + enc(c.tipoNao);
+  if (c.sub) url += '&subtipo=eq.' + enc(c.sub);
+  if (!rede) url += '&unidade=eq.' + enc(lojaFin());
+  url += '&order=data,id,conta';
+  const cab = (resto) => `<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;">
+    <div><b>${trEscH(c.rot)}</b> · ${per} · ${trEscH(nomeLojaFin())}${resto}</div>
+    <button type="button" class="preset-btn" onclick="dfcJanelaFechar()">Fechar ✕</button></div>`;
+  dfcJanela(cab('') + '<div class="contexto" style="margin-top:10px;">Carregando os lançamentos…</div>');
+  let rows;
+  try { rows = await consultarTudo(url); }
+  catch (e) {
+    dfcJanela(cab('') + `<div class="contexto" style="margin-top:10px;border-color:var(--farol-fora);">✗ Não consegui ler os lançamentos.
+      <a href="javascript:void(0)" style="color:var(--marca-amarelo);font-weight:700;" onclick="dfcComposicao('${k}', ${typeof i === 'number' ? i : "'" + i + "'"})">Tentar de novo</a></div>`);
+    return;
+  }
+  if (!document.getElementById('dfcJanela')) return;   // fechou enquanto carregava
+  const pred = (r) => sel.includes(r.mes) && (!c.nat || r.natureza === c.nat) && (!c.tipo || r.tipo === c.tipo)
+    && (!c.tipoNao || r.tipo !== c.tipoNao) && (!c.sub || r.subtipo === c.sub);
+  const esperado = (DFC_MENSAL || []).filter(pred).reduce((s, r) => s + r.credito - r.debito, 0);
+  const itens = rows.map(r => ({ sub: r.subtipo, data: r.data, caixa: r.data_caixa, conta: r.conta, u: r.unidade,
+    txt: r.fornecedor && r.descricao && r.fornecedor !== r.descricao ? r.fornecedor + ' · ' + r.descricao : (r.fornecedor || r.descricao || 'sem descrição'),
+    v: Number(r.credito) - Number(r.debito) }));
+  // a linha do cartão é calculada (o que sobrou nas contas de cartão no mês): não tem lançamento próprio, entra como está na tela
+  (DFC_MENSAL || []).filter(r => pred(r) && r.subtipo === 'DIFERENCA FATURA CARTAO').forEach(r => itens.push({
+    sub: 'Cartão: fatura paga a mais / crédito usado', data: r.mes, caixa: null, conta: '', u: '',
+    txt: 'calculado: o que sobrou nas contas de cartão em ' + rotM(r.mes), v: r.credito - r.debito, calc: true }));
+  const soma = itens.reduce((s, x) => s + x.v, 0);
+  const g = {};
+  itens.forEach(x => (g[x.sub] = g[x.sub] || []).push(x));
+  const somaG = (s) => g[s].reduce((t, x) => t + x.v, 0);
+  const ordem = Object.keys(g).sort((a, b) => Math.abs(somaG(b)) - Math.abs(somaG(a)));
+  const corpo = ordem.map(s => {
+    const L = g[s].sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    return `<details ${ordem.length === 1 ? 'open' : ''} style="border-top:1px solid var(--line); padding:6px 0;">
+      <summary style="cursor:pointer; display:flex; justify-content:space-between; gap:12px;"><span>▸ <b>${trEscH(s)}</b>
+        <span style="color:var(--tx-4); font-size:12px;">· ${L.length} ${L.length === 1 ? 'lançamento' : 'lançamentos'}</span></span><b style="white-space:nowrap;">${reais(somaG(s))}</b></summary>
+      ${L.map(x => `<div style="display:flex; justify-content:space-between; gap:12px; font-size:12.5px; padding:2px 0 2px 14px; border-bottom:1px solid var(--line);">
+        <span>${x.calc ? '' : dm(x.data) + ' · '}${trEscH(x.txt)}${x.calc ? '' : ` <span style="color:var(--tx-5); font-size:11px;">· ${trEscH(nomeConta(x.conta))}${rede ? ' · ' + trEscH(x.u) : ''}${x.caixa && String(x.caixa).slice(0, 7) !== String(x.data).slice(0, 7) ? ' · na fatura de ' + dm(x.caixa) : ''}</span>`}</span>
+        <b style="white-space:nowrap;">${reais(x.v)}</b></div>`).join('')}</details>`;
+  }).join('');
+  const difere = Math.abs(soma - esperado) > 0.02
+    ? `<div style="color:var(--amber-2); font-size:12.5px; margin-top:6px;">⚠ Os lançamentos somam ${reais(soma)} e a tela mostra ${reais(esperado)}: recarregue a página.</div>` : '';
+  dfcJanela(cab(` · ${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'} · <b>${reais(soma)}</b>`) + difere
+    + `<div style="margin-top:10px;">${corpo || '<div class="contexto">Nenhum lançamento.</div>'}</div>`);
+}
+
 // Ordem dos grupos de despesa no DFC (mesma da planilha de fluxo de caixa).
 const DFC_ORDEM_TIPOS = ['MATERIA PRIMA','USO E CONSUMO','PESSOAL','PRO LABORE',
   'DESPESAS COMERCIAIS','DESPESAS LOGISTICA','DESPESAS MARKETING','DESPESAS ADMINISTRATIVAS',
@@ -5582,6 +5668,13 @@ function renderModuloDFC() {
   const iSel = FLX_MES ? meses.indexOf(FLX_MES) : -1;
   const tot = (v) => iSel >= 0 ? v[iSel] : total(v);
   const iFim = iSel >= 0 ? iSel : nM - 1;
+  // janela da tabela (11/12/2026): os últimos DFC_PERIODO meses; o mês fixado ou vindo do Placar puxa a janela até ele.
+  // As contas (saldos, % e variação) seguem na série inteira; só as colunas desenhadas e o Total mudam.
+  let i0 = DFC_PERIODO ? Math.max(0, nM - DFC_PERIODO) : 0;
+  [FLX_MES].concat(ctxFluxo && ctxFluxo.meses ? ctxFluxo.meses : []).forEach(m => { const i = meses.indexOf(m); if (i >= 0 && i < i0) i0 = i; });
+  DFC_COMP = { _meses: meses, _i0: i0 };
+  let nComp = 0;
+  const comp = (rot, f) => { const k = 'k' + (nComp++); DFC_COMP[k] = Object.assign({ rot }, f); return k; };
 
   // subtipos de um recorte, na ordem do plano de contas
   const subtiposDe = (pred) => {
@@ -5643,14 +5736,14 @@ function renderModuloDFC() {
   const saldoFim = meses.map((_, i) => contas.filter(noSaldo).reduce((s, c) => s + saldoFimConta[c.conta][i], 0));
 
   // ---- montagem do HTML ----
-  const receitasTot = total(receitas);
+  const receitasTot = total(receitas.slice(i0));
   // % da receita junto do valor, so nas linhas de FLUXO (celRS, de saldo,
   // fica intacta: saldo e estoque, % da receita do mes nao significa nada).
   // mostra=-1: linha de SAIDA exibe o numero com sinal de menos (pedido do dono,
   // 16/08) — o calculo e o % continuam positivos, so a exibicao inverte.
   // Mesmo padrao de celula da DRE (16/08 a noite): % da receita ao lado do
   // numero, variacao vs mes anterior embaixo.
-  const cel = (v, i, mostra = 1, vAnt = null) => {
+  const cel = (v, i, mostra = 1, vAnt = null, ck = null) => {
     const base = i === 'tot' ? receitasTot : receitas[i];
     const p = base ? (v / base * 100) : null;
     const vM = v * mostra;
@@ -5659,46 +5752,52 @@ function renderModuloDFC() {
       const d = (v - vAnt) / Math.abs(vAnt) * 100;
       sub = `<div class="dre-sub">${d > 0.5 ? '▲' : d < -0.5 ? '▼' : '•'} ${pct(Math.abs(d))}% vs mês ant.</div>`;
     }
-    return `<td><div class="${vM < -0.005 ? 'negativo' : ''}">${fmt(vM)}${p === null ? '' : `<span class="dre-av">${pct(p)}%</span>`}</div>${sub}</td>`;
+    // ck = a composição da linha: o número vira link que abre a janela dos lançamentos (não abre nem fecha a linha)
+    const num = ck && Math.abs(v) > 0.005
+      ? `<a href="javascript:void(0)" onclick="event.stopPropagation(); dfcComposicao('${ck}', ${i === 'tot' ? "'tot'" : i})" style="color:inherit; text-decoration:underline dotted;" title="ver os lançamentos">${fmt(vM)}</a>`
+      : fmt(vM);
+    return `<td><div class="${vM < -0.005 ? 'negativo' : ''}">${num}${p === null ? '' : `<span class="dre-av">${pct(p)}%</span>`}</div>${sub}</td>`;
   };
   const celRS = (v) => `<td class="${v < -0.005 ? 'negativo' : ''}">${fmt(v)}</td>`;
 
-  // linha de fluxo: valores por mes + total (em R$ ou % da receita)
-  const linha = (classe, label, vals, chave = null, mostra = 1) => {
+  // linha de fluxo: valores por mes + total (em R$ ou % da receita); só os meses da janela (i0 em diante)
+  const linha = (classe, label, vals, chave = null, mostra = 1, ck = null) => {
     const seta = chave ? (dfcAberto.has(chave) ? '▼ ' : '▶ ') : '';
     const attrs = chave ? ` class="${classe} clicavel" onclick="dfcToggle('${chave}')"` : ` class="${classe}"`;
-    return `<tr${attrs}><td>${seta}${label}</td>${vals.map((v, i) => cel(v, i, mostra, i > 0 ? vals[i - 1] : null)).join('')}${cel(total(vals), 'tot', mostra)}</tr>`;
+    return `<tr${attrs}><td>${seta}${label}</td>${vals.map((v, i) => i < i0 ? '' : cel(v, i, mostra, i > 0 ? vals[i - 1] : null, ck)).join('')}${cel(total(vals.slice(i0)), 'tot', mostra, null, ck)}</tr>`;
   };
   // linha de saldo: sempre em R$; coluna Total mostra o saldo na ponta do periodo
   const linhaSaldo = (classe, label, vals, chave = null, totalPonta = null) => {
     const seta = chave ? (dfcAberto.has(chave) ? '▼ ' : '▶ ') : '';
     const attrs = chave ? ` class="${classe} clicavel" onclick="dfcToggle('${chave}')"` : ` class="${classe}"`;
-    return `<tr${attrs}><td>${seta}${label}</td>${vals.map(v => celRS(v)).join('')}${celRS(totalPonta === null ? vals[vals.length - 1] : totalPonta)}</tr>`;
+    return `<tr${attrs}><td>${seta}${label}</td>${vals.map((v, i) => i < i0 ? '' : celRS(v)).join('')}${celRS(totalPonta === null ? vals[vals.length - 1] : totalPonta)}</tr>`;
   };
 
   let corpo = '';
 
-  // SALDO INICIAL (abre por conta)
-  corpo += linhaSaldo('dfc-saldo', 'SALDO INICIAL', saldoIni, 'SALDO_INI', saldoIni[0]);
+  // SALDO INICIAL (abre por conta); a coluna Total mostra o saldo no começo da janela
+  corpo += linhaSaldo('dfc-saldo', 'SALDO INICIAL', saldoIni, 'SALDO_INI', saldoIni[i0]);
   if (dfcAberto.has('SALDO_INI')) contas.filter(noSaldo).forEach(c => {
-    corpo += linhaSaldo('dfc-conta', nomeConta(c.conta), saldoIniConta[c.conta], null, saldoIniConta[c.conta][0]);
+    corpo += linhaSaldo('dfc-conta', nomeConta(c.conta), saldoIniConta[c.conta], null, saldoIniConta[c.conta][i0]);
   });
 
-  // bloco expansivel de subtipos (saida herda o sinal de menos na exibicao)
-  const blocoSubtipos = (chave, pred, sinal) => {
+  // bloco expansivel de subtipos (saida herda o sinal de menos na exibicao); f = o recorte do bloco, para a janela dos lançamentos
+  // (a linha calculada do cartão não tem lançamento próprio: sem janela)
+  const blocoSubtipos = (chave, pred, sinal, f = null) => {
     if (!dfcAberto.has(chave)) return '';
     return subtiposDe(pred).map(s =>
-      linha('dfc-linha', s, somar(r => pred(r) && r.subtipo === s, sinal), null, sinal < 0 ? -1 : 1)
+      linha('dfc-linha', s, somar(r => pred(r) && r.subtipo === s, sinal), null, sinal < 0 ? -1 : 1,
+        f && s !== 'DIFERENCA FATURA CARTAO' ? comp(s, Object.assign({}, f, { sub: s })) : null)
     ).join('');
   };
 
-  corpo += linha('dfc-bloco', 'RECEITAS', receitas, 'RECEITAS');
-  corpo += blocoSubtipos('RECEITAS', r => r.natureza === 'RECEITAS', 1);
+  corpo += linha('dfc-bloco', 'RECEITAS', receitas, 'RECEITAS', 1, comp('Receitas', { nat: 'RECEITAS' }));
+  corpo += blocoSubtipos('RECEITAS', r => r.natureza === 'RECEITAS', 1, { nat: 'RECEITAS' });
 
-  corpo += linha('dfc-bloco', '(−) DEDUÇÕES DA RECEITA', deducoes, 'DEDUCOES', -1);
-  corpo += blocoSubtipos('DEDUCOES', r => r.natureza === 'DEDUÇOES DA RECEITA', -1);
+  corpo += linha('dfc-bloco', '(−) DEDUÇÕES DA RECEITA', deducoes, 'DEDUCOES', -1, comp('Deduções da receita', { nat: 'DEDUÇOES DA RECEITA' }));
+  corpo += blocoSubtipos('DEDUCOES', r => r.natureza === 'DEDUÇOES DA RECEITA', -1, { nat: 'DEDUÇOES DA RECEITA' });
 
-  corpo += linha('dfc-bloco', '(−) DESPESAS', despesas, 'DESPESAS', -1);
+  corpo += linha('dfc-bloco', '(−) DESPESAS', despesas, 'DESPESAS', -1, comp('Despesas', { nat: 'DESPESAS', tipoNao: 'INVESTIMENTOS' }));
   if (dfcAberto.has('DESPESAS')) {
     const tiposDesp = [...new Set(DFC_MENSAL.filter(r => r.natureza === 'DESPESAS' && !ehInvest(r)).map(r => r.tipo))]
       .sort((a, b) => {
@@ -5707,8 +5806,8 @@ function renderModuloDFC() {
       });
     tiposDesp.forEach(t => {
       const predT = (r) => r.natureza === 'DESPESAS' && r.tipo === t;
-      corpo += linha('dfc-grupo', t, somar(predT, -1), 'DESP:' + t, -1);
-      corpo += blocoSubtipos('DESP:' + t, predT, -1);
+      corpo += linha('dfc-grupo', t, somar(predT, -1), 'DESP:' + t, -1, comp(t, { nat: 'DESPESAS', tipo: t }));
+      corpo += blocoSubtipos('DESP:' + t, predT, -1, { nat: 'DESPESAS', tipo: t });
     });
   }
 
@@ -5717,37 +5816,37 @@ function renderModuloDFC() {
   // dinheiro que saiu na operacao — outro numero, entao outro nome.
   corpo += linha('dfc-resultado', '(=) SOBRA DE CAIXA DA OPERAÇÃO', resultOper);
 
-  corpo += linha('dfc-bloco', '(−) INVESTIMENTOS', invest, 'INVEST', -1);
-  corpo += blocoSubtipos('INVEST', ehInvest, -1);
+  corpo += linha('dfc-bloco', '(−) INVESTIMENTOS', invest, 'INVEST', -1, comp('Investimentos', { tipo: 'INVESTIMENTOS' }));
+  corpo += blocoSubtipos('INVEST', ehInvest, -1, { tipo: 'INVESTIMENTOS' });
   corpo += linha('dfc-resultado', '(=) RESULTADO APÓS INVESTIMENTOS', resultInv);
 
-  corpo += linha('dfc-bloco', '(−) DISTRIBUIÇÃO DE LUCROS', retiradas, 'RETIRADAS', -1);
-  corpo += blocoSubtipos('RETIRADAS', r => r.natureza === 'DISTRIBUICAO DE LUCROS', -1);
+  corpo += linha('dfc-bloco', '(−) DISTRIBUIÇÃO DE LUCROS', retiradas, 'RETIRADAS', -1, comp('Distribuição de lucros', { nat: 'DISTRIBUICAO DE LUCROS' }));
+  corpo += blocoSubtipos('RETIRADAS', r => r.natureza === 'DISTRIBUICAO DE LUCROS', -1, { nat: 'DISTRIBUICAO DE LUCROS' });
   corpo += linha('dfc-resultado', '(=) RESULTADO APÓS RETIRADAS', resultRet);
 
-  corpo += linha('dfc-bloco', '(+) FLUXO NÃO OPERACIONAL', naoOper, 'NAOOP');
-  corpo += blocoSubtipos('NAOOP', r => r.natureza === 'APORTE VALORES', 1);
+  corpo += linha('dfc-bloco', '(+) FLUXO NÃO OPERACIONAL', naoOper, 'NAOOP', 1, comp('Fluxo não operacional', { nat: 'APORTE VALORES' }));
+  corpo += blocoSubtipos('NAOOP', r => r.natureza === 'APORTE VALORES', 1, { nat: 'APORTE VALORES' });
 
   if (emprest.some(v => Math.abs(v) > 0.005)) {
-    corpo += linha('dfc-bloco', '(+) EMPRÉSTIMOS SÓCIOS', emprest, 'EMPREST');
-    corpo += blocoSubtipos('EMPREST', r => r.natureza === 'EMPRESTIMOS', 1);
+    corpo += linha('dfc-bloco', '(+) EMPRÉSTIMOS SÓCIOS', emprest, 'EMPREST', 1, comp('Empréstimos sócios', { nat: 'EMPRESTIMOS' }));
+    corpo += blocoSubtipos('EMPREST', r => r.natureza === 'EMPRESTIMOS', 1, { nat: 'EMPRESTIMOS' });
   }
 
-  corpo += linha('dfc-bloco', '(+) FLUXO APLICAÇÕES', aplicacoes, 'APLIC');
-  corpo += blocoSubtipos('APLIC', r => r.natureza === 'APLICAÇÕES', 1);
+  corpo += linha('dfc-bloco', '(+) FLUXO APLICAÇÕES', aplicacoes, 'APLIC', 1, comp('Fluxo aplicações', { nat: 'APLICAÇÕES' }));
+  corpo += blocoSubtipos('APLIC', r => r.natureza === 'APLICAÇÕES', 1, { nat: 'APLICAÇÕES' });
 
   if (semClass.some(v => Math.abs(v) > 0.005)) {
-    corpo += linha('dfc-bloco', 'SEM CLASSIFICAÇÃO (revisar)', semClass);
+    corpo += linha('dfc-bloco', 'SEM CLASSIFICAÇÃO (revisar)', semClass, null, 1, comp('Sem classificação', { nat: 'SEM CLASSIFICACAO' }));
   }
   if (transf.some(v => Math.abs(v) > 0.005)) {
-    corpo += linha('dfc-bloco', 'TRANSFERÊNCIAS (líquido)', transf, 'TRANSF');
-    corpo += blocoSubtipos('TRANSF', r => r.natureza === 'TRANSFERENCIAS', 1).replace('<td>DIFERENCA FATURA CARTAO</td>', '<td>Cartão: fatura paga a mais / crédito usado</td>');
+    corpo += linha('dfc-bloco', 'TRANSFERÊNCIAS (líquido)', transf, 'TRANSF', 1, comp('Transferências', { nat: 'TRANSFERENCIAS' }));
+    corpo += blocoSubtipos('TRANSF', r => r.natureza === 'TRANSFERENCIAS', 1, { nat: 'TRANSFERENCIAS' }).replace('<td>DIFERENCA FATURA CARTAO</td>', '<td>Cartão: fatura paga a mais / crédito usado</td>');
   }
 
   corpo += linha('dfc-resultado', '(=) RESULTADO FINAL', resultFim);
   // a ponte do saldo: fim do mes = inicio + resultado final + ajuste do corte (cofres, 07/11/2026)
-  if (ajusteCorteMes.some(v => Math.abs(v) > 0.005))
-    corpo += `<tr class="dfc-conta" title="Caixa do Saipos regravado antes do corte de 21/10: não muda o saldo de hoje (trava do corte)"><td>Ajuste da trava do corte</td>${ajusteCorteMes.map(v => celRS(v)).join('')}${celRS(ajusteCorteMes.reduce((s, x) => s + x, 0))}</tr>`;
+  if (ajusteCorteMes.slice(i0).some(v => Math.abs(v) > 0.005))
+    corpo += `<tr class="dfc-conta" title="Caixa do Saipos regravado antes do corte de 21/10: não muda o saldo de hoje (trava do corte)"><td>Ajuste da trava do corte</td>${ajusteCorteMes.slice(i0).map(v => celRS(v)).join('')}${celRS(ajusteCorteMes.slice(i0).reduce((s, x) => s + x, 0))}</tr>`;
 
   // 28/09/2026: o saldo final soma a XP (regra do dono: fora do Fluxo de caixa, pode entrar
   // nos demais calculos) — o rotulo diz, e as linhas logo abaixo separam em conta x aplicado.
@@ -5777,7 +5876,7 @@ function renderModuloDFC() {
   };
   if (dfcAberto.has('SALDO_FIM')) contas.filter(noSaldo).forEach(c => {
     const vals = saldoFimConta[c.conta];
-    corpo += `<tr class="dfc-conta"><td>${nomeConta(c.conta)}</td>${vals.map((v, i) => `<td class="${v < -0.005 ? 'negativo' : ''}">${fmt(v)}${marcaConf(confDe(c.conta, meses[i]))}</td>`).join('')}${celRS(vals[nM - 1])}</tr>`;
+    corpo += `<tr class="dfc-conta"><td>${nomeConta(c.conta)}</td>${vals.map((v, i) => i < i0 ? '' : `<td class="${v < -0.005 ? 'negativo' : ''}">${fmt(v)}${marcaConf(confDe(c.conta, meses[i]))}</td>`).join('')}${celRS(vals[nM - 1])}</tr>`;
   });
   // resumo do mês: quantas contas com extrato bateram (sempre visível)
   const resumoConf = meses.map(m => {
@@ -5789,7 +5888,7 @@ function renderModuloDFC() {
     const soma = dif.reduce((s, r) => s + Math.abs(Number(r.diferenca)), 0);
     return `<span class="dfc-conf dif" title="${dif.map(r => nomeConta(r.conta) + ': ' + fmt(Number(r.diferenca))).join(' · ')}">${ok} de ${rs.length} batem · R$ ${fmt(soma)} a explicar</span>`;
   });
-  if (resumoConf.some(x => x)) corpo += `<tr class="dfc-conta dfc-confer"><td>conferência com o extrato</td>${resumoConf.map(x => `<td>${x}</td>`).join('')}<td></td></tr>`;
+  if (resumoConf.slice(i0).some(x => x)) corpo += `<tr class="dfc-conta dfc-confer"><td>conferência com o extrato</td>${resumoConf.slice(i0).map(x => `<td>${x}</td>`).join('')}<td></td></tr>`;
   // saldo separado por natureza (proposta do financeiro, 13/08): o total
   // sozinho dava impressao de folga — a maior parte esta aplicada e nao
   // paga conta. Mesma separacao que o Projetado ja faz.
@@ -5812,6 +5911,31 @@ function renderModuloDFC() {
       .filter(r => r.natureza === 'DESPESAS' && r.tipo !== 'INVESTIMENTOS').map(r => r.tipo))]
     .map(t => [t, tot(somar(r => r.natureza === 'DESPESAS' && r.tipo === t, -1))])
     .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+
+  // 11/12/2026 (Word do dono, Fluxo img 14): a pizza "para onde vai o dinheiro" no lugar da barra vermelha. As 4 maiores fatias
+  // + "outros" (a paleta tem 4 cores de série; a 5ª não se inventa); a legenda traz todos os grupos com valor e %.
+  // Clique na fatia ou na legenda abre os lançamentos do grupo (do mês fixado, ou da série inteira).
+  const pizzaSaidas = (() => {
+    const totS = saidasPorTipo.reduce((s, x) => s + x[1], 0);
+    if (totS < 1) return '<div class="contexto">Sem saídas no período.</div>';
+    const cores = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)'];
+    const iAbre = iSel >= 0 ? iSel : "'tudo'";
+    const fat = saidasPorTipo.map(([t, v], i) => ({ t, v, cor: i < 4 ? cores[i] : 'var(--tx-5)', k: comp(cpGrupoRot(t), { nat: 'DESPESAS', tipo: t }) }));
+    const arco = fat.slice(0, 4).map(x => ({ rot: cpGrupoRot(x.t), v: x.v, cor: x.cor, k: x.k }));
+    const resto = fat.slice(4).reduce((s, x) => s + x.v, 0);
+    if (resto > 0) arco.push({ rot: 'Outros grupos', v: resto, cor: 'var(--tx-5)', k: null });
+    const R = 15.915, C = 2 * Math.PI * R;
+    let acc = 0;
+    const arcos = arco.map(x => {
+      const len = x.v / totS * C, off = C - acc; acc += len;
+      return `<circle r="${R}" cx="21" cy="21" fill="none" stroke="${x.cor}" stroke-width="7" stroke-dasharray="${len.toFixed(3)} ${(C - len).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"${x.k ? ` style="cursor:pointer;" onclick="dfcComposicao('${x.k}', ${iAbre})"` : ''}><title>${trEscH(x.rot)}: R$ ${fmt(x.v)} (${Math.round(x.v / totS * 100)}%)</title></circle>`;
+    }).join('');
+    const leg = fat.map(x => `<button type="button" class="preset-btn" style="display:flex;gap:6px;align-items:center;" title="ver os lançamentos" onclick="dfcComposicao('${x.k}', ${iAbre})">
+      <i style="width:10px;height:10px;border-radius:2px;background:${x.cor};display:inline-block;"></i>${trEscH(cpGrupoRot(x.t))} · R$ ${fmt(x.v)} · ${Math.round(x.v / totS * 100)}%</button>`).join('');
+    return `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:6px 0 10px;">
+      <svg viewBox="0 0 42 42" width="170" height="170" role="img" aria-label="para onde vai o dinheiro" style="transform:rotate(-90deg);flex:none;">${arcos}</svg>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:220px;">${leg}</div></div>`;
+  })();
 
   const nSemClass = Math.abs(total(semClass));
   // 10/12/2026 (Word do dono, OK 16:43; proposta 2026-12-10-financeiro-word-contas-fluxo, Fluxo itens 1 e 2): linha de estado
@@ -5842,9 +5966,14 @@ function renderModuloDFC() {
     classifique na origem e reimporte para o DFC ficar 100% detalhado.</div>` : ''}
   <div style="height:260px; margin:14px 0 4px;"><canvas id="chartFluxoEvolucao"></canvas></div>
   <div style="height:150px; margin:0 0 14px;"><canvas id="chartFluxoSaldo"></canvas></div>
-  <div id="tabelaDFC">
+  <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:0 0 6px;">
+    <span class="caption-label" style="margin:0;">Meses na tabela:</span>
+    ${[[3, '3 meses'], [6, '6 meses'], [12, '12 meses'], [0, 'Tudo']].map(([n, r]) => `<button type="button" class="preset-btn ${DFC_PERIODO === n ? 'active' : ''}" onclick="dfcPeriodo(${n})">${r}</button>`).join('')}
+    <span class="caption-label" style="margin:0;">· clique num número para ver os lançamentos</span>
+  </div>
+  <div id="tabelaDFC" style="max-height:none;">
     <table>
-      <tr><th></th>${meses.map(m => {
+      <tr><th></th>${meses.slice(i0).map(m => {
         // o mes que veio do Placar fica marcado: a tabela tem 9 colunas e sem a
         // marca a pessoa clica em "Caixa de agosto" e precisa procurar agosto
         const doPlacar = ctxFluxo && ctxFluxo.meses.includes(m);
@@ -5853,7 +5982,7 @@ function renderModuloDFC() {
         const est = fixo ? 'color:var(--brand); border-bottom:2px solid var(--brand); background:var(--brand-wine);'
           : doPlacar ? 'color:var(--brand); border-bottom:2px solid var(--brand);' : '';
         return `<th onclick="fluxoFixarMes('${m}')" style="cursor:pointer;${est}" title="${fixo ? 'clique para soltar o mês' : 'clique para os cartões e os dois gráficos falarem só de ' + rotuloMes(m)}">${rotuloMes(m)}${m.slice(0, 7) === mesAtual ? '<div class="th-emcurso">em curso</div>' : ''}${doPlacar ? '<div class="th-emcurso" style="color:var(--brand);">do Placar</div>' : ''}${fixo ? '<div class="th-emcurso" style="color:var(--brand);">fixado ✕</div>' : ''}</th>`;
-      }).join('')}<th>Total</th></tr>
+      }).join('')}<th>Total${i0 > 0 ? ' · ' + (nM - i0) + (nM - i0 === 1 ? ' mês' : ' meses') : ''}</th></tr>
       ${corpo}
     </table>
   </div>
@@ -5862,9 +5991,8 @@ function renderModuloDFC() {
     <div><div class="caption-label">Entradas por origem</div>
       <div style="height:${Math.max(200, entradasPorSub.length * 30)}px;">
         <canvas id="chartOrigemEntradas"></canvas></div></div>
-    <div><div class="caption-label">Saídas por grupo</div>
-      <div style="height:${Math.max(200, saidasPorTipo.length * 30)}px;">
-        <canvas id="chartDestinoSaidas"></canvas></div></div>
+    <div><div class="caption-label">Para onde vai o dinheiro: saídas por grupo</div>
+      ${pizzaSaidas}</div>
   </div>
   <div class="caption-label" title="Aplicado é dinheiro da empresa, mas não está disponível para o dia a dia. A XP entra no Saipos pela saída do Itaú e pelo rendimento de cada mês (decisão de 03/09/2026). A base é o caixa do Saipos. Clique em SALDO INICIAL/FINAL para ver conta a conta.">Nas linhas de fluxo, o percentual cinza é a fatia da receita do mês.
   Nos saldos, a coluna Total mostra o saldo na ponta do período (não a soma dos meses).</div>`;
@@ -5919,8 +6047,8 @@ function renderModuloDFC() {
     },
   });
 
-  [['chartOrigemEntradas', entradasPorSub, corToken('--info')],
-   ['chartDestinoSaidas', saidasPorTipo, corToken('--brand')]].forEach(([id, dados, cor]) => {
+  destroyChart('chartDestinoSaidas');   // a barra vermelha das saídas virou a pizza (11/12/2026)
+  [['chartOrigemEntradas', entradasPorSub, corToken('--info')]].forEach(([id, dados, cor]) => {
     destroyChart(id);
     chartInstances[id] = new Chart(document.getElementById(id).getContext('2d'), {
       type: 'bar',
@@ -7944,7 +8072,6 @@ function cpAplicarIr() {
   const ir = CP_IR; CP_IR = null;
   const f = CP.filtros[ir.lado];
   f.situacao = ''; f.grupo = ''; f.faixa = null; f.origem = '';
-  f.unidade = ir.u === 'REDE' ? '' : ir.u;
   if (ir.de <= trHoje() && ir.ate === trHoje()) { f.per = 'hoje'; CP.tudo = false; }
   else { f.per = 'datas'; f.perDe = ir.de < trHoje() ? trHoje() : ir.de; f.perAte = ir.ate; CP.tudo = true; }
 }
@@ -10063,6 +10190,8 @@ let CP_IR = null;
 function fxlIrContas(lado, u, de, ate) {
   CP_IR = { lado, u, de, ate };
   mostrarModulo(lado === 'PAGAR' ? 'contaspagar' : 'contasreceber');
+  // a loja vai pelo seletor "Vendo" do topo (vale para a tela inteira, como o clique no nome da loja do Fluxo)
+  if (u !== lojaFin()) finPedirLoja(u);
 }
 function fxlComposicao(itens, titulo, ir) {
   const reais = (v) => 'R$ ' + fmt(v);

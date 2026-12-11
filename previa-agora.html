@@ -120,10 +120,12 @@ async function carregar() {
     rpc('previa_agora_numeros'),
   ]);
   // adendo 10/12: a hora da carga do Saipos (vendas e pedidos) e a fila de pendências (a mesma do "Hoje na rede"); opcionais
+  // na 1ª abertura elas caíam junto com a carga da casca (11/12 01:24): uma 2ª tentativa 3 s depois
+  const ler2 = (q) => ler(q).catch(() => new Promise((ok) => setTimeout(ok, 3000)).then(() => ler(q))).catch(() => []);
   const [imp, fila, filaDono] = await Promise.all([
-    ler('vw_fin_ultima_importacao?select=fonte,importado_em&fonte=eq.SAIPOS').catch(() => []),
-    ler('vw_painel_fila_hoje?select=fila,unidade,qtd,valor,desde,detalhe').catch(() => []),
-    ler('painel_fila_dono?select=fila,unidade,pessoa,rotulo,tela').catch(() => []),
+    ler2('vw_fin_ultima_importacao?select=fonte,importado_em&fonte=eq.SAIPOS'),
+    ler2('vw_painel_fila_hoje?select=fila,unidade,qtd,valor,desde,detalhe'),
+    ler2('painel_fila_dono?select=fila,unidade,pessoa,rotulo,tela'),
   ]);
   const dias = new Date(a, m, 0).getDate(), dia = Number(hoje.slice(8, 10));
   const meta = {};   // a meta vigente de cada unidade (a última com vale_desde até hoje)
@@ -192,10 +194,10 @@ function frescor(cards, N) {
   const spTxt = sp ? `Saipos · carregado ${diaDe(sp) === D.hoje ? 'hoje' : 'em ' + dm(diaDe(sp))} às ${hhmm(sp)}` : 'Saipos · sem hora de carga';
   const AV = numeros('AGUA VERDE'), X = D.x;
   const F = [
-    { fr: spTxt, velho: spVelho, falta: `vendas do Saipos paradas desde ${sp ? hhmm(sp) : '?'}`, quem: 'robô do Saipos' },
+    { fr: spTxt, velho: spVelho, falta: sp ? `vendas e pedidos do Saipos parados desde ${hhmm(sp)}` : 'sem a hora da carga do Saipos', quem: 'robô do Saipos' },
     { fr: `DRE de ${D.antNome} fechada`, velho: false },
     { fr: AV.notasAte ? `notas de compra até ${dm(AV.notasAte)}` : 'sem nota de compra no mês', velho: diasDesde(AV.notasAte) > 2, falta: `CMV com notas só até ${dm(AV.notasAte)}`, quem: 'Compras' },
-    { fr: spTxt, velho: spVelho, falta: `pedidos do Saipos parados desde ${sp ? hhmm(sp) : '?'}`, quem: 'robô do Saipos' },
+    { fr: spTxt, velho: spVelho, falta: sp ? `vendas e pedidos do Saipos parados desde ${hhmm(sp)}` : 'sem a hora da carga do Saipos', quem: 'robô do Saipos' },
     { fr: X.itens_ate ? `itens do Saipos até ${dm(X.itens_ate)}` : 'sem itens no mês', velho: !X.itens_ate || X.itens_ate < ontem, falta: `itens vendidos só até ${dm(X.itens_ate)}`, quem: 'robô do Saipos' },
     { fr: X.entregas_ate ? `entregas até ${dm(X.entregas_ate)}` : 'sem entrega no mês', velho: !X.entregas_ate || X.entregas_ate < ontem, falta: `entregas só até ${dm(X.entregas_ate)}`, quem: 'robô das entregas' },
     { fr: X.super_fim ? `portal do iFood · semana até ${dm(X.super_fim)}` : 'sem leitura do portal', velho: diasDesde(X.super_fim) > 8, falta: `Super só até ${dm(X.super_fim)}`, quem: 'robô do portal' },
@@ -206,7 +208,7 @@ function frescor(cards, N) {
 }
 // 1. linha de estado: o pior manda; as faltas iguais (vendas e pedidos vêm da mesma carga) contam uma vez
 function estadoHtml(cards) {
-  const faltas = [...new Map(cards.filter((c) => c.velho).map((c) => [c.falta.replace(/^(vendas|pedidos) /, 'vendas e pedidos '), c])).entries()]
+  const faltas = [...new Map(cards.filter((c) => c.velho).map((c) => [c.falta, c])).entries()]
     .map(([t, c]) => `${t} (${c.quem})`);
   if (faltas.length) return `<span class="perto">⚠ Falta: ${esc(faltas.join(' · '))}</span>`;
   return `<span class="ok">✓ Tudo atualizado · Saipos às ${hhmm(D.saiposEm)}</span>`;
@@ -233,7 +235,7 @@ function fugiuHtml(cards) {
   const L = [];
   cards.filter((c) => c.selo[0] === 'fora').map((c) => ({ c, dv: c.frac != null ? (1 - c.frac / D.ritmo) * 100 : 10 }))
     .sort((a, b) => b.dv - a.dv).forEach(({ c }) => L.push({ o: `${c.t}: ${c.selo[1]}`, quem: 'sem responsável', ir: c.ir, acao: 'Abrir a tela',
-      ev: `${c.v.replace(/<[^>]+>/g, '')} · ${c.fr || ''}`, sit: 'aberta hoje' }));
+      ev: `${c.v.replace(/<[^>]+>/g, '')} · ${c.fr || ''}`, sit: 'fora na leitura de agora' }));
   const dono = (f) => (D.filaDono || []).find((d) => d.fila === f.fila && d.unidade === f.unidade) || (D.filaDono || []).find((d) => d.fila === f.fila && !d.unidade) || {};
   (D.fila || []).filter((f) => f.fila !== 'rotina' && f.desde && diasDesde(f.desde) > 1 && (LOJA === 'REDE' || f.unidade === LOJA))
     .sort((a, b) => a.desde.localeCompare(b.desde)).forEach((f) => {
