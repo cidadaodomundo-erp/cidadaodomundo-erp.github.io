@@ -122,16 +122,19 @@ async function carregar() {
   // adendo 10/12: a hora da carga do Saipos (vendas e pedidos) e a fila de pendências (a mesma do "Hoje na rede"); opcionais
   // na 1ª abertura elas caíam junto com a carga da casca (11/12 01:24): uma 2ª tentativa 3 s depois
   const ler2 = (q) => ler(q).catch(() => new Promise((ok) => setTimeout(ok, 3000)).then(() => ler(q))).catch(() => []);
-  const [imp, fila, filaDono] = await Promise.all([
+  // 11/12: a situação com prova de cada fila (Aberta / Na fila / Enviada / Voltou) vem pronta do banco, pela atividade da agenda e
+  // do WhatsApp do robô ligada à fila (vw_painel_fila_situacao, acesso do Placar). A tela não deduz situação: sem linha, diz só "aberta desde".
+  const [imp, fila, filaDono, filaSit] = await Promise.all([
     ler2('vw_fin_ultima_importacao?select=fonte,importado_em&fonte=eq.SAIPOS'),
     ler2('vw_painel_fila_hoje?select=fila,unidade,qtd,valor,desde,detalhe'),
     ler2('painel_fila_dono?select=fila,unidade,pessoa,rotulo,tela'),
+    ler2('vw_painel_fila_situacao?select=fila,unidade,desde,situacao,situacao_texto,pessoa,tarefa'),
   ]);
   const dias = new Date(a, m, 0).getDate(), dia = Number(hoje.slice(8, 10));
   const meta = {};   // a meta vigente de cada unidade (a última com vale_desde até hoje)
   metaVenda.filter((r) => r.vale_desde <= hoje).forEach((r) => { meta[r.unidade] = r; });
   const custoMes = metasMes.find((r) => r.chave === 'CUSTO'), custoGeral = metasDre.find((r) => r.chave === 'CUSTO');
-  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, meta, parcial, x, fila, filaDono,
+  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, meta, parcial, x, fila, filaDono, filaSit,
         saiposEm: (imp[0] || {}).importado_em ? new Date(imp[0].importado_em) : null, lidoEm: new Date(),
         metaCusto: n((custoMes || custoGeral || {}).pct_meta), metaResGeral: n((metasDre.find((r) => r.chave === 'RESULTADO') || {}).pct_meta),
         kpi: Object.fromEntries(kpi.map((k) => [k.chave, k])), mesNome: MESES[m - 1], antNome: MESES[pm - 1] };
@@ -229,7 +232,8 @@ function conclusao(cards) {
   return `<b>${esc(NOME[LOJA])}, dia ${D.dia} de ${D.dias}:</b> ${partes.join(' · ')}${lojas}.`;
 }
 // 4 e 5. "O que fugiu": até 5 linhas — cartão fora da meta (pelo tamanho do desvio), pendência da fila aberta há mais de 1 dia
-// (quem responde: painel_fila_dono), número velho. Situação só com prova: a fila diz desde quando está aberta. A faixa não cria
+// (quem responde: painel_fila_dono), número velho. Situação só com prova: a fila diz desde quando está aberta e o banco diz se a
+// atividade já foi enviada, está na fila de envio ou voltou (vw_painel_fila_situacao; passe o mouse para ver qual). A faixa não cria
 // tarefa nem cobrança. A fila "rotina" fica de fora (falhas de rotinas que já são do Fabio; a linha de estado cuida do frescor).
 function fugiuHtml(cards) {
   const L = [];
@@ -240,14 +244,16 @@ function fugiuHtml(cards) {
   (D.fila || []).filter((f) => f.fila !== 'rotina' && f.desde && diasDesde(f.desde) > 1 && (LOJA === 'REDE' || f.unidade === LOJA))
     .sort((a, b) => a.desde.localeCompare(b.desde)).forEach((f) => {
       const d = dono(f);
+      const s = (D.filaSit || []).find((x) => x.fila === f.fila && (x.unidade || '') === (f.unidade || '') && x.desde === f.desde);
       L.push({ o: `${d.rotulo || f.detalhe}${f.unidade ? ' · ' + (NOME[f.unidade] || f.unidade) : ''}`, quem: d.pessoa || 'sem responsável', ir: d.tela || 'hoje', acao: 'Abrir a tela',
-        ev: `${f.qtd} ${f.detalhe}${f.valor != null ? ' · R$ ' + Math.round(f.valor).toLocaleString('pt-BR') : ''} · fila de hoje`, sit: `aberta desde ${dm(f.desde)} (${diasDesde(f.desde)} dias)` });
+        ev: `${f.qtd} ${f.detalhe}${f.valor != null ? ' · R$ ' + Math.round(f.valor).toLocaleString('pt-BR') : ''} · fila de hoje`,
+        sit: `aberta desde ${dm(f.desde)} (${diasDesde(f.desde)} dias)` + (s && s.situacao_texto ? ' · ' + s.situacao_texto : ''), prova: s && s.tarefa ? s.tarefa : '' });
     });
   cards.filter((c) => c.velho).forEach((c) => L.push({ o: `Número velho: ${c.falta}`, quem: c.quem || 'sem responsável', ir: c.ir, acao: 'Ver o cartão', ev: c.fr, sit: 'aberta' }));
   if (!L.length) return '';
   const top = L.slice(0, 5);
   return `<h2>O que fugiu <span class="cinza" style="font-size:12px;font-weight:600;">${top.length} de ${L.length} · os maiores primeiro</span></h2>` + top.map((x) =>
-    `<div class="ag-fl"><div><b>${esc(x.o)}</b><small>${esc(x.ev)} · ${esc(x.sit)}</small></div><div class="ag-quem">${esc(x.quem)}</div>
+    `<div class="ag-fl"><div><b>${esc(x.o)}</b><small${x.prova ? ` title="${esc(x.prova)}"` : ''}>${esc(x.ev)} · ${esc(x.sit)}</small></div><div class="ag-quem">${esc(x.quem)}</div>
       <button type="button" data-ir="${esc(x.ir)}">${esc(x.acao)} ›</button></div>`).join('');
 }
 
