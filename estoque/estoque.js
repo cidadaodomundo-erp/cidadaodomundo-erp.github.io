@@ -245,7 +245,7 @@ function ctgRender() {
       ${aberta ? '' : `<button class="preset-btn" onclick="ctgAbrir('CURVA_A')">${curta ? `Contagem curta (${nCurta} itens${regraCurta ? ' · ' + trEscH(regraCurta) : ''})` : 'Contar só os de maior valor'}</button>
                        <button class="preset-btn" onclick="ctgAbrir('GERAL')">Contagem completa</button>`}
     </div>`;
-  if (!aberta) h += ctgEscalaHtml(cal, hoje);
+  h += ctgEscalaHtml(cal, hoje);   // com a folha aberta também: a Rita vê quando é a próxima
 
   if (!f) {
     h += `<div class="contexto">Abra a folha no dia que a escala mostra e conte — o esperado só aparece depois de fechar.</div>`;
@@ -1058,7 +1058,7 @@ function ctgEscalaHtml(cal, hoje) {
   const ordem = cal.slice().sort((a, b) => String(a.proxima).localeCompare(String(b.proxima)));
   return `<div class="contexto" style="text-align:left;">📅 <b>Próxima contagem:</b> ${ordem.map((c) => {
       const ehHoje = String(c.proxima).slice(0, 10) === hoje;
-      return `<span style="white-space:nowrap;">${c.tipo === 'CURTA' ? 'curta' : 'completa'} <b style="color:${ehHoje ? 'var(--farol-perto)' : 'var(--tx-2)'};">${quando(c.proxima)}</b>${c.regra ? ` <span style="color:var(--tx-4);">(${trEscH(c.regra)})</span>` : ''}</span>`;
+      return `<span style="white-space:nowrap;">${c.tipo === 'CURTA' ? 'curta' : 'completa'} <b style="color:${ehHoje ? 'var(--farol-perto)' : 'var(--tx-2)'};">${quando(c.proxima)}</b>${c.regra ? ` <span style="color:var(--tx-4);">(${trEscH(String(c.regra).replace(/\s*\([^)]*\)/g, ''))})</span>` : ''}</span>`;
     }).join(' · ')}</div>`;
 }
 function ctgIrControle() {
