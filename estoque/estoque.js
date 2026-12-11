@@ -124,6 +124,7 @@ async function ctgCarregar() {
     consultarTudo(`vw_est_selo_resumo?select=unidade,data_partida,data_contagem,itens,confiaveis,texto,selo_modulo,valor_fora_da_margem&unidade=eq.${u}`).catch(() => []),
     consultarTudo(`vw_est_selo_item?select=nome_saipos,un,esperado,contado,diferenca,dif_pct,valor_dif,selo,motivo,conserto&unidade=eq.${u}`).catch(() => [])]);
   CTG.selo = (seloR || [])[0] || null; CTG.seloItens = seloI || [];
+  CTG.abertaAlem = await consultarTudo(`vw_est_contagem_aberta_alem_do_dia?select=folha,unidade,data,escopo,dias_aberta,fotos_pendentes&unidade=eq.${u}&order=data`).catch(() => []);
   CTG.foraBase = CTG.folha ? await consultarTudo(`vw_est_contagem_fora_da_base?select=nome_saipos,nome_base,problema,quem,o_que_fazer&id_inventario=eq.${CTG.folha.id}`).catch(() => []) : [];
   CTG.fotos = [];
   CTG.fotoLinhas = [];
@@ -221,15 +222,21 @@ function ctgRender() {
   const dia = new Date(hoje + 'T12:00:00').getDay();   // 3 = quarta
 
   let h = `<h2>Contagem de estoque</h2>`;
-  h += ctgSeloHtml();
+  // 11/12/2026 (Estoque 4, linha 49; dono 14:12 "a contagem tem que fechar no dia dela"): o quadro do selo da curva A mora no
+  // Controle de estoque (é assunto do controle); aqui fica uma linha. Faixa vermelha da folha aberta além do dia (T5).
+  h += ctgAbertaAlemHtml();
+  if (CTG.selo) h += `<div class="caption-label" style="text-align:left; margin:2px 0 8px;">Selo da curva A: <b>${trEscH(CTG.selo.texto || `${CTG.selo.confiaveis} de ${CTG.selo.itens} confiáveis`)}</b> — <a href="javascript:void(0)" onclick="ctgIrControle()" style="color:var(--info);">ver no Controle de estoque ›</a></div>`;
   h += ctgNfDepoisHtml();
   // 13/11/2026 (#439): a loja com lista curta conta 14 itens seg e qui; a geral é quinzenal (vw_est_contagem_calendario)
   const curta = !!(CTG.curtaSet && CTG.curtaSet.size), nCurta = CTG.curtaItens || 0;
   const cal = curta ? (CTG.calendario || []) : [];
 
   // 13/11/2026: ordem ou separação aberta → avisa antes de abrir a folha (não bloqueia)
+  // 11/12/2026 (Estoque 4, T2): uma frase só; as ordens recolhidas
   if ((CTG.ordemAberta || []).length) h += `<div class="contexto" style="text-align:left; border-color:var(--info);">
-      <b>Em produção agora</b> — os itens dessas ordens <b>se contam</b>: conte o que está no estoque, sem o que já foi separado para a ordem; o separado soma sozinho no fechamento. ${CTG.ordemAberta.map((o) => trEscH(o.texto || `${o.numero} aberta`)).join(' · ')}</div>`;
+      <b>Em produção agora:</b> conte o que está na prateleira; o que já foi separado para produção soma sozinho.
+      <details style="display:inline;"><summary style="cursor:pointer; display:inline; color:var(--info);">ver ordens (${CTG.ordemAberta.length}) ▸</summary>
+      <div style="font-size:12.5px; margin-top:4px;">${CTG.ordemAberta.map((o) => trEscH(o.texto || `${o.numero} aberta`)).join(' · ')}</div></details></div>`;
   h += `<div class="contexto" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <b>${CTG.unidade}</b>
       ${f ? `<span>folha de <b>${f.data.split('-').reverse().join('/')}</b> · ${f.escopo === 'CURVA_A' ? (curta ? 'contagem curta' : 'só os de maior valor') : 'tudo'} · ${aberta ? 'aberta' : 'fechada'}</span>` : '<span>nenhuma folha ainda</span>'}
@@ -324,7 +331,12 @@ function ctgEnvioPintar(estado, texto, chave) {
 // UM lugar só para a hora prevista: quando a leitura mudar de horário (Estoque, 28/10), muda-se aqui e vale para toda a tela.
 // 28/10/2026 (Estoque): na quarta, das 14:00 às 21:55, a leitura roda de 5 em 5 min — mas só se promete depois de provado
 // (CTG.leituraRapida, em ctgCarregar: a rotina transcricao-contagem-rapida já tem registro em rotinas_execucao).
+// 11/12/2026 (Estoque 4, T3): a rotina que lia as fotos (transcricao-contagem) está parada desde 01/12 — nada de prometer hora.
+// Volta a prometer quando a leitura automática voltar (CTG_LEITURA_AUTOMATICA = true).
+const CTG_LEITURA_AUTOMATICA = false;
+const CTG_DIGITE = 'Para fechar hoje, digite os números na própria folha (passo 3) — a foto fica de comprovante.';
 function ctgProximaLeitura() {
+  if (!CTG_LEITURA_AUTOMATICA) return 'sem hora marcada (a leitura automática está parada)';
   const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
   if (CTG && CTG.leituraRapida && agora.getDay() === 3 && agora.getHours() >= 14 && agora.getHours() <= 21) return 'em até 5 minutos';
   const amanha = new Date(agora.getTime() + 86400000).toDateString();
@@ -425,7 +437,7 @@ async function ctgMandar(chave, reg) {
   ctgEnvioPintar('ok', `<b>✓ A foto chegou às ${hora}.</b>`);
   try { await ctgCarregar(); } catch (e) {}
   const n = (CTG.fotos || []).filter((f) => f.status !== 'DESCARTADA').length;
-  ctgEnvioPintar('ok', `<b>✓ A foto chegou às ${hora}.</b> Agora são ${n} ${n === 1 ? 'foto' : 'fotos'} nesta folha. A leitura sai ${ctgProximaLeitura()}.`);
+  ctgEnvioPintar('ok', `<b>✓ A foto chegou às ${hora}.</b> Agora são ${n} ${n === 1 ? 'foto' : 'fotos'} nesta folha. ${CTG_LEITURA_AUTOMATICA ? `A leitura sai ${ctgProximaLeitura()}.` : CTG_DIGITE}`);
   return true;
 }
 function ctgAbrirCamera() {
@@ -619,6 +631,9 @@ function ctgHtmlFotos() {
   // verde fala só da chegada, em toda linha, e a Situação conta o resto.
   // E a tabela entrou num `div id="tabela..."`: sem isso ela nasce sem a grade padrão (bordas,
   // cabeçalho, zebra) e a tela ficava com as colunas desalinhadas.
+  // 11/12/2026 (Estoque 4, T3; caso: fotos 201 e 202, a mesma página dos PÃES): a mais nova da mesma página é a repetida
+  const repetida = (f) => f.grupo && fotos.some((o) => o.id !== f.id && o.grupo === f.grupo && o.status !== 'DESCARTADA' && o.id < f.id);
+  if (!CTG_LEITURA_AUTOMATICA && fotos.some((f) => f.status === 'AGUARDANDO')) h += `<div class="contexto" style="text-align:left; border-color:var(--farol-perto);"><b>${CTG_DIGITE}</b></div>`;
   h += `<div id="tabelaFotosContagem"><table><thead><tr>
       <th style="width:1%;"></th><th>Enviada</th><th>Página</th><th>Situação</th><th></th></tr></thead><tbody>`;
   fotos.forEach((f) => {
@@ -632,7 +647,8 @@ function ctgHtmlFotos() {
       <td>${f.grupo ? f.grupo : `<span style="color:var(--tx-5);">a identificar</span>`}</td>
       <td style="color:${cor};">${f.status === 'AGUARDANDO' ? `✓ chegou · sendo lida — ${f.grupo ? 'resultado' : 'a página aparece'} ${ctgProximaLeitura()}`
             : f.status === 'TRANSCRITA' ? `<b>lida · ${lidas} ${lidas === 1 ? 'item' : 'itens'} — confira abaixo</b>` : 'gravada na contagem'}</td>
-      <td>${f.status === 'AGUARDANDO' ? `<button class="preset-btn" onclick="ctgDescartarFoto(${f.id})">descartar</button>` : ''}</td></tr>`;
+      <td>${f.status === 'AGUARDANDO' ? `<button class="preset-btn" onclick="ctgDescartarFoto(${f.id})">descartar</button>`
+            : f.status === 'TRANSCRITA' && repetida(f) ? `<button class="preset-btn" onclick="ctgDescartarFoto(${f.id})" title="outra foto já trouxe esta mesma página">descartar a repetida</button>` : ''}</td></tr>`;
   });
   h += `</tbody></table></div>
     <div class="caption-label" style="margin-top:6px;">
@@ -713,11 +729,13 @@ function ctgOnde(f, nomeBase) {
 }
 // 25/11/2026 [migracao]: o selo do módulo — "X de Y itens confiáveis" (±3% entre o esperado e o contado), vermelho primeiro
 // 07/12/2026 (família 4): os 15 da curta já abertos, nome da base, R$ fora da margem por item e no total
-function ctgSeloHtml() {
-  const s = CTG.selo; if (!s) return '';
+function ctgSeloHtml(s, itens, nomeFn) {
+  // 11/12/2026: chamado pelo Controle de estoque (ctlRender) com o selo da loja da tela
+  if (!s) return '';
+  const nome = nomeFn || ((n) => trEscH(n));
   const ok = s.selo_modulo === 'CONFIÁVEL' || s.selo_modulo === 'CONFIAVEL';
   const cor = ok ? 'var(--farol-ok)' : 'var(--farol-fora)';
-  const I = (CTG.seloItens || []).slice().sort((a, b) => (a.selo === b.selo ? 0 : a.selo === 'EM CONSERTO' ? -1 : 1) || Math.abs(Number(b.valor_dif) || 0) - Math.abs(Number(a.valor_dif) || 0));
+  const I = (itens || []).slice().sort((a, b) => (a.selo === b.selo ? 0 : a.selo === 'EM CONSERTO' ? -1 : 1) || Math.abs(Number(b.valor_dif) || 0) - Math.abs(Number(a.valor_dif) || 0));
   const f3 = (v) => v == null ? '—' : fmt(Number(v));
   return `<div class="contexto" style="text-align:left; border-color:${cor};">
     <div style="display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline;">
@@ -729,7 +747,7 @@ function ctgSeloHtml() {
       <div id="tabelaSeloEstoque" style="overflow-x:auto;"><table><thead><tr><th>Item</th><th>Esperado</th><th>Contado</th><th>Diferença</th><th>Fora da margem</th><th>Selo</th><th>Por quê</th><th>O que falta</th></tr></thead><tbody>
       ${I.map((x) => { const c = x.selo === 'EM CONSERTO' ? 'var(--farol-fora)' : 'var(--farol-ok)'; const un = x.un ? ' ' + trEscH(String(x.un).toLowerCase()) : '';
         const fora = x.selo === 'EM CONSERTO' ? ctgRsI(Math.abs(Number(x.valor_dif) || 0)) : '—';
-        return `<tr><td>${ctgNomeHtml(x.nome_saipos)}</td><td style="white-space:nowrap;">${f3(x.esperado)}${un}</td><td style="white-space:nowrap;">${f3(x.contado)}${un}</td>
+        return `<tr><td>${nome(x.nome_saipos)}</td><td style="white-space:nowrap;">${f3(x.esperado)}${un}</td><td style="white-space:nowrap;">${f3(x.contado)}${un}</td>
           <td style="white-space:nowrap; color:${c};">${f3(x.diferenca)}${un}${x.dif_pct != null ? ` (${fmt(Number(x.dif_pct))}%)` : ''}</td>
           <td style="white-space:nowrap;">${fora}</td>
           <td style="color:${c}; font-weight:700; white-space:nowrap;">${x.selo === 'EM CONSERTO' ? 'em conserto' : 'confiável'}</td>
@@ -984,11 +1002,17 @@ function ctgHorarioHtml(f) {
   const hm = (v) => v ? new Date(v).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '--:--';
   const ini = f.contagem_inicio, fim = f.contagem_fim;
   const dur = ini && fim ? Math.round((new Date(fim) - new Date(ini)) / 60000) : null;
+  // 11/12/2026 (Estoque 4, T4): início e fim vêm das fotos (gatilho trg_est_contagem_foto_marca_hora); os botões só corrigem.
+  // Caso real 10/12: Comecei e Terminei no mesmo segundo, "0 min". Contagem em mais de um dia mostra o dia.
+  const dd = (v) => v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) : '';
+  const doisDias = ini && fim && dd(ini) !== dd(fim);
+  const dh = (v) => (doisDias && v ? dd(v) + ' ' : '') + hm(v);
   return `<div class="contexto" style="text-align:left; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-      <b style="font-size:15px;">Contagem: ${hm(ini)} → ${hm(fim)}</b>${dur != null ? `<span style="color:var(--tx-4);">${Math.floor(dur / 60) ? Math.floor(dur / 60) + ' h ' : ''}${dur % 60} min</span>` : ''}
+      <b style="font-size:15px;">Contagem: ${dh(ini)} → ${dh(fim)}</b>${dur != null ? `<span style="color:var(--tx-4);">${Math.floor(dur / 1440) ? Math.floor(dur / 1440) + ' d ' : ''}${Math.floor(dur % 1440 / 60) ? Math.floor(dur % 1440 / 60) + ' h ' : ''}${dur % 60} min</span>` : ''}
+      <span style="color:var(--tx-4); font-size:12.5px;">pela hora das fotos</span>
       <span style="flex:1;"></span>
-      <button class="preset-btn${ini ? '' : ' active'}" onclick="ctgMarcarHora('INICIO')">${ini ? 'corrigir início' : '▶ Comecei'}</button>
-      <button class="preset-btn${ini && !fim ? ' active' : ''}" onclick="ctgMarcarHora('FIM')">${fim ? 'corrigir fim' : '■ Terminei'}</button></div>`;
+      <button class="preset-btn" style="font-size:12px;" onclick="ctgMarcarHora('INICIO')" title="só se a hora da foto não for a do começo">corrigir início</button>
+      <button class="preset-btn" style="font-size:12px;" onclick="ctgMarcarHora('FIM')" title="só se a hora da foto não for a do fim">corrigir fim</button></div>`;
 }
 async function ctgMarcarHora(qual) {
   const f = CTG.folha;
@@ -1002,6 +1026,43 @@ async function ctgMarcarHora(qual) {
   avisoAcao('ok', `✓ ${qual === 'INICIO' ? 'Início' : 'Fim'} da contagem marcado — às ${avisoHora()}.`);
   ctgRender();
 }
+// 11/12/2026 (Estoque 4, T4): o que segura a folha, por página, com as linhas impressas (a numeração é a da folha inteira)
+function ctgFaltaHtml(f) {
+  const { porGrupo, grupos } = ctgPorGrupo(ctgListaDoPapel(f));
+  const por = new Map((CTG.itens || []).map((x) => [x.nome_saipos, x]));
+  const acha = (i) => por.get(i.nome_saipos) || String(i.nomes_saipos || '').split(' + ').map((e) => por.get(e)).find(Boolean) || por.get(i.nome_base);
+  const fotos = (CTG.fotos || []).filter((x) => x.status !== 'DESCARTADA');
+  let num = 0; const L = [];
+  grupos.forEach((g) => {
+    const semN = [], conf = [];
+    porGrupo[g].forEach((i) => { num++; const x = acha(i); if (!x) semN.push([num, i]); else if (!ctgConferido(x)) conf.push([num, i]); });
+    const tudo = semN.concat(conf).sort((a, b) => a[0] - b[0]);
+    if (!tudo.length) return;
+    const ini = tudo[0][0], fim = tudo[tudo.length - 1][0];
+    const fg = fotos.filter((x) => x.grupo === g), lidas = fg.filter((x) => x.status === 'TRANSCRITA').length;
+    const nomes = tudo.length <= 6 ? ': ' + tudo.map(([, i]) => trEscH(i.nome_base || i.nome_saipos)).join(', ') : '';
+    const o_que = semN.length && !fg.length ? 'sem foto e sem número — digite no passo 3'
+      : semN.length ? `${fg.length} ${fg.length === 1 ? 'foto' : 'fotos'}${lidas ? ` (${lidas} lida${lidas > 1 ? 's' : ''})` : ''}, ${semN.length} sem número — digite no passo 3`
+      : `${lidas ? lidas + (lidas > 1 ? ' fotos lidas' : ' foto lida') + ', ' : ''}conferir ${conf.length === 1 ? 'o número' : 'os números'} no passo 3`;
+    L.push(`<div style="margin-top:4px;"><b>${trEscH(g)}</b> (linha${ini === fim ? ' ' + ini : `s ${ini}–${fim}`}): ${o_que}${nomes}</div>`);
+  });
+  return L.length ? `<div class="contexto" style="text-align:left; font-size:13px;"><b>O que segura a folha:</b>${L.join('')}</div>` : '';
+}
+// 11/12/2026 (Estoque 4, T1): abre o Controle de estoque (na casca, pela casca; solta, pelo endereço)
+function ctgIrControle() {
+  if (window.parent !== window) { try { parent.postMessage({ tipo: 'casca-modulo', nome: 'controle' }, location.origin); } catch (e) {} return; }
+  location.hash = 'controle';
+}
+// 11/12/2026 (Estoque 4, T5): folha aberta além do dia dela — vw_est_contagem_aberta_alem_do_dia (a Rita é avisada 21:30 e 09:00)
+function ctgAbertaAlemHtml() {
+  const L = CTG.abertaAlem || [];
+  if (!L.length) return '';
+  const curtaHoje = (CTG.calendario || []).some((c) => c.tipo === 'CURTA' && String(c.proxima).slice(0, 10) <= ctgHoje());
+  return L.map((a) => `<div class="contexto" style="text-align:left; border:2px solid var(--farol-fora);">
+      <b style="color:var(--farol-fora);">A ${a.escopo === 'GERAL' ? 'geral' : 'contagem curta'} de ${ctgDM(a.data)} ainda está aberta (${a.dias_aberta} ${Number(a.dias_aberta) === 1 ? 'dia' : 'dias'}).</b>
+      Termine o passo 3 e feche hoje: a contagem fecha no mesmo dia.${Number(a.fotos_pendentes) ? ` ${a.fotos_pendentes} ${Number(a.fotos_pendentes) === 1 ? 'foto espera' : 'fotos esperam'} os números.` : ''}
+      ${a.escopo === 'GERAL' && curtaHoje ? '<div style="margin-top:4px;">A curta de hoje só abre depois de fechar a geral.</div>' : ''}</div>`).join('');
+}
 // 29/10/2026 (dono): UM próximo passo no alto da contagem aberta — o que falta para a contagem valer, na ordem
 function ctgProximoPassoHtml(f) {
   const papel = ctgListaDoPapel(f), n = CTG.itens.length, conf = CTG.itens.filter((x) => ctgConferido(x)).length;
@@ -1012,9 +1073,9 @@ function ctgProximoPassoHtml(f) {
   if (n && conf >= n && n >= papel.length)
     return caixa('var(--marca-amarelo)', `✓ Tudo contado e conferido (${n} ${n === 1 ? 'item' : 'itens'}). Falta fechar a contagem.`,
       `<button class="preset-btn" onclick="ctgFechar()" style="font-size:15px; padding:12px 20px; border-color:var(--marca-amarelo);">🔒 Fechar a contagem</button>`);
-  if (lendo) return caixa('var(--info)', `${lendo} ${lendo === 1 ? 'foto está sendo lida' : 'fotos estão sendo lidas'} — depois, conferir os números (passo 3).`);
-  if (n < papel.length) return caixa('var(--farol-perto)', `Faltam ${papel.length - n} de ${papel.length} itens sem número — mande a foto da folha (passo 2) ou digite no passo 3.`);
-  return caixa('var(--farol-perto)', `Falta conferir ${n - conf} ${n - conf === 1 ? 'item' : 'itens'} (passo 3). Depois, fechar a contagem.`);
+  if (lendo && CTG_LEITURA_AUTOMATICA) return caixa('var(--info)', `${lendo} ${lendo === 1 ? 'foto está sendo lida' : 'fotos estão sendo lidas'} — depois, conferir os números (passo 3).`) + ctgFaltaHtml(f);
+  if (n < papel.length) return caixa('var(--farol-perto)', `Faltam ${papel.length - n} de ${papel.length} itens sem número — digite no passo 3 (a foto fica de comprovante).`) + ctgFaltaHtml(f);
+  return caixa('var(--farol-perto)', `Falta conferir ${n - conf} ${n - conf === 1 ? 'item' : 'itens'} (passo 3). Depois, fechar a contagem.`) + ctgFaltaHtml(f);
 }
 
 // A contagem direto na tela saiu em 14/10/2026 ("podemos eliminar por ora a contagem direto pela
@@ -3293,6 +3354,11 @@ async function ctlCarregar() {
   ]);
   CTL.itens = itens;
   CTL.idade = (idade || [])[0] || null;
+  // 11/12/2026 (Estoque 4, T1): o selo da curva A (saldo do sistema × contagem) mora aqui, não na Contagem
+  const [seloR, seloI] = await Promise.all([
+    consultarTudo(`vw_est_selo_resumo?select=unidade,data_partida,data_contagem,itens,confiaveis,texto,selo_modulo,valor_fora_da_margem&unidade=eq.${u}`).catch(() => []),
+    consultarTudo(`vw_est_selo_item?select=nome_saipos,un,esperado,contado,diferenca,dif_pct,valor_dif,selo,motivo,conserto&unidade=eq.${u}`).catch(() => [])]);
+  CTL.selo = (seloR || [])[0] || null; CTL.seloItens = seloI || [];
   CTL.item = null; CTL.extrato = null;
   ctlRender();
 }
@@ -3376,6 +3442,7 @@ function ctlRender() {
   let h = `<h2>Controle de estoque</h2>
     <div class="caption-label" style="text-align:left;">Clique no item para ver o kardex.</div>
     ${ctlIdadeHtml()}
+    ${ctgSeloHtml(CTL.selo, CTL.seloItens)}
     <div class="cards" style="max-width:340px;">
       <div class="card ${negativos ? 'highlight' : 'pos'}" style="cursor:pointer;${CTL.soNeg ? ' outline:2px solid var(--brand);' : ''}" onclick="CTL.soNeg=!CTL.soNeg; CTL.ord='dinheiro'; CTL.desc=true; ctlRender();" title="${CTL.soNeg ? 'voltar a todos' : 'ver só os negativos'}">
         <div class="card-lbl">Saldo negativo</div><div class="card-val">${negativos}</div><div class="card-pct">de ${daBase.length} itens · saiu mais do que tinha: conferir · ${CTL.soNeg ? 'mostrando só eles ✕' : 'ver a lista ›'}</div></div>
