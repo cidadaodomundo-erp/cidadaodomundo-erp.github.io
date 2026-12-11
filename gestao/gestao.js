@@ -522,6 +522,7 @@ function renderModuloRede(d) {
 // olha dinheiro ve que esta em dia.
 // Escopo: Agua Verde, Ahu e Sao Braz. BOQUEIRAO fica fora (decisao do dono, 18/08).
 let CONCB = null;
+const CONCB_RESPONDIDO = new Map([['RECADO', 'Recado respondido'], ['REGRA', 'Regra ensinada'], ['BAIXA DO ROBO', 'Baixado pelo robô']]);
 
 // A REGRA DA CASA (dono, 19/08/2026), e ela e mais dura do que eu supunha:
 // **a conciliacao bate no ZERO e fecha sempre em D-1**. Tudo que movimentou no
@@ -560,7 +561,17 @@ function concbOrigemExtrato(conta) {
   return 'depende do OFX que a Hellen sobe (Enviar extrato)';
 }
 
+// 11/12 [dono]: voltou para a aba com a Conciliação aberta → relê (quem deixa a aba aberta desde ontem não vê a fila de ontem)
+let CONCB_VOLTA = false;
+function concbLigarVolta() {
+  if (CONCB_VOLTA) return;
+  CONCB_VOLTA = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && MODULO_ATUAL === 'concbanco' && CONCB) { CONCB = null; entrarConcbanco().catch(() => {}); }
+  });
+}
 async function entrarConcbanco() {
+  concbLigarVolta();
   await carregarApelidos();
   const alvo = document.getElementById('view-concbanco');
   if (!alvo) return;
@@ -2070,7 +2081,7 @@ function renderConcbanco() {
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
     // "desfazer" como botão de verdade numa coluna com título
     ? '<div class="section-label">Marcado como lançado · Aguardando aparecer no Saipos</div>' +
-      '<div class="contexto">Confira o valor e a data no Saipos. Se marcou por engano, desfaça a marcação.</div>' +
+      '<div class="contexto">Confira o valor e a data no Saipos. Se marcou por engano, desfaça a marcação. Recado, regra e baixa do robô já foram respondidos: saem sozinhos quando o comparador confirmar.</div>' +
       '<div id="tabelaConcbTrava"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th>' +
       '<th>O que o banco diz</th><th>Quem marcou</th><th>Ação</th></tr></thead><tbody>' +
       naoConfDia.map(x => '<tr><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>' +
@@ -2079,9 +2090,13 @@ function renderConcbanco() {
         // ESTE e o unico lugar da tela onde uma marcacao errada reaparece: sem
         // desfazer aqui, a linha sai da fila para sempre e ninguem mais a ve.
         // O listener .concb-desmarca e a policy de DELETE ja existiam.
-        '<td><button class="preset-btn concb-desmarca" data-conta="' + esc(x.conta) +
+        // 11/12 [dono]: RECADO / REGRA / BAIXA DO ROBO = respondido, esperando o comparador; o "desfazer" (apaga marcação) não vale aqui
+        (CONCB_RESPONDIDO.has(String(x.tipo || '').toUpperCase())
+          ? '<td style="white-space:normal"><span style="font-weight:700">' + esc(CONCB_RESPONDIDO.get(String(x.tipo).toUpperCase())) +
+            '</span> · aguardando o comparador confirmar' + (x.observacao ? '<div class="caption-label" style="text-align:left">' + esc(String(x.observacao).slice(0, 120)) + '</div>' : '') + '</td></tr>'
+          : '<td><button class="preset-btn concb-desmarca" data-conta="' + esc(x.conta) +
         '" data-fitid="' + esc(x.fitid) + '">' +
-        'desfazer</button></td></tr>').join('') +
+        'desfazer</button></td></tr>')).join('') +
       '</tbody><tfoot><tr class="liq"><td colspan="2"><b>Total</b></td><td style="text-align:left"><b>' +
         rs(naoConfDia.reduce((s, x) => s + n(x.valor), 0)) + '</b></td><td colspan="3"></td></tr></tfoot></table></div>'
     : '';
@@ -2180,6 +2195,9 @@ function renderConcbanco() {
       const ok = await concbDuvida(nd.dataset, txt);
       // 07/12/2026: gravou → o campo e o botão viram "recado enviado · HH:MM — «texto» · aguardando robô"
       if (ok && txt) { w.remove(); b.outerHTML = concbRecadoHtml(txt, concbHora(), 'AGUARDANDO_ROBO'); }
+      // 11/12 [dono] (10:53: "está trazendo pendencias que já foram respondidas ontem"; proposta conciliacao-resposta-some-na-hora):
+      // respondeu → a linha sai da grade na hora e a próxima entrada relê as views (caso c48)
+      if (ok) { CONCB = null; const tr = (nd.closest && nd.closest('tr')) || null; if (tr) { tr.style.transition = 'opacity .4s'; tr.style.opacity = '0'; setTimeout(() => tr.remove(), 400); } }
     });
   }));
   const btRec = document.getElementById('concbRecado');
