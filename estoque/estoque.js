@@ -4950,6 +4950,9 @@ async function cfCarregar(c) {
     r: l.r, ru: l.ru, rs: l.rs, i: Array.isArray(l.itens) ? l.itens : [] }));
   CF.feita[c.aba] = new Map(feita.map((x) => [x.ficha, x]));
   if (c.aba === 'RECEITAS') await cfReceitasAoVivo(c);
+  // 11/12/2026 (dono 11:52, proposta do Estoque 2026-12-11): fichas cujo rendimento real (ordens de produção) foge da ficha.
+  // Fonte: vw_est_ficha_rendimento_alerta (recalculada 04:10; filial vê só a sua). Sem a leitura, a aba segue igual.
+  if (c.aba === 'RECEITAS') CF.rendAlerta = await consultarTudo('vw_est_ficha_rendimento_alerta?select=unidade,receita,materia_prima,ordens,diferenca_pct,o_que_diz,ordens_fora&order=receita').catch(() => []);
   // 16/11/2026 (Cardápio, porta 549765071bfd8e9e): bebidas enviadas pelo salão esperam o OK da Rita (ft_conferencia_aprovar);
   // o botão Aprovar só aparece para quem passa em ft_pode_mudar_ficha (Rita, Lana, Neto)
   if (c.aba === 'BEBIDAS' && CF.podeOk === undefined) {
@@ -5101,6 +5104,7 @@ function cfRender(id) {
       <b style="font-size:16px; color:${feitas === L.length && L.length ? 'var(--farol-ok)' : 'var(--tx-1)'};">${feitas} de ${L.length} conferidas</b>
       <span style="font-size:12px; color:var(--tx-4);">quem conferiu e quando vêm do login de cada uma</span></div>
     <div style="height:8px; background:var(--surface-2); border-radius:6px; overflow:hidden; margin:6px 0 10px;"><div style="height:100%; width:${L.length ? Math.round(feitas / L.length * 100) : 0}%; background:var(--farol-ok);"></div></div>`;
+  if (id === 'receitas') h += cfRendAlertaHtml();
   if (ehProd) {
     const s = cfSegunda();
     const semana = L.filter((i) => { const fe = cfFeito(c, i); return fe && /lana/i.test(fe.quem || '') && fe.conferido_em && new Date(fe.conferido_em) >= s.quando; }).length;
@@ -5161,6 +5165,27 @@ function cfRender(id) {
   });
   if (lista.length > 60) h += `<div style="font-size:12px; color:var(--tx-4); text-align:center;">mostrando 60 de ${lista.length} — use a busca</div>`;
   alvo.innerHTML = h;
+}
+// 11/12/2026 (proposta do Estoque): "Fichas que não batem com a produção" — "Rende X% mais/menos que a ficha em N produções",
+// com o botão que abre a ficha desta aba para corrigir. Teste: script/testes/estoque_curva_a_casos.py (banco) e telas c11 abaixo.
+function cfRendAlertaHtml() {
+  const R = Array.isArray(CF.rendAlerta) ? CF.rendAlerta : [];
+  if (!R.length) return '';
+  const linhas = R.map((r) => {
+    const d = Number(r.diferenca_pct) || 0, n = Number(r.ordens) || 0;
+    return `<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; padding:6px 0; border-top:1px solid var(--line);">
+      <span><b>${trEscH(r.receita)}</b> <span style="color:var(--tx-4);">· ${trEscH(r.materia_prima)} · ${trEscH(r.unidade)}</span><br>
+      <span style="color:${d > 0 ? 'var(--farol-perto)' : 'var(--farol-fora)'};">Rende ${Math.abs(d).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% ${d > 0 ? 'mais' : 'menos'} que a ficha em ${n} ${n === 1 ? 'produção' : 'produções'}</span>${r.ordens_fora ? ` <span style="color:var(--tx-4); font-size:12px;">(${trEscH(r.ordens_fora)} de teste fora da conta)</span>` : ''}</span>
+      <button type="button" class="btn" onclick='cfCorrigirFicha(${trEscH(JSON.stringify(r.receita))})'>Corrigir a ficha</button></div>`;
+  }).join('');
+  return `<details class="contexto" style="text-align:left; border-color:var(--farol-perto); margin:0 0 10px;">
+    <summary style="cursor:pointer;"><b>Fichas que não batem com a produção: ${R.length}</b> <span style="font-size:12px; color:var(--tx-4);">· o que a cozinha produziu × o que a ficha diz</span></summary>${linhas}</details>`;
+}
+function cfCorrigirFicha(nome) {
+  const L = CF.fila.RECEITAS || [], n = String(nome || '').toUpperCase();
+  const p = L.find((i) => String(i.nb || '').toUpperCase() === n || String(i.f || '').toUpperCase() === n);
+  if (!p) { avisoAcao('atencao', `! ${nome} não está na lista de receitas desta conferência.`); return; }
+  CF.aberto = p.id; CF.filtro = 'todas'; CF.busca = p.nb || ''; CF.enviada = null; cfRender('receitas');
 }
 function cfAbrir(id, iid) { CF.aberto = CF.aberto === iid ? null : iid; CF.enviada = null; cfRender(id); }
 function cfBuscar(id, v) {
