@@ -936,6 +936,16 @@ async function trCatMapa(unidade) {
 // vw_tr_peso_fora_do_combinado (script/separacao_peso_e_contagem.sql) — mudou
 // uma, mude a outra.
 const TR_PESO_TOL = 0.10;
+// 11/12/2026 [dono] (11:52, lista 30825 do Boqueirão: pedido 20 meias peças = 10 kg, separado 20 = 5 kg, recebido 10 = 5 kg): antes de
+// gravar, "tem certeza que está correto?" quando o separado foge mais de 20% do pedido, ou o recebido do separado, em peso ou em
+// embalagens (limite proposto pelo Telas, 20%; o Estoque pode mudar aqui). Só pergunta: OK grava assim (caso l01 de listas_casos.py)
+const TR_DIVERGE_TOL = 0.20;
+function trDiverge(a, b) { a = Number(a); b = Number(b); return b > 0 && a >= 0 && Math.abs(a / b - 1) > TR_DIVERGE_TOL; }
+function trTemCerteza(linhas) {
+  if (!linhas.length) return true;
+  return confirm('Tem certeza que está correto?\n\n' + linhas.slice(0, 12).join('\n') + (linhas.length > 12 ? `\n… e mais ${linhas.length - 12}` : '')
+    + '\n\nOK = gravar assim.  Cancelar = voltar e corrigir.');
+}
 // a medida fugiu mais de 10% do combinado para essa contagem? (arredonda antes
 // de comparar: 4,95 / 4,5 - 1 da 0,10000000000000009 e acenderia no limite)
 function trPesoFora(n, medida, fator) {
@@ -2360,6 +2370,12 @@ async function trSalvarSeparacao(id) {
     if (primeiroRuim) primeiroRuim.scrollIntoView({ block: 'center' });
     return;
   }
+  // 11/12 [dono]: separado longe do pedido (peso ou embalagens) pede confirmação antes de gravar
+  const longe = gravar.filter(({ i, corpo }) => trDiverge(corpo.qtd_separada, i.qtd_solicitada)
+    || (corpo.emb_separada > 0 && i._f > 0 && trDiverge(corpo.emb_separada, Number(i.qtd_solicitada) / i._f)))
+    .map(({ i, corpo }) => { const un = (i.un_medida || '').toLowerCase(), emb = i._cont ? String(i._embNome).split(' (')[0] : '';
+      return `• ${i.item}: pedido ${i._pedidoTxt || trNum(i.qtd_solicitada, 3) + ' ' + un}; separado ${corpo.emb_separada != null ? trNum(corpo.emb_separada) + ' ' + trEmbPlural(emb, corpo.emb_separada) + ' · ' : ''}${trNum(corpo.qtd_separada, 3)} ${un}`; });
+  if (!trTemCerteza(longe)) { msg.textContent = 'Nada foi salvo. Corrija e salve de novo.'; msg.style.color = 'var(--farol-perto)'; return; }
   // 29/10/2026: um clique só (o botão não travava) e o resultado na barra do resultado
   if (window._trSepSalvando) return;
   window._trSepSalvando = true;
@@ -2806,6 +2822,17 @@ async function trFecharConferenciaGrava(id) {
     msg.innerHTML = '<b>Nada foi registrado.</b> Corrija o campo em vermelho:<br>' + ruins.join('<br>');
     msg.style.color = 'var(--farol-fora)'; return;
   }
+  // 11/12 [dono]: recebido longe do separado (peso ou embalagens) pede confirmação antes de fechar
+  const longe = [];
+  (window._trItensConf || []).forEach((i, idx) => {
+    const el = document.getElementById('trc_' + idx);
+    if (!el || i.qtd_separada == null) return;
+    const v = trConfQtd(i, el), un = (i.un_medida || '').toLowerCase();
+    const nEmb = i._cont ? Number(el.value || 0) : null, emb = i._cont ? String(i._emb).split(' (')[0] : '';
+    if (trDiverge(v, i.qtd_separada) || (nEmb != null && i.emb_separada != null && trDiverge(nEmb, i.emb_separada)))
+      longe.push(`• ${i.item}: separado ${i.emb_separada != null && i._cont ? trNum(i.emb_separada) + ' ' + trEmbPlural(emb, i.emb_separada) + ' · ' : ''}${trNum(i.qtd_separada, 3)} ${un}; chegou ${nEmb != null ? trNum(nEmb) + ' ' + trEmbPlural(emb, nEmb) + ' · ' : ''}${trNum(v, 3)} ${un}`);
+  });
+  if (!trTemCerteza(longe)) { msg.textContent = 'Nada foi registrado. Confira e feche de novo.'; msg.style.color = 'var(--farol-perto)'; return; }
   msg.textContent = 'Registrando...'; msg.style.color = 'var(--tx-4)';
   const rs = await trFetch(`tr_listas?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'RECEBIDA' }) });
   if (!rs.ok) { msg.textContent = 'Não deu: ' + await trErroDe(rs); msg.style.color = 'var(--farol-fora)'; return; }
