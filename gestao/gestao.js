@@ -7471,11 +7471,11 @@ async function sispagCard() {
   const aba = (k, t) => `<button type="button" class="preset-btn${SISPAG_ABA === k ? ' active' : ''}" onclick="sispagAba('${k}')">${t}</button>`;
   box.innerHTML = `<details${aberto ? ' open' : ''}><summary class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;cursor:pointer;">Pagamentos pelo Itaú (SISPAG) · ${sispagDD(hoje)} · ${novos ? `<b style="color:var(--marca-laranja);">${novos} arquivo(s) com você</b>` : `${L.filter(x => String(x.dia || '').slice(0, 10) === hoje).length} arquivo(s) hoje, nada com você`}</summary>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;">${aba('arquivos', 'Arquivos de hoje')}${aba('pix', 'Pix de hoje')}${aba('quem', 'Quem recebe')}</div>
-    <div id="sispagCorpo">${SISPAG_ABA === 'arquivos' ? sispagArquivosHtml(L) : '<div class="caption-label" style="text-align:left;">Carregando…</div>'}</div>${SISPAG_ABA === 'arquivos' ? '<div id="sispagTirados"></div>' : ''}</details>
+    ${SISPAG_ABA === 'arquivos' ? '<div id="sispagSemChave"></div>' : ''}<div id="sispagCorpo">${SISPAG_ABA === 'arquivos' ? sispagArquivosHtml(L) : '<div class="caption-label" style="text-align:left;">Carregando…</div>'}</div>${SISPAG_ABA === 'arquivos' ? '<div id="sispagTirados"></div>' : ''}</details>
     <div style="height:14px;"></div>`;
   if (SISPAG_ABA === 'pix') sispagPixAba();
   if (SISPAG_ABA === 'quem') sispagQuemAba();
-  if (SISPAG_ABA === 'arquivos') sispagBoletosTirados();
+  if (SISPAG_ABA === 'arquivos') { sispagBoletosTirados(); sispagSemChave(); }
 }
 let SISPAG_ABA = 'arquivos';
 let SISPAG_BUSCA = '', SISPAG_TODOS = false, SISPAG_FAV = null;
@@ -7557,7 +7557,7 @@ async function sispagPixAba() {
   const ordem = (x) => SISPAG_GRUPOS.findIndex(k => k[0] === sispagGrupo(x));
   const pronto = (p) => p.pronto === 'chave' ? '<span style="color:var(--farol-ok);">chave ✓</span>'
     : p.pronto === 'conta do extrato' ? '<span style="color:var(--farol-ok);">conta do extrato ✓</span>'   // Pix por conta liberado (teste do Itaú aceito, 10/12)
-    : `<span style="color:var(--farol-fora);">⚠ ${trEscH(p.pronto || 'falta chave')}</span>${p.favorecido_id ? `<div><button type="button" class="preset-btn" style="padding:1px 8px;font-size:11px;" onclick="sispagPorChave(${JSON.stringify(trEscH(p.favorecido || '')).replace(/"/g, '&quot;')})">Pôr a chave</button></div>` : ''}`;
+    : `<span style="color:var(--farol-fora);">⚠ ${trEscH(p.pronto || 'falta chave')}</span>${p.situacao === 'PROPOSTO' && p.pode_mexer !== false ? sispagChaveCampo(p) : ''}`;
   const sit = (s) => s === 'PAGO' ? '<span style="color:var(--farol-ok);font-weight:700;">saiu no extrato ✓</span>'
     : s === 'REMOVIDO' ? '<span style="color:var(--tx-4);">tirado</span>' : s === 'PROPOSTO' ? 'no arquivo' : trEscH(String(s || '').toLowerCase());
   // 10/12/2026 (SISPAG 4, contrato): pode_mexer vem do banco (fora de arquivo baixado); valor_tela = o "a pagar" da tela
@@ -7606,6 +7606,46 @@ async function sispagPixAba() {
       <input id="sispagIncDesc" placeholder="para quê (ex.: taxa extra 10/12)" style="min-width:180px;">
       <button type="button" class="preset-btn active" onclick="sispagPixIncluir(this)">Incluir Pix</button></div>
     <div class="caption-label" style="text-align:left;">Quem nunca recebeu: cadastre antes na aba Quem recebe.</div>`;
+}
+// 11/12/2026 [dono] (11:52: conta sem Pix — "abrir o campo na tela onde ela abre o arquivo, pra que insira a chave por lá"; livro
+// chat-frente-telas/respostas/sispag-chave-na-tela-do-arquivo): a chave se grava na própria linha (aba Pix de hoje e bloco "Pix sem chave"
+// da aba Arquivos de hoje), com o "conferi"; o banco confere, liga e pede ao robô para refazer (s25 + s26)
+function sispagChaveCampo(p) {
+  const k = 'sispagCh' + Number(p.id), est = 'background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:5px;';
+  return `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px;">
+    ${p.favorecido_id ? '' : `<input id="${k}n" placeholder="nome completo" style="min-width:160px;${est}">`}
+    <input id="${k}" placeholder="chave Pix (CPF, CNPJ, +55 telefone, e-mail)" style="min-width:190px;${est}">
+    <input id="${k}d" placeholder="CPF/CNPJ (se a chave não for)" style="width:150px;${est}">
+    <label style="font-size:12px;"><input type="checkbox" id="${k}c"> conferi, é desta pessoa</label>
+    <button type="button" class="preset-btn active" style="padding:2px 10px;" onclick="sispagChaveLinha(${Number(p.id)}, '${k}', this)">Gravar chave</button></div>`;
+}
+async function sispagChaveLinha(id, k, bt) {
+  const v = (s) => ((document.getElementById(k + s) || {}).value || '').trim();
+  const chave = v(''), doc = v('d'), nome = v('n'), conf = !!(document.getElementById(k + 'c') || {}).checked;
+  if (!chave) { avisoAcao('erro', '✗ Falta a chave Pix.'); return; }
+  if (document.getElementById(k + 'n') && !nome) { avisoAcao('erro', '✗ Falta o nome completo de quem recebe.'); return; }
+  if (!conf) { avisoAcao('erro', '✗ Marque "conferi, é desta pessoa" antes de gravar: chave sem conferência não paga.'); return; }
+  bt.disabled = true;
+  avisoAcao('enviando', 'Gravando a chave…');
+  // sispag_pix_item_chave (Pagamentos 5, caso s25): confere a chave (telefone com +55, CPF válido, e-mail com CPF), cria ou atualiza quem
+  // recebe, liga o motoboy para os próximos dias e pede ao robô para refazer o arquivo da conta
+  const r = await trRpcSeguro('sispag_pix_item_chave', { p_id: id, p_chave: chave, p_doc: doc || null, p_nome: nome || null });
+  if (!r.ok) { bt.disabled = false; avisoAcao('erro', '✗ Não gravou a chave: ' + (await trErroDe(r)), () => sispagChaveLinha(id, k, bt)); return; }
+  SISPAG_FAV = null;
+  avisoAcao('ok', `✓ Chave gravada às ${avisoHora()}. O robô refaz o arquivo em até 5 min.`);
+  sispagCard();
+}
+async function sispagSemChave() {
+  const box = document.getElementById('sispagSemChave');
+  if (!box) return;
+  let P = [];
+  try { const r = await trRpcSeguro('sispag_pix_dia', { p_dia: sispagHoje() }); if (r.ok) P = await r.json(); } catch (e) { P = []; }
+  const S = (Array.isArray(P) ? P : []).filter(p => p.situacao === 'PROPOSTO' && p.pode_mexer !== false && p.pronto !== 'chave' && p.pronto !== 'conta do extrato');
+  if (!S.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="section-label" style="text-align:left;border-top:none;margin:0 0 4px;color:var(--farol-fora);">Pix sem chave · ${S.length} · fora do arquivo até a chave entrar</div>
+    <div id="tabelaSispagSemChave" style="overflow-x:auto;"><table><thead><tr><th>Conta</th><th>Quem recebe</th><th>Valor</th><th>Chave Pix</th></tr></thead><tbody>
+    ${S.map(p => `<tr><td style="white-space:nowrap;">${trEscH(p.conta || '')}</td><td style="white-space:normal;">${trEscH(p.favorecido || 'sem cadastro')}${p.descricao ? `<div class="caption-label" style="text-align:left;">${trEscH(p.descricao)}</div>` : ''}</td>
+      <td style="white-space:nowrap;">${sispagRS(p.valor)}</td><td style="white-space:normal;">${sispagChaveCampo(p)}</td></tr>`).join('')}</tbody></table></div><div style="height:10px;"></div>`;
 }
 function sispagPorChave(nome) { SISPAG_BUSCA = nome; SISPAG_TODOS = true; SISPAG_ABA = 'quem'; sispagCard(); }
 // 10/12/2026 (SISPAG 4, "mesma língua"): para cada dia de trabalho dos motoboys, lê as chegadas como a tela Pagar motoboys
