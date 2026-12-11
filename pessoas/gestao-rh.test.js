@@ -178,13 +178,13 @@ test('tela: erros do leitor viram mensagem clara e nada é exibido', async () =>
   assert.equal(t3.st.fase, 'dadosinvalidos');
 });
 
-test('tela: lê pelo leitor próprio; a única escrita é a anotação pela função do banco; sem temporizador nem HTML montado com dado', () => {
+test('tela: lê pelo leitor próprio; as escritas são a anotação e a marca do dia, pelas funções do banco; sem temporizador nem HTML montado com dado', () => {
   const src = ler('pessoas', 'gestao-rh.js') + ler('pessoas', 'gestao-rh-modelo.js');
   assert.doesNotMatch(src, /innerHTML|insertAdjacentHTML|document\.write|setInterval|localStorage\.setItem|sessionStorage\.setItem/);
   assert.doesNotMatch(src, /method:\s*'(PATCH|PUT|DELETE)'|rpc\(/);
-  assert.equal((src.match(/method:\s*'POST'/g) || []).length, 1);
-  assert.deepEqual([...new Set(src.match(/\/rest\/v1\/[a-z_\/]+/g))].sort(), ['/rest/v1/ponto_feito', '/rest/v1/rpc/ponto_feito_gravar']);
-  assert.equal((src.match(/fetch\(/g) || []).length, 3);
+  assert.equal((src.match(/method:\s*'POST'/g) || []).length, 2);
+  assert.deepEqual([...new Set(src.match(/\/rest\/v1\/[a-z_\/]+/g))].sort(), ['/rest/v1/ponto_feito', '/rest/v1/ponto_marca', '/rest/v1/rpc/ponto_feito_gravar', '/rest/v1/rpc/ponto_marca_gravar']);
+  assert.equal((src.match(/fetch\(/g) || []).length, 5);
   assert.match(src, /functions\/v1\/fabio-ponto-leitura/);
   assert.doesNotMatch(src, /cidadaodomundo\.github\.io|kqvoatdprjwxyadhvtdd/);
 });
@@ -248,4 +248,22 @@ test('ligação: página, menu com selo Fábio, busca, por loja e setor RH do ag
   assert.equal(g('CASCA_SETORES_FABIO').setores.find((s) => s.id === 'rh').chaves[0], 'prh');
   const css = ler('pessoas', 'gestao-rh.css');
   css.split('\n').filter((l) => /^\s*[#.@a-z]/i.test(l) && l.includes('{') && !l.trim().startsWith('@media')).forEach((l) => assert.match(l, /#view-prh/, 'regra fora do escopo: ' + l.slice(0, 60)));
+});
+
+test('marca do dia: quem não bateu ganha botões Folga/Folga abonada/Falta/Atestado, grava pela função do banco e limpa ao clicar de novo', async () => {
+  const gravados = [];
+  const { deps, doc } = fazDeps({
+    diaOperacional: () => DIA, feitoListar: async () => [],
+    marcaListar: async (a) => { assert.equal(a.unidade, 'AGUA VERDE'); return []; },
+    marcaGravar: async (a) => { gravados.push(a); return { pessoa_id: a.pessoa_id, tipo: a.tipo, autor_email: 'rita@exemplo.com' }; },
+  });
+  const t = T.criar(deps); await t.entrar(); await new Promise((r) => setImmediate(r));
+  assert.equal(t.st.fase, 'ok');
+  assert.match(todoTexto(doc.raiz), /1 sem marcar/);
+  const folga = () => achar(doc.raiz, (e) => e.tagName === 'button' && /grh-m-btn/.test(e.className) && e.textContent === 'Folga')[0];
+  await folga().listeners.click(); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(gravados[0], { dia: DIA, pessoa_id: 4, unidade: 'AGUA VERDE', tipo: 'FOLGA' });
+  assert.match(todoTexto(doc.raiz), /Folga \(rita\)/); assert.match(todoTexto(doc.raiz), /todas marcadas/);
+  await folga().listeners.click(); await new Promise((r) => setImmediate(r));
+  assert.equal(gravados[1].tipo, null); assert.match(todoTexto(doc.raiz), /1 sem marcar/);
 });
