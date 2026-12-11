@@ -208,7 +208,9 @@ async function carregar() {
     tenta('fin_metas_dre?select=chave,pct_meta'),
     tenta('fin_meta_venda_loja?select=unidade,vale_desde,receita_mes,resultado_meta_pct&order=vale_desde'),
   ]);
-  const [canal, moto, emb, sobra, quebras, contest, ...canc] = await Promise.all([
+  const [metasLr, canal, moto, emb, sobra, quebras, contest, ...canc] = await Promise.all([
+    // 11/12/2026 (dono 15:15, #3739: "aprovado"): as metas das alavancas moram no banco (fin_metas_lucro_real; dre_casos c41)
+    opc('fin_metas_lucro_real?select=chave,unidade,valor,medida'),
     opc(`vw_canal_custo_mes?select=mes,unidade,linha,classe,custo&${per}&or=(classe.eq.LOGISTICA,linha.eq.RESSARCIMENTO)`),
     opc(`vw_fin_dre_mensal?select=mes,unidade,credito,debito&tipo=eq.${encodeURIComponent('DESPESAS LOGISTICA')}&${per}`),
     // embalagem (dono 11/12 02:35: fatia própria): as linhas EMBALAGENS COZINHA e EMBALAGENS ENVIO da DRE; descartáveis seguem na comida
@@ -222,7 +224,8 @@ async function carregar() {
   const meta = {}; metaVenda.filter((r) => r.vale_desde <= MES).forEach((r) => { meta[r.unidade] = r; });
   const md = Object.fromEntries(metasDre.map((r) => [r.chave, n(r.pct_meta)]));
   const cancel = canc.some((c) => c == null) ? null : canc.flatMap((c, i) => c.map((r) => Object.assign({ mes: [...REF, MES][i] }, r)));
-  D = { fato, uni, vendas, canal, moto, emb, sobra, quebras, contest, cancel, meta, md };
+  const ml = {}; (metasLr || []).forEach((r) => { (ml[r.chave] = ml[r.chave] || {})[r.unidade] = n(r.valor); });
+  D = { fato, uni, vendas, canal, moto, emb, sobra, quebras, contest, cancel, meta, md, ml };
 }
 
 // os números de um recorte (lojas, meses). Na Rede a lista entre lojas sai da venda e do custo (o resultado não muda).
@@ -257,9 +260,16 @@ function desenhar() {
   const N = num(us, [MES]), R = num(us, REF), A = num(us, [ANT]), mesN = nomeMes(MES), antN = nomeMes(ANT);
   const metaRes = rede ? (D.md.RESULTADO || 10) : n((D.meta[LOJA] || {}).resultado_meta_pct) || D.md.RESULTADO || 10;
   const metaV = soma(us, (u) => n((D.meta[u] || {}).receita_mes));
-  // o alvo de cada fatia: a meta da DRE (só na Rede, onde ela existe) ou a média dos 3 meses anteriores (referência, não é meta)
-  const alvo = (chave, ref) => rede && D.md[chave] ? { v: D.md[chave], t: 'meta da DRE', meta: true } : { v: ref, t: `referência (${REFTXT}), não é meta`, meta: false };
-  const aComida = alvo('', R.pComida), aPessoas = alvo('PESSOAL', R.pPessoas), aTaxas = alvo('', R.pTaxas), aEnt = alvo('', R.pEntrega);
+  // 11/12/2026 (dono, #3739 "aprovado"): o alvo de cada alavanca é a META aprovada (fin_metas_lucro_real; a loja usa a dela ou a
+  // da Rede); sem meta no banco, a média dos 3 meses anteriores (referência, não é meta)
+  const mt = (chave) => { const m = D.ml[chave]; return m ? (rede ? m.REDE : (m[LOJA] != null ? m[LOJA] : m.REDE)) : null; };
+  const alvo = (chave, ref) => mt(chave) != null ? { v: mt(chave), t: 'meta', meta: true } : { v: ref, t: `referência (${REFTXT}), não é meta`, meta: false };
+  const metaEntPed = mt('ENTREGA_PEDIDO');
+  const aComida = alvo('COMIDA', R.pComida), aPessoas = alvo('PESSOAS', R.pPessoas), aTaxas = alvo('TAXAS', R.pTaxas),
+    aEnt = metaEntPed != null && N.base ? { v: metaEntPed * N.pedDel / N.base * 100, t: `meta (${brl2(metaEntPed)} por pedido)`, meta: true } : alvo('', R.pEntrega);
+  // dinheiro perdido: a meta é da Rede por mês; a loja leva a parte dela pela venda do mês
+  const vendaRede = num(UNS, [MES]).venda, perdMeta = mt('PERDIDO_MES') != null ? mt('PERDIDO_MES') * (rede || !vendaRede ? 1 : N.venda / vendaRede) : null;
+  const GERENTE = 'a gerente (distribui entre as pessoas)';
   const reais = (pp) => pp / 100 * N.base;   // pontos da venda → R$ por mês
 
   // 1. o número grande
@@ -318,41 +328,43 @@ function desenhar() {
   const vErr = [fV != null && fV < 1 ? `Vendeu ${pct(fV * 100, 0)} da meta: <b>faltaram ${mil(metaV - N.venda)}</b> de venda.` : '',
     dPed < 0 ? `<b>${int(-dPed)} pedidos a menos</b> que a ${REFTXT} = ${mil(-dPed * N.ticket)} de venda a menos.` : '',
     dTk < 0 ? `Ticket médio <b>${brl2(-dTk)} menor</b> que a ${REFTXT} (${brl2(R.ticket)}) = ${mil(-dTk * N.ped)} de venda a menos.` : ''].filter(Boolean).join(' ');
-  const eD = N.entPed != null && R.entPed != null ? N.entPed - R.entPed : null;
-  const perd = N.cancV != null ? N.cancV - (N.ress || 0) + (N.quebra || 0) : null, perdR = R.cancV != null ? (R.cancV - (R.ress || 0) + (R.quebra || 0)) / R.k : null;
+  const entAlvo = metaEntPed != null ? metaEntPed : R.entPed, entTx = metaEntPed != null ? 'meta' : `${REFTXT} (referência, não é meta)`;
+  const eD = N.entPed != null && entAlvo != null ? N.entPed - entAlvo : null;
+  const perd = N.cancV != null ? N.cancV - (N.ress || 0) + (N.quebra || 0) : null, perdRef = R.cancV != null ? (R.cancV - (R.ress || 0) + (R.quebra || 0)) / R.k : null;
+  const perdR = perdMeta != null ? perdMeta : perdRef, perdTx = perdMeta != null ? `meta${rede ? '' : ' (a parte da loja nos R$ 5 mil da Rede, pela venda)'}` : `${REFTXT} (referência, não é meta)`;
   const ct = rede && D.contest ? { n: D.contest.length, dev: D.contest.filter((r) => r.resultado === 'RESSARCIDO'), sem: D.contest.filter((r) => !r.resultado) } : null;
   const cards = [
     al({ i: '🛒', t: 'Vendas = pedidos × ticket', v: mil(N.venda), s: `${int(N.ped)} pedidos × ${brl2(N.ticket)} de ticket médio · venda cheia, a mesma da DRE`,
       selo: fV == null ? ['cinza', 'sem meta'] : fV >= 1 ? ['ok', 'meta batida'] : fV >= 0.95 ? ['perto', 'perto da meta'] : ['fora', 'abaixo da meta'],
-      indo: vIndo, errado: vErr, acao: 'Ver em que dia, canal e loja a venda caiu e agir ali primeiro.', quem: 'gerente de cada loja', ir: 'evolucao', tela: 'Evolução de vendas' }),
+      indo: vIndo, errado: vErr, acao: 'Ver em que dia, canal e loja a venda caiu e agir ali primeiro.', quem: GERENTE, ir: 'evolucao', tela: 'Evolução de vendas' }),
     al(Object.assign({ i: '🥩', t: 'Custo da comida', v: pct(N.pComida), s: `${brl2(N.pComida)} de cada R$ 100 · ${mil(N.comida)} no mês · sem embalagem${rede ? ` e sem a lista entre lojas · com a embalagem ${pct(N.pComida + N.pEmbal)} (meta da DRE: ${pct(D.md.CUSTO || 0)})` : ''}`,
-      acao: 'Achar o grupo de compra que subiu e os produtos com custo acima do preço-alvo.', quem: 'compras e cozinha', ir: 'rateio', tela: 'Preço alvo por produto' }, cC)),
+      acao: 'Achar o grupo de compra que subiu e os produtos com custo acima do preço-alvo.', quem: GERENTE, ir: 'rateio', tela: 'Preço alvo por produto' }, cC)),
     al(Object.assign({ i: '🏷️', t: 'Taxas e promoções', v: pct(N.pTaxas), s: `promoção paga pela loja ${mil(N.promo)} · anúncios ${mil(N.anuncios)} · taxas do iFood e da maquininha ${mil(N.taxas - N.promo - N.anuncios)}`,
-      acao: 'Cortar a promoção e o anúncio que não trazem pedido novo.', quem: 'quem cuida das promoções do iFood', ir: 'promocoes', tela: 'Promoções' }, cT)),
-    N.entPed == null ? al({ i: '🛵', t: 'Entrega por pedido', v: '—', s: 'ainda sem fonte nesta leitura', selo: ['cinza', 'sem número'], acao: 'Abrir o Financeiro da logística.', quem: 'logística', ir: 'logfin', tela: 'Financeiro da logística' })
+      acao: 'Cortar a promoção e o anúncio que não trazem pedido novo.', quem: GERENTE, ir: 'promocoes', tela: 'Promoções' }, cT)),
+    N.entPed == null ? al({ i: '🛵', t: 'Entrega por pedido', v: '—', s: 'ainda sem fonte nesta leitura', selo: ['cinza', 'sem número'], acao: 'Abrir o Financeiro da logística.', quem: GERENTE, ir: 'logfin', tela: 'Financeiro da logística' })
       : al({ i: '🛵', t: 'Entrega por pedido', v: brl2(N.entPed), s: `${mil(N.entrega)} no mês ÷ ${int(N.pedDel)} pedidos de delivery · motoboys ${mil(N.motoboy)} + frete do iFood ${mil(N.frete)}`,
-        selo: eD <= 0 ? ['ok', 'melhor que a referência'] : eD <= 0.3 ? ['perto', 'perto da referência'] : ['fora', 'acima da referência'],
-        indo: eD <= 0 ? `<b>${brl2(-eD)} a menos</b> por pedido que a ${REFTXT} (${brl2(R.entPed)}): ${mil(-eD * N.pedDel)} a mais de sobra no mês.` : '',
-        errado: eD > 0 ? `<b>${brl2(eD)} a mais</b> por pedido que a ${REFTXT} (${brl2(R.entPed)}, referência, não é meta): <b>${mil(eD * N.pedDel)} a menos</b> de sobra por mês.` : '',
-        acao: 'Acertar a escala e o garantido dos motoboys ao movimento de cada turno.', quem: 'logística', ir: 'logfin', tela: 'Financeiro da logística' }),
+        selo: eD <= 0 ? ['ok', metaEntPed != null ? 'dentro da meta' : 'melhor que a referência'] : eD <= 0.3 ? ['perto', metaEntPed != null ? 'perto da meta' : 'perto da referência'] : ['fora', metaEntPed != null ? 'acima da meta' : 'acima da referência'],
+        indo: eD <= 0 ? `<b>${brl2(-eD)} a menos</b> por pedido que a ${entTx} (${brl2(entAlvo)}): ${mil(-eD * N.pedDel)} a mais de sobra no mês.` : '',
+        errado: eD > 0 ? `<b>${brl2(eD)} a mais</b> por pedido que a ${entTx} (${brl2(entAlvo)}): <b>${mil(eD * N.pedDel)} a menos</b> de sobra por mês.` : '',
+        acao: 'Acertar a escala e o garantido dos motoboys ao movimento de cada turno.', quem: GERENTE, ir: 'logfin', tela: 'Financeiro da logística' }),
     al(Object.assign({ i: '👥', t: 'Pessoas', v: pct(N.pPessoas), s: `${brl2(N.pPessoas)} de cada R$ 100 · ${mil(N.pessoas)} no mês · folha, encargos, taxas (freelas) e pró-labore`,
-      acao: 'Rever a escala e as taxas (freelas) dos turnos de menor venda.', quem: 'gerentes e RH', ir: 'cargos', tela: 'Cargos, salários e custo' }, cP)),
-    perd == null ? al({ i: '💸', t: 'Dinheiro perdido', v: '—', s: 'ainda sem fonte nesta leitura', selo: ['cinza', 'sem número'], acao: 'Abrir os Cancelamentos.', quem: 'gerente de cada loja', ir: 'cancelamentos', tela: 'Cancelamentos' })
+      acao: 'Rever a escala e as taxas (freelas) dos turnos de menor venda.', quem: GERENTE, ir: 'cargos', tela: 'Cargos, salários e custo' }, cP)),
+    perd == null ? al({ i: '💸', t: 'Dinheiro perdido', v: '—', s: 'ainda sem fonte nesta leitura', selo: ['cinza', 'sem número'], acao: 'Abrir os Cancelamentos.', quem: GERENTE, ir: 'cancelamentos', tela: 'Cancelamentos' })
       : al({ i: '💸', t: 'Dinheiro perdido', v: mil(perd), s: `${mil(N.cancV)} em ${int(N.cancN)} pedidos cancelados do iFood − ${mil(N.ress || 0)} devolvidos pelo iFood + ${brl(N.quebra || 0)} de falta de caixa`,
-        selo: perd <= perdR ? ['ok', 'melhor que a referência'] : perd <= perdR * 1.1 ? ['perto', 'perto da referência'] : ['fora', 'acima da referência'],
-        indo: [ct ? `<b>${ct.n} contestações feitas</b>; ${ct.dev.length} devolvidas = ${mil(soma(ct.dev, (r) => n(r.valor)))}.` : '', perd <= perdR ? `Perdeu ${mil(perdR - perd)} a menos que a ${REFTXT}.` : ''].filter(Boolean).join(' '),
-        errado: [perd > perdR ? `<b>${mil(perd - perdR)} a mais</b> por mês que a ${REFTXT} (${mil(perdR)}, referência, não é meta).` : '',
+        selo: perd <= perdR ? ['ok', perdMeta != null ? 'dentro da meta' : 'melhor que a referência'] : perd <= perdR * 1.1 ? ['perto', perdMeta != null ? 'perto da meta' : 'perto da referência'] : ['fora', perdMeta != null ? 'acima da meta' : 'acima da referência'],
+        indo: [ct ? `<b>${ct.n} contestações feitas</b>; ${ct.dev.length} devolvidas = ${mil(soma(ct.dev, (r) => n(r.valor)))}.` : '', perd <= perdR ? `Perdeu ${mil(perdR - perd)} a menos que a ${perdTx} (${mil(perdR)}).` : ''].filter(Boolean).join(' '),
+        errado: [perd > perdR ? `<b>${mil(perd - perdR)} a mais</b> por mês que a ${perdTx} (${mil(perdR)}).` : '',
           ct && ct.sem.length ? `${ct.sem.length} contestações ainda sem resposta (${mil(soma(ct.sem, (r) => n(r.valor)))}).` : '',
           'Cancelamento que dava para contestar e não foi: <b>ainda sem fonte</b> para ' + mesN + '.'].filter(Boolean).join(' '),
-        acao: 'Atacar o maior motivo de cancelamento e contestar todos os que cabem.', quem: 'gerente de cada loja', ir: 'cancelamentos', tela: 'Cancelamentos' }),
+        acao: 'Atacar o maior motivo de cancelamento e contestar todos os que cabem.', quem: GERENTE, ir: 'cancelamentos', tela: 'Cancelamentos' }),
   ];
 
   // 4. o que mais aumenta a sobra agora: loja × fatia, contra a própria média dos 3 meses anteriores
   const cand = [];
   UNS.filter((u) => us.includes(u)).forEach((u) => {
     const n1 = num([u], [MES]), r1 = num([u], REF);
-    [['Comida', 'pComida', 'compras e cozinha', 'rateio'], ['Taxas e promoções', 'pTaxas', 'quem cuida das promoções do iFood', 'promocoes'],
-      ['Entrega', 'pEntrega', 'logística', 'logfin'], ['Pessoas', 'pPessoas', 'gerentes e RH', 'cargos']].forEach(([nm, k, quem, ir]) => {
+    [['Comida', 'pComida', GERENTE, 'rateio'], ['Taxas e promoções', 'pTaxas', GERENTE, 'promocoes'],
+      ['Entrega', 'pEntrega', GERENTE, 'logfin'], ['Pessoas', 'pPessoas', GERENTE, 'cargos']].forEach(([nm, k, quem, ir]) => {
       if (k === 'pEntrega' && n1.entrega == null) return;
       const d = n1[k] - r1[k]; if (d > 0.1) cand.push({ v: d / 100 * n1.base, t: `${nm} · ${NOME[u]}`, d: `${pct(n1[k])} da venda, contra ${pct(r1[k])} na ${REFTXT}`, quem, ir });
     });
@@ -375,7 +387,7 @@ function desenhar() {
     ${hero}
     <h2>Para onde vai cada R$ 100 vendidos</h2><p class="lr-leg">Cada fatia abre a tela que explica o número.</p>${cem}
     <h2>O que mais aumenta a sobra agora</h2><p class="lr-leg">As maiores diferenças contra a ${REFTXT} de cada loja (referência, não é meta).</p>${top}
-    <h2>As alavancas do lucro</h2><p class="lr-leg">O que está indo, o que está errado em R$ por mês e como corrigir.</p><div class="als">${cards.join('')}</div>
+    <h2>As alavancas do lucro</h2><p class="lr-leg">O que está indo, o que está errado em R$ por mês e como corrigir. Toda alavanca é da gerente, que distribui entre as pessoas.</p><div class="als">${cards.join('')}</div>
     <h2>As 4 unidades, lado a lado</h2><p class="lr-leg">Sobra em R$ e em % da venda de cada loja; o traço é a meta.</p>${uns}
     <h2>Ainda sem fonte</h2><ul class="semf">
       <li>O projetado do mês em andamento (hoje só existe calculado na tela do Placar).</li>
@@ -383,7 +395,7 @@ function desenhar() {
       <li>Cancelamento que dava para contestar e não foi contestado em ${mesN} (a fonte vai até outubro).</li>
       <li>O efeito das vendas na sobra em R$ (falta o quanto sobra por pedido a mais).</li>
       <li>Boqueirão (outro sistema).</li>
-      <li>Metas de comida sem embalagem, embalagem, taxas e promoções, entrega por pedido e dinheiro perdido (hoje comparam com a ${REFTXT}).</li></ul>
+      <li>Meta de embalagem e de contas fixas (hoje comparam com a ${REFTXT}).</li></ul>
     <footer>Entrou como ${esc((sessao() || {}).email || '')} · ${sairBtn}</footer>`;
 }
 
