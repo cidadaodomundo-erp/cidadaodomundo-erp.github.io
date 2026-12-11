@@ -24,7 +24,7 @@ window.CASCA_MODULOS_CFG = {
   extras: { reembolsos: { rotulo: 'Pedir reembolso', icone: '💸' },   // dono 07/11: fica, para pedir daqui pra frente (com o Histórico)
     notasfaltam: { rotulo: 'Notas sem conta / sem entrada', icone: '🧾' },
     notaschegou: { rotulo: 'Notas que chegaram', icone: '📬' },   // 17/11: conferir a chegada da nota de compra e ensinar o item novo (Estoque)
-    cartao: { rotulo: 'Cartões de crédito', icone: '💳' },   // 11/12 (dono 10/12 16:43, Word "Telas financeiro"): era "Compra no cartão"; a aba Taxas mora dentro (juncoes)
+    cartao: { rotulo: 'Cartões de crédito', icone: '💳' },   // 11/12 (dono 10/12 16:43, Word "Telas financeiro"): era "Compra no cartão"; só as compras no cartão (11/12 14:37: a aba Taxas foi para o Fechamento de caixas)
     compliance: { rotulo: 'Documentos e renovações', icone: '📑' },   // 13/11: alvarás, licenças, limpezas, extintores (Compliance)   // 13/11: compra no cartão + anexar a fatura (Hellen)   // 12/11: onde a Rita resolve as tarefas 30 e 82
     // 05/12: saiposcod (Código que falhou no Saipos) em quarentena — o aviso do vigia_diversos.py já avisa (ver menu.js)
     regras: { rotulo: 'Regras em vigor', icone: '✅' },
@@ -52,8 +52,11 @@ window.CASCA_MODULOS_CFG = {
     // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
     contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
     // 11/12/2026 (dono 10/12 16:43, "pode aplicar as mudanças do word"; proposta 2026-12-11-caixa-linha-taxa-rede-e-cartoes-menu.md):
-    // Taxas da maquininha (rede) sai do Dinheiro e vira a aba "Taxas" de Cartões de crédito; #rede continua abrindo a aba
-    cartao: { abas: [['cartao', 'Compras no cartão'], ['rede', 'Taxas']] },
+    // Taxas da maquininha (rede) sai do Dinheiro. 11/12 14:37 (dono 13:44: "esse cartões de crédito é o compra com cartões? ou algo
+    // relacionado a conciliação das vendas no cartão?"; fala de 10/12: "incluir isso na rotina do fechamento de caixa e maquininhas do
+    // dia"): o resumo do mês das taxas vira a aba "Taxas da maquininha" do Fechamento de caixa (onde está a linha "Taxa da Rede" do
+    // dia); Cartões de crédito fica só com as compras no cartão. #rede continua abrindo a aba. Teste telas_padrao_casos p10.
+    caixa: { abas: [['caixa', 'Fechamento de caixas'], ['rede', 'Taxas da maquininha']] },
   },
 };
 // 18/11/2026 23:20 (dono: "tem como já ordenar o menu com a sugestão do artefato da junção? ele ficou bom e vai ser melhor pra irmos
@@ -66,7 +69,7 @@ window.CASCA_MODULOS = [
     lancar: [], acompanhar: ['hoje', 'agenda', 'biblioteca', 'estudos', 'regras', 'compliance', 'vendasagora', 'reuniao'] },   // 16/11: Regras em vigor (só o dono)   // 12/11 16:55: o Controle das atividades virou o bloco Equipe da agenda   // 12/11 16:39: o Plano (Em desenvolvimento) entrou na agenda   // 07/11: Esta semana virou a "Semana em curso" da Hoje
   { id: 'dinheiro', nome: 'Dinheiro', icone: '💰',
     lancar: ['contaspagar', 'concbanco', 'caixa', 'cartao', 'contabfech', 'pagarmoto', 'motoboys'],   // 08/12: Fechamento da contabilidade (dono 13:08); 23:41 Contas a receber virou aba de Contas a pagar e receber (juncoes)
-    acompanhar: ['projecao'] },   // 11/12: Taxas da maquininha (rede) virou aba de Cartões de crédito (juncoes)   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes); 03:55 dono: a tela passa a se chamar "Fluxo de caixa" (menu.js)
+    acompanhar: ['projecao'] },   // 11/12: Taxas da maquininha (rede) virou aba do Fechamento de caixas (juncoes)   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes); 03:55 dono: a tela passa a se chamar "Fluxo de caixa" (menu.js)
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar', 'dre',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 05/12: Semana e Indicadores = abas do Placar; Despesas e Lucro por unidade = abas da DRE; Resumo do iFood = aba da Evolução
   { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',
