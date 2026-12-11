@@ -95,44 +95,144 @@ let activeUnidades = new Set();
 // ------------------------------------------------------------------
 // Carregamento inicial
 // ------------------------------------------------------------------
-async function carregar() {
-  // 24/10/2026: as tres leituras grandes da abertura saem juntas (antes, uma esperava a outra)
-  const concPromessa = consultarTudo("mv_conciliacao_agregado?select=nome_loja,data,grupo,valor&order=nome_loja,data,grupo");
-  const gestaoPromessa = consultarTudo('dim_lojas?select=nome_loja,unidade,gestao');
-  concPromessa.catch(() => {}); gestaoPromessa.catch(() => {});
-  const agregado = await consultarTudo(
-    // mv (pre-calculada) e nao vw: a view ao vivo soma fato_pedidos inteira a
-    // cada visita e estourava os 3s de timeout do anon na partida a frio (erro
-    // 57014 na primeira carga, achado do dono em 13/08/2026). O watch_and_import
-    // recalcula a mv apos cada importacao — mesmo padrao da conciliacao.
-    "mv_resumo_agregado?select=nome_loja,unidade,turno,semana,dia_semana,data,status,n,valor_itens,valor_itens_cancelados,taxa_entrega,incentivo_ifood,incentivo_rede,incentivo_loja,taxa_servico,taxas_comissoes,frete_sob_demanda,valor_liquido,tipo_pagamento" +
-    "&order=nome_loja,turno,data,status,tipo_pagamento"
-  );
+// 11/12/2026 [conserto] VELOCIDADE (dono, 10/12 19:53 e 11/12 01:41: "está demorando pra carregar as telas"; proposta
+// contexto/propostas-telas/2026-12-10-velocidade.md, item A). Cada aba do Canal e da Gestão lia o histórico INTEIRO de
+// vendas (19 mil linhas = 19 páginas, mais 12 da conciliação) para mostrar uma semana. Agora:
+//  1. lê só de VENDAS_DESDE para cá — o que as janelas da tela usam: semana passada, 4 semanas, este mês e mês passado,
+//     cada uma com o período anterior do mesmo tamanho, e as 12 semanas do gráfico por unidade;
+//  2. guarda o que leu por 5 min na memória da casca: a aba seguinte abre sem ler de novo (o ↻ da casca lê de novo);
+//  3. quem mostra período mais antigo (recorte do Placar, Relatórios, Site em 6 e 12 meses) lê o que falta ANTES de
+//     calcular (vendasComPeriodo / vendasGarantirDesde). Rede de segurança: conta pedida para antes do que foi lido
+//     dispara a leitura e redesenha a tela (vendasPrecisa) — número parcial não fica na tela.
+// DATAS[0] passou a ser só o primeiro dia LIDO; "o primeiro dia que existe no banco" é vendasPrimeira().
+// Teste que barra a publicação: script/testes/telas_padrao_casos.py p06 (ficha contexto/fichas/padrao-telas.md, R4).
+let VENDAS_DESDE = null;      // 'AAAA-MM-DD': o primeiro dia lido
+let VENDAS_PRIMEIRA = null;   // o primeiro dia que existe em mv_resumo_agregado
+let VENDAS_BRUTO = null;      // as leituras como vieram do banco: delas se remontam LOJAS, DATAS, ROWS, CONCILIACAO, MOTIVOS
+const VENDAS_GUARDA_MS = 5 * 60000;
 
-  LOJAS = [...new Set(agregado.map(r => r.nome_loja))].sort();
-  UNIDADES = [...new Set(agregado.map(r => r.unidade))].sort();
+// mv (pre-calculada) e nao vw: a view ao vivo soma fato_pedidos inteira a
+// cada visita e estourava os 3s de timeout do anon na partida a frio (erro
+// 57014 na primeira carga, achado do dono em 13/08/2026). O watch_and_import
+// recalcula a mv apos cada importacao — mesmo padrao da conciliacao.
+const VENDAS_LER_RESUMO = "mv_resumo_agregado?select=nome_loja,unidade,turno,semana,dia_semana,data,status,n,valor_itens,valor_itens_cancelados,taxa_entrega,incentivo_ifood,incentivo_rede,incentivo_loja,taxa_servico,taxas_comissoes,frete_sob_demanda,valor_liquido,tipo_pagamento" +
+  "&order=nome_loja,turno,data,status,tipo_pagamento";
+// Lancamentos da conciliacao financeira usados no Bloco 2 (taxa de cartao, comissao sobre
+// vendas, mensalidade, anuncios, outros ajustes). So tem loja + data (nao tem turno/semana/dia
+// calculados aqui), entao esse valor respeita os filtros de loja/unidade e periodo, mas nao
+// Semana/Dia da semana/Turno.
+// Usa a versao materializada (pre-calculada): a view normal precisava classificar e somar
+// 400 mil+ lancamentos a cada abertura do painel e passou a estourar o tempo limite do
+// Supabase. A materializada e' atualizada automaticamente pelo watch_and_import.py.
+const VENDAS_LER_CONC = "mv_conciliacao_agregado?select=nome_loja,data,grupo,valor&order=nome_loja,data,grupo";
+// Cancelamentos (totais e parciais) classificados por categoria de motivo. Tem as mesmas
+// dimensoes de ROWS, entao respeita todos os filtros normalmente.
+// 11/12/2026: a ordem era só loja e data — com mais de uma página, linha podia repetir ou sumir; agora é ordem completa.
+const VENDAS_LER_MOTIVOS = "vw_cancelamentos_motivo?select=nome_loja,turno,semana,dia_semana,data,status,responsavel,n,valor&order=nome_loja,data,turno,status,responsavel,n,valor";
 
-  // Perimetro de gestao: a regra mora em dim_lojas.gestao, nunca no codigo
-  // (regra duplicada no front apodrece — licao das contestacoes).
-  const gestaoRows = await gestaoPromessa;
-  gestaoRows.forEach(r => { GESTAO_LOJA[r.nome_loja] = r.gestao; });
-  UNIDADES_PROPRIAS = new Set(gestaoRows.filter(r => r.gestao !== 'terceiros').map(r => r.unidade));
+// De quando para cá a tela lê ao abrir: a segunda-feira de 14 semanas atrás ou o dia 1º de três meses atrás, o mais antigo.
+function vendasDesdePadrao() {
+  const hoje = new Date(prdHoje() + 'T12:00:00');
+  const seg = new Date(hoje); seg.setDate(seg.getDate() - ((seg.getDay() + 6) % 7) - 7 * 14);
+  const mes = new Date(hoje.getFullYear(), hoje.getMonth() - 3, 1, 12);
+  return (seg < mes ? seg : mes).toISOString().slice(0, 10);
+}
+// o primeiro dia que existe no banco (antes da carga: o primeiro lido)
+function vendasPrimeira() { return VENDAS_PRIMEIRA || DATAS[0]; }
+
+// A GUARDA: a casca (a janela de cima) segura o texto das leituras; cada tela é uma moldura dela e todas leem as mesmas vendas.
+// A chave é quem está logado e, para a filial com várias lojas, a loja que vale no banco.
+function vendasCofre() {
+  try { if (window.parent !== window && window.parent.location.origin === location.origin) return window.parent; } catch (e) {}
+  return null;
+}
+function vendasCofreChave() {
+  const s = rmbSessao();
+  return ((s && s.email) || '') + '|' + (typeof lojaNoBanco === 'function' && lojaNoBanco() ? lojaAtual() : '');
+}
+// o ↻ da casca recarrega a moldura para "ler tudo de novo": aí a guarda não vale
+function vendasFoiRecarga() {
+  try { const n = performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'reload'; } catch (e) { return false; }
+}
+function vendasCofreLer(desde) {
+  try {
+    const c = vendasCofre(), g = c && c.__vendasGuarda;
+    if (!g || g.chave !== vendasCofreChave() || Date.now() - g.quando > VENDAS_GUARDA_MS || g.desde > desde || vendasFoiRecarga()) return null;
+    return JSON.parse(g.texto);
+  } catch (e) { return null; }
+}
+function vendasCofreGuardar(b) {
+  try {
+    const c = vendasCofre();
+    if (c) c.__vendasGuarda = { chave: vendasCofreChave(), quando: b.quando, desde: b.desde, texto: JSON.stringify(b) };
+  } catch (e) {}
+}
+
+// as três leituras que têm data, de `desde` (inclusive) até `ate` (exclusive; null = até hoje)
+async function vendasLerFatia(desde, ate) {
+  const f = `&data=gte.${desde}` + (ate ? `&data=lt.${ate}` : '');
+  const [agregado, conciliacao, motivos] = await Promise.all([
+    consultarTudo(VENDAS_LER_RESUMO + f), consultarTudo(VENDAS_LER_CONC + f), consultarTudo(VENDAS_LER_MOTIVOS + f)]);
+  return { agregado, conciliacao, motivos };
+}
+
+// 24/10/2026: as leituras grandes da abertura saem juntas (antes, uma esperava a outra); 11/12/2026: todas, não só três
+async function vendasLerTudo(desde) {
+  const [fatia, gestao, metas, verbas, promos, primeira] = await Promise.all([
+    vendasLerFatia(desde, null),
+    // Perimetro de gestao: a regra mora em dim_lojas.gestao, nunca no codigo
+    // (regra duplicada no front apodrece — licao das contestacoes).
+    consultarTudo('dim_lojas?select=nome_loja,unidade,gestao'),
+    // Metas oficiais (metas_kpi) carregadas ja no boot: qualquer modulo pinta o
+    // farol nos cards sem depender de uma visita previa ao Indicadores. E a
+    // MESMA fonte do placar — card e placar nunca podem discordar.
+    consultarTudo('metas_kpi?select=chave,nome,bloco,sentido,meta,meta2,unidade,descricao,ordem&ativo=eq.true&order=ordem'),
+    // Verba DIARIA de promocao por loja (12/09/2026): dado, nao constante. Tabela
+    // pequena, carregada no boot para nao depender da ordem de entrada nos modulos.
+    consultarTudo('vw_verbas_promo?select=nome_loja,verba_total').catch(() => null),   // null: cai na constante antiga
+    // Promocoes: vem por PERIODO (o relatorio do iFood aceita mes ou recorte de dias).
+    // Desde 10/08/2026 extraimos por ciclo semanal seg-dom, o mesmo do repasse do iFood.
+    // So existe de junho/2026 em diante — o portal disponibiliza apenas 90 dias.
+    consultarTudo("vw_promocoes_agregado?select=nome_loja,competencia,periodo_ini,periodo_fim,estrategia,pedidos,vendas,investimento_loja,investimento_ifood&order=nome_loja,periodo_ini,estrategia"),
+    consultarTudo('mv_resumo_agregado?select=data&order=data.asc&limit=1'),
+  ]);
+  return { quando: Date.now(), desde, primeira: (primeira[0] && primeira[0].data) || desde,
+    agregado: fatia.agregado, conciliacao: fatia.conciliacao, motivos: fatia.motivos, gestao, metas, verbas, promos };
+}
+
+// Monta LOJAS, UNIDADES, DATAS, ROWS, CONCILIACAO, MOTIVOS e PROMOCOES a partir de VENDAS_BRUTO.
+// LOJAS, UNIDADES e TIPOS_PAGAMENTO nunca mudam de ordem depois da 1ª montagem (nome novo entra no fim): as outras leituras
+// das telas (negociações, avaliações, qualidade...) guardam a POSIÇÃO da loja nesta lista.
+function vendasMontar() {
+  const b = VENDAS_BRUTO, agregado = b.agregado;
+  VENDAS_DESDE = b.desde; VENDAS_PRIMEIRA = b.primeira;
+  const junta = (antes, novos) => { const tem = new Set(antes); return antes.concat(novos.filter(v => !tem.has(v))); };
+  LOJAS = junta(LOJAS, [...new Set(agregado.map(r => r.nome_loja))].sort());
+  UNIDADES = junta(UNIDADES, [...new Set(agregado.map(r => r.unidade))].sort());
+
+  b.gestao.forEach(r => { GESTAO_LOJA[r.nome_loja] = r.gestao; });
+  UNIDADES_PROPRIAS = new Set(b.gestao.filter(r => r.gestao !== 'terceiros').map(r => r.unidade));
   // Ordena pelo numero da semana (o texto comeca com "18 27/04 ..."), nao alfabeticamente.
   SEMANAS = [...new Set(agregado.map(r => r.semana))].sort((a,b) => parseInt(a,10) - parseInt(b,10));
   DATAS = [...new Set(agregado.map(r => r.data))].sort();
   MESES = [...new Set(agregado.map(r => r.data.slice(0,7)))].sort();
   ANOS = [...new Set(agregado.map(r => r.data.slice(0,4)))].sort();
   // Forma de pagamento pode vir em branco (forma nova, ainda nao mapeada no import) — nunca inventamos, so agrupamos a parte.
-  TIPOS_PAGAMENTO = [...new Set(agregado.map(r => r.tipo_pagamento || 'NAO_MAPEADO'))].sort();
+  TIPOS_PAGAMENTO = junta(TIPOS_PAGAMENTO, [...new Set(agregado.map(r => r.tipo_pagamento || 'NAO_MAPEADO'))].sort());
+
+  // posição de cada nome na sua lista (-1 quando não está, como o indexOf de antes; com mapa, não varre a lista a cada linha)
+  const pos = (lista) => { const m = new Map(lista.map((v, i) => [v, i])); return (v) => (m.has(v) ? m.get(v) : -1); };
+  const pLoja = pos(LOJAS), pUni = pos(UNIDADES), pTurno = pos(TURNOS), pSem = pos(SEMANAS), pDia = pos(DIAS),
+    pData = pos(DATAS), pStatus = pos(STATUS), pTipo = pos(TIPOS_PAGAMENTO);
 
   ROWS = agregado.map(r => [
-    LOJAS.indexOf(r.nome_loja),
-    UNIDADES.indexOf(r.unidade),
-    TURNOS.indexOf(r.turno),
-    SEMANAS.indexOf(r.semana),
-    DIAS.indexOf(r.dia_semana),
-    DATAS.indexOf(r.data),
-    STATUS.indexOf(r.status),
+    pLoja(r.nome_loja),
+    pUni(r.unidade),
+    pTurno(r.turno),
+    pSem(r.semana),
+    pDia(r.dia_semana),
+    pData(r.data),
+    pStatus(r.status),
     r.n,
     Number(r.valor_itens),
     Number(r.valor_itens_cancelados),
@@ -144,63 +244,124 @@ async function carregar() {
     Number(r.taxas_comissoes),
     Number(r.frete_sob_demanda),
     Number(r.valor_liquido),
-    TIPOS_PAGAMENTO.indexOf(r.tipo_pagamento || 'NAO_MAPEADO'),
+    pTipo(r.tipo_pagamento || 'NAO_MAPEADO'),
   ]);
 
   ROWS.forEach(r => { lojaToUnidade[r[0]] = r[1]; });
 
-  // Lancamentos da conciliacao financeira usados no Bloco 2 (taxa de cartao, comissao sobre
-  // vendas, mensalidade, anuncios, outros ajustes). So tem loja + data (nao tem turno/semana/dia
-  // calculados aqui), entao esse valor respeita os filtros de loja/unidade e periodo, mas nao
-  // Semana/Dia da semana/Turno.
-  // Usa a versao materializada (pre-calculada): a view normal precisava classificar e somar
-  // 400 mil+ lancamentos a cada abertura do painel e passou a estourar o tempo limite do
-  // Supabase. A materializada e' atualizada automaticamente pelo watch_and_import.py.
-  const conciliacao = await concPromessa;
-  CONCILIACAO = conciliacao.map(r => [LOJAS.indexOf(r.nome_loja), r.data, r.grupo, Number(r.valor)]);
+  CONCILIACAO = b.conciliacao.map(r => [pLoja(r.nome_loja), r.data, r.grupo, Number(r.valor)]);
 
-  // Metas oficiais (metas_kpi) carregadas ja no boot: qualquer modulo pinta o
-  // farol nos cards sem depender de uma visita previa ao Indicadores. E a
-  // MESMA fonte do placar — card e placar nunca podem discordar.
-  METAS_KPI = await consultarTudo('metas_kpi?select=chave,nome,bloco,sentido,meta,meta2,unidade,descricao,ordem&ativo=eq.true&order=ordem');
-
-  // Verba DIARIA de promocao por loja (12/09/2026): dado, nao constante. Tabela
-  // pequena, carregada no boot para nao depender da ordem de entrada nos modulos.
-  try {
-    const vb = await consultarTudo('vw_verbas_promo?select=nome_loja,verba_total');
-    VERBAS_PROMO = {}; vb.forEach(r => { VERBAS_PROMO[r.nome_loja] = Number(r.verba_total); });
-  } catch (e) { VERBAS_PROMO = null; }   // cai na constante antiga
-
-  // Cancelamentos (totais e parciais) classificados por categoria de motivo. Tem as mesmas
-  // dimensoes de ROWS, entao respeita todos os filtros normalmente.
-  // Promocoes: vem por PERIODO (o relatorio do iFood aceita mes ou recorte de dias).
-  // Desde 10/08/2026 extraimos por ciclo semanal seg-dom, o mesmo do repasse do iFood.
-  // So existe de junho/2026 em diante — o portal disponibiliza apenas 90 dias.
-  const promos = await consultarTudo(
-    "vw_promocoes_agregado?select=nome_loja,competencia,periodo_ini,periodo_fim,estrategia,pedidos,vendas,investimento_loja,investimento_ifood&order=nome_loja,periodo_ini,estrategia"
-  );
-  PROMOCOES = promos.map(r => [
-    LOJAS.indexOf(r.nome_loja), r.competencia, r.estrategia,
+  PROMOCOES = b.promos.map(r => [
+    pLoja(r.nome_loja), r.competencia, r.estrategia,
     r.pedidos, Number(r.vendas), Number(r.investimento_loja), Number(r.investimento_ifood),
     r.periodo_ini, r.periodo_fim,
   ]);
 
-  const motivos = await consultarTudo(
-    "vw_cancelamentos_motivo?select=nome_loja,turno,semana,dia_semana,data,status,responsavel,n,valor&order=nome_loja,data"
-  );
-  MOTIVOS = motivos.map(r => [
-    LOJAS.indexOf(r.nome_loja),
-    TURNOS.indexOf(r.turno),
-    SEMANAS.indexOf(r.semana),
-    DIAS.indexOf(r.dia_semana),
-    DATAS.indexOf(r.data),
+  MOTIVOS = b.motivos.map(r => [
+    pLoja(r.nome_loja),
+    pTurno(r.turno),
+    pSem(r.semana),
+    pDia(r.dia_semana),
+    pData(r.data),
     r.responsavel,
     r.n,
     Number(r.valor),
   ]);
+}
+
+async function carregar() {
+  const padrao = vendasDesdePadrao();
+  // a loja de quem tem várias vale no banco e entra na chave da guarda: só se olha a guarda depois de saber a loja
+  const lojaP = typeof lojaCarregar === 'function' ? lojaCarregar() : Promise.resolve(null);
+  let b = null;
+  const c = vendasCofre();
+  if (c && c.__vendasGuarda) { await lojaP; b = vendasCofreLer(padrao); }
+  if (!b) {
+    b = await vendasLerTudo(padrao);
+    await lojaP;
+    vendasCofreGuardar(b);
+  }
+  VENDAS_BRUTO = b;
+  vendasMontar();
+  METAS_KPI = b.metas;
+  VERBAS_PROMO = null;   // null: cai na constante antiga
+  if (b.verbas) { VERBAS_PROMO = {}; b.verbas.forEach(r => { VERBAS_PROMO[r.nome_loja] = Number(r.verba_total); }); }
 
   activeUnidades = new Set(unidadesVisiveis());
   await canalLojaPreparar();
+}
+
+// ------------------------------------------------------------------
+// Período mais antigo que o lido ao abrir (11/12/2026)
+// ------------------------------------------------------------------
+// o dia a partir do qual ainda falta ler para cobrir `dia` (null = já está lido, ou não existe nada antes no banco)
+function vendasFalta(dia) {
+  if (!VENDAS_BRUTO || !dia || dia >= VENDAS_DESDE || VENDAS_DESDE <= VENDAS_PRIMEIRA) return null;
+  return dia < VENDAS_PRIMEIRA ? VENDAS_PRIMEIRA : dia;
+}
+// Lê o que falta de `dia` até o primeiro dia já lido e remonta as listas. Uma leitura por vez; quem pedir o mesmo trecho
+// espera a que já está em curso. Devolve true se leu, false se não precisava.
+let VENDAS_LENDO = null;   // { desde, p }
+function vendasGarantirDesde(dia) {
+  const alvo = vendasFalta(dia);
+  if (!alvo) return Promise.resolve(false);
+  if (VENDAS_LENDO && VENDAS_LENDO.desde <= alvo) return VENDAS_LENDO.p;
+  const antes = VENDAS_LENDO ? VENDAS_LENDO.p.catch(() => {}) : Promise.resolve();
+  const p = antes.then(async () => {
+    const a = vendasFalta(alvo);
+    if (!a) return false;
+    const f = await vendasLerFatia(a, VENDAS_DESDE);
+    VENDAS_BRUTO = Object.assign({}, VENDAS_BRUTO, { desde: a, agregado: f.agregado.concat(VENDAS_BRUTO.agregado),
+      conciliacao: f.conciliacao.concat(VENDAS_BRUTO.conciliacao), motivos: f.motivos.concat(VENDAS_BRUTO.motivos) });
+    vendasRemontar();
+    vendasCofreGuardar(VENDAS_BRUTO);
+    return true;
+  });
+  const reg = { desde: alvo, p };
+  VENDAS_LENDO = reg;
+  p.catch(() => {}).then(() => { if (VENDAS_LENDO === reg) VENDAS_LENDO = null; });
+  return p;
+}
+// remonta as listas sem perder as marcas (lojas) que a pessoa desmarcou no filtro do topo
+function vendasRemontar() {
+  const caixas = [...lojaOptCont.querySelectorAll('input[data-l]')];
+  const desmarcadas = new Set(caixas.filter(c => !c.checked).map(c => LOJAS[Number(c.dataset.l)]));
+  vendasMontar();
+  if (!caixas.length) return;   // a barra do topo ainda não foi montada
+  rebuildLojaOptions();
+  if (desmarcadas.size) {
+    lojaOptCont.querySelectorAll('input[data-l]').forEach(c => { if (desmarcadas.has(LOJAS[Number(c.dataset.l)])) c.checked = false; });
+    updateLojaSummary();
+  }
+}
+// A tela que SABE que vai mostrar período antigo (recorte do Placar, Site em 6 e 12 meses) passa por aqui: se falta ler,
+// avisa embaixo que está lendo, lê e só então chama `depois`; se não falta, chama na hora. Não leu: desenha com o que há e diz.
+function vendasComPeriodo(dia, depois) {
+  const alvo = vendasFalta(dia);
+  if (!alvo) { depois(); return; }
+  avisoAcao('lendo', 'Lendo as vendas do iFood desse período…');
+  vendasGarantirDesde(alvo).then(() => { avisoAcao(null); depois(); }, () => {
+    VENDAS_PEDIDO = alvo;   // a rede de segurança não tenta de novo sozinha
+    depois();
+    vendasAvisoNaoLeu(() => vendasComPeriodo(dia, depois));
+  });
+}
+function vendasAvisoNaoLeu(refazer) {
+  avisoAcao('erro', '✗ Não consegui ler as vendas do iFood de antes de ' + formatarDataCurta(VENDAS_DESDE) + '. Os números desse período estão incompletos.',
+    () => { VENDAS_PEDIDO = null; avisoAcao(null); refazer(); });
+}
+// REDE DE SEGURANÇA: uma conta pediu período que começa antes do que foi lido. Lê o que falta e redesenha a tela; enquanto
+// isso a conta sai com o que há (por um instante). Os caminhos conhecidos (recorte do Placar, Relatórios, Site) leem ANTES
+// de calcular e não passam por aqui. Não leu: a tela diz, e a leitura não se repete a cada redesenho (VENDAS_PEDIDO fica).
+let VENDAS_PEDIDO = null;
+let VENDAS_REDE_DESLIGADA = false;   // a página liga enquanto faz conta que não vai para a tela (gestao/index.html, renderAll)
+function vendasPrecisa(dia) {
+  if (VENDAS_REDE_DESLIGADA) return;
+  const alvo = vendasFalta(dia);
+  if (!alvo || (VENDAS_PEDIDO && VENDAS_PEDIDO <= alvo)) return;
+  VENDAS_PEDIDO = alvo;
+  const redesenha = () => { if (typeof renderAll === 'function') renderAll(); };
+  vendasGarantirDesde(alvo).then(() => { VENDAS_PEDIDO = null; redesenha(); }, () => vendasAvisoNaoLeu(redesenha));
 }
 
 // ------------------------------------------------------------------
@@ -264,7 +425,7 @@ function periodoPadrao() {
   const d = new Date(ultima + 'T00:00:00');
   d.setDate(d.getDate() - 6);
   const inicioDesejado = d.toISOString().slice(0,10);
-  return { ini: inicioDesejado < DATAS[0] ? DATAS[0] : inicioDesejado, fim: ultima };
+  return { ini: inicioDesejado < vendasPrimeira() ? vendasPrimeira() : inicioDesejado, fim: ultima };
 }
 
 // ------------------------------------------------------------------
@@ -288,14 +449,14 @@ const PRESETS = [
       return { ini: iso(iniMesAnterior), fim: iso(fimMesAnterior) };
     } },
   { id: '3m',   rotulo: '3 meses',     calc: () => ({ ini: recuar(89), fim: ULTIMO_DIA() }) },
-  { id: 'tudo', rotulo: 'Todo o histórico', calc: () => ({ ini: DATAS[0], fim: ULTIMO_DIA() }) },
+  { id: 'tudo', rotulo: 'Todo o histórico', calc: () => ({ ini: vendasPrimeira(), fim: ULTIMO_DIA() }) },
 ];
 
 function aplicarPreset(id) {
   const p = PRESETS.find(x => x.id === id);
   if (!p) return;
   const { ini, fim } = p.calc();
-  fDataIni.value = ini < DATAS[0] ? DATAS[0] : ini;
+  fDataIni.value = ini < vendasPrimeira() ? vendasPrimeira() : ini;
   fDataFim.value = fim > ULTIMO_DIA() ? ULTIMO_DIA() : fim;
   renderAll();
 }
@@ -336,7 +497,7 @@ function aplicarJanela(id) {
   const j = JANELAS.find(x => x.id === id);
   if (!j) return;
   const { ini, fim } = j.calc();
-  fDataIni.value = ini < DATAS[0] ? DATAS[0] : ini;
+  fDataIni.value = ini < vendasPrimeira() ? vendasPrimeira() : ini;
   fDataFim.value = fim;
   JANELA_ATUAL = id;
   JANELA_DATAS = { ini: fDataIni.value, fim: fDataFim.value };
@@ -366,8 +527,8 @@ function renderPresets() {
 
 function montarFiltrosBase() {
   const padrao = periodoPadrao();
-  fDataIni.min = DATAS[0]; fDataIni.max = DATAS[DATAS.length-1]; fDataIni.value = padrao.ini;
-  fDataFim.min = DATAS[0]; fDataFim.max = DATAS[DATAS.length-1]; fDataFim.value = padrao.fim;
+  fDataIni.min = vendasPrimeira(); fDataIni.max = DATAS[DATAS.length-1]; fDataIni.value = padrao.ini;
+  fDataFim.min = vendasPrimeira(); fDataFim.max = DATAS[DATAS.length-1]; fDataFim.value = padrao.fim;
   fDataIni.addEventListener('change', renderAll);
   fDataFim.addEventListener('change', renderAll);
 
@@ -599,6 +760,7 @@ function mesCorrenteSP() { return new Intl.DateTimeFormat('en-CA', { timeZone: '
 function linhasFiltradas(respeitarPeriodo = true, iniAlt = null, fimAlt = null) {
   const dIni = iniAlt || fDataIni.value, dFim = fimAlt || fDataFim.value;
   const activeL = activeLojas();
+  vendasPrecisa(respeitarPeriodo && dIni ? dIni : vendasPrimeira());   // 11/12/2026: período antes do que foi lido → lê e redesenha
 
   return ROWS.filter(r => {
     if (!activeL.has(r[0])) return false;
@@ -618,6 +780,7 @@ function linhasFiltradas(respeitarPeriodo = true, iniAlt = null, fimAlt = null) 
 function linhasCancelamentoFiltradas(iniAlt = null, fimAlt = null) {
   const dIni = iniAlt || fDataIni.value, dFim = fimAlt || fDataFim.value;
   const activeL = activeLojas();
+  vendasPrecisa(dIni || vendasPrimeira());
   return MOTIVOS.filter(r => {
     if (!activeL.has(r[0])) return false;
     if (!selecionados.fTurno.has(r[1])) return false;
@@ -655,6 +818,7 @@ function resumoMotivosCancelamento(iniAlt = null, fimAlt = null) {
 function somaConciliacaoRaw(grupo, iniAlt = null, fimAlt = null) {
   const dIni = iniAlt || fDataIni.value, dFim = fimAlt || fDataFim.value;
   const activeL = activeLojas();
+  vendasPrecisa(dIni || vendasPrimeira());
   return CONCILIACAO
     .filter(c => c[2]===grupo && activeL.has(c[0]) && (!dIni || c[1] >= dIni) && (!dFim || c[1] <= dFim))
     .reduce((s,c)=>s+c[3], 0);
@@ -676,7 +840,7 @@ function periodoAnterior() {
   const iniAnt = new Date(fimAnt); iniAnt.setDate(iniAnt.getDate() - (dias - 1));
   const iso = (d) => d.toISOString().slice(0, 10);
   // Se a janela anterior for inteiramente antes do primeiro dado que temos, nao ha o que comparar.
-  if (iso(fimAnt) < DATAS[0]) return null;
+  if (iso(fimAnt) < vendasPrimeira()) return null;
   return { ini: iso(iniAnt), fim: iso(fimAnt), dias };
 }
 

@@ -11201,6 +11201,21 @@ function renderModuloConciliacao() {
   <div class="contexto" style="cursor:pointer;" onclick="mostrarModulo('concbanco')" title="abrir a Conciliação bancária">O saldo conta a conta, com o banco ao lado, fica na <b>Conciliação bancária →</b></div>`;
 }
 
+// 11/12/2026 (velocidade): a carga de vendas do iFood abre com uns 3 meses (nucleo/vendas.js). Tela de venda aberta pelo
+// Placar num recorte mais antigo precisa do período do recorte e do anterior do mesmo tamanho: devolve o primeiro dia dessa
+// conta (null = a tela não é de venda pelo período do topo, ou não veio do Placar). Quem chama: mostrarModulo da página.
+function vendasDiaDoRecorte(nome) {
+  const ctx = plcCtx(nome);
+  if (!ctx || !ctx.meses || !ctx.meses.length || !Object.prototype.hasOwnProperty.call(JANELA_DO_MODULO, nome)) return null;
+  const ini = String(ctx.meses[0]).slice(0, 7) + '-01';
+  const mFim = String(ctx.meses[ctx.meses.length - 1]).slice(0, 7);
+  const ud = new Date(Number(mFim.slice(0, 4)), Number(mFim.slice(5, 7)), 0, 12);
+  const d1 = new Date(ini + 'T12:00:00');
+  const dias = Math.max(1, Math.round((ud - d1) / 864e5) + 1);
+  d1.setDate(d1.getDate() - dias);
+  return d1.toISOString().slice(0, 10);
+}
+
 // O MIOLO DO mostrarModulo (05/11/2026): MOVIDO do painel, igual. O painel antigo e a página da Gestão chamam o mesmo.
 // Devolve false quando a tela não pode abrir (tela do financeiro sem loja).
 function prepararTela(nome) {
@@ -11320,7 +11335,7 @@ function prepararTela(nome) {
     const ud = new Date(Number(mFim.slice(0, 4)), Number(mFim.slice(5, 7)), 0);
     const ini = mIni + '-01';
     const fim = `${ud.getFullYear()}-${String(ud.getMonth() + 1).padStart(2, '0')}-${String(ud.getDate()).padStart(2, '0')}`;
-    const iniOk = ini < DATAS[0] ? DATAS[0] : ini;
+    const iniOk = ini < vendasPrimeira() ? vendasPrimeira() : ini;
     const fimOk = fim > ULTIMO_DIA() ? ULTIMO_DIA() : fim;
     if (fimOk < iniOk) { plcCtxSolta(nome); if (janPadrao) aplicarJanela(janPadrao); else renderJanelas(); }
     else {

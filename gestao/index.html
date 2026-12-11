@@ -70,10 +70,10 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/graficos.js?v=20261105a"></script>
-<script src="../nucleo/vendas.js?v=20261107a"></script>
+<script src="../nucleo/vendas.js?v=20261211vel"></script>
 <script src="../nucleo/loja.js?v=20261207lojas"></script>
-<script src="../canal/canal.js?v=20261118out2"></script>
-<script src="gestao.js?v=20261211word5"></script>
+<script src="../canal/canal.js?v=20261211vel"></script>
+<script src="gestao.js?v=20261211vel"></script>
 <script>
 // O que é desta página: qual tela abrir, a carga de vendas antes dela e a troca de tela por dentro.
 const TELAS_GESTAO = ['estasemana', 'hoje', 'placar', 'indicadores', 'semana', 'fechamento', 'evolucao', 'dre', 'fluxo',
@@ -107,22 +107,31 @@ function exigirLogin(recado) {
 
 function renderAll() {
   limparFiltrosVer(MODULO_ATUAL);
-  const m = computeMetrics();
-  const ant = periodoAnterior();
-  const a = ant ? computeMetrics(ant.ini, ant.fim) : null;
-  renderPresets();
   const ativo = moduloAtivo();
-  renderAllCanal(m, a, ant, linhaContexto(ant), ativo);
-  renderAllGestao(ativo);
+  // 11/12/2026 (velocidade): a conta de vendas abaixo roda em toda tela, mas só as de venda do iFood a mostram. Nas outras
+  // (DRE, Fluxo... abertas pelo Placar num mês antigo) ela não puxa do banco as vendas antigas que ninguém vai ver.
+  VENDAS_REDE_DESLIGADA = !(Object.prototype.hasOwnProperty.call(JANELA_DO_MODULO, ativo) || MODULOS_COM_FILTRO_TOPO.has(ativo));
+  try {
+    const m = computeMetrics();
+    const ant = periodoAnterior();
+    const a = ant ? computeMetrics(ant.ini, ant.fim) : null;
+    renderPresets();
+    renderAllCanal(m, a, ant, linhaContexto(ant), ativo);
+    renderAllGestao(ativo);
+  } finally { VENDAS_REDE_DESLIGADA = false; }
 }
 
 // Tela daqui: troca por dentro (o recorte do Placar vai junto). Outra tela: a casca abre.
-function mostrarModulo(nome) {
+// jaLeu: a tela de venda aberta pelo Placar num mês antigo já leu as vendas daquele período (ou tentou e não conseguiu).
+function mostrarModulo(nome, jaLeu) {
   nome = telaDe(nome);
   if (!TELAS_DAQUI.has(nome)) {
     if (NA_CASCA) { TROCA_DENTRO = false; avisarCasca({ tipo: 'casca-modulo', nome }); return; }
     location.href = '../sistema.html#' + nome; return;
   }
+  // 11/12/2026 (velocidade): a carga de vendas abre com uns 3 meses; recorte mais antigo lê o que falta ANTES de desenhar
+  const diaRecorte = jaLeu === true ? null : vendasDiaDoRecorte(nome);
+  if (diaRecorte && vendasFalta(diaRecorte)) { vendasComPeriodo(diaRecorte, () => mostrarModulo(nome, true)); return; }
   TROCA_DENTRO = MODULO_ATUAL !== null && nome !== TELA;
   if (!prepararTela(nome)) return;
   entrarTelaCanal(nome);

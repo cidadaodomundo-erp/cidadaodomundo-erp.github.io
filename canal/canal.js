@@ -2460,7 +2460,13 @@ async function gerarRelatorioAdHoc() {
   const iniAntD = new Date(fimAntD); iniAntD.setDate(iniAntD.getDate() - (dias - 1));
   const iso = (d) => d.toISOString().slice(0, 10);
   const iniAnt = iso(iniAntD), fimAnt = iso(fimAntD);
-  const temAnterior = fimAnt >= DATAS[0];
+  const temAnterior = fimAnt >= vendasPrimeira();
+  // 11/12/2026 (velocidade): a carga de vendas abre com uns 3 meses; período mais antigo lê o que falta ANTES da conta
+  try { await vendasGarantirDesde(temAnterior ? iniAnt : ini); }
+  catch (e) {
+    alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler as vendas desse período. Tente de novo.</div>`;
+    return;
+  }
 
   const m = computeMetrics(ini, fim);
   const a = temAnterior ? computeMetrics(iniAnt, fimAnt) : null;
@@ -3602,10 +3608,11 @@ async function entrarSite() {
     ]);
     SITE = { vendas, atualizacao, cliente, cupom, recencia, coorte, segmentos, atribuicao };
   }
-  renderModuloSite();
+  // 11/12/2026 (velocidade): o iFood ao lado do site vem da carga de vendas, que abre com uns 3 meses; 6 e 12 meses leem o resto
+  vendasComPeriodo(siteISOMenos(SITE_JANELA), renderModuloSite);
 }
 
-function siteJanela(n) { SITE_JANELA = n; renderModuloSite(); }
+function siteJanela(n) { SITE_JANELA = n; vendasComPeriodo(siteISOMenos(n), renderModuloSite); }
 
 function siteMedida(m) { SITE_MEDIDA = m; renderModuloSite(); }
 
@@ -3660,6 +3667,7 @@ function siteSemana(dataISO) {
 // memoria desde a abertura do painel). Responde uma pergunta so: quanto vale,
 // em venda, o pedido que migra de la para ca.
 function siteIfoodNoPeriodo(iniISO, fimISO, lojaF) {
+  vendasPrecisa(iniISO);   // 11/12/2026: período antes do que a carga leu → lê e redesenha
   let pedidos = 0, bruto = 0;
   ROWS.forEach(r => {
     if (r[6] === 1) return;                       // cancelamento total fora
