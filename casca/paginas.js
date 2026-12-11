@@ -121,6 +121,10 @@ window.CASCA_PAGINAS = {
   freelas: 'freelas/index.html?v=20261127a',        // 27/11/2026: Taxas e Freelas por setor (Produção, Salão, Cozinha)
   reuniao: 'reuniao/index.html?v=20261115a',        // Reunião semanal (pauta temporária, separada por loja)
   cozinha: 'cozinha/index.html?v=20261203b',   // 03/12/2026: erros do dia da cozinha (reclamação depois da entrega no iFood, cozinha_erros_dia)
+  // 11/12/2026 (Telas 44): tvs e encomendas voltam — o commit 27b31f1 (12/11) apagou as duas linhas sem querer; as páginas
+  // (Fábio, 11/11 e 29/11) seguem publicadas. Conferidor: gerar_menu_casca.py --conferir ("TELA DO MENU SEM PÁGINA")
+  tvs: 'tvs/index.html?v=20261129',
+  encomendas: 'encomendas/index.html?v=20261111a',   // fora do menu desde 16/11 (sem uso); o endereço #encomendas segue abrindo
   tvcozinha: 'tvcozinha/index.html',   // 05/12/2026 (Fábio): TV da Cozinha das lojas trazida do portal antigo sem mudar nada; lê os mesmos dados de hoje
   sacola: 'sacola/index.html',         // 05/12/2026 (Fábio): Conferência da Sacola (KDS do despacho AV) trazida do portal antigo sem mudar nada
   kds: 'kds/index.html',               // 05/12/2026 (Fábio): KDS das cozinhas (já existia, entrou no menu)
