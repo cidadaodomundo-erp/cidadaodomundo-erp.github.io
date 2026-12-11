@@ -33,7 +33,7 @@
   .ok { color:var(--farol-ok); } .perto { color:var(--farol-perto); } .fora { color:var(--farol-fora); } .cinza { color:var(--tx-3); }
   .bg-ok { background:var(--farol-ok); } .bg-perto { background:var(--farol-perto); } .bg-fora { background:var(--farol-fora); }
   /* 1. o número grande */
-  .hero { display:grid; grid-template-columns:1fr; gap:12px; }
+  .lrh { display:grid; grid-template-columns:1fr; gap:12px; }
   .hero-t { display:flex; justify-content:space-between; gap:8px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--tx-3); font-weight:700; }
   .hero-v { font-size:44px; font-weight:800; line-height:1.05; margin:6px 0 2px; }
   .hero-s { font-size:15px; color:var(--tx-2); }
@@ -75,7 +75,7 @@
   /* 4. o que mais aumenta */
   .top { display:grid; gap:8px; }
   .top a { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; align-items:center; text-decoration:none; }
-  .top .pos { font-size:22px; font-weight:800; color:var(--tx-4); grid-row:span 2; }
+  .top .lrpos { font-size:22px; font-weight:800; color:var(--tx-4); grid-row:span 2; }
   .top b { font-size:16px; }
   .top small { color:var(--tx-3); font-size:12.5px; }
   /* 5. unidades */
@@ -95,7 +95,7 @@
   .erro { color:var(--farol-fora); font-size:13px; }
   footer { margin-top:26px; color:var(--tx-5); font-size:12px; }
   @media (min-width:760px) {
-    .hero { grid-template-columns:2fr 1fr; }
+    .lrh { grid-template-columns:2fr 1fr; }
     .hero-lado { display:grid; gap:12px; }
     .hero-v { font-size:56px; }
     .fatias { grid-template-columns:repeat(6,minmax(0,1fr)); }
@@ -239,7 +239,7 @@ function desenhar() {
   // 1. o número grande
   const metaR = metaRes / 100 * N.base, frac = metaR ? N.sobra / metaR : 0, sH = N.sobra >= metaR ? 'ok' : N.sobra >= metaR * 0.8 ? 'perto' : 'fora';
   const P = (D.ponte || []).filter((r) => us.includes(r.unidade)), cx = soma(P, (r) => n(r.variacao_caixa)), op = soma(P, (r) => n(r.fluxo_operacional_caixa));
-  const hero = `<div class="hero"><div class="cx">
+  const hero = `<div class="lrh"><div class="cx">
       <div class="hero-t"><span>Quanto sobrou em ${mesN}</span>${ate}</div>
       <div class="hero-v ${sH}">${brl(N.sobra)}</div>
       <div class="hero-s">De cada R$ 100 vendidos, <b>sobraram ${brl2(N.pSobra)}</b>.</div>
@@ -273,7 +273,7 @@ function desenhar() {
   // 3. as alavancas: o que está indo, o que está errado (R$ por mês), como corrigir
   const al = (o) => `<div class="cx al"><div class="al-t"><strong>${o.i} ${esc(o.t)}</strong>${o.ate || ate}</div>
     <div class="al-v">${o.v}</div><div class="al-s">${o.s}</div><span class="selo ${o.selo[0]}">${esc(o.selo[1])}</span>
-    <dl><div><dt class="ok">✓ O que está indo</dt><dd>${o.indo || 'Nada acima da referência neste mês.'}</dd></div>
+    <dl><div><dt class="ok">✓ O que está indo</dt><dd>${o.indo || 'Nada melhor que a referência neste mês.'}</dd></div>
       <div><dt class="${o.errado ? 'fora' : 'cinza'}">✗ O que está errado</dt><dd>${o.errado || 'Nada fora neste mês.'}</dd></div>
       <div><dt class="cinza">→ Como corrigir</dt><dd>${o.acao}<br><span class="quem">Responsável: ${esc(o.quem)}</span><br><a class="ir" href="${TELA(o.ir)}">${esc(o.tela)} ›</a></dd></div></dl></div>`;
   // fatia de custo: compara com o alvo e diz o efeito em R$ por mês de sobra
@@ -328,7 +328,7 @@ function desenhar() {
     });
   });
   cand.sort((a, b) => b.v - a.v);
-  const top = cand.length ? `<div class="top">${cand.slice(0, 3).map((c, i) => `<a class="cx" href="${TELA(c.ir)}"><span class="pos">${i + 1}</span>
+  const top = cand.length ? `<div class="top">${cand.slice(0, 3).map((c, i) => `<a class="cx" href="${TELA(c.ir)}"><span class="lrpos">${i + 1}</span>
       <b>${esc(c.t)}: <span class="fora">+ ${mil(c.v)} por mês</span> se voltar à referência</b><small>${esc(c.d)} · responsável: ${esc(c.quem)} ›</small></a>`).join('')}</div>`
     : '<div class="cx ok">✓ Nenhuma fatia acima da própria média dos 3 meses anteriores.</div>';
 
