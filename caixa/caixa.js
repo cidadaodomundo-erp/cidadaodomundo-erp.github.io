@@ -3730,6 +3730,35 @@ function caixaDiaContagem(u, dia) {
   const nDin = doDia.filter(x => setores.includes(x.caixa) && x.destino === 'falta: a Hellen decide').length;
   return { setores, pendF, nDesc, nCanc, nCob, nDin, abertosF, fechDup, fechN, nCart, vCart, nFiado: abertosF.length, nTot: nCart + abertosF.length + nDesc + nCanc + nCob + nDin };
 }
+// ---- TAXA DA REDE DO DIA (11/12/2026 [dono], Word de 10/12: "Taxas da maquininha nunca conseguimos usar ... talvez incluir isso na
+// rotina do fechamento de caixa e maquininhas do dia"; livro chat-frente-financeiro/respostas/caixa-taxa-cobrada-x-combinada;
+// regra 6 da ficha rede.md): cobrado × combinado numa linha, junto da conferência de cartão do dia. Fonte única:
+// vw_caixa_taxa_rede_dia (a conta e o texto do que difere vêm prontos do banco; filial só vê a própria loja). Lida SÓ quando o dia
+// é aberto (0,4 s), nunca na lista dos caixas (meta de 3 s, c136/c140). É informação para o Fabio e a Hellen: não pede ação ao
+// caixa; vermelho só quando o banco diz DIFERENTE. Dia sem linha (a Rede entrega em D-1): não mostra nada. Caso c147.
+let CAIXA_TAXA_REDE = {};   // 'loja|dia' → 'lendo' | a linha da view | null (o dia não tem linha) | false (não leu)
+function caixaTaxaRedeTxt(r) {
+  if (!r || r === 'lendo') return '';
+  const R = v => 'R$ ' + fmt(Number(v || 0));
+  return r.estado === 'DIFERENTE'
+    ? `<span style="color:var(--farol-fora);">⚠ Taxa da Rede diferente do combinado: ${trEscH(r.o_que_difere || 'cobrado ' + R(r.taxa_cobrada) + ' × combinado ' + R(r.taxa_combinada))}</span>`
+    : `<span style="color:var(--farol-ok);">✓</span> Taxa da Rede: cobrado ${R(r.taxa_cobrada)} · combinado ${R(r.taxa_combinada)}`;
+}
+function caixaTaxaRedeHtml(u, dia) {
+  const ch = u + '|' + dia, k = (u + dia).replace(/[^A-Z0-9]/g, '');
+  if (CAIXA_TAXA_REDE[ch] === undefined) { CAIXA_TAXA_REDE[ch] = 'lendo'; setTimeout(() => caixaTaxaRedeCarregar(u, dia, k), 0); }
+  return `<div id="cxTaxaRede_${k}" style="margin:6px 0;">${caixaTaxaRedeTxt(CAIXA_TAXA_REDE[ch])}</div>`;
+}
+async function caixaTaxaRedeCarregar(u, dia, k) {
+  const ch = u + '|' + dia;
+  try {
+    const L = await consultarTudo('vw_caixa_taxa_rede_dia?select=unidade,dia,taxa_cobrada,taxa_combinada,o_que_difere,estado&unidade=eq.' + encodeURIComponent(u) + '&dia=eq.' + dia);
+    CAIXA_TAXA_REDE[ch] = L[0] || null;
+  } catch (e) { CAIXA_TAXA_REDE[ch] = false; return; }   // não leu: a linha fica de fora (é só informação), sem segurar o dia
+  const el = document.getElementById('cxTaxaRede_' + k);
+  if (el) el.innerHTML = caixaTaxaRedeTxt(CAIXA_TAXA_REDE[ch]);
+}
+
 function caixaConfHtml(u, dia) {
   const H = CAIXA_HELLEN, R = v => 'R$ ' + fmt(Math.abs(Number(v || 0)));
   const k = (u + dia).replace(/[^A-Z0-9]/g, '');
@@ -3737,7 +3766,7 @@ function caixaConfHtml(u, dia) {
   if (caixaLojaFechada(u, dia)) return sec(`Caixa de ${caixaDdm(dia)} · <span style="color:var(--tx-4);">Loja fechada no dia</span>`, '');
   if (dia < CAIXA_NOVO_FLUXO) {
     setTimeout(() => caixaConfLote(u, dia, k), 0);
-    return sec(`Caixa de ${caixaDdm(dia)} · <span style="color:var(--farol-ok);">Fechado em lote pelo dono</span>`, `<div id="cxLote_${k}">${caixaLoteCorpo(k)}</div>`);
+    return sec(`Caixa de ${caixaDdm(dia)} · <span style="color:var(--farol-ok);">Fechado em lote pelo dono</span>`, `<div id="cxLote_${k}">${caixaLoteCorpo(k)}</div>` + caixaTaxaRedeHtml(u, dia));
   }
   // 1) dinheiro do caixa: envelope (Hellen) + gaveta (abertura do dia seguinte no Saipos) = total × dinheiro do dia no Saipos
   // 26/11/2026 [dono] (Organizador 13:40: "as contagens do envelope devem ser separadas pra cada setor, delivery e salão"; Financeiro
@@ -3853,7 +3882,7 @@ function caixaConfHtml(u, dia) {
     ${resF && resF.n ? '<div class="cx-sub">Cartões conferidos <span>Maquininha e banco batem com o Saipos.</span></div>' + caixaBateuTabela(resF.itens) : '<div style="color:var(--tx-4);">Ainda sem dados de cartão neste dia.</div>'}
     ${fechRes ? `<div style="margin-top:8px;">${fechRes}</div>` : ''}${caixaFormaTrocadaHtml(u, dia)}${caixaCasadoRegraHtml(u, dia)}</div></details>`;
   return sec(`Conferência do caixa de ${caixaDdm(dia)}`,
-    resumo + `<div style="margin-bottom:8px;">${din}</div>` + q1 + q2 + q34 + q5
+    resumo + `<div style="margin-bottom:8px;">${din}</div>` + q1 + caixaTaxaRedeHtml(u, dia) + q2 + q34 + q5
     + (podeConf ? `<div style="margin-top:8px;">${caixaAtualBotao(u, dia)}</div>` : ''));
 }
 // regra 1d (dono 03/12 01:59): a forma trocada que o banco achou vira UMA linha em Resolvidas, com o pedido ao robô
