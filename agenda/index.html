@@ -173,7 +173,7 @@ function agDesenhar() {
   // 1) o que depende de mim (os chats gravam)
   if (ok(pend, 'o que depende de você')) pend.forEach((p) => {
     const espera = !!(p.resposta || p.feito_em);   // respondido (aguardando aplicar) ou feito (conferindo): sai do número
-    if (!espera && (!p.prazo || p.prazo <= hoje)) AG.sinal++;
+    if (!espera) AG.sinal++;   // 11/12/2026 (dono 13:44): toda pendência aberta conta, com qualquer prazo (igual ao menu)
     const dia = !p.prazo || p.prazo < hoje ? hoje : p.prazo;
     const chat = String(p.link || '').startsWith('chat:') ? p.link.slice(5) : null;
     // 12/11/2026 (dono 01:30): "desde dd/mm (N dias)" e "prazo dd/mm" com farol em cada cartão

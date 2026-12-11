@@ -1084,7 +1084,9 @@ async function carregarSinalAgenda() {
       opc('rh_folha_validada?select=competencia'),
       opc('vw_avisos_painel_dono_le?select=grupo,estado&estado=eq.ESPERA'),
       opc('vw_fin_conciliado_ate?select=conta,conciliado_ate')]);
-    const nPend = pend.filter((p) => !(p.resposta || p.feito_em) && (!p.prazo || p.prazo <= hoje)).length;
+    // 11/12/2026 (dono 13:44: "não estão aparecendo a bolinha do alerta aqui na minha agenda"): conta TODA pendência aberta,
+    // com qualquer prazo (a regra de 07/11 era "mensagem não resolvida"; o corte "prazo até hoje" escondia #3739/#3777/#3785)
+    const nPend = pend.filter((p) => !(p.resposta || p.feito_em)).length;
     const nVenc = new Set(venc.map((c, i) => c.id_titulo ? `${c.origem}|${c.id_titulo}|${c.vencimento}|${c.conta_exibida || ''}` : `l${i}`)).size;
     const ultMin = ext.map((x) => String(x.conciliado_ate || '').slice(0, 10)).filter(Boolean).sort()[0] || null;
     const nFer = fer.filter((x) => !(x.pagamento ? x.pagamento === 'AGUARDANDO_CONCILIACAO' : !(ultMin && String(x.pagar_ate) <= ultMin))).length;
