@@ -227,9 +227,11 @@ function ctgRender() {
   h += ctgAbertaAlemHtml();
   if (CTG.selo) h += `<div class="caption-label" style="text-align:left; margin:2px 0 8px;">Selo da curva A: <b>${trEscH(CTG.selo.texto || `${CTG.selo.confiaveis} de ${CTG.selo.itens} confiáveis`)}</b> — <a href="javascript:void(0)" onclick="ctgIrControle()" style="color:var(--info);">ver no Controle de estoque ›</a></div>`;
   h += ctgNfDepoisHtml();
-  // 13/11/2026 (#439): a loja com lista curta conta 14 itens seg e qui; a geral é quinzenal (vw_est_contagem_calendario)
+  // 13/11/2026 (#439): a loja com lista curta conta os itens dela; dias de cada contagem: vw_est_contagem_calendario
+  // 11/12/2026 (dono 15:09: "curta seg e sex, completa toda quarta"): a escala e a próxima data saem SÓ da view; nada de dia escrito aqui
   const curta = !!(CTG.curtaSet && CTG.curtaSet.size), nCurta = CTG.curtaItens || 0;
-  const cal = curta ? (CTG.calendario || []) : [];
+  const cal = (CTG.calendario || []).filter((c) => curta || c.tipo !== 'CURTA');
+  const regraCurta = ((CTG.calendario || []).find((c) => c.tipo === 'CURTA') || {}).regra || '';
 
   // 13/11/2026: ordem ou separação aberta → avisa antes de abrir a folha (não bloqueia)
   // 11/12/2026 (Estoque 4, T2): uma frase só; as ordens recolhidas
@@ -240,15 +242,13 @@ function ctgRender() {
   h += `<div class="contexto" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <b>${CTG.unidade}</b>
       ${f ? `<span>folha de <b>${f.data.split('-').reverse().join('/')}</b> · ${f.escopo === 'CURVA_A' ? (curta ? 'contagem curta' : 'só os de maior valor') : 'tudo'} · ${aberta ? 'aberta' : 'fechada'}</span>` : '<span>nenhuma folha ainda</span>'}
-      ${aberta ? '' : `<button class="preset-btn" onclick="ctgAbrir('CURVA_A')">${curta ? `Contagem curta (${nCurta} itens · seg e qui)` : 'Contar só os de maior valor'}</button>
-                       <button class="preset-btn" onclick="ctgAbrir('GERAL')">Contar tudo</button>`}
-      ${!aberta && cal.length ? `<span style="color:var(--tx-4); font-size:12.5px;">${cal.map((c) => `${c.tipo === 'CURTA' ? 'curta' : 'geral'}: próxima <b style="color:var(--tx-2);">${ffDdmm(c.proxima)}</b> (${trEscH(c.regra || '')})`).join(' · ')}</span>`
-        : (dia !== 3 && !aberta ? `<span style="color:var(--tx-4);">hoje não é quarta</span>` : '')}
+      ${aberta ? '' : `<button class="preset-btn" onclick="ctgAbrir('CURVA_A')">${curta ? `Contagem curta (${nCurta} itens${regraCurta ? ' · ' + trEscH(regraCurta) : ''})` : 'Contar só os de maior valor'}</button>
+                       <button class="preset-btn" onclick="ctgAbrir('GERAL')">Contagem completa</button>`}
     </div>`;
+  if (!aberta) h += ctgEscalaHtml(cal, hoje);
 
   if (!f) {
-    h += `<div class="contexto">A contagem é toda quarta: a curva A na semana (<b>${CTG.escopo.filter((i) => i.curva === 'A').length} itens</b>,
-      80% do dinheiro) e a geral uma vez por mês. Abra a folha e conte — o esperado só aparece depois de fechar.</div>`;
+    h += `<div class="contexto">Abra a folha no dia que a escala mostra e conte — o esperado só aparece depois de fechar.</div>`;
     alvo.innerHTML = h;
     ctgGuia(false);
     return;
@@ -276,7 +276,7 @@ function ctgGuia(aberta) {
     { sel: '#ctgConferir', texto: '<b>3 · Conferir e corrigir</b>: compare com o papel, corrija o que veio errado e marque o que você conferiu.' },
     { sel: '#view-contagem button[onclick^="ctgFechar"]', texto: '<b>🔒 Fechar a contagem</b> no fim. Sem fechar, a contagem não vale; depois aparece o esperado contra o contado.' },
   ] : [
-    { sel: '#view-contagem button[onclick^="ctgAbrir("]', texto: 'Para começar uma contagem: <b>Contar só os de maior valor</b> (toda quarta) ou <b>Contar tudo</b> (uma vez por mês).' },
+    { sel: '#view-contagem button[onclick^="ctgAbrir("]', texto: 'Para começar: a <b>Contagem curta</b> ou a <b>Contagem completa</b>, no dia que a linha "Próxima contagem" mostra.' },
     { sel: '#view-contagem .cards', texto: 'O resultado da última contagem: quanto <b>falta na prateleira</b>, quanto <b>sobra</b> e quantos itens esperam explicação.' },
     { sel: '#tabelaConferencia', texto: '<b>Item a item</b>: diferença acima de R$ 500 precisa de motivo. Toque em <b>explicar</b> e escreva o que aconteceu.' },
   ]);
@@ -1049,6 +1049,18 @@ function ctgFaltaHtml(f) {
   return L.length ? `<div class="contexto" style="text-align:left; font-size:13px;"><b>O que segura a folha:</b>${L.join('')}</div>` : '';
 }
 // 11/12/2026 (Estoque 4, T1): abre o Controle de estoque (na casca, pela casca; solta, pelo endereço)
+// 11/12/2026 (dono 15:09): "Próxima contagem" pela escala do banco (vw_est_contagem_calendario: tipo, proxima, regra).
+// Hoje = destaque; a regra (ex.: "segunda e sexta") vem da view, então mudar a escala é só mudar a view.
+function ctgEscalaHtml(cal, hoje) {
+  if (!cal || !cal.length) return '';
+  const sem = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const quando = (d) => { const s = String(d).slice(0, 10); return s === hoje ? 'HOJE' : `${sem[new Date(s + 'T12:00:00').getDay()]} ${ffDdmm(s)}`; };
+  const ordem = cal.slice().sort((a, b) => String(a.proxima).localeCompare(String(b.proxima)));
+  return `<div class="contexto" style="text-align:left;">📅 <b>Próxima contagem:</b> ${ordem.map((c) => {
+      const ehHoje = String(c.proxima).slice(0, 10) === hoje;
+      return `<span style="white-space:nowrap;">${c.tipo === 'CURTA' ? 'curta' : 'completa'} <b style="color:${ehHoje ? 'var(--farol-perto)' : 'var(--tx-2)'};">${quando(c.proxima)}</b>${c.regra ? ` <span style="color:var(--tx-4);">(${trEscH(c.regra)})</span>` : ''}</span>`;
+    }).join(' · ')}</div>`;
+}
 function ctgIrControle() {
   if (window.parent !== window) { try { parent.postMessage({ tipo: 'casca-modulo', nome: 'controle' }, location.origin); } catch (e) {} return; }
   location.hash = 'controle';
