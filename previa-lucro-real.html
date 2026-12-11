@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Lucro real · prévia</title>
+<!-- PRÉVIA DO PAINEL "LUCRO REAL" (sex 11/12/2026, chat de telas dedicado; proposta contexto/propostas-telas/2026-12-11-painel-lucro-real.md).
+     Só Neto e Fabio (login do painel + rpc pode_ver_plano, o modelo de docs/plano-saida.html). Números de novembro/2026 lidos das
+     fontes que já existem — nada novo no banco: vw_fin_resultado_fato (DRE), vw_fin_resultado_unidade (Lucro por unidade: lista entre
+     lojas e bônus do iFood), vw_mes_vendas (pedidos), vw_canal_custo_mes (frete do iFood, ressarcimentos), vw_fin_dre_mensal
+     (motoboys), vw_fin_ponte_mensal (caixa), fin_metas_dre e fin_meta_venda_loja (metas), vw_cancelamentos_motivo, contestacoes,
+     vw_caixa_quebras. A tela só divide e compara; o que não tem fonte aparece como "ainda sem fonte". -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="nucleo/nucleo.css?v=20261209abas">
+<script>try { if (localStorage.getItem('painelTema') === 'claro' || sessionStorage.getItem('temaProposta') === '1') document.documentElement.classList.add('tema-proposta'); } catch (e) {}</script>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--tx-1); font-family:'Inter','Segoe UI',system-ui,sans-serif; line-height:1.45; }
+  a { color:inherit; }
+  .lr { max-width:1120px; margin:0 auto; padding:0 14px 48px; }
+  .lr-faixa { background:var(--surface-2); border-bottom:1px solid var(--line); color:var(--tx-2); font-size:12.5px; padding:7px 14px; text-align:center; }
+  .lr-topo { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:8px 16px; padding:16px 0 10px; }
+  .lr-topo h1 { margin:0; font-size:22px; font-weight:800; }
+  .lr-topo p { margin:2px 0 0; color:var(--tx-3); font-size:13px; }
+  .lr-lojas { display:flex; flex-wrap:wrap; gap:6px; }
+  .lr-lojas button { background:var(--surface); border:1px solid var(--line); color:var(--tx-2); border-radius:999px; padding:7px 14px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+  .lr-lojas button.on { border-color:var(--marca-amarelo); color:var(--tx-1); background:var(--surface-2); }
+  h2 { margin:26px 0 4px; font-size:17px; font-weight:800; }
+  .lr-leg { margin:0 0 10px; color:var(--tx-3); font-size:13px; }
+  .cx { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .ate { font-size:11.5px; color:var(--tx-5); font-weight:600; white-space:nowrap; }
+  .ok { color:var(--farol-ok); } .perto { color:var(--farol-perto); } .fora { color:var(--farol-fora); } .cinza { color:var(--tx-3); }
+  .bg-ok { background:var(--farol-ok); } .bg-perto { background:var(--farol-perto); } .bg-fora { background:var(--farol-fora); }
+  /* 1. o número grande */
+  .hero { display:grid; grid-template-columns:1fr; gap:12px; }
+  .hero-t { display:flex; justify-content:space-between; gap:8px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--tx-3); font-weight:700; }
+  .hero-v { font-size:44px; font-weight:800; line-height:1.05; margin:6px 0 2px; }
+  .hero-s { font-size:15px; color:var(--tx-2); }
+  .barra { position:relative; height:12px; border-radius:999px; background:var(--surface-2); margin:14px 0 4px; }
+  .barra i { position:absolute; left:0; top:0; bottom:0; border-radius:999px; }
+  .barra b { position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--tx-1); }
+  .barra-l { display:flex; justify-content:space-between; font-size:11.5px; color:var(--tx-5); }
+  .frase { margin:10px 0 0; font-size:15px; }
+  .mini { display:flex; flex-direction:column; gap:4px; }
+  .mini b { font-size:26px; font-weight:800; line-height:1.1; }
+  .mini span { font-size:13px; color:var(--tx-2); }
+  /* 2. cada R$ 100 */
+  .cem { display:flex; height:46px; border-radius:10px; overflow:hidden; gap:2px; }
+  .cem a { display:flex; align-items:center; justify-content:center; min-width:0; text-decoration:none; font-size:13px; font-weight:800; color:var(--bg); position:relative; }
+  .cem a i { position:absolute; inset:0; background:var(--info); }
+  .cem a.sobra i { background:var(--farol-ok); }
+  .cem a span { position:relative; white-space:nowrap; overflow:hidden; }
+  .fatias { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+  .fatia { display:block; text-decoration:none; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .fatia:hover, .al a.ir:hover, .un:hover { border-color:var(--brand); }
+  .fatia .n { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--tx-2); font-weight:700; }
+  .fatia .n i { width:10px; height:10px; border-radius:3px; background:var(--info); flex:none; }
+  .fatia.sobra .n i { background:var(--farol-ok); }
+  .fatia b { display:block; font-size:21px; font-weight:800; margin:2px 0; }
+  .fatia small { display:block; font-size:12px; color:var(--tx-3); }
+  /* 3. alavancas */
+  .als { display:grid; grid-template-columns:1fr; gap:12px; }
+  .al-t { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .al-t strong { font-size:15px; }
+  .al-v { font-size:30px; font-weight:800; line-height:1.1; margin:6px 0 0; }
+  .al-s { font-size:12.5px; color:var(--tx-3); margin:2px 0 8px; }
+  .selo { display:inline-block; font-size:12px; font-weight:800; border:1px solid currentColor; border-radius:999px; padding:2px 10px; margin-bottom:8px; }
+  .al dl { margin:0; display:grid; gap:8px; }
+  .al dt { font-size:11px; letter-spacing:.06em; text-transform:uppercase; font-weight:800; }
+  .al dd { margin:1px 0 0; font-size:13.5px; color:var(--tx-2); }
+  .al dd b { color:var(--tx-1); }
+  .al a.ir { display:inline-block; margin-top:6px; text-decoration:none; border:1px solid var(--line-2); border-radius:8px; padding:6px 11px; font-size:13px; font-weight:700; }
+  .quem { font-size:12px; color:var(--tx-3); }
+  /* 4. o que mais aumenta */
+  .top { display:grid; gap:8px; }
+  .top a { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; align-items:center; text-decoration:none; }
+  .top .pos { font-size:22px; font-weight:800; color:var(--tx-4); grid-row:span 2; }
+  .top b { font-size:16px; }
+  .top small { color:var(--tx-3); font-size:12.5px; }
+  /* 5. unidades */
+  .uns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .un { display:block; text-decoration:none; }
+  .un strong { font-size:13.5px; }
+  .un b { display:block; font-size:22px; font-weight:800; margin-top:4px; }
+  .un .p { font-size:14px; font-weight:700; }
+  .un small { display:block; color:var(--tx-3); font-size:12px; margin-top:4px; }
+  .un .barra { height:8px; margin:8px 0 2px; }
+  .semf { margin:0; padding-left:18px; color:var(--tx-2); font-size:13.5px; }
+  .semf li { margin:3px 0; }
+  .login { max-width:360px; margin:12vh auto; }
+  .login input { width:100%; padding:11px; margin:6px 0 10px; border:1px solid var(--line-2); border-radius:8px; background:var(--bg); color:var(--tx-1); font:inherit; }
+  .login button, .sair { background:var(--brand); color:var(--tx-1); border:0; border-radius:8px; padding:10px 16px; font:inherit; font-weight:700; cursor:pointer; }
+  .sair { background:none; border:1px solid var(--line-2); color:var(--tx-3); padding:4px 10px; font-size:12px; font-weight:600; }
+  .erro { color:var(--farol-fora); font-size:13px; }
+  footer { margin-top:26px; color:var(--tx-5); font-size:12px; }
+  @media (min-width:760px) {
+    .hero { grid-template-columns:2fr 1fr; }
+    .hero-lado { display:grid; gap:12px; }
+    .hero-v { font-size:56px; }
+    .fatias { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .als { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .uns { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  }
+  @media (max-width:759px) { .hero-lado { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .mini b { font-size:21px; } }
+</style>
+</head>
+<body>
+<div class="lr-faixa">👀 PRÉVIA do painel “Lucro real” — só Neto e Fabio veem · o painel de verdade não mudou</div>
+<div class="lr" id="app"><p class="lr-leg" style="margin-top:20px;">Carregando…</p></div>
+<script>
+const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const MES = '2026-11-01';   // a prévia mostra novembro/2026 (mês encerrado)
+const app = document.getElementById('app');
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const n = (v) => Number(v) || 0;
+const soma = (l, f) => l.reduce((t, r) => t + f(r), 0);
+const int = (v) => Math.round(v).toLocaleString('pt-BR');
+const brl = (v) => (v < 0 ? '−' : '') + 'R$ ' + Math.abs(Math.round(v)).toLocaleString('pt-BR');
+const brl2 = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const mil = (v) => Math.abs(v) >= 10000 ? (v < 0 ? '−' : '') + 'R$ ' + (Math.abs(v) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil'
+  : Math.abs(v) >= 1000 ? (v < 0 ? '−' : '') + 'R$ ' + (Math.abs(v) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mil' : brl(v);
+const pct = (v, c = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }) + '%';
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesMais = (m, k) => { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01'; };
+const nomeMes = (m) => MESES[Number(m.slice(5, 7)) - 1];
+const REF = [mesMais(MES, -3), mesMais(MES, -2), mesMais(MES, -1)], ANT = REF[2], PROX = mesMais(MES, 1);
+const fimMes = (() => { const d = new Date(Number(PROX.slice(0, 4)), Number(PROX.slice(5, 7)) - 1, 0); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); })();
+const REFTXT = `média ${nomeMes(REF[0]).slice(0, 3)}–${nomeMes(REF[2]).slice(0, 3)}`;
+const UNS = ['AGUA VERDE', 'AHU', 'SÃO BRAZ'];
+const NOME = { REDE: 'Rede', 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRAZ': 'São Braz' };
+const TELA = (chave) => 'sistema.html#' + chave;
+let LOJA = 'REDE', D = null;
+
+// mesma sessão do painel; esta página nunca renova o token (o refresh é de uso único): sessão vencida = entrar de novo
+function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
+function sessaoValida() { const s = sessao(); return s && s.access_token && (!s.expira_em || s.expira_em > Date.now() + 60000) ? s : null; }
+function cab() { return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + sessaoValida().access_token }; }
+async function ler(q) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
+  if (r.status === 401) { telaLogin('Sessão vencida, entre de novo.'); throw new Error('401'); }
+  if (!r.ok) throw new Error(q.split('?')[0] + ' (' + r.status + ')');
+  return r.json();
+}
+const tenta = (q) => ler(q).catch((e) => { if (e.message === '401') throw e; return new Promise((ok) => setTimeout(ok, 2500)).then(() => ler(q)); });
+const opc = (q) => tenta(q).catch((e) => { if (e.message === '401') throw e; return null; });   // leitura opcional: sem ela o cartão diz "ainda sem fonte"
+async function podeVer() {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pode_ver_plano', { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: '{}' });
+      if (r.status === 401) return 401;
+      if (r.ok) return (await r.json()) === true;
+    } catch (e) {}
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
+  return null;
+}
+function telaLogin(msg) {
+  app.innerHTML = `<div class="login cx"><h1 style="font-size:20px;margin:0 0 4px;">Lucro real · prévia</h1>
+    <p class="lr-leg">Entre com o mesmo nome e senha do painel.</p>
+    <label>Nome<input id="e" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="seu nome"></label>
+    <label>Senha<input id="s" type="password" autocomplete="current-password"></label>
+    <button id="b" type="button">Entrar</button><p class="erro" id="m">${esc(msg || '')}</p></div>`;
+  const ir = async () => {
+    let t = String(document.getElementById('e').value || '').trim();
+    if (t && !t.includes('@')) t = t.normalize('NFD').replace(/[^\x00-\x7f]/g, '').replace(/\s+/g, '').toLowerCase() + '@cidadaodomundo.com.br';
+    const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: t, password: document.getElementById('s').value }) });
+    const s = await r.json().catch(() => ({}));
+    if (!r.ok || !s.access_token) { document.getElementById('m').textContent = 'Nome ou senha não conferem.'; return; }
+    localStorage.setItem('rmbSessao', JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, email: (s.user && s.user.email) || '', expira_em: Date.now() + (s.expires_in || 3600) * 1000 }));
+    abrir();
+  };
+  document.getElementById('b').onclick = ir;
+  document.getElementById('s').onkeydown = (e) => { if (e.key === 'Enter') ir(); };
+}
+const sairBtn = `<button class="sair" type="button" onclick="localStorage.removeItem('rmbSessao');abrir()">entrar com outro login</button>`;
+
+async function carregar() {
+  const per = `mes=gte.${REF[0]}&mes=lte.${MES}`;
+  const [fato, uni, vendas, metasDre, metaVenda] = await Promise.all([
+    tenta(`vw_fin_resultado_fato?select=mes,unidade,rec_bruta,base,taxas_canais,anuncios,custo,pessoal,resultado,promo_loja&${per}`),
+    tenta(`vw_fin_resultado_unidade?select=mes,unidade,receita_lista_filiais,custo_lista_av,beneficio_ifood&${per}`),
+    tenta(`vw_mes_vendas?select=mes,unidade,canal,pedidos&${per}`),
+    tenta('fin_metas_dre?select=chave,pct_meta'),
+    tenta('fin_meta_venda_loja?select=unidade,vale_desde,receita_mes,resultado_meta_pct&order=vale_desde'),
+  ]);
+  const [canal, moto, ponte, quebras, contest, ...canc] = await Promise.all([
+    opc(`vw_canal_custo_mes?select=mes,unidade,linha,classe,custo&${per}&or=(classe.eq.LOGISTICA,linha.eq.RESSARCIMENTO)`),
+    opc(`vw_fin_dre_mensal?select=mes,unidade,credito,debito&tipo=eq.${encodeURIComponent('DESPESAS LOGISTICA')}&${per}`),
+    opc(`vw_fin_ponte_mensal?select=unidade,fluxo_operacional_caixa,investimentos,retiradas,variacao_caixa&mes=eq.${MES}`),
+    opc(`vw_caixa_quebras?select=unidade,dia,quebra&dia=gte.${REF[0]}&dia=lt.${PROX}`),
+    opc(`contestacoes?select=valor,resultado&data_pedido=gte.${MES}&data_pedido=lt.${PROX}`),
+    ...[...REF, MES].map((m) => opc(`vw_cancelamentos_motivo?select=unidade,n,valor&data=gte.${m}&data=lt.${mesMais(m, 1)}`)),
+  ]);
+  const meta = {}; metaVenda.filter((r) => r.vale_desde <= MES).forEach((r) => { meta[r.unidade] = r; });
+  const md = Object.fromEntries(metasDre.map((r) => [r.chave, n(r.pct_meta)]));
+  const cancel = canc.some((c) => c == null) ? null : canc.flatMap((c, i) => c.map((r) => Object.assign({ mes: [...REF, MES][i] }, r)));
+  D = { fato, uni, vendas, canal, moto, ponte, quebras, contest, cancel, meta, md };
+}
+
+// os números de um recorte (lojas, meses). Na Rede a lista entre lojas sai da venda e do custo (o resultado não muda).
+function num(us, meses) {
+  const f = (l) => (l || []).filter((r) => us.includes(r.unidade) && meses.includes(r.mes || String(r.dia || '').slice(0, 7) + '-01'));
+  const F = f(D.fato), U = f(D.uni), V = f(D.vendas), C = f(D.canal), M = f(D.moto), X = f(D.cancel), Q = f(D.quebras);
+  const rede = us.length > 1, k = meses.length;
+  const base = soma(F, (r) => n(r.base)) - (rede ? soma(U, (r) => n(r.receita_lista_filiais)) : 0);
+  const comida = soma(F, (r) => n(r.custo)) - (rede ? soma(U, (r) => n(r.custo_lista_av)) : 0);
+  const taxas = soma(F, (r) => n(r.taxas_canais)), promo = soma(F, (r) => n(r.promo_loja)), anuncios = soma(F, (r) => n(r.anuncios));
+  const pessoas = soma(F, (r) => n(r.pessoal)), sobra = soma(F, (r) => n(r.resultado)), venda = soma(F, (r) => n(r.rec_bruta));
+  const ped = soma(V, (r) => n(r.pedidos)), pedDel = soma(V.filter((r) => /IFOOD|SITE/.test(r.canal)), (r) => n(r.pedidos));
+  const temEnt = D.canal && D.moto;
+  const motoboy = soma(M, (r) => n(r.debito) - n(r.credito)), frete = soma(C.filter((r) => r.classe === 'LOGISTICA'), (r) => n(r.custo));
+  const entrega = temEnt ? motoboy + frete : null;
+  const resto = base - comida - taxas - (entrega || 0) - pessoas - sobra;
+  const p = (v) => base ? v / base * 100 : 0;
+  return { k, base, comida, taxas, promo, anuncios, pessoas, sobra, venda, ped, pedDel, motoboy, frete, entrega, resto,
+    pComida: p(comida), pTaxas: p(taxas), pEntrega: p(entrega || 0), pPessoas: p(pessoas), pSobra: p(sobra), pResto: p(resto),
+    ticket: ped ? venda / ped : 0, entPed: entrega != null && pedDel ? entrega / pedDel : null,
+    bonus: soma(U, (r) => n(r.beneficio_ifood)),
+    cancV: D.cancel ? soma(X, (r) => n(r.valor)) : null, cancN: soma(X, (r) => n(r.n)),
+    ress: D.canal ? -soma(C.filter((r) => r.linha === 'RESSARCIMENTO'), (r) => n(r.custo)) : null,
+    quebra: D.quebras ? soma(Q, (r) => n(r.quebra)) : null };
+}
+const selo = (pior) => pior <= 0 ? ['ok', 'dentro'] : pior <= 1 ? ['perto', 'perto'] : ['fora', 'fora'];
+const ate = `<span class="ate">até ${fimMes}</span>`;
+
+function desenhar() {
+  const us = LOJA === 'REDE' ? UNS : [LOJA], rede = LOJA === 'REDE';
+  const N = num(us, [MES]), R = num(us, REF), A = num(us, [ANT]), mesN = nomeMes(MES), antN = nomeMes(ANT);
+  const metaRes = rede ? (D.md.RESULTADO || 10) : n((D.meta[LOJA] || {}).resultado_meta_pct) || D.md.RESULTADO || 10;
+  const metaV = soma(us, (u) => n((D.meta[u] || {}).receita_mes));
+  // o alvo de cada fatia: a meta da DRE (só na Rede, onde ela existe) ou a média dos 3 meses anteriores (referência, não é meta)
+  const alvo = (chave, ref) => rede && D.md[chave] ? { v: D.md[chave], t: 'meta da DRE', meta: true } : { v: ref, t: `referência (${REFTXT}), não é meta`, meta: false };
+  const aComida = alvo('CUSTO', R.pComida), aPessoas = alvo('PESSOAL', R.pPessoas), aTaxas = alvo('', R.pTaxas), aEnt = alvo('', R.pEntrega);
+  const reais = (pp) => pp / 100 * N.base;   // pontos da venda → R$ por mês
+
+  // 1. o número grande
+  const metaR = metaRes / 100 * N.base, frac = metaR ? N.sobra / metaR : 0, sH = N.sobra >= metaR ? 'ok' : N.sobra >= metaR * 0.8 ? 'perto' : 'fora';
+  const P = (D.ponte || []).filter((r) => us.includes(r.unidade)), cx = soma(P, (r) => n(r.variacao_caixa)), op = soma(P, (r) => n(r.fluxo_operacional_caixa));
+  const hero = `<div class="hero"><div class="cx">
+      <div class="hero-t"><span>Quanto sobrou em ${mesN}</span>${ate}</div>
+      <div class="hero-v ${sH}">${brl(N.sobra)}</div>
+      <div class="hero-s">De cada R$ 100 vendidos, <b>sobraram ${brl2(N.pSobra)}</b>.</div>
+      <div class="barra"><i class="bg-${sH}" style="width:${Math.max(0, Math.min(frac, 1.25)) / 1.25 * 100}%"></i><b style="left:80%"></b></div>
+      <div class="barra-l"><span>${pct(frac * 100, 0)} da meta</span><span>meta: ${pct(metaRes, 0)} da venda = ${mil(metaR)}</span></div>
+      <p class="frase">${N.sobra >= metaR ? `<span class="ok">✓ Passou da meta em ${mil(N.sobra - metaR)}.</span>` : `<span class="${sH}">Faltaram ${mil(metaR - N.sobra)} para a meta.</span>`}
+        Em ${antN} sobraram ${mil(A.sobra)} (${brl2(A.pSobra)} de cada R$ 100).${N.bonus ? ` Do que sobrou, <b>${mil(N.bonus)} vieram do bônus de comissão do iFood</b>; sem ele sobrariam ${mil(N.sobra - N.bonus)}.` : ''}</p>
+      <p class="lr-leg" style="margin:8px 0 0;">Com o mês em andamento este número vira “Quanto vai sobrar este mês”: o que já aconteceu + o ritmo.</p></div>
+    <div class="hero-lado">
+      <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Já sobrou</span>${ate}</div><b>${mil(N.sobra)}</b>
+        <span>lucro do mês (o que vendeu menos o que gastou, pela data da venda e da compra). Mês encerrado: é o mesmo número. DRE ›</span></a>
+      <a class="cx mini" href="${TELA('fluxo')}" style="text-decoration:none;"><div class="hero-t"><span>Quanto ficou na conta</span>${ate}</div>
+        ${D.ponte ? `<b class="${cx >= 0 ? '' : 'fora'}">${mil(cx)}</b><span>dinheiro que entrou menos o que saiu das contas no mês. A operação gerou ${mil(op)}; o resto foi para investimento, retirada e aplicação. Fluxo realizado ›</span>` : '<b class="cinza">—</b><span>ainda sem fonte nesta leitura</span>'}</a>
+    </div></div>`;
+
+  // 2. para onde vai cada R$ 100
+  const seta = (agora, antes, menorMelhor) => Math.abs(agora - antes) < 0.05 ? `<small class="cinza">= igual a ${antN}</small>`
+    : ((agora < antes) === menorMelhor ? `<small class="ok">▲ melhor que ${antN} (${brl2(antes)})</small>` : `<small class="fora">▼ pior que ${antN} (${brl2(antes)})</small>`);
+  const FT = [
+    { c: 'comida', nm: 'Comida e embalagem', v: N.pComida, a: aComida, ant: A.pComida, ir: 'despesas', op: 1 },
+    { c: 'taxas', nm: 'iFood, maquininha e promoções', v: N.pTaxas, a: aTaxas, ant: A.pTaxas, ir: 'promocoes', op: .8 },
+    { c: 'entrega', nm: 'Entrega', v: N.pEntrega, a: aEnt, ant: A.pEntrega, ir: 'logfin', op: .62, sem: N.entrega == null },
+    { c: 'pessoas', nm: 'Pessoas', v: N.pPessoas, a: aPessoas, ant: A.pPessoas, ir: 'cargos', op: .46 },
+    { c: 'resto', nm: 'Contas fixas, impostos e outras', v: N.pResto, a: { v: R.pResto, t: `referência (${REFTXT}), não é meta` }, ant: A.pResto, ir: 'despesas', op: .32 },
+    { c: 'sobra', nm: 'Sobra', v: N.pSobra, a: { v: metaRes, t: 'meta' }, ant: A.pSobra, ir: 'dre', op: 1, sobra: true },
+  ];
+  const cem = `<div class="cem">${FT.map((f) => `<a class="${f.sobra ? 'sobra' : ''}" href="${TELA(f.ir)}" style="flex:${Math.max(f.v, 0.5)} 1 0" title="${esc(f.nm)}"><i style="opacity:${f.op}"></i><span>${f.v >= 6 ? Math.round(f.v) : ''}</span></a>`).join('')}</div>
+    <div class="fatias">${FT.map((f) => `<a class="fatia ${f.sobra ? 'sobra' : ''}" href="${TELA(f.ir)}"><span class="n"><i style="opacity:${f.op}"></i>${esc(f.nm)}</span>
+      ${f.sem ? '<b class="cinza">—</b><small>ainda sem fonte nesta leitura</small>' : `<b>${brl2(f.v)}</b><small>${esc(f.a.t)}: ${brl2(f.a.v)}</small>${seta(f.v, f.ant, !f.sobra)}`}</a>`).join('')}</div>`;
+
+  // 3. as alavancas: o que está indo, o que está errado (R$ por mês), como corrigir
+  const al = (o) => `<div class="cx al"><div class="al-t"><strong>${o.i} ${esc(o.t)}</strong>${o.ate || ate}</div>
+    <div class="al-v">${o.v}</div><div class="al-s">${o.s}</div><span class="selo ${o.selo[0]}">${esc(o.selo[1])}</span>
+    <dl><div><dt class="ok">✓ O que está indo</dt><dd>${o.indo || 'Nada acima da referência neste mês.'}</dd></div>
+      <div><dt class="${o.errado ? 'fora' : 'cinza'}">✗ O que está errado</dt><dd>${o.errado || 'Nada fora neste mês.'}</dd></div>
+      <div><dt class="cinza">→ Como corrigir</dt><dd>${o.acao}<br><span class="quem">Responsável: ${esc(o.quem)}</span><br><a class="ir" href="${TELA(o.ir)}">${esc(o.tela)} ›</a></dd></div></dl></div>`;
+  // fatia de custo: compara com o alvo e diz o efeito em R$ por mês de sobra
+  const custo = (v, a, nome) => { const d = v - a.v; return {
+    selo: d <= 0 ? ['ok', a.meta ? 'dentro da meta' : 'melhor que a referência'] : d <= 1 ? ['perto', a.meta ? 'perto da meta' : 'perto da referência'] : ['fora', a.meta ? 'acima da meta' : 'acima da referência'],
+    indo: d <= 0 ? `${nome} em <b>${pct(v)}</b> da venda, abaixo de ${pct(a.v)} (${esc(a.t)}): <b>${mil(reais(-d))} a mais</b> de sobra no mês.` : '',
+    errado: d > 0 ? `${nome} em <b>${pct(v)}</b> da venda, contra ${pct(a.v)} (${esc(a.t)}): <b>${mil(reais(d))} a menos</b> de sobra por mês.` : '', gap: reais(d) }; };
+  const cC = custo(N.pComida, aComida, 'Comida'), cT = custo(N.pTaxas, aTaxas, 'Taxas e promoções'), cP = custo(N.pPessoas, aPessoas, 'Pessoas');
+  const pedRef = R.ped / R.k, dPed = N.ped - pedRef, dTk = N.ticket - R.ticket, fV = metaV ? N.venda / metaV : null;
+  const vIndo = [fV != null && fV >= 1 ? `Vendeu <b>${pct(fV * 100, 0)}</b> da meta de ${mil(metaV)}.` : '', dPed > 0 ? `Pedidos <b>${pct(dPed / pedRef * 100, 0)} acima</b> da ${REFTXT} (${int(pedRef)}).` : '',
+    dTk > 0 ? `Ticket médio <b>${brl2(dTk)} acima</b> da ${REFTXT}.` : ''].filter(Boolean).join(' ');
+  const vErr = [fV != null && fV < 1 ? `Vendeu ${pct(fV * 100, 0)} da meta: <b>faltaram ${mil(metaV - N.venda)}</b> de venda.` : '',
+    dPed < 0 ? `<b>${int(-dPed)} pedidos a menos</b> que a ${REFTXT} = ${mil(-dPed * N.ticket)} de venda a menos.` : '',
+    dTk < 0 ? `Ticket médio <b>${brl2(-dTk)} menor</b> que a ${REFTXT} (${brl2(R.ticket)}) = ${mil(-dTk * N.ped)} de venda a menos.` : ''].filter(Boolean).join(' ');
+  const eD = N.entPed != null && R.entPed != null ? N.entPed - R.entPed : null;
+  const perd = N.cancV != null ? N.cancV - (N.ress || 0) + (N.quebra || 0) : null, perdR = R.cancV != null ? (R.cancV - (R.ress || 0) + (R.quebra || 0)) / R.k : null;
+  const ct = rede && D.contest ? { n: D.contest.length, dev: D.contest.filter((r) => r.resultado === 'RESSARCIDO'), sem: D.contest.filter((r) => !r.resultado) } : null;
+  const cards = [
+    al({ i: '🛒', t: 'Vendas = pedidos × ticket', v: mil(N.venda), s: `${int(N.ped)} pedidos × ${brl2(N.ticket)} de ticket médio · venda cheia, a mesma da DRE`,
+      selo: fV == null ? ['cinza', 'sem meta'] : fV >= 1 ? ['ok', 'meta batida'] : fV >= 0.95 ? ['perto', 'perto da meta'] : ['fora', 'abaixo da meta'],
+      indo: vIndo, errado: vErr, acao: 'Ver em que dia, canal e loja a venda caiu e agir ali primeiro.', quem: 'gerente de cada loja', ir: 'evolucao', tela: 'Evolução de vendas' }),
+    al(Object.assign({ i: '🥩', t: 'Custo da comida', v: pct(N.pComida), s: `${brl2(N.pComida)} de cada R$ 100 · ${mil(N.comida)} no mês${rede ? ' · sem a lista entre lojas' : ''}`,
+      acao: 'Achar o grupo de compra que subiu e os produtos com custo acima do preço-alvo.', quem: 'compras e cozinha', ir: 'rateio', tela: 'Preço alvo por produto' }, cC)),
+    al(Object.assign({ i: '🏷️', t: 'Taxas e promoções', v: pct(N.pTaxas), s: `promoção paga pela loja ${mil(N.promo)} · anúncios ${mil(N.anuncios)} · taxas do iFood e da maquininha ${mil(N.taxas - N.promo - N.anuncios)}`,
+      acao: 'Cortar a promoção e o anúncio que não trazem pedido novo.', quem: 'quem cuida das promoções do iFood', ir: 'promocoes', tela: 'Promoções' }, cT)),
+    N.entPed == null ? al({ i: '🛵', t: 'Entrega por pedido', v: '—', s: 'ainda sem fonte nesta leitura', selo: ['cinza', 'sem número'], acao: 'Abrir o Financeiro da logística.', quem: 'logística', ir: 'logfin', tela: 'Financeiro da logística' })
+      : al({ i: '🛵', t: 'Entrega por pedido', v: brl2(N.entPed), s: `${mil(N.entrega)} no mês ÷ ${int(N.pedDel)} pedidos de delivery · motoboys ${mil(N.motoboy)} + frete do iFood ${mil(N.frete)}`,
+        selo: eD <= 0 ? ['ok', 'melhor que a referência'] : eD <= 0.3 ? ['perto', 'perto da referência'] : ['fora', 'acima da referência'],
+        indo: eD <= 0 ? `<b>${brl2(-eD)} a menos</b> por pedido que a ${REFTXT} (${brl2(R.entPed)}): ${mil(-eD * N.pedDel)} a mais de sobra no mês.` : '',
+        errado: eD > 0 ? `<b>${brl2(eD)} a mais</b> por pedido que a ${REFTXT} (${brl2(R.entPed)}, referência, não é meta): <b>${mil(eD * N.pedDel)} a menos</b> de sobra por mês.` : '',
+        acao: 'Acertar a escala e o garantido dos motoboys ao movimento de cada turno.', quem: 'logística', ir: 'logfin', tela: 'Financeiro da logística' }),
+    al(Object.assign({ i: '👥', t: 'Pessoas', v: pct(N.pPessoas), s: `${brl2(N.pPessoas)} de cada R$ 100 · ${mil(N.pessoas)} no mês · folha, encargos, taxas (freelas) e pró-labore`,
+      acao: 'Rever a escala e as taxas (freelas) dos turnos de menor venda.', quem: 'gerentes e RH', ir: 'cargos', tela: 'Cargos, salários e custo' }, cP)),
+    perd == null ? al({ i: '💸', t: 'Dinheiro perdido', v: '—', s: 'ainda sem fonte nesta leitura', selo: ['cinza', 'sem número'], acao: 'Abrir os Cancelamentos.', quem: 'gerente de cada loja', ir: 'cancelamentos', tela: 'Cancelamentos' })
+      : al({ i: '💸', t: 'Dinheiro perdido', v: mil(perd), s: `${mil(N.cancV)} em ${int(N.cancN)} pedidos cancelados do iFood − ${mil(N.ress || 0)} devolvidos pelo iFood + ${brl(N.quebra || 0)} de falta de caixa`,
+        selo: perd <= perdR ? ['ok', 'melhor que a referência'] : perd <= perdR * 1.1 ? ['perto', 'perto da referência'] : ['fora', 'acima da referência'],
+        indo: [ct ? `<b>${ct.n} contestações feitas</b>; ${ct.dev.length} devolvidas = ${mil(soma(ct.dev, (r) => n(r.valor)))}.` : '', perd <= perdR ? `Perdeu ${mil(perdR - perd)} a menos que a ${REFTXT}.` : ''].filter(Boolean).join(' '),
+        errado: [perd > perdR ? `<b>${mil(perd - perdR)} a mais</b> por mês que a ${REFTXT} (${mil(perdR)}, referência, não é meta).` : '',
+          ct && ct.sem.length ? `${ct.sem.length} contestações ainda sem resposta (${mil(soma(ct.sem, (r) => n(r.valor)))}).` : '',
+          'Cancelamento que dava para contestar e não foi: <b>ainda sem fonte</b> para ' + mesN + '.'].filter(Boolean).join(' '),
+        acao: 'Atacar o maior motivo de cancelamento e contestar todos os que cabem.', quem: 'gerente de cada loja', ir: 'cancelamentos', tela: 'Cancelamentos' }),
+  ];
+
+  // 4. o que mais aumenta a sobra agora: loja × fatia, contra a própria média dos 3 meses anteriores
+  const cand = [];
+  UNS.filter((u) => us.includes(u)).forEach((u) => {
+    const n1 = num([u], [MES]), r1 = num([u], REF);
+    [['Comida', 'pComida', 'compras e cozinha', 'rateio'], ['Taxas e promoções', 'pTaxas', 'quem cuida das promoções do iFood', 'promocoes'],
+      ['Entrega', 'pEntrega', 'logística', 'logfin'], ['Pessoas', 'pPessoas', 'gerentes e RH', 'cargos']].forEach(([nm, k, quem, ir]) => {
+      if (k === 'pEntrega' && n1.entrega == null) return;
+      const d = n1[k] - r1[k]; if (d > 0.1) cand.push({ v: d / 100 * n1.base, t: `${nm} · ${NOME[u]}`, d: `${pct(n1[k])} da venda, contra ${pct(r1[k])} na ${REFTXT}`, quem, ir });
+    });
+  });
+  cand.sort((a, b) => b.v - a.v);
+  const top = cand.length ? `<div class="top">${cand.slice(0, 3).map((c, i) => `<a class="cx" href="${TELA(c.ir)}"><span class="pos">${i + 1}</span>
+      <b>${esc(c.t)}: <span class="fora">+ ${mil(c.v)} por mês</span> se voltar à referência</b><small>${esc(c.d)} · responsável: ${esc(c.quem)} ›</small></a>`).join('')}</div>`
+    : '<div class="cx ok">✓ Nenhuma fatia acima da própria média dos 3 meses anteriores.</div>';
+
+  // 5. as 4 unidades, mesma régua (% da venda de cada uma; a lista entre lojas fica como na DRE de cada loja)
+  const UU = UNS.map((u) => ({ u, x: num([u], [MES]) })), maxP = Math.max(10, ...UU.map((o) => o.x.pSobra));
+  const uns = `<div class="uns">${UU.map(({ u, x }) => { const m = n((D.meta[u] || {}).resultado_meta_pct) || 10, s = x.pSobra >= m ? 'ok' : x.pSobra >= m - 2 ? 'perto' : 'fora';
+    return `<a class="cx un" href="${TELA('lucrouni')}"><strong>${esc(NOME[u])}</strong><b>${mil(x.sobra)}</b><span class="p ${s}">${pct(x.pSobra)} da venda</span>
+      <div class="barra"><i class="bg-${s}" style="width:${Math.max(0, x.pSobra) / maxP * 100}%"></i><b style="left:${m / maxP * 100}%"></b></div>
+      <small>meta ${pct(m, 0)} · ${mil(x.bonus)} vieram do bônus do iFood</small></a>`; }).join('')}
+    <div class="cx un"><strong>Boqueirão</strong><b class="cinza">—</b><span class="p cinza">ainda sem fonte</span><small>é outro sistema: a DRE dele não está neste banco</small></div></div>`;
+
+  app.innerHTML = `<div class="lr-topo"><div><h1>💰 Lucro real</h1><p>${mesN[0].toUpperCase() + mesN.slice(1)} de 2026 · mês encerrado · ${rede ? 'Rede (Água Verde, Ahú e São Braz), sem a lista entre lojas' : esc(NOME[LOJA])}</p></div>
+      <div class="lr-lojas">${['REDE', ...UNS].map((l) => `<button type="button" class="${l === LOJA ? 'on' : ''}" data-loja="${esc(l)}">${esc(NOME[l])}</button>`).join('')}</div></div>
+    ${hero}
+    <h2>Para onde vai cada R$ 100 vendidos</h2><p class="lr-leg">Cada fatia abre a tela que explica o número.</p>${cem}
+    <h2>O que mais aumenta a sobra agora</h2><p class="lr-leg">As maiores diferenças contra a ${REFTXT} de cada loja (referência, não é meta).</p>${top}
+    <h2>As alavancas do lucro</h2><p class="lr-leg">O que está indo, o que está errado em R$ por mês e como corrigir.</p><div class="als">${cards.join('')}</div>
+    <h2>As 4 unidades, lado a lado</h2><p class="lr-leg">Sobra em R$ e em % da venda de cada loja; o traço é a meta.</p>${uns}
+    <h2>Ainda sem fonte</h2><ul class="semf">
+      <li>O projetado do mês em andamento (hoje só existe calculado na tela do Placar).</li>
+      <li>“Quanto vai ficar na conta” do mês em andamento (virá do Fluxo de caixa projetado).</li>
+      <li>Cancelamento que dava para contestar e não foi contestado em ${mesN} (a fonte vai até outubro).</li>
+      <li>O efeito das vendas na sobra em R$ (falta o quanto sobra por pedido a mais).</li>
+      <li>Boqueirão (outro sistema).</li>
+      <li>Metas de taxas e promoções, entrega por pedido e dinheiro perdido (hoje comparam com a ${REFTXT}).</li></ul>
+    <footer>Entrou como ${esc((sessao() || {}).email || '')} · ${sairBtn}</footer>`;
+}
+
+document.addEventListener('click', (e) => { const l = e.target.closest('[data-loja]'); if (l && D) { LOJA = l.dataset.loja; desenhar(); } });
+async function abrir() {
+  if (!sessaoValida()) return telaLogin();
+  app.innerHTML = '<p class="lr-leg" style="margin-top:20px;">Carregando os números de novembro…</p>';
+  const pode = await podeVer();
+  if (pode === 401) return telaLogin('Sessão vencida, entre de novo.');
+  if (pode !== true) { app.innerHTML = `<div class="cx" style="margin-top:20px;">${pode == null ? 'O servidor não respondeu e não consegui confirmar o acesso. <a href="">Tentar de novo</a>' : 'Esta prévia é só para o Neto e o Fabio.'}<br><br>${sairBtn}</div>`; return; }
+  try { await carregar(); desenhar(); }
+  catch (e) { if (e.message !== '401') app.innerHTML = `<div class="cx erro" style="margin-top:20px;">Não consegui ler os números (${esc(e.message)}). <a href="">Tentar de novo</a></div>`; }
+}
+abrir();
+</script>
+</body>
+</html>
