@@ -34,14 +34,40 @@ function ordemDoSelect(caminho) {
 }
 
 // 27/10/2026: "Failed to fetch" = a rede caiu no meio (não é erro do banco) — tenta de novo antes de desistir
+// FILA DE LEITURAS (11/12/2026, dono: "as telas demoram a carregar"; medição do chat Velocidade, relatorios/velocidade):
+// uma tela dispara 50 a 90 leituras de uma vez, o servidor enche e devolve 503, e leitura de 0,02 s espera 6 s atrás das
+// pesadas. No máximo LEITURA_MAX ao mesmo tempo; as outras esperam a vez, na ordem em que foram pedidas. A vaga se solta
+// sozinha depois de 20 s (rede pendurada não trava a fila). resp.msRede = o tempo só da ida ao servidor, sem a espera.
+const LEITURA_MAX = 6;
+let leiturasAtivas = 0;
+const leituraFila = [];
+function leituraPegar() {
+  if (leiturasAtivas < LEITURA_MAX) { leiturasAtivas++; return Promise.resolve(); }
+  return new Promise(r => leituraFila.push(r));
+}
+function leituraLargar() {
+  const prox = leituraFila.shift();
+  if (prox) prox(); else leiturasAtivas--;
+}
 async function buscarLeitura(url) {
-  for (let t = 0; ; t++) {
-    try { return await fetch(url, { headers: cabecalhoLeitura() }); }
-    catch (e) {
-      if (t >= 2 || !(e instanceof TypeError)) throw e;
-      await new Promise(r => setTimeout(r, t ? 2500 : 1000));
+  await leituraPegar();
+  let largou = false;
+  const largar = () => { if (!largou) { largou = true; leituraLargar(); } };
+  const guarda = setTimeout(largar, 20000);
+  try {
+    for (let t = 0; ; t++) {
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(url, { headers: cabecalhoLeitura() });
+        try { resp.msRede = performance.now() - t0; } catch (e) {}
+        return resp;
+      }
+      catch (e) {
+        if (t >= 2 || !(e instanceof TypeError)) throw e;
+        await new Promise(r => setTimeout(r, t ? 2500 : 1000));
+      }
     }
-  }
+  } finally { clearTimeout(guarda); largar(); }
 }
 async function consultarTudo(caminho) {
   const PAGE = 1000;
@@ -49,6 +75,7 @@ async function consultarTudo(caminho) {
   // quem ja pede o proprio limit (ex.: "a ultima data", limit=1) leva uma pagina so, do tamanho que pediu.
   // Antes o limit=1000 da paginacao entrava depois e ganhava: "a ultima data" baixava a tabela inteira (24/10/2026).
   const proprioLimite = /[?&]limit=\d+/.test(caminho);
+  let msUltima = null;   // tempo de servidor da última página lida (sem a espera na fila de leituras)
   const pagina = async (cam, offset, podeRenovar) => {
     const sep = cam.includes('?') ? '&' : '?';
     const url = proprioLimite ? `${SUPABASE_URL}/rest/v1/${cam}` : `${SUPABASE_URL}/rest/v1/${cam}${sep}limit=${PAGE}&offset=${offset}`;
@@ -56,6 +83,7 @@ async function consultarTudo(caminho) {
     // anon perdeu o SELECT (script/fechar_leitura_anonima.sql). Sem sessao
     // valida nao ha painel — e nao ha dado exposto a quem achar o repositorio.
     let resp = await buscarLeitura(url);
+    msUltima = resp.msRede;
     // 26/10/2026: 503 PGRST002 = a API recarregando o mapa do banco depois de uma mudança de estrutura; passa em segundos
     for (let t = 1; resp.status === 503 && t <= 3; t++) {
       await new Promise(r => setTimeout(r, 1500 * t));
@@ -95,8 +123,10 @@ async function consultarTudo(caminho) {
   }
   let tudo = p0;
   if (p0.length < PAGE) return tudo;
-  // 24/10/2026: 4 paginas de cada vez; view pesada (1a pagina > 1,5 s) segue uma por vez
-  let par = (performance.now() - t0) > 1500 ? 1 : 4;
+  // 24/10/2026: 4 paginas de cada vez; view pesada (1a pagina > 1,5 s) segue uma por vez.
+  // 11/12/2026: "pesada" se mede pelo tempo do SERVIDOR (msRede), não pelo relógio da tela: com 50 a 90 leituras juntas a
+  // 1ª página passava de 1,5 s só esperando a vez, e o histórico de vendas (19 páginas leves) vinha uma por vez.
+  let par = (msUltima != null ? msUltima : performance.now() - t0) > 1500 ? 1 : 4;
   let offset = PAGE;
   while (true) {
     let pags;
