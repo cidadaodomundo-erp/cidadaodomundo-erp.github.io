@@ -2372,9 +2372,14 @@ async function trSalvarSeparacao(id) {
   }
   // 11/12 [dono]: separado longe do pedido (peso ou embalagens) pede confirmação antes de gravar
   const longe = gravar.filter(({ i, corpo }) => trDiverge(corpo.qtd_separada, i.qtd_solicitada)
-    || (corpo.emb_separada > 0 && i._f > 0 && trDiverge(corpo.emb_separada, Number(i.qtd_solicitada) / i._f)))
+    || (corpo.emb_separada > 0 && i._f > 0 && trDiverge(corpo.emb_separada, Number(i.qtd_solicitada) / i._f))
+    // 11/12 (Estoque, proposta 2026-12-11; caso #30828: 4 pacotes de caldo com 7,6 kg, a base diz 0,45 por pacote): o peso POR
+    // EMBALAGEM 20% fora da base também pergunta (mesma régua de tr_peso_suspeito no banco)
+    || (corpo.emb_separada > 0 && i._f > 0 && trDiverge(corpo.qtd_separada / corpo.emb_separada, i._f)))
     .map(({ i, corpo }) => { const un = (i.un_medida || '').toLowerCase(), emb = i._cont ? String(i._embNome).split(' (')[0] : '';
-      return `• ${i.item}: pedido ${i._pedidoTxt || trNum(i.qtd_solicitada, 3) + ' ' + un}; separado ${corpo.emb_separada != null ? trNum(corpo.emb_separada) + ' ' + trEmbPlural(emb, corpo.emb_separada) + ' · ' : ''}${trNum(corpo.qtd_separada, 3)} ${un}`; });
+      const porEmb = corpo.emb_separada > 0 && i._f > 0 && trDiverge(corpo.qtd_separada / corpo.emb_separada, i._f)
+        ? ` (${trNum(corpo.qtd_separada / corpo.emb_separada, 3)} ${un} por ${emb || 'embalagem'}; a base diz ${trNum(i._f, 3)})` : '';
+      return `• ${i.item}: pedido ${i._pedidoTxt || trNum(i.qtd_solicitada, 3) + ' ' + un}; separado ${corpo.emb_separada != null ? trNum(corpo.emb_separada) + ' ' + trEmbPlural(emb, corpo.emb_separada) + ' · ' : ''}${trNum(corpo.qtd_separada, 3)} ${un}${porEmb}`; });
   if (!trTemCerteza(longe)) { msg.textContent = 'Nada foi salvo. Corrija e salve de novo.'; msg.style.color = 'var(--farol-perto)'; return; }
   // 29/10/2026: um clique só (o botão não travava) e o resultado na barra do resultado
   if (window._trSepSalvando) return;
