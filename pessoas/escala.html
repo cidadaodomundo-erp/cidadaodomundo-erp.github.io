@@ -300,7 +300,7 @@ async function mostrarSugestoes(card) {
   if (!lista) { box.innerHTML = '<small>Não consegui ler a lista de freelas agora.</small>'; return; }
   const x = D.linhas.find((l) => l.id === Number(card.dataset.id)) || {};
   const setor = setorFreela(x);
-  const ok = lista.filter((f) => f.confianca !== 'nao_chamar' && f.situacao !== 'nao_chamar' && (!f.setor || f.setor === setor))
+  const ok = lista.filter((f) => /^[AÁ]GUA VERDE$/i.test(String(f.loja || '').trim()) && f.confianca !== 'nao_chamar' && f.situacao !== 'nao_chamar' && (!f.setor || f.setor === setor))
     .sort((a, b) => ordemFreela(a) - ordemFreela(b) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
   if (!ok.length) { box.innerHTML = '<small>Ninguém de ' + esc(setor) + ' na lista ainda. Cadastre em Taxas e Freelas.</small>'; return; }
   box.innerHTML = '<small>' + esc(setor) + ' · toque no nome para preencher "Quem vem":</small>' + ok.map((f) =>
@@ -333,7 +333,8 @@ async function salvar(card) {
   const fid = Number(card.dataset.fid || 0);
   if (fid && card.querySelector('.st').value === 'pedido') {
     const cv = card.querySelector('.canal').value;
-    await trRpcSeguro('freela_registrar', { p_id: fid, p_tipo: 'chamamos', p_canal: cv === 'Freela Certo' ? cv : cv === 'Outro' ? 'Outro' : null });
+    const rr = await trRpcSeguro('freela_registrar', { p_id: fid, p_tipo: 'chamamos', p_canal: cv === 'Freela Certo' ? cv : cv === 'Outro' ? 'Outro' : null });
+    if (!rr.ok) { mostrarErro('O buraco foi salvo, mas não consegui anotar "Chamamos" no histórico da pessoa em Taxas e Freelas.'); FREELAS = null; return; }
     FREELAS = null;
   }
   await carregar();
@@ -365,6 +366,9 @@ document.getElementById('conteudo').addEventListener('click', async (e) => {
   const ch = e.target.closest('.chamar'); if (ch) { mostrarSugestoes(ch.closest('.eq-ped')); return; }
   const nm = e.target.closest('.sug .nome'); if (nm) { escolherNome(nm); return; }
   if (e.target.id === 'btnCopiar') { try { await navigator.clipboard.writeText(textoBuracos()); e.target.textContent = '✅ Copiado'; } catch (x) { e.target.textContent = 'Não deu para copiar'; } }
+});
+document.getElementById('conteudo').addEventListener('input', (e) => {
+  if (e.target.classList.contains('quem')) { const c = e.target.closest('.eq-ped'); if (c) delete c.dataset.fid; }
 });
 
 DIA = hojeSP(); HOJE = DIA;
