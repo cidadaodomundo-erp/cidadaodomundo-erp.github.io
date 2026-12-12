@@ -3279,5 +3279,52 @@ async function cdmGuarda(){
   window.addEventListener('pagehide',function(){clearInterval(t);});
 })();
 </script>
+<!-- AVISO DE TROCA DE TEMPO DO iFOOD (pedido do Fabio, 12/12/2026). Faixa pequena no canto de cima por 10 s a cada troca
+     que o robo do plantao FEZ (status FEITA). Le so a funcao kds_troca_tempo do banco do ERP (loja, de, para, hora); nao mexe no robo.
+     Nao tampa o mapa nem os cartoes: canto direito, sem botao, some sozinha. Sem rede ou sem a funcao: nao aparece nada. -->
+<style>
+#cdmTT{position:fixed;right:14px;top:12px;z-index:2147482990;white-space:nowrap;background:#1b1b1a;color:#fff;border:3px solid #ffd23f;border-radius:14px;padding:6px 14px;font-weight:800;font-size:clamp(16px,1.5vw,24px);line-height:1.2;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none;opacity:0;transform:translateY(-12px);transition:opacity .4s,transform .4s}
+#cdmTT.on{opacity:1;transform:none}
+#cdmTT b{color:#ffd23f}
+</style>
+<div id="cdmTT" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  var URL='https://rtmgzsikwglsvpopbfbw.supabase.co/rest/v1/rpc/kds_troca_tempo';
+  var K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+  var CH='cdm_tt_visto', LOJA='AGUA VERDE', NOME='Água Verde', MOSTRA=10000, FRESCO=5*60000;
+  var caixa=document.getElementById('cdmTT'), fila=[], ocupado=false;
+  function vistos(){try{return JSON.parse(localStorage.getItem(CH)||'[]');}catch(e){return [];}}
+  function marca(id){var v=vistos();v.push(id);try{localStorage.setItem(CH,JSON.stringify(v.slice(-40)));}catch(e){}}
+  function hm(s){var d=new Date(s);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+  function esc(t){return String(t||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function proximo(){
+    if(ocupado||!fila.length) return;
+    var x=fila.shift(); ocupado=true;
+    caixa.innerHTML='⏱️ Tempo iFood '+NOME+': '+esc(x.de)+' → <b>'+esc(x.para)+'</b> · '+hm(x.feito_em);
+    caixa.classList.add('on');
+    setTimeout(function(){caixa.classList.remove('on');setTimeout(function(){ocupado=false;proximo();},500);},MOSTRA);
+  }
+  function olha(){
+    if(document.visibilityState==='hidden') return;
+    fetch(URL,{method:'POST',headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},body:JSON.stringify({p_unidade:LOJA})})
+      .then(function(r){return r.ok?r.json():[];})
+      .then(function(l){
+        if(!Array.isArray(l)) return;
+        var v=vistos();
+        l.slice().reverse().forEach(function(x){
+          var id=String(x.id_leitura)+'|'+x.para;
+          if(v.indexOf(id)>=0) return;
+          marca(id);
+          if(Date.now()-new Date(x.feito_em).getTime()<=FRESCO) fila.push(x);
+        });
+        proximo();
+      }).catch(function(){});
+  }
+  olha();
+  var t=setInterval(olha,30000);
+  window.addEventListener('pagehide',function(){clearInterval(t);});
+})();
+</script>
 </body>
 </html>
