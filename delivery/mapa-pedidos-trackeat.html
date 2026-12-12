@@ -2396,10 +2396,10 @@ async function cdmGuarda(){
 cdmGuarda().then(function(ok){
   if(!ok) return;
   trocaLoja(UNI);
-  var cdmT=setInterval(boot,60000), cdmS=setInterval(seloVivo,1000);   /* cdmS: so relogio na tela, sem rede */
+  var cdmT=setInterval(boot,20000), cdmS=setInterval(seloVivo,1000);   /* cdmS: so relogio na tela, sem rede */
   document.addEventListener('visibilitychange',function(){
     if(document.hidden){ clearInterval(cdmT); clearInterval(cdmS); cdmT=null; cdmS=null; }
-    else if(!cdmT){ boot(); cdmT=setInterval(boot,60000); cdmS=setInterval(seloVivo,1000); }
+    else if(!cdmT){ boot(); cdmT=setInterval(boot,20000); cdmS=setInterval(seloVivo,1000); }
   });
 });
 </script>
