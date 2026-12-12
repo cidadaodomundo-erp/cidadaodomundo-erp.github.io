@@ -109,6 +109,7 @@
     .xl tr.tit td { font-size:17px; }
     .xl tr.barra td { font-size:14px; }
   }
+.eq-ped .sug { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .eq-ped .sug small { width:100%; } .eq-ped .sug .nome small { width:auto; opacity:.75; }
 </style>
 </head>
 <body>
@@ -271,10 +272,48 @@ function vistaBur() {
       '<input class="quem" placeholder="Quem vem" maxlength="80" value="' + esc(p.quem || '') + '">' +
       '<select class="canal" aria-label="Por onde">' + CANAIS.map((c) => '<option value="' + esc(c) + '"' + ((p.canal || '') === c ? ' selected' : '') + '>' + (c ? esc(c) : 'Por onde?') + '</option>').join('') + '</select>' +
       '<input class="obs" placeholder="Observação" maxlength="200" value="' + esc(p.obs || '') + '">' +
-      '<button class="eq-btn pri salvar" type="button">Salvar</button></div>' +
+      '<button class="eq-btn pri salvar" type="button">Salvar</button> <button class="eq-btn chamar" type="button">👥 Quem chamar</button></div>' +
+      '<div class="sug" hidden></div>' +
       (p.feito_por ? '<div class="quem-foi">Anotado por ' + esc(p.feito_por) + ' em ' + esc(quando(p.feito_em)) + '</div>' : '') + '</div>';
   });
   return h;
+}
+
+// 12/12/2026 (pedido do Fábio): clicar no buraco e já ver a lista de nomes para chamar, do mesmo setor.
+// Fonte: Taxas e Freelas > Quem chamamos (RPC freela_acompanhar_listar). Titulares primeiro, depois quem menos faltou.
+// Não manda mensagem: escolher o nome só preenche "Quem vem"; ao Salvar como "Pedido feito", anota "Chamamos" no histórico da pessoa.
+let FREELAS = null;
+async function lerFreelas() {
+  if (FREELAS) return FREELAS;
+  const r = await trRpcSeguro('freela_acompanhar_listar', {});
+  if (!r.ok) return null;
+  try { const j = await r.json(); FREELAS = Array.isArray(j) ? j : null; } catch (e) { FREELAS = null; }
+  return FREELAS;
+}
+function setorFreela(x) { return /SAL[AÃ]O|ATEND/i.test(String(x.setor || '')) ? 'Salão' : /PRODU/i.test(String(x.setor || '')) ? 'Produção' : 'Cozinha'; }
+function ordemFreela(f) { return (f.confianca === 'titular' ? 0 : 10) + (f.situacao === 'recusou' || f.situacao === 'sumiu' ? 20 : 0) + Math.min(f.faltas || 0, 9); }
+async function mostrarSugestoes(card) {
+  const box = card.querySelector('.sug');
+  if (!box.hidden) { box.hidden = true; return; }
+  box.hidden = false; box.innerHTML = '<small>Carregando nomes…</small>';
+  const lista = await lerFreelas();
+  if (!lista) { box.innerHTML = '<small>Não consegui ler a lista de freelas agora.</small>'; return; }
+  const x = D.linhas.find((l) => l.id === Number(card.dataset.id)) || {};
+  const setor = setorFreela(x);
+  const ok = lista.filter((f) => /^[AÁ]GUA VERDE$/i.test(String(f.loja || '').trim()) && f.confianca !== 'nao_chamar' && f.situacao !== 'nao_chamar' && (!f.setor || f.setor === setor))
+    .sort((a, b) => ordemFreela(a) - ordemFreela(b) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  if (!ok.length) { box.innerHTML = '<small>Ninguém de ' + esc(setor) + ' na lista ainda. Cadastre em Taxas e Freelas.</small>'; return; }
+  box.innerHTML = '<small>' + esc(setor) + ' · toque no nome para preencher "Quem vem":</small>' + ok.map((f) =>
+    '<button type="button" class="eq-btn nome" data-fid="' + Number(f.id) + '" data-nome="' + esc(f.nome) + '">' +
+    (f.confianca === 'titular' ? '⭐ ' : '') + esc(f.nome) + ' <small>' + (f.trabalhou || 0) + 'x trabalhou · ' + (f.faltas || 0) + ' faltas' +
+    (f.situacao ? ' · ' + esc(f.situacao) : '') + '</small></button>').join('');
+}
+function escolherNome(btn) {
+  const card = btn.closest('.eq-ped');
+  card.querySelector('.quem').value = btn.dataset.nome;
+  card.querySelector('.st').value = 'pedido';
+  card.dataset.fid = btn.dataset.fid;
+  card.querySelectorAll('.sug .nome').forEach((b) => b.classList.toggle('pri', b === btn));
 }
 
 function textoBuracos() {
@@ -291,6 +330,13 @@ async function salvar(card) {
     p_quem: card.querySelector('.quem').value, p_canal: card.querySelector('.canal').value, p_obs: card.querySelector('.obs').value });
   if (r.status === 401) { exigirLogin('Entre de novo para salvar.'); return; }
   if (!r.ok) { btn.disabled = false; btn.textContent = 'Salvar'; mostrarErro('Não consegui salvar agora. Tente de novo.'); return; }
+  const fid = Number(card.dataset.fid || 0);
+  if (fid && card.querySelector('.st').value === 'pedido') {
+    const cv = card.querySelector('.canal').value;
+    const rr = await trRpcSeguro('freela_registrar', { p_id: fid, p_tipo: 'chamamos', p_canal: cv === 'Freela Certo' ? cv : cv === 'Outro' ? 'Outro' : null });
+    if (!rr.ok) { mostrarErro('O buraco foi salvo, mas não consegui anotar "Chamamos" no histórico da pessoa em Taxas e Freelas.'); FREELAS = null; return; }
+    FREELAS = null;
+  }
   await carregar();
 }
 
@@ -317,7 +363,12 @@ document.getElementById('conteudo').addEventListener('click', async (e) => {
   }
   const c = e.target.closest('.c[data-dia]'); if (c) { DIA = c.dataset.dia; VISTA = 'dia'; carregar(); return; }
   const s = e.target.closest('.salvar'); if (s) { salvar(s.closest('.eq-ped')); return; }
+  const ch = e.target.closest('.chamar'); if (ch) { mostrarSugestoes(ch.closest('.eq-ped')); return; }
+  const nm = e.target.closest('.sug .nome'); if (nm) { escolherNome(nm); return; }
   if (e.target.id === 'btnCopiar') { try { await navigator.clipboard.writeText(textoBuracos()); e.target.textContent = '✅ Copiado'; } catch (x) { e.target.textContent = 'Não deu para copiar'; } }
+});
+document.getElementById('conteudo').addEventListener('input', (e) => {
+  if (e.target.classList.contains('quem')) { const c = e.target.closest('.eq-ped'); if (c) delete c.dataset.fid; }
 });
 
 DIA = hojeSP(); HOJE = DIA;

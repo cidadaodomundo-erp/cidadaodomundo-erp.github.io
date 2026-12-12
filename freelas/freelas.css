@@ -72,3 +72,24 @@
 .fl-btn-tirar { border-color: var(--farol-fora, #ff6b6b); }
 .fl-novabox { margin: 0 0 14px; }
 .fl-nova > summary { font-weight: 800; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+
+/* 12/12/2026: Quem chamamos */
+.ac-painel { border: 1px solid var(--line-2, #45443f); border-radius: 12px; padding: 12px; margin: 0 0 18px; background: var(--surface-2, #2a2a27); }
+.ac-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ac-cab h2 { margin: 0; }
+.ac-filtro { max-width: 220px; margin: 6px 0; }
+.ac-grupo { margin: 14px 0 6px; }
+.ac-titulo { font-size: 15px; margin: 0 0 2px; }
+.ac-g-esperando .ac-titulo { color: var(--farol-fora, #ff6b6b); }
+.ac-topo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ac-topo .fl-nome { margin: 0 4px 0 0; }
+.ac-selo { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.ac-verde { color: #3fb950; } .ac-amarelo { color: var(--farol-perto, #f5a623); } .ac-azul { color: var(--info, #58a6ff); }
+.ac-cinza { color: var(--tx-3, #a5a49a); } .ac-vermelho { color: var(--farol-fora, #ff6b6b); }
+.ac-linha { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; }
+.ac-hist, .ac-acoes { margin-top: 8px; font-size: 13px; }
+.ac-hist summary, .ac-acoes summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.ac-hist ul { margin: 4px 0 0; padding-left: 18px; }
+.ac-botoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ac-botoes .fl-btn { padding: 8px 10px; font-size: 13px; }
+.fl-recado.fl-erro { color: var(--farol-fora, #ff6b6b); }

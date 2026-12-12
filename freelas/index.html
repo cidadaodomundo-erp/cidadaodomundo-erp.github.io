@@ -16,7 +16,7 @@
   function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
 </script>
 <link rel="stylesheet" href="../nucleo/nucleo.css?v=20261102a">
-<link rel="stylesheet" href="freelas.css?v=20261127a">
+<link rel="stylesheet" href="freelas.css?v=20261212a">
 </head>
 <body>
 <div class="main-content">
@@ -32,6 +32,20 @@
     <div id="statusGeral" role="status" aria-live="polite"></div>
 
     <div id="app" hidden>
+      <section id="painelAcompanha" class="ac-painel" aria-label="Quem chamamos">
+        <div class="ac-cab">
+          <h2>📋 Quem chamamos</h2>
+          <button type="button" id="acAtualizar" class="fl-btn">Atualizar</button>
+        </div>
+        <p class="fl-nota">Todas as pessoas interessadas: quem chamamos, quando, por qual canal, quem respondeu e o status.
+          Primeiro aparece quem está <strong>esperando resposta nossa</strong>. Nada aqui envia mensagem.</p>
+        <label class="fl-campo ac-filtro"><span class="fl-rot">Setor</span>
+          <select id="acSetor"><option value="">Todos</option><option>Cozinha</option><option>Salão</option><option>Produção</option></select></label>
+        <div id="acStatus" role="status" aria-live="polite"></div>
+        <div id="acContagem" class="fl-contagem"></div>
+        <div id="acLista"></div>
+      </section>
+
       <div class="fl-barra">
         <div class="fl-abas" role="tablist" aria-label="Consultas">
           <button type="button" id="abaContatos" class="fl-aba on" role="tab" aria-selected="true" aria-controls="painelContatos">Contatos</button>
@@ -86,6 +100,7 @@
 <script src="freelas-dados.js?v=20261111a"></script>
 <script src="freelas.js?v=20261127a"></script>
 <script src="freelas-loja.js?v=20261127a"></script>
-<script>FreelasTela.iniciar();</script>
+<script src="freelas-acompanha.js?v=20261212a"></script>
+<script>FreelasTela.iniciar(); FreelasAcompanha.iniciar();</script>
 </body>
 </html>
