@@ -1098,6 +1098,28 @@ const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 var TE_CACHE={};
 /* 12/12/2026 (Fábio): "um mapa só saindo todas as lojas". Junta as 3 leituras numa só; cada pedido leva a loja (p.lj). */
 var LJ_COR={'Água Verde':'#f97316','Ahú':'#db2777','São Braz':'#0d9488'};
+/* 12/12/2026 (Fábio: "Ahú e São Braz têm um monte de pedido e não mostra nada"): loja cujo TrackEat ainda não chega ao ERP
+   mostra os pedidos do iFood direto (mapa_entrega_ifood_tela), no mesmo formato. Rota e motoboy só se a equipe marcou "Saiu" no plano B. */
+function teFresco(j){ if(!j||!j.visto_em||!j.agora) return false; var m=function(t){var q=String(t).split(':');return (+q[0])*60+(+q[1]);}; var d=m(j.agora)-m(j.visto_em); if(d<0) d+=1440; return d<=10; }
+var UNI_IF={'Água Verde':'AGUA VERDE','Ahú':'AHU','São Braz':'SÃO BRAZ'};
+async function doIfood(x,base){
+  try{
+    var r=await trRpc('mapa_entrega_ifood_tela',{p_unidade:UNI_IF[x],p_horas:3}); if(!r.ok) return base;
+    var f=await r.json(), na_loja=[], rua={};
+    (f.pedidos||[]).forEach(function(p){
+      var st=p.status; if(st==='CANCELLED'||st==='CONCLUDED'||p.casa_entregue) return;
+      var o={pedido:p.ifood,ifood:p.ifood,cliente:p.cliente,end:p.end,lat:p.lat,lng:p.lng,entrou:p.entrou,min:p.min,prometido:p.prometido,falta_prom:p.falta_prom,prom_fonte:'ifood',grupo:null,atrasado:null,motoboy:p.casa_motoboy||null};
+      if(p.casa_saiu||st==='DISPATCHED'){ o.onde='rua'; var k=p.casa_motoboy||'saiu (iFood, sem motoboy)'; (rua[k]=rua[k]||{motoboy:k,quantos:0,saiu_ha:null,com_gps:0,gps:null,pedidos:[]}); rua[k].quantos++; rua[k].pedidos.push(o); }
+      else { o.onde=(st==='READY_TO_PICKUP')?'pronto':'preparo'; na_loja.push(o); }
+    });
+    var nr=Object.keys(rua).map(function(k){return rua[k];});
+    base.fonte='ifood-direto'; base.na_loja=na_loja; base.na_rua=nr; base.novos=[]; base.vazio=!na_loja.length&&!nr.length;
+    base.resumo={preparo:na_loja.filter(function(p){return p.onde==='preparo';}).length,pronto:na_loja.filter(function(p){return p.onde==='pronto';}).length,rua:nr.reduce(function(a,m){return a+m.quantos;},0),motoboys:nr.length};
+    base.promessa={com:na_loja.length,passou:na_loja.concat([].concat.apply([],nr.map(function(m){return m.pedidos;}))).filter(function(p){return p.falta_prom!=null&&p.falta_prom<0;}).length,pior_min:null};
+    base.visto_em=f.lido_em?String(f.lido_em).slice(0,5):base.visto_em; base.lido_em=f.lido_em||base.lido_em;
+    return base;
+  }catch(e){ return base; }
+}
 async function todasJuntas(le){
   var us=['Água Verde','São Braz','Ahú'], rs=await Promise.all(us.map(function(u){ return le(u).catch(function(){return null;}); }));
   var ok=rs.filter(Boolean); if(!ok.length) return null;
@@ -1123,7 +1145,8 @@ async function rpc(nome,corpo){
     if(nome==='fila_pedidos'||nome==='fila_mapa'){
       var u=corpo&&corpo.p_unidade, c=TE_CACHE[u];
       if(c&&Date.now()-c.em<5000) return await c.v;
-      var le=async function(x){ var r=await trRpc('mapa_trackeat_tela',{p_unidade:x}); if(r.status===401||r.status===403){ exigirLogin('Entre para ver o Mapa de Pedidos.'); return null; } var j=r.ok?await r.json():null; if(j&&!j.lido_em) j.lido_em=(j.agora||'')+':00'; return j; };
+      var le=async function(x){ var r=await trRpc('mapa_trackeat_tela',{p_unidade:x}); if(r.status===401||r.status===403){ exigirLogin('Entre para ver o Mapa de Pedidos.'); return null; } var j=r.ok?await r.json():null; if(j&&!j.lido_em) j.lido_em=(j.agora||'')+':00';
+        if(j&&j.vazio&&!teFresco(j)) j=await doIfood(x,j); return j; };
       var pr=(u==='Todas')?todasJuntas(le):le(u);
       TE_CACHE[u]={em:Date.now(),v:pr}; return await pr;
     }
