@@ -109,6 +109,23 @@
     .xl tr.tit td { font-size:17px; }
     .xl tr.barra td { font-size:14px; }
   }
+/* 12/12/2026 (Fábio): clicar em qualquer linha abre a janela de edição; no buraco já mostra quem chamar. */
+.xl tr.lin { cursor:pointer; } .xl tr.lin.ed td.n::after { content:' ✎'; font-size:10px; opacity:.55; }
+.xl tr.set { cursor:pointer; }
+#ed { border:1px solid var(--line-2); border-radius:14px; padding:0; background:var(--surface); color:inherit; width:min(560px, 96vw); max-height:92vh; }
+#ed::backdrop { background:rgba(0,0,0,.55); }
+#ed .ed-in { padding:14px 16px; }
+#ed h3 { margin:0 0 2px; font-size:17px; } #ed .ed-sub { font-size:12.5px; color:var(--tx-3); margin:0 0 10px; }
+#ed .ed-g { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; }
+#ed label { display:flex; flex-direction:column; gap:3px; min-width:0; font-size:12px; color:var(--tx-3); }
+#ed label.l2 { grid-column:1 / -1; }
+#ed input { box-sizing:border-box; width:100%; min-width:0; font:inherit; font-size:15px; padding:7px 9px; border-radius:8px; border:1px solid var(--line-2); background:var(--bg, transparent); color:inherit; }
+#ed .ed-hs { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; grid-column:1 / -1; }
+#ed .ed-ac { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; } #ed .ed-ac .dir { margin-left:auto; }
+#ed .eq-btn.del { border-color:#c0392b; color:#e74c3c; }
+#ed .sug { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 10px; } #ed .sug small { width:100%; color:var(--tx-3); } #ed .sug .nome small { width:auto; opacity:.75; }
+#ed .ed-msg { font-size:13px; margin-top:8px; color:#e74c3c; min-height:1em; }
+#ed .ed-quem { font-size:11.5px; color:var(--tx-3); margin-top:8px; }
 .eq-ped .sug { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .eq-ped .sug small { width:100%; } .eq-ped .sug .nome small { width:auto; opacity:.75; }
 </style>
 </head>
@@ -132,6 +149,7 @@
     </div>
     <div id="erro" class="eq-erro" style="display:none;"></div>
     <div id="conteudo"><div class="eq-vazio">Carregando…</div></div>
+    <dialog id="ed" aria-label="Editar escala"><form method="dialog" class="ed-in" id="edForm"></form></dialog>
   </div>
 </div>
 
@@ -195,7 +213,7 @@ function linhaPessoa(x, rotulo, topo) {
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
   const cn = cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn);
   const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
-  return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + '"><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + esc(nome || (x.buraco ? 'em aberto' : '')) +
+  return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '"' + (x.editado_em ? ' title="Mexido na tela por ' + esc(x.editado_por || '?') + ' em ' + esc(quando(x.editado_em)) + '"' : '') + '><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + esc(nome || (x.buraco ? 'em aberto' : '')) +
     (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
     [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(x.ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
 }
@@ -222,7 +240,7 @@ function folha(dia, linhas, umaColuna) {
       if (!t) { t = { nome, cor: x.tipo === 'barra' ? x.cf : null, html: '' }; turnos.push(t); }
       if (x.tipo === 'barra') return;
     }
-    if (x.tipo === 'setor') t.html += '<tr class="set">' + [x.funcao, 'Funcionário', 'Início'].map((s) => '<td' + bg(x.cf) + '>' + esc(s) + '</td>').join('') +
+    if (x.tipo === 'setor') t.html += '<tr class="set" data-id="' + Number(x.id) + '" title="Toque para incluir uma pessoa neste setor">' + [x.funcao, 'Funcionário', 'Início'].map((s) => '<td' + bg(x.cf) + '>' + esc(s) + '</td>').join('') +
       '<td colspan="2"' + bg(x.cf) + '>Intervalo</td><td' + bg(x.cf) + '>Fim</td><td' + bg(x.cf) + '>Carga</td></tr>';
     else t.html += linhaPessoa(x);
   });
@@ -316,6 +334,80 @@ function escolherNome(btn) {
   card.querySelectorAll('.sug .nome').forEach((b) => b.classList.toggle('pri', b === btn));
 }
 
+
+// 12/12/2026 (Fábio): "quando eu clicar em qualquer campo desse aqui, eu possa editar ele, mudar o nome, colocar outro nome, deletar,
+// incluir". Toque na linha abre esta janela. No buraco, as sugestões (Quem chamamos, mesmo setor, titulares primeiro) aparecem no topo.
+// Grava por equipe_escala_editar (alterar | incluir | apagar). O que é mexido aqui fica guardado mesmo se a planilha for recarregada.
+let ED = null;
+function sugestoesHtml(x, lista) {
+  const setor = setorFreela(x);
+  const ok = (lista || []).filter((f) => /^[AÁ]GUA VERDE$/i.test(String(f.loja || '').trim()) && f.confianca !== 'nao_chamar' && f.situacao !== 'nao_chamar' && (!f.setor || f.setor === setor))
+    .sort((a, b) => ordemFreela(a) - ordemFreela(b) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  if (!lista) return '<small>Não consegui ler a lista de freelas agora.</small>';
+  if (!ok.length) return '<small>Ninguém de ' + esc(setor) + ' na lista ainda. Cadastre em Taxas e Freelas.</small>';
+  return '<small>Quem chamar · ' + esc(setor) + ' (toque no nome para colocar na vaga):</small>' + ok.map((f) =>
+    '<button type="button" class="eq-btn nome" data-fid="' + Number(f.id) + '" data-nome="' + esc(f.nome) + '">' + (f.confianca === 'titular' ? '⭐ ' : '') + esc(f.nome) +
+    ' <small>' + (f.trabalhou || 0) + 'x · ' + (f.faltas || 0) + ' faltas' + (f.situacao ? ' · ' + esc(f.situacao) : '') + '</small></button>').join('');
+}
+function campo(nome, rot, val, extra) { return '<label' + (extra || '') + '>' + esc(rot) + '<input name="' + nome + '" value="' + esc(val || '') + '"' + (/^(inicio|int_ini|int_fim|fim)$/.test(nome) ? ' inputmode="numeric" placeholder="00:00" maxlength="5"' : ' maxlength="' + (nome === 'obs' ? 200 : 60) + '"') + '></label>'; }
+async function abrirEditor(id, incluir) {
+  const x = D.linhas.find((l) => l.id === id); if (!x) return;
+  const dlg = document.getElementById('ed'), f = document.getElementById('edForm');
+  const nova = incluir || x.tipo === 'setor';
+  const cob = x.buraco && x.pedido && x.pedido.status === 'coberto' && x.pedido.quem;
+  const base = nova ? { funcao: x.tipo === 'linha' ? x.funcao : 'Taxa', inicio: x.inicio, int_ini: x.int_ini, int_fim: x.int_fim, fim: x.fim } : x;
+  const nomeIni = nova ? '' : (cob ? x.pedido.quem : (x.buraco && /^taxa$/i.test(x.nome || '') ? '' : x.nome));
+  ED = { id: x.id, acao: nova ? 'incluir' : 'alterar', fid: 0 };
+  f.innerHTML = '<h3>' + (nova ? '➕ Incluir pessoa' : x.buraco ? '🕳 Vaga em aberto' : '✎ Editar') + '</h3>' +
+    '<p class="ed-sub">' + esc(DOW[dow(x.dia)] + ', ' + br(x.dia)) + ' · ' + (x.turno === 'NOITE' ? '🌙 ' : '☀️ ') + esc(setorBonito(x.tipo === 'setor' ? x.funcao : x.setor)) + (nova ? '' : ' · ' + esc(x.funcao || '')) + '</p>' +
+    ((x.buraco || nova) ? '<div class="sug" id="edSug"><small>Carregando quem chamar…</small></div>' : '') +
+    '<div class="ed-g">' + campo('nome', 'Nome (vazio ou TAXA = vaga em aberto)', nomeIni, ' class="l2"') + campo('funcao', 'Função', base.funcao) + campo('obs', 'Observação', nova ? '' : x.obs) +
+    '<div class="ed-hs">' + campo('inicio', 'Início', base.inicio) + campo('int_ini', 'Intervalo de', base.int_ini) + campo('int_fim', 'Intervalo até', base.int_fim) + campo('fim', 'Fim', base.fim) + '</div></div>' +
+    '<div class="ed-msg" id="edMsg"></div>' +
+    '<div class="ed-ac"><button type="button" class="eq-btn pri" id="edSalvar">Salvar</button>' +
+    (nova ? '' : '<button type="button" class="eq-btn" id="edIncluir">➕ Incluir outra pessoa abaixo</button><button type="button" class="eq-btn del" id="edApagar">🗑 Apagar linha</button>') +
+    '<button type="button" class="eq-btn dir" id="edFechar">Cancelar</button></div>' +
+    (x.editado_em && !nova ? '<div class="ed-quem">Mexido na tela por ' + esc(x.editado_por || '?') + ' em ' + esc(quando(x.editado_em)) + '</div>' : '') +
+    (cob ? '<div class="ed-quem">Anotado nos buracos: ' + esc(x.pedido.quem) + (x.pedido.feito_por ? ' (por ' + esc(x.pedido.feito_por) + ')' : '') + '</div>' : '');
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  if (x.buraco || nova) { const lista = await lerFreelas(); const b = document.getElementById('edSug'); if (b) b.innerHTML = sugestoesHtml(x.tipo === 'setor' ? Object.assign({}, x, { setor: x.funcao }) : x, lista); }
+}
+function fecharEditor() { const d = document.getElementById('ed'); if (d.close) d.close(); else d.removeAttribute('open'); ED = null; }
+function dadosEditor() {
+  const o = {}; document.querySelectorAll('#edForm input[name]').forEach((i) => { o[i.name] = i.value.trim(); });
+  ['inicio', 'int_ini', 'int_fim', 'fim'].forEach((k) => { const m = /^(\d{1,2})[:h.]?(\d{2})$/.exec(o[k]); if (m) o[k] = m[1].padStart(2, '0') + ':' + m[2]; });
+  return o;
+}
+async function gravarEditor(acao) {
+  if (!ED) return;
+  const msg = document.getElementById('edMsg'); msg.textContent = '';
+  if (acao === 'apagar' && !confirm('Apagar esta linha da escala?')) return;
+  const dados = dadosEditor();
+  const bad = ['inicio', 'int_ini', 'int_fim', 'fim'].find((k) => dados[k] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(dados[k]));
+  if (acao !== 'apagar' && bad) { msg.textContent = 'Horário inválido. Use o formato 18:00.'; return; }
+  document.querySelectorAll('#ed .ed-ac button').forEach((b) => { b.disabled = true; });
+  const r = await trRpcSeguro('equipe_escala_editar', { p_acao: acao, p_id: ED.id, p_dados: dados });
+  if (r.status === 401) { exigirLogin('Entre de novo para salvar.'); return; }
+  if (!r.ok) { document.querySelectorAll('#ed .ed-ac button').forEach((b) => { b.disabled = false; }); msg.textContent = 'Não consegui salvar agora. Tente de novo.'; return; }
+  if (ED.fid && acao !== 'apagar' && dados.nome) {
+    const rr = await trRpcSeguro('freela_registrar', { p_id: ED.fid, p_tipo: 'chamamos', p_canal: null });
+    FREELAS = null;
+    if (!rr.ok) { fecharEditor(); await carregar(); mostrarAviso('A escala foi salva, mas não consegui anotar "Chamamos" no histórico da pessoa em Taxas e Freelas.'); return; }
+  }
+  fecharEditor(); await carregar();
+}
+function mostrarAviso(t) { const e = document.getElementById('erro'); e.textContent = t; e.style.display = 'block'; }
+document.getElementById('ed').addEventListener('click', (e) => {
+  if (e.target.id === 'ed') { fecharEditor(); return; }
+  if (e.target.closest('#edFechar')) { fecharEditor(); return; }
+  if (e.target.closest('#edSalvar')) { gravarEditor(ED && ED.acao); return; }
+  if (e.target.closest('#edApagar')) { gravarEditor('apagar'); return; }
+  if (e.target.closest('#edIncluir')) { const id = ED.id; abrirEditor(id, true); return; }
+  const nm = e.target.closest('.sug .nome');
+  if (nm) { const i = document.querySelector('#edForm input[name="nome"]'); i.value = nm.dataset.nome; ED.fid = Number(nm.dataset.fid) || 0; document.querySelectorAll('#edSug .nome').forEach((b) => b.classList.toggle('pri', b === nm)); }
+});
+document.getElementById('ed').addEventListener('input', (e) => { if (e.target.name === 'nome' && ED) ED.fid = 0; });
+
 function textoBuracos() {
   const ab = D.linhas.filter(aberto);
   return 'Buracos da escala (Água Verde), semana de ' + br(D.ini) + ' a ' + br(D.fim) + ':\n' +
@@ -343,7 +435,7 @@ async function salvar(card) {
 function desenhar() {
   if (!D) return;
   document.getElementById('sub').innerHTML = 'Água Verde · planilha de escala de dezembro (Drive), carregada em ' + esc(quando(D.carregado_em)) +
-    ' · escala até ' + esc(br(D.ultimo_dia)) + '. Mudou a planilha? Peça para recarregar.';
+    ' · escala até ' + esc(br(D.ultimo_dia)) + '. Toque em qualquer nome para trocar, apagar ou incluir; no buraco aparecem as sugestões de quem chamar.';
   document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === VISTA));
   document.getElementById('navTxt').textContent = VISTA === 'dia' ? DOW[dow(DIA)] + ', ' + br(DIA) : 'Semana de ' + br(D.ini) + ' a ' + br(D.fim);
   document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : vistaBur();
@@ -362,6 +454,7 @@ document.getElementById('conteudo').addEventListener('click', async (e) => {
     return;
   }
   const c = e.target.closest('.c[data-dia]'); if (c) { DIA = c.dataset.dia; VISTA = 'dia'; carregar(); return; }
+  const tr = e.target.closest('.xl tr.lin[data-id], .xl tr.set[data-id]'); if (tr) { abrirEditor(Number(tr.dataset.id)); return; }
   const s = e.target.closest('.salvar'); if (s) { salvar(s.closest('.eq-ped')); return; }
   const ch = e.target.closest('.chamar'); if (ch) { mostrarSugestoes(ch.closest('.eq-ped')); return; }
   const nm = e.target.closest('.sug .nome'); if (nm) { escolherNome(nm); return; }
