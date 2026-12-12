@@ -27,6 +27,17 @@ body{background:var(--s0);color:var(--text);font-family:'Barlow','Segoe UI',syst
 .bt.on{background:var(--brand);color:#111;border-color:var(--brand)}
 .faixa{display:none;background:var(--bad);color:#fff;font-weight:800;padding:.45em 1.2em;font-size:1.05em}
 .faixa.on{display:block}
+/* 06/12/2026 (Fabio: "Coloca todas que a gente tem na TV") camaras frias: temperatura de cada uma no alto e faixa vermelha com bipe
+   quando passar do tempo de tolerancia (mesmas regras do aviso de WhatsApp). Le o ERP (tv_camaras_ler). */
+.camstrip{display:flex;gap:.6em;flex-wrap:wrap;align-items:center;padding:.35em 1.2em;background:var(--s1);border-bottom:1px solid var(--line);font-size:.95em}
+.camstrip .ct{color:var(--muted);font-weight:700}
+.camstrip .cc{background:var(--s2);border:1px solid var(--line);border-left:.35em solid var(--ok);border-radius:.45em;padding:.15em .6em;font-weight:700;white-space:nowrap}
+.camstrip .cc b{font-family:'Barlow Condensed',sans-serif;font-size:1.3em}
+.camstrip .cc.fora{border-left-color:var(--warn)}
+.camstrip .cc.alerta,.camstrip .cc.urgente{border-left-color:var(--bad);background:var(--bad);color:#fff}
+.camstrip .cc.sem_leitura{border-left-color:var(--muted);color:var(--muted)}
+#cam-alerta{font-size:1.4em;text-align:center;animation:campisca 1s steps(2) infinite}
+@keyframes campisca{50%{background:#a32c2c}}
 .corpo{display:grid;grid-template-columns:62fr 38fr;gap:1.2em;padding:1em 1.2em;flex:1;min-height:0}
 .col{min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .col h2{font-size:1.25em;font-weight:800;margin-bottom:.5em;display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap}
@@ -323,6 +334,8 @@ body.modo-carro #slides{display:flex;flex-direction:column;flex:1;min-height:0;p
   <div class="rt"><button class="bt" id="bt-som" onclick="som()">🔕 Ligar som</button><div class="relogio" id="relogio">--:--</div></div>
 </div>
 <div class="faixa" id="faixa"></div>
+<div class="camstrip" id="cam" style="display:none"></div>
+<div class="faixa" id="cam-alerta"></div>
 <div class="melhor" id="melhor" style="display:none"></div>
 <div class="corpo">
   <div class="col"><h2>🔴 Erros de hoje <small id="dia"></small></h2><div class="num" id="num"></div><div class="lista" id="lista"></div><div class="mais" id="mais"></div></div>
@@ -904,6 +917,43 @@ function apito(){
   }catch(e){}
 }
 
+/* ===== CAMARAS FRIAS (06/12/2026, Fabio: "Coloca todas que a gente tem na TV") =====
+   Le a funcao tv_camaras_ler do ERP a cada 2 min. Mostra a temperatura de cada camara da loja no alto da tela.
+   Quando uma passa do tempo de tolerancia (Congelada acima de -5 por 45 min; Hortifruti fora de -4 a 6 por 60 min; Grande acima
+   de 6 por 60 min; URGENTE congelada acima de 0 por 20 min), aparece faixa vermelha piscando e toca o bipe: na hora, e de novo a
+   cada 10 min (urgente: a cada 3 min) enquanto durar. Loja sem sensor: nada aparece. So leitura; nada do banco pessoal. */
+let CAMF=null, CAMF_BIP=0, CAMF_TINHA='';
+function camNum(t){ return t==null?'—':String(Number(t).toFixed(1)).replace('.',','); }
+async function camBusca(){
+  const lj=lojaTv()||LOJA; if(!lj){ return; }
+  try{
+    const r=await fetch(ERP_URL+'/rest/v1/rpc/tv_camaras_ler',{method:'POST',cache:'no-store',headers:{apikey:ERP_KEY,Authorization:'Bearer '+ERP_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_loja:lj})});
+    if(!r.ok) throw 0; const j=await r.json(); CAMF=(j&&Array.isArray(j.camaras))?j.camaras:[];
+  }catch(e){ /* sem internet: mantem a ultima leitura; a faixa SEM INTERNET da tela ja avisa */ }
+  try{ camMostra(); }catch(e){}
+}
+function camMostra(){
+  const el=$('cam'), fa=$('cam-alerta'); const lista=CAMF||[];
+  const antes=el.style.display+'|'+fa.className;
+  if(!lista.length){ el.style.display='none'; fa.classList.remove('on'); }
+  else{
+    el.style.display='';
+    el.innerHTML='<span class="ct">❄️ Câmaras frias</span>'+lista.map(function(c){
+      const est=String(c.estado||'ok'); const extra=est==='sem_leitura'?' · sem leitura':(est!=='ok'&&c.fora_min!=null?' · fora há '+c.fora_min+' min':'');
+      return '<span class="cc '+esc(est)+'">'+esc(c.nome)+' <b>'+esc(camNum(c.temperatura))+' °C</b>'+esc(extra)+'</span>'; }).join('');
+    const ruins=lista.filter(function(c){ return c.estado==='alerta'||c.estado==='urgente'; });
+    if(ruins.length){
+      const urg=ruins.some(function(c){ return c.estado==='urgente'; });
+      fa.innerHTML=(urg?'🚨 URGENTE · ':'🌡️ ')+ruins.map(function(c){ return '<b>'+esc(c.nome)+'</b> '+esc(camNum(c.temperatura))+' °C há '+esc(c.fora_min)+' min (certo: '+esc(c.faixa)+')'; }).join(' · ')+' — confiram a porta e o motor!';
+      fa.classList.add('on');
+      const chave=ruins.map(function(c){ return c.sensor+c.estado; }).join(',');
+      if(chave!==CAMF_TINHA || Date.now()-CAMF_BIP > (urg?3:10)*60000){ CAMF_BIP=Date.now(); apito(); }
+      CAMF_TINHA=chave;
+    } else { fa.classList.remove('on'); CAMF_TINHA=''; }
+  }
+  if(antes!==el.style.display+'|'+fa.className && DADO){ try{ desenha([]); }catch(e){} }   /* a faixa ocupa altura: refaz as listas */
+}
+
 function relogio(){ $('relogio').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); }
 /* tela nao apaga (quando o navegador da TV deixa) */
 async function acordada(){ try{ if(navigator.wakeLock && document.visibilityState==='visible') await navigator.wakeLock.request('screen'); }catch(e){} }
@@ -1162,7 +1212,7 @@ setInterval(function(){ if(CARRO.length>1){ CARRO_I++; carroMostra(); } },8000);
    Erro novo: volta na hora para "Erros de hoje". */
 let MODO_CARRO=!PORTAL;
 try{ if(PORTAL) MODO_CARRO=localStorage.getItem('cdm_tv_carro')==='1'; }catch(e){}
-const TV_VERSAO='2026-12-03b';   /* tem que ser igual ao tv/versao.txt publicado junto */
+const TV_VERSAO='2026-12-06a';   /* tem que ser igual ao tv/versao.txt publicado junto */
 const SL_ORDEM=['erros','recado','meta','fotos','pz','goomer','cli','notas','voz','manut','mel'];   /* 31/10: 'voz' = O que o cliente diz da comida · 24/11: 'goomer' (Salao) e 'manut' (Manutencao) */
 let SL_I=-1, SL_T=null, SL_FOTO=0, SL_CLI=0, SL_ATUAL='';
 function slErros(){
@@ -1404,7 +1454,8 @@ function telaCheia(){ try{ if(document.fullscreenElement) document.exitFullscree
   somDestrava(); botaoSom(); relogio(); setInterval(relogio,15000); acordada();
   document.body.classList.toggle('modo-carro',MODO_CARRO);   /* 14/10: TV da parede ja abre no carrossel */
   setInterval(function(){ if(DADO) desenha([]); },60000);           /* "ha X min" e NOVO andam mesmo sem dado novo */
-  setInterval(function(){ if(CLI){ CLI_I++; try{ cliMostra(); }catch(e){} } },15000);  /* troca a avaliacao; a faixa tem altura fixa */
+  setInterval(function(){ if(CLI){ CLI_I++; try{ cliMostra(); }catch(e){} } },15000);
+  setTimeout(camBusca,4000); setInterval(camBusca,2*60000);   /* 06/12: camaras frias (espera a loja ser conhecida) */  /* troca a avaliacao; a faixa tem altura fixa */
   /* pega versao nova da tela a cada 6 h, so com internet e leitura boa (senao a TV ficaria presa na pagina de erro) */
   setInterval(function(){ if(performance.now()>6*3600*1000 && navigator.onLine!==false && Date.now()-ULT_OK<5*60000) location.reload(); }, 10*60000);
   /* 24/11/2026 (thread-rita-tv-quadros-24-11) Fabio: "atualize voce sozinho ela". Versao nova sem F5: a cada 10 min le o arquivo
