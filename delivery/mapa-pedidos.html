@@ -52,6 +52,13 @@
   .mp-ped.narota{outline:3px solid #e0a81c;outline-offset:1px}
   .mp-pino.narota{outline:3px solid #e0a81c;outline-offset:1px}
   .mp-rota{border:2px solid #e0a81c;border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.4}
+  /* 12/12/2026 visão Todas as lojas */
+  .mp-pino.lj{border-width:3px} .mp-pino.lj.atr{box-shadow:0 0 0 3px var(--mp-vermelho),0 1px 4px rgba(0,0,0,.5)}
+  .mp-pino.lj.feito{opacity:.55}
+  .mp-rt{border-left:6px solid #888;border-radius:10px;padding:6px 9px;margin:4px 0;background:rgba(127,127,127,.08);font-size:13px;line-height:1.4;cursor:pointer}
+  .mp-rt .s{opacity:.75;font-size:12px}
+  .mp-rtl{background:#fff;color:#111;border-radius:8px;padding:2px 6px;font:800 11px/1.2 Inter,sans-serif;border:2px solid;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .mp-ljc{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
   .mp-rota ol{margin:4px 0 6px 18px;padding:0}
   .mp-rota .s{opacity:.75;font-size:12px}
   .mp-chip.forte{background:#2fbf71;border-color:#2fbf71;color:#111}
@@ -89,7 +96,7 @@
     <div class="mp-lista" id="lista"></div>
     <div class="mp-mapaw"><div class="mp-mapa" id="mapa"></div>
       <div class="mp-fl mp-mbs" id="mbs"></div>
-      <div class="mp-fl mp-legf">Prazo até a hora prometida:<br><i style="background:var(--mp-verde)"></i>15 min ou mais<br><i style="background:var(--mp-amarelo)"></i>5 a 14 min<br><i style="background:var(--mp-vermelho)"></i>menos de 5 ou atrasado<br><i style="background:var(--mp-azul)"></i>saiu (marcado aqui)<br><i style="background:#7c3aed"></i>motoboy pelo nosso app</div>
+      <div class="mp-fl mp-legf" id="legf">Prazo até a hora prometida:<br><i style="background:var(--mp-verde)"></i>15 min ou mais<br><i style="background:var(--mp-amarelo)"></i>5 a 14 min<br><i style="background:var(--mp-vermelho)"></i>menos de 5 ou atrasado<br><i style="background:var(--mp-azul)"></i>saiu (marcado aqui)<br><i style="background:#7c3aed"></i>motoboy pelo nosso app</div>
     </div>
   </div>
 </div>
@@ -102,14 +109,17 @@ function exigirLogin(recado) {
 }
 (function () {
   const LOJAS = [['AGUA VERDE', 'Água Verde'], ['AHU', 'Ahú'], ['SÃO BRAZ', 'São Braz']];
+  /* 12/12/2026 (Fábio): visão Todas as lojas num mapa só, cada loja com uma cor, com as rotas do TrackEat. Só olhar: nenhum botão grava nada. */
+  const COR_LJ = { 'AGUA VERDE': '#f97316', 'AHU': '#db2777', 'SÃO BRAZ': '#0d9488' };
   const ST = { PLACED: 'Novo, não aceito', CONFIRMED: 'Aceito · na cozinha', PREPARATION_STARTED: 'Na cozinha', READY_TO_PICKUP: 'Pronto', DISPATCHED: 'Saiu', CONCLUDED: 'Entregue', CANCELLED: 'Cancelado' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let UNI = 'AGUA VERDE', mapa = null, camada = null, pinos = {}, timer = null, enquadrou = '', emVoo = false, ROTA = [];
-  try { const u = localStorage.getItem('mapaPedUni'); if (LOJAS.some((l) => l[0] === u)) UNI = u; } catch (e) {}
+  try { const u = localStorage.getItem('mapaPedUni'); if (u === 'TODAS' || LOJAS.some((l) => l[0] === u)) UNI = u; } catch (e) {}
   try { document.getElementById('verFeitos').checked = localStorage.getItem('mapaPedFeitos') === '1'; } catch (e) {}
 
   function chips() {
-    document.getElementById('lojas').innerHTML = LOJAS.map((l) => '<button type="button" class="mp-chip' + (l[0] === UNI ? ' on' : '') + '" data-u="' + esc(l[0]) + '">' + esc(l[1]) + '</button>').join(' ');
+    document.getElementById('lojas').innerHTML = LOJAS.map((l) => '<button type="button" class="mp-chip' + (l[0] === UNI ? ' on' : '') + '" data-u="' + esc(l[0]) + '">' + esc(l[1]) + '</button>').join(' ') +
+      ' <button type="button" class="mp-chip' + (UNI === 'TODAS' ? ' on' : '') + '" data-u="TODAS">🗺️ Todas</button>';
   }
   /* 04/12/2026: o que a equipe marca aqui (Saiu com fulano / Entregue) vale por cima do iFood, que muitas vezes não fica sabendo que saiu */
   function efetivo(p) { if (p.status === 'CANCELLED') return 'CANCELLED'; if (p.casa_entregue) return 'CONCLUDED'; if (p.casa_saiu) return 'DISPATCHED'; return p.status; }
@@ -320,7 +330,7 @@ function exigirLogin(recado) {
   }
   let timerGps = null, gpsVoo = false;
   async function lerGps() {
-    if (gpsVoo || emVoo || !window.ULT_D) return; gpsVoo = true;
+    if (gpsVoo || emVoo || !window.ULT_D || UNI === 'TODAS') return; gpsVoo = true;
     try {
       const uni = UNI;
       const r = await trRpc('mapa_entrega_ifood_tela', { p_unidade: uni, p_horas: 1 });
@@ -347,22 +357,124 @@ function exigirLogin(recado) {
       const s = rmbSessao();
       if (!s || !s.access_token) { exigirLogin('Entre para ver o Mapa de Pedidos.'); return; }
       const uni = UNI;
+      if (uni === 'TODAS') { await lerTodas(); return; }
       const r = await trRpc('mapa_entrega_ifood_tela', { p_unidade: uni, p_horas: 3 });
       if (uni !== UNI) return;
       if (!r.ok) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = r.status === 403 || r.status === 401 ? 'Sem acesso a esta tela (só donos e quem vê pessoal).' : 'Não consegui ler agora (' + (await trErroDe(r)) + '). Tento de novo em 30 s.'; return; }
-      const d = await r.json(); await lerApp(); if (uni !== UNI) return; window.ULT_D = d; desenhar(d); selo(d);
+      const d = await r.json(); await lerApp(); if (uni !== UNI) return; window.ULT_D = d; legenda(false); desenhar(d); selo(d);
     } catch (e) {
       const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = 'Não consegui ler agora. Tento de novo em 30 s.';
     } finally { emVoo = false; }
   }
+
+  /* ===== 12/12/2026 VISÃO TODAS AS LOJAS =====
+     Lê as 3 lojas (mapa_entrega_ifood_tela) + as rotas do TrackEat que já chegam ao ERP (mapa_rotas_trackeat, só leitura).
+     Cada loja tem uma cor; cada rota do TrackEat vira uma linha da loja até as entregas, na ordem do TrackEat, com o nome do motoboy. */
+  const TE_FIM = ['DELIVERY_FINISHED', 'ORDER_DELIVERED', 'CANCELLED'];
+  const TE_TXT = { PENDING: 'esperando', READY_FOR_PICKUP: 'rota montada, esperando sair', ORDER_PICKED: 'na rua', ARRIVED_AT_CUSTOMER: 'no cliente', ORDER_DELIVERED: 'entregue', DELIVERY_FINISHED: 'entregue', CANCELLED: 'cancelado' };
+  const nomeLj = (u) => (LOJAS.find((l) => l[0] === u) || [u, u])[1];
+  function legenda(todas) {
+    const el = document.getElementById('legf'); if (!el) return;
+    if (!el._orig) el._orig = el.innerHTML;
+    el.innerHTML = todas ? 'Cor de cada loja:<br>' + LOJAS.map((l) => '<i style="background:' + COR_LJ[l[0]] + '"></i>' + esc(l[1])).join('<br>') +
+      '<br><span style="opacity:.8">bolinha com aro vermelho = menos de 5 min ou atrasado<br>linha cheia = rota na rua · tracejada = montada, esperando sair<br>apagado = já entregue</span>' : el._orig;
+  }
+  async function lerTodas() {
+    const lido = await Promise.all(LOJAS.map(async (l) => { try { const r = await trRpc('mapa_entrega_ifood_tela', { p_unidade: l[0], p_horas: 3 }); return r.ok ? await r.json() : { erro: r.status }; } catch (e) { return { erro: 'rede' }; } }));
+    let te = null; try { const r = await trRpc('mapa_rotas_trackeat', { p_horas: 3 }); te = r.ok ? await r.json() : null; } catch (e) { te = null; }
+    if (UNI !== 'TODAS') return;
+    if (lido.every((x) => x.erro)) { const el = document.getElementById('estado'); el.className = 'mp-estado mal'; el.textContent = lido[0].erro === 401 || lido[0].erro === 403 ? 'Sem acesso a esta tela.' : 'Não consegui ler agora. Tento de novo em 30 s.'; return; }
+    const d = { todas: true, lojas: {}, pedidos: [], te: te, lido_em: (lido.find((x) => x.lido_em) || {}).lido_em, robo: (lido.find((x) => x.robo) || {}).robo };
+    lido.forEach((x, i) => { const u = LOJAS[i][0]; d.lojas[u] = x; (x.pedidos || []).forEach((p) => { p.uni = u; d.pedidos.push(p); }); });
+    window.ULT_D = d; legenda(true); desenharTodas(d); seloTodas(d);
+  }
+  function rotasTE(d) {
+    const g = {}; ((d.te && d.te.rotas) || []).forEach((r) => { const k = r.unidade + ':' + r.grupo; (g[k] = g[k] || { uni: r.unidade, grupo: r.grupo, motoboy: r.motoboy, itens: [] }).itens.push(r); if (r.motoboy) g[k].motoboy = r.motoboy; });
+    return Object.values(g).map((x) => {
+      x.itens.sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      x.aberta = x.itens.some((i) => !TE_FIM.includes(i.status));
+      x.narua = x.itens.some((i) => ['ORDER_PICKED', 'ARRIVED_AT_CUSTOMER'].includes(i.status)) || (x.aberta && x.itens.some((i) => i.status === 'ORDER_DELIVERED' || i.status === 'DELIVERY_FINISHED'));
+      x.desde = x.itens.map((i) => i.desde).filter(Boolean).sort()[0] || '';
+      return x;
+    });
+  }
+  function desenharTodas(d) {
+    iniciarMapa();
+    const ver = document.getElementById('verFeitos').checked;
+    const rotas = rotasTE(d), naRota = {};
+    rotas.forEach((r) => r.itens.forEach((i) => { naRota[r.uni + ':' + i.ifood] = r; }));
+    const fim = (p) => { const r = naRota[p.uni + ':' + p.ifood]; const it = r && r.itens.find((i) => i.ifood === p.ifood); return feito(p) || (it && TE_FIM.includes(it.status)); };
+    const peds = d.pedidos.filter((p) => ver || !fim(p));
+    const abertas = rotas.filter((r) => r.aberta), mostra = ver ? rotas : abertas;
+    /* lista */
+    let h = '';
+    LOJAS.forEach((l) => {
+      const u = l[0], x = d.lojas[u] || {}, ps = d.pedidos.filter((p) => p.uni === u && !fim(p));
+      const ra = abertas.filter((r) => r.uni === u), semRota = ps.filter((p) => !naRota[u + ':' + p.ifood]);
+      h += '<div class="mp-grupo"><span class="mp-ljc" style="background:' + COR_LJ[u] + '"></span>' + esc(l[1]) + ' · ' + ps.length + ' pedido(s) · ' + ra.length + ' rota(s) aberta(s)' + (x.erro ? ' · <b style="color:var(--mp-vermelho)">não li</b>' : '') + '</div>';
+      ra.forEach((r) => {
+        h += '<div class="mp-rt" style="border-left-color:' + COR_LJ[u] + '" data-g="' + esc(r.uni + ':' + r.grupo) + '"><b>' + (r.narua ? '🛵 ' : '📦 ') + esc(r.motoboy || 'sem motoboy') + '</b> · ' + r.itens.length + ' pedido(s) · ' + (r.narua ? 'na rua' : 'montada, esperando sair') + (r.desde ? ' desde ' + esc(r.desde) : '') +
+          '<div class="s">' + r.itens.map((i, k) => (k + 1) + 'º #' + esc(String(i.ifood).slice(-4)) + (TE_FIM.includes(i.status) ? ' ✓' : '')).join(' → ') + ' · rota TrackEat ' + esc(r.grupo) + '</div></div>';
+      });
+      if (semRota.length) h += '<div class="s" style="opacity:.8;margin:2px 0 6px 4px;font-size:12px">Sem rota ainda: ' + semRota.map((p) => '<span data-n="' + esc(p.ifood) + '" style="cursor:pointer;text-decoration:underline dotted">#' + esc(num(p)) + '</span>' + (p.falta_prom != null && p.falta_prom < 5 ? '⚠️' : '')).join(' · ') + '</div>';
+    });
+    const lidoTE = (d.te && d.te.lido) || {};
+    h += '<div class="s" style="opacity:.7;font-size:12px;margin-top:8px;white-space:normal">Rotas: TrackEat ao vivo' + (Object.keys(lidoTE).length ? ' (' + Object.keys(lidoTE).map((k) => esc(k) + ' lido ' + esc(lidoTE[k])).join(', ') + ')' : '') + '. ' +
+      (d.te ? (['Ahú', 'São Braz'].filter((k) => !lidoTE[k]).length ? 'Ahú e São Braz ainda não mandam rota do TrackEat para cá: aparecem só os pedidos.' : '') : 'Leitura das rotas ainda não ligada: aparecem só os pedidos.') +
+      ' Esta visão é só para olhar; para mexer, escolha uma loja.</div>';
+    document.getElementById('lista').innerHTML = h;
+    document.getElementById('mbs').innerHTML = '<b class="t">🛵 Rotas abertas agora</b>' + LOJAS.map((l) => '<div class="mp-mb"><i style="background:' + COR_LJ[l[0]] + '"></i><b>' + esc(l[1]) + '</b> ' + abertas.filter((r) => r.uni === l[0] && r.narua).length + ' na rua · ' + abertas.filter((r) => r.uni === l[0] && !r.narua).length + ' esperando</div>').join('');
+    const ps = d.pedidos.filter((p) => !fim(p)), c = (f) => ps.filter(f).length, k = (r, n) => '<span class="mp-pl">' + r + '<b>' + n + '</b></span>';
+    document.getElementById('placar').innerHTML = k('Todos', ps.length) + LOJAS.map((l) => k('<span class="mp-ljc" style="background:' + COR_LJ[l[0]] + '"></span>' + esc(l[1]), c((p) => p.uni === l[0]))).join('') + k('Rotas abertas', abertas.length) + k('Atrasando', c((p) => p.falta_prom != null && p.falta_prom < 5));
+    document.getElementById('emerg').style.display = 'none'; document.body.classList.remove('mp-trava');
+    /* mapa */
+    camada.clearLayers(); pinos = {}; if (camGps) camGps.clearLayers(); Object.keys(mkGps).forEach((x) => delete mkGps[x]);
+    const pts = [], pos = {};
+    d.pedidos.forEach((p) => { if (p.lat != null && p.lng != null) pos[p.uni + ':' + p.ifood] = [p.lat, p.lng]; });
+    LOJAS.forEach((l) => { const lj = (d.lojas[l[0]] || {}).loja; if (lj && lj.lat != null) { pts.push([lj.lat, lj.lng]); L.marker([lj.lat, lj.lng], { zIndexOffset: 2000, icon: L.divIcon({ className: '', html: '<div class="mp-loja" style="background:' + COR_LJ[l[0]] + ';border-radius:50%;padding:3px;border:2px solid #fff">🏠</div>', iconSize: [30, 30], iconAnchor: [15, 15] }) }).bindPopup('<b>' + esc(l[1]) + '</b>').addTo(camada); } });
+    mostra.forEach((r) => {
+      const lj = (d.lojas[r.uni] || {}).loja; if (!lj || lj.lat == null) return;
+      const linha = [[lj.lat, lj.lng]].concat(r.itens.map((i) => pos[r.uni + ':' + i.ifood]).filter(Boolean));
+      if (linha.length < 2) return;
+      L.polyline(linha, { color: COR_LJ[r.uni], weight: r.aberta ? 4 : 2, opacity: r.aberta ? 0.9 : 0.35, dashArray: r.narua || !r.aberta ? null : '8 6' }).addTo(camada);
+      if (r.aberta) { const ult = linha[linha.length - 1]; L.marker(ult, { zIndexOffset: 1200, keyboard: false, icon: L.divIcon({ className: '', iconSize: [110, 20], iconAnchor: [55, -8], html: '<div style="text-align:center"><span class="mp-rtl" style="border-color:' + COR_LJ[r.uni] + '">' + (r.narua ? '🛵 ' : '📦 ') + esc(String(r.motoboy || 'rota').split(' ')[0]) + ' · ' + r.itens.length + '</span></div>' }) }).addTo(camada); }
+    });
+    peds.forEach((p) => {
+      if (p.lat == null || p.lng == null) return;
+      const ll = [p.lat, p.lng]; pts.push(ll);
+      const r = naRota[p.uni + ':' + p.ifood], it = r && r.itens.find((i) => i.ifood === p.ifood), o = it ? r.itens.indexOf(it) + 1 : 0;
+      const atr = p.falta_prom != null && p.falta_prom < 5 && !fim(p);
+      const mk = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mp-pino lj' + (atr ? ' atr' : '') + (fim(p) ? ' feito' : '') + '" style="background:' + COR_LJ[p.uni] + '">' + (o ? o + 'º · ' : '') + esc(num(p)) + '</div>', iconSize: o ? [74, 22] : [44, 22], iconAnchor: o ? [37, 11] : [22, 11] }) })
+        .bindPopup('<b>' + esc(nomeLj(p.uni)) + ' · #' + esc(p.ifood) + '</b> · ' + esc(p.cliente || '') + '<br>' + esc(p.end || '') + '<br>' + esc(p.marca || '') + ' · ' + esc(p.itens) + ' item(ns)<br>Entrou ' + esc(p.entrou) + ' · prometido ' + esc(p.prometido || '—') + '<br>' + prazo(p) +
+          (r ? '<br>Rota TrackEat ' + esc(r.grupo) + ' · ' + o + 'º · ' + esc(r.motoboy || 'sem motoboy') + ' · ' + esc(TE_TXT[it.status] || it.status) : '<br>' + esc(ST[efetivo(p)] || efetivo(p) || '') + ' · sem rota no TrackEat'))
+        .addTo(camada);
+      pinos[p.ifood] = mk;
+    });
+    const gps = []; LOJAS.forEach((l) => { ((d.lojas[l[0]] || {}).gps || []).forEach((g) => gps.push(g)); }); desenharGps(gps);
+    const chave = 'TODAS:' + pts.length;
+    if (pts.length && chave !== enquadrou) { mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 14 }); enquadrou = chave; }
+    setTimeout(() => mapa.invalidateSize(), 50);
+  }
+  function seloTodas(d) {
+    const el = document.getElementById('estado'), r = d.robo || {};
+    el.className = 'mp-estado';
+    el.textContent = 'Todas as lojas · pedidos: iFood direto (robô do ERP, ' + (r.status || 'sem sinal') + ' às ' + (r.em || '—') + ') · tela lida às ' + (d.lido_em || '—') + ' · rotas: TrackEat ao vivo · atualiza a cada 30 s';
+  }
+  document.getElementById('lista').addEventListener('click', (ev) => {
+    if (UNI !== 'TODAS' || !mapa) return;
+    const g = ev.target.closest('[data-g]'); if (!g || !window.ULT_D) return;
+    const r = rotasTE(window.ULT_D).find((x) => x.uni + ':' + x.grupo === g.getAttribute('data-g')); if (!r) return;
+    const ll = r.itens.map((i) => pinos[i.ifood]).filter(Boolean).map((m) => m.getLatLng());
+    if (ll.length) mapa.fitBounds(ll, { padding: [40, 40], maxZoom: 16 });
+  });
   function agendar() { clearTimeout(timer); if (document.visibilityState === 'visible') timer = setTimeout(async () => { await ler(); agendar(); }, 30000); }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { ler(); agendar(); agendarGps(); } else { clearTimeout(timer); clearTimeout(timerGps); } });
   document.getElementById('lojas').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-u]'); if (!b) return;
-    UNI = b.getAttribute('data-u'); enquadrou = ''; carregarRota(); try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
+    UNI = b.getAttribute('data-u'); enquadrou = ''; window.ULT_D = null; carregarRota(); try { localStorage.setItem('mapaPedUni', UNI); } catch (e) {}
     chips(); ler();
   });
-  function alternar(n) { const i = ROTA.indexOf(n); if (i >= 0) ROTA.splice(i, 1); else ROTA.push(n); guardarRota(); if (window.ULT_D) desenhar(window.ULT_D); }
+  function alternar(n) { if (UNI === 'TODAS') return; const i = ROTA.indexOf(n); if (i >= 0) ROTA.splice(i, 1); else ROTA.push(n); guardarRota(); if (window.ULT_D) desenhar(window.ULT_D); }
   document.getElementById('mapa').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-pop]'); if (!b) return;
     if (mapa) mapa.closePopup(); alternar(b.getAttribute('data-pop'));
@@ -417,7 +529,7 @@ function exigirLogin(recado) {
     const mk = pinos[c.getAttribute('data-n')]; if (mk && mapa) { mapa.setView(mk.getLatLng(), 16); mk.openPopup(); }
   });
   document.getElementById('lista').addEventListener('change', (ev) => { if (ev.target.id === 'rotaApp') { try { localStorage.setItem('mapaPedApp:' + UNI, ev.target.value); } catch (e) {} } });
-  document.getElementById('verFeitos').addEventListener('change', (ev) => { try { localStorage.setItem('mapaPedFeitos', ev.target.checked ? '1' : '0'); } catch (e) {} if (window.ULT_D) desenhar(window.ULT_D); });
+  document.getElementById('verFeitos').addEventListener('change', (ev) => { try { localStorage.setItem('mapaPedFeitos', ev.target.checked ? '1' : '0'); } catch (e) {} if (window.ULT_D) { if (UNI === 'TODAS') desenharTodas(window.ULT_D); else desenhar(window.ULT_D); } });
   document.getElementById('btnAtualizar').addEventListener('click', ler);
   document.getElementById('emerg').addEventListener('click', async (ev) => {
     const b = ev.target.closest('#btnEmerg'); if (!b || !window.ULT_D) return;
