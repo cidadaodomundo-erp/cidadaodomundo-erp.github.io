@@ -49,7 +49,7 @@ begin
       n_cham := n_cham + 1;
     end if;
     update freela_contato set esperando_nos =
-        coalesce(confianca, '') <> 'nao_chamar' and coalesce(situacao, '') not in ('nao_chamar', 'recusou')
+        coalesce(confianca, '') <> 'nao_chamar' and coalesce(situacao, '') not in ('nao_chamar', 'recusou', 'confirmou')
         and respondeu_em is not null and respondeu_em > coalesce(ultimo_contato_em, '-infinity')
      where id = f.id;
   end loop;
