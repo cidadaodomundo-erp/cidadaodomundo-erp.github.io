@@ -59,6 +59,40 @@
   .eq-ped .quem-foi { font-size:12px; color:var(--tx-3); margin-top:4px; }
   .eq-nota { font-size:12px; color:var(--tx-3); margin:12px 0 0; line-height:1.5; }
   .eq-vazio { padding:18px; opacity:.75; }
+  /* 13/12/2026: semana compacta (um cartão por dia: dia → noite → taxas) */
+  .sm-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(178px, 1fr)); gap:10px; align-items:start; }
+  .sm-dia { background:var(--surface); border:1px solid var(--line-2); border-radius:12px; overflow:hidden; }
+  .sm-dia.hoje { border-color:var(--brand); box-shadow:0 0 0 1px var(--brand); }
+  .sm-dia header { padding:8px 10px; background:rgba(255,255,255,.06); cursor:pointer; border-bottom:1px solid var(--line-2); }
+  .sm-dia.dom header { background:rgba(229,83,75,.18); }
+  .sm-dia header b { font-size:14px; } .sm-dia header span { font-size:12px; opacity:.75; }
+  .sm-dia header small { display:block; font-size:11px; opacity:.75; } .sm-dia header em { color:#ff7b72; font-style:normal; font-weight:700; }
+  .sm-t { font-size:11px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; padding:5px 10px; margin-top:4px; }
+  .sm-t.dia { background:#BF9000; color:#fff; } .sm-t.noite { background:#0070C0; color:#fff; } .sm-t.tx { background:#FFFF00; color:#000; }
+  .sm-t small { font-weight:600; margin-left:4px; }
+  .sm-s { font-size:10.5px; opacity:.6; padding:5px 10px 1px; text-transform:uppercase; letter-spacing:.4px; }
+  .sm-l { display:grid; grid-template-columns:1fr auto; column-gap:6px; padding:3px 10px; cursor:pointer; font-size:13px; line-height:1.25; border-bottom:1px solid rgba(255,255,255,.04); }
+  .sm-l:hover { background:rgba(255,255,255,.06); }
+  .sm-l b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sm-l .hr { font-size:11.5px; opacity:.75; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .sm-l .fn { grid-column:1 / -1; font-size:11px; opacity:.6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sm-l.ab b { color:#ff7b72; } .sm-l.ed b::after { content:' ✎'; opacity:.6; font-weight:400; }
+  .sm-vazio { padding:10px; font-size:12px; opacity:.7; margin:0; }
+  /* 13/12/2026: aba Folgas */
+  .fol-wrap { overflow-x:auto; }
+  .fol-tab td:last-child { white-space:normal; min-width:240px; }
+  .fol-tit { font-size:15px; margin:14px 0 8px; }
+  .fol-doms { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
+  .fol-dom { border:2px solid rgba(229,83,75,.55); background:rgba(229,83,75,.07); border-radius:12px; padding:10px 12px; cursor:pointer; }
+  .fol-dom.hoje { box-shadow:0 0 0 2px var(--brand) inset; }
+  .fol-g { margin-top:6px; line-height:1.9; }
+  .fol-g small { display:block; opacity:.7; line-height:1.3; }
+  .fol-p { display:inline-block; border:1px solid var(--line-2); background:var(--surface); border-radius:999px; padding:1px 9px; font-size:13px; margin:0 3px 3px 0; }
+  .fol-tab td { vertical-align:top; }
+  .fol-n { text-align:center; font-weight:600; }
+  .fol-n.tem { color:#e5534b; }
+  .fol-d { display:inline-block; border-radius:6px; padding:0 6px; margin:0 3px 3px 0; font-size:12px; border:1px solid var(--line-2); }
+  .fol-d.dom { background:#e5534b; border-color:#e5534b; color:#fff; font-weight:600; }
   /* 04/12/2026 noite (Fábio): mesma ordem de cores e mesma posição de cada pessoa da planilha; só o acabamento ficou mais limpo e cabe no celular. */
   .xl-folha { margin:0 0 18px; }
   .xl-cab { display:flex; align-items:baseline; gap:10px; background:#D8D8D8; color:#111; border-radius:10px; padding:8px 14px; font-family:Calibri, Carlito, "Segoe UI", Arial, sans-serif; }
@@ -140,6 +174,7 @@
       <button type="button" data-v="dia" class="on">📅 Dia</button>
       <button type="button" data-v="sem">🗓 Semana</button>
       <button type="button" data-v="bur">🕳 Buracos e pedidos de taxa</button>
+      <button type="button" data-v="fol">🛌 Folgas</button>
     </div>
     <div class="eq-nav">
       <button class="eq-btn" id="btnAntes" type="button" aria-label="Anterior">◀</button>
@@ -167,6 +202,9 @@ function exigirLogin(r) { localStorage.removeItem('rmbSessao'); if (NA_CASCA) { 
 function somaDia(s, n) { const [a, m, d] = s.split('-').map(Number); const t = new Date(Date.UTC(a, m - 1, d)); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function dow(s) { const [a, m, d] = s.split('-').map(Number); return new Date(Date.UTC(a, m - 1, d)).getUTCDay(); }
 function br(s) { if (!s) return '—'; const [, m, d] = String(s).slice(0, 10).split('-'); return d + '/' + m; }
+function diasNoMes(s) { const [a, m] = s.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).getUTCDate(); }
+function mesVizinho(s, n) { const [a, m] = s.split('-').map(Number); const t = new Date(Date.UTC(a, m - 1 + n, 1)); return t.toISOString().slice(0, 10); }
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 function segunda(s) { const w = dow(s); return somaDia(s, w === 0 ? -6 : 1 - w); }
 function quando(ts) { if (!ts) return '—'; try { return new Date(ts).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(ts); } }
 function hojeSP() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); }
@@ -182,8 +220,8 @@ function aberto(x) { return x.buraco && (!x.pedido || x.pedido.status === 'abert
 
 async function carregar() {
   document.getElementById('erro').style.display = 'none';
-  const ini = VISTA === 'dia' ? DIA : segunda(DIA);
-  const r = await trRpcSeguro('equipe_escala_ler', { p_ini: ini, p_dias: VISTA === 'dia' ? 1 : 7 });
+  const ini = VISTA === 'dia' ? DIA : VISTA === 'fol' ? DIA.slice(0, 8) + '01' : segunda(DIA);
+  const r = await trRpcSeguro('equipe_escala_ler', { p_ini: ini, p_dias: VISTA === 'dia' ? 1 : VISTA === 'fol' ? diasNoMes(DIA) : 7 });
   if (r.status === 401) { exigirLogin('Entre de novo para ver a escala.'); return; }
   if (!r.ok) { mostrarErro(r.status === 0 ? 'Sem conexão com o servidor.' : (r.status === 403 || r.status === 400) ? 'Você ainda não tem acesso a esta consulta.' : 'Não foi possível consultar agora.'); return; }
   try { D = await r.json(); } catch (e) { mostrarErro('Resposta inesperada do servidor.'); return; }
@@ -198,7 +236,7 @@ function hm(s) { return s ? String(s).replace(/^0(\d:)/, '$1') : ''; }
 function bg(c) { return c ? ' style="background:' + esc(c) + '"' : ''; }
 function eAmarelo(c) { return /^#?FFFF00$/i.test(String(c || '')); }
 function eTaxa(x) { return x.tipo !== 'titulo' && x.tipo !== 'barra' && x.tipo !== 'setor' && (x.buraco || eAmarelo(x.ch) || eAmarelo(x.cf)); }
-// 04/12/2026 (Fábio): "deixar sempre as taxas e freelas do dia em primeiro". Bloco no topo da folha com as linhas amarelas e as vagas;
+// 04/12/2026 (Fábio): bloco das taxas e freelas do dia. 13/12/2026: passou para DEPOIS do DIA e da NOITE (pedido do Fábio). Bloco na folha com as linhas amarelas e as vagas;
 // a escala completa continua logo abaixo, com cada pessoa na mesma posição da planilha.
 function blocoTaxas(linhas) {
   const t = linhas.filter(eTaxa);
@@ -246,9 +284,10 @@ function folha(dia, linhas, umaColuna) {
   });
   let h = '<section class="xl-folha' + (dia === HOJE ? ' hoje' : '') + (TX_FECHADO ? ' txf' : '') + '">' +
     '<header class="xl-cab"' + bg(tit && tit.cf) + '><b>' + esc(tit ? tit.funcao : DOW[dow(dia)].toUpperCase()) + '</b> <span>' + esc(br(dia)) + (dia === HOJE ? ' · hoje' : '') + '</span></header>' +
-    '<div class="xl-cols' + (umaColuna ? ' um' : '') + '">' +
-    '<table class="xl xl-tx">' + COLS + '<tbody>' + blocoTaxas(linhas) + '</tbody></table>';
+    '<div class="xl-cols' + (umaColuna ? ' um' : '') + '">';
   turnos.forEach((o) => { h += '<table class="xl">' + COLS + '<tbody><tr class="barra"><td colspan="7"' + bg(o.cor) + '>' + (/noite/i.test(o.nome) ? '🌙 ' : '☀️ ') + esc(o.nome) + '</td></tr>' + o.html + '</tbody></table>'; });
+  // 13/12/2026 (Fábio): "primeiro o dia e a noite e a taxa e o freelance por último".
+  h += '<table class="xl xl-tx">' + COLS + '<tbody>' + blocoTaxas(linhas) + '</tbody></table>';
   return h + '</div></section>';
 }
 
@@ -265,13 +304,74 @@ function legenda() {
     c('#0070C0', 'faixa azul: setores da noite') + '</div>';
 }
 
+// 13/12/2026 (Fábio: "a semana ficou boa mas o design está feio, pode melhorar a ordem"): a semana virou um quadro compacto,
+// um cartão por dia, na ordem ☀️ DIA → 🌙 NOITE → 🟨 TAXAS E FREELAS. Cada pessoa aparece uma vez só. Toque no nome = editar;
+// toque no título do dia = abrir o dia completo (igual à planilha).
+function hCurta(t) { return t ? String(t).replace(/^0(\d)/, '$1').replace(/:00$/, 'h') : '?'; }
+function linhaSem(x) {
+  const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
+  const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
+  const ab = x.buraco && !cob;
+  return '<div class="sm-l' + (ab ? ' ab' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '" role="button" tabindex="0" title="' + esc((x.funcao || '') + ' · ' + horario(x) + (x.obs ? ' · ' + x.obs : '')) + '">' +
+    '<b>' + esc(ab ? (p && p.status === 'pedido' ? 'pedido' + (p.quem ? ': ' + p.quem : '') : 'em aberto') : nome) + '</b>' +
+    '<span class="hr">' + esc(hCurta(x.inicio) + '–' + hCurta(x.fim)) + '</span><span class="fn">' + esc(x.funcao || '') + '</span></div>';
+}
 function vistaSem() {
-  const vazios = []; let h = '<div class="xl-sem">';
+  let h = '<div class="sm-grid">';
   for (let i = 0; i < 7; i++) {
-    const d = somaDia(D.ini, i), f = folha(d, D.linhas.filter((x) => x.dia === d), true);
-    if (f) h += f; else vazios.push(DOW[dow(d)].slice(0, 3).toLowerCase() + ' ' + br(d));
+    const d = somaDia(D.ini, i), ls = D.linhas.filter((x) => x.dia === d && x.tipo === 'linha');
+    const dom = dow(d) === 0, abertos = ls.filter(aberto).length;
+    h += '<section class="sm-dia' + (d === HOJE ? ' hoje' : '') + (dom ? ' dom' : '') + '">' +
+      '<header data-ir="' + esc(d) + '" role="button" tabindex="0" title="Abrir o dia completo"><b>' + esc(DOW[dow(d)]) + '</b> <span>' + esc(br(d)) + (d === HOJE ? ' · hoje' : '') + '</span>' +
+      (ls.length ? '<small>' + ls.length + ' pessoas' + (abertos ? ' · <em>' + abertos + ' em aberto</em>' : '') + '</small>' : '') + '</header>';
+    if (!ls.length) { h += '<p class="sm-vazio">Sem escala na planilha.</p></section>'; continue; }
+    [['DIA', '☀️ Dia'], ['NOITE', '🌙 Noite']].forEach(([t, rot]) => {
+      const fx = ls.filter((x) => (x.turno || 'DIA').toUpperCase() === t && !eTaxa(x)); if (!fx.length) return;
+      h += '<div class="sm-t ' + t.toLowerCase() + '">' + rot + '</div>'; let st = null;
+      fx.forEach((x) => { const sb = setorBonito(x.setor); if (sb !== st) { st = sb; h += '<div class="sm-s">' + esc(sb) + '</div>'; } h += linhaSem(x); });
+    });
+    const tx = ls.filter(eTaxa);
+    if (tx.length) h += '<div class="sm-t tx">🟨 Taxas e freelas <small>' + tx.length + '</small></div>' + tx.map((x) => linhaSem(x).replace('<span class="fn">', '<span class="fn">' + ((x.turno || '') === 'NOITE' ? '🌙 ' : '☀️ '))).join('');
+    h += '</section>';
   }
-  return (vazios.length ? '<p class="eq-nota sem-vazio">Sem escala na planilha: ' + esc(vazios.join(', ')) + '.</p>' : '') + h + '</div>' + legenda();
+  return h + '</div><p class="eq-nota">Toque no nome do dia para ver a folha completa, igual à planilha. Toque numa pessoa para trocar, apagar ou incluir.</p>';
+}
+
+// 13/12/2026 (Fábio): aba "Folgas" para montar a escala, com destaque para quem folga no domingo. Folga = a pessoa fixa (linha
+// branca, não taxa) aparece na escala do mês mas não aparece naquele dia. Só conta os dias que têm escala carregada. Só leitura.
+function chaveNome(n) { return String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function vistaFol() {
+  const fixas = D.linhas.filter((x) => x.tipo === 'linha' && !x.buraco && !eTaxa(x) && String(x.nome || '').trim() && !/^taxa$/i.test(String(x.nome).trim()));
+  const diasComEscala = [...new Set(D.linhas.filter((x) => x.tipo === 'linha').map((x) => x.dia))].sort();
+  if (!diasComEscala.length) return '<div class="eq-vazio">A planilha não tem escala neste mês.</div>';
+  const P = new Map();
+  fixas.forEach((x) => {
+    const k = chaveNome(x.nome); let p = P.get(k);
+    if (!p) { p = { nome: String(x.nome).trim(), dias: new Set(), setores: {}, turnos: {} }; P.set(k, p); }
+    p.dias.add(x.dia); const st = setorBonito(x.setor) || 'Sem setor'; p.setores[st] = (p.setores[st] || 0) + 1; p.turnos[x.turno || ''] = (p.turnos[x.turno || ''] || 0) + 1;
+  });
+  const mais = (o) => Object.keys(o).sort((a, b) => o[b] - o[a])[0] || '';
+  const pessoas = [...P.values()].map((p) => Object.assign(p, { setor: mais(p.setores), turno: mais(p.turnos), folgas: diasComEscala.filter((d) => !p.dias.has(d)) }))
+    .sort((a, b) => a.setor.localeCompare(b.setor, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const doms = diasComEscala.filter((d) => dow(d) === 0);
+  const icone = (t) => (/noite/i.test(t) ? '🌙' : '☀️');
+  let h = '<div class="eq-aviso">Folga = a pessoa fixa (CLT) está na escala do mês mas não aparece naquele dia. Conta só os dias que já estão na escala (' +
+    esc(br(diasComEscala[0])) + ' a ' + esc(br(diasComEscala[diasComEscala.length - 1])) + '). Taxas e freelas não entram. Toque num domingo para abrir o dia.</div>';
+  h += '<h3 class="fol-tit">🔴 Quem folga no domingo</h3><div class="fol-doms">';
+  if (!doms.length) h += '<p class="eq-nota">Nenhum domingo com escala neste mês.</p>';
+  doms.forEach((d) => {
+    const f = pessoas.filter((p) => p.folgas.includes(d));
+    const grupos = {}; f.forEach((p) => { (grupos[p.setor] = grupos[p.setor] || []).push(p); });
+    h += '<div class="fol-dom' + (d === HOJE ? ' hoje' : '') + '" data-ir="' + esc(d) + '" role="button" tabindex="0"><b>Domingo ' + esc(br(d)) + '</b> <span class="eq-pill">' + f.length + (f.length === 1 ? ' folga' : ' folgas') + '</span>' +
+      (f.length ? Object.keys(grupos).map((g) => '<div class="fol-g"><small>' + esc(g) + '</small> ' + grupos[g].map((p) => '<span class="fol-p">' + icone(p.turno) + ' ' + esc(p.nome) + '</span>').join(' ') + '</div>').join('') : '<div class="fol-g"><small>Ninguém de folga.</small></div>') + '</div>';
+  });
+  h += '</div><h3 class="fol-tit">Folgas por pessoa no mês</h3><div class="fol-wrap"><table class="eq-tab fol-tab"><thead><tr><th>Pessoa</th><th>Setor</th><th>Domingos de folga</th><th>Dias de folga</th></tr></thead><tbody>';
+  pessoas.forEach((p) => {
+    const nd = p.folgas.filter((d) => dow(d) === 0).length;
+    h += '<tr><td>' + icone(p.turno) + ' ' + esc(p.nome) + '</td><td>' + esc(p.setor) + '</td><td class="fol-n' + (nd ? ' tem' : '') + '">' + nd + '</td><td>' +
+      (p.folgas.length ? p.folgas.map((d) => '<span class="fol-d' + (dow(d) === 0 ? ' dom' : '') + '">' + esc(DOW[dow(d)].slice(0, 3).toLowerCase() + ' ' + br(d).slice(0, 2)) + '</span>').join(' ') : '<small>trabalha todos os dias da escala</small>') + '</td></tr>';
+  });
+  return h + '</tbody></table></div>';
 }
 
 function vistaBur() {
@@ -437,13 +537,13 @@ function desenhar() {
   document.getElementById('sub').innerHTML = 'Água Verde · planilha de escala de dezembro (Drive), carregada em ' + esc(quando(D.carregado_em)) +
     ' · escala até ' + esc(br(D.ultimo_dia)) + '. Toque em qualquer nome para trocar, apagar ou incluir; no buraco aparecem as sugestões de quem chamar.';
   document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === VISTA));
-  document.getElementById('navTxt').textContent = VISTA === 'dia' ? DOW[dow(DIA)] + ', ' + br(DIA) : 'Semana de ' + br(D.ini) + ' a ' + br(D.fim);
-  document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : vistaBur();
+  document.getElementById('navTxt').textContent = VISTA === 'dia' ? DOW[dow(DIA)] + ', ' + br(DIA) : VISTA === 'fol' ? 'Folgas de ' + MESES[Number(DIA.slice(5, 7)) - 1] + ' de ' + DIA.slice(0, 4) : 'Semana de ' + br(D.ini) + ' a ' + br(D.fim);
+  document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : VISTA === 'fol' ? vistaFol() : vistaBur();
 }
 
 document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; VISTA = b.dataset.v; carregar(); });
-document.getElementById('btnAntes').addEventListener('click', () => { DIA = somaDia(DIA, VISTA === 'dia' ? -1 : -7); carregar(); });
-document.getElementById('btnDepois').addEventListener('click', () => { DIA = somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
+document.getElementById('btnAntes').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, -1) : somaDia(DIA, VISTA === 'dia' ? -1 : -7); carregar(); });
+document.getElementById('btnDepois').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, 1) : somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
 document.getElementById('conteudo').addEventListener('click', async (e) => {
@@ -453,8 +553,9 @@ document.getElementById('conteudo').addEventListener('click', async (e) => {
     document.querySelectorAll('.tx-btn').forEach((b) => { b.textContent = TX_FECHADO ? '▼ Abrir' : '▲ Fechar'; });
     return;
   }
+  const fd = e.target.closest('[data-ir]'); if (fd) { DIA = fd.dataset.ir; VISTA = 'dia'; carregar(); return; }
   const c = e.target.closest('.c[data-dia]'); if (c) { DIA = c.dataset.dia; VISTA = 'dia'; carregar(); return; }
-  const tr = e.target.closest('.xl tr.lin[data-id], .xl tr.set[data-id]'); if (tr) { abrirEditor(Number(tr.dataset.id)); return; }
+  const tr = e.target.closest('.xl tr.lin[data-id], .xl tr.set[data-id], .sm-l[data-id]'); if (tr) { abrirEditor(Number(tr.dataset.id)); return; }
   const s = e.target.closest('.salvar'); if (s) { salvar(s.closest('.eq-ped')); return; }
   const ch = e.target.closest('.chamar'); if (ch) { mostrarSugestoes(ch.closest('.eq-ped')); return; }
   const nm = e.target.closest('.sug .nome'); if (nm) { escolherNome(nm); return; }
