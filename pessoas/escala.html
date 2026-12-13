@@ -76,7 +76,11 @@
   .sm-l b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .sm-l .hr { font-size:11.5px; opacity:.75; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .sm-l .fn { grid-column:1 / -1; font-size:11px; opacity:.6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .sm-l.ab b { color:#ff7b72; } .sm-l.ed b::after { content:' ✎'; opacity:.6; font-weight:400; }
+  .sm-l.ab b { color:#ff7b72; }
+  .sm-l.tx-am { background:#FFFF00; color:#111; } .sm-l.tx-ok { background:#00B050; color:#fff; } .sm-l.tx-ab { background:#FFFF00; color:#111; }
+  .sm-l.tx-am, .sm-l.tx-ok, .sm-l.tx-ab { border-bottom:1px solid rgba(0,0,0,.18); }
+  .sm-l.tx-am .fn, .sm-l.tx-am .hr, .sm-l.tx-ab .fn, .sm-l.tx-ab .hr { opacity:.75; } .sm-l.tx-ok .fn, .sm-l.tx-ok .hr { opacity:.9; }
+  .sm-l.tx-ab b { color:#c00; } .sm-l.tx-am:hover, .sm-l.tx-ok:hover, .sm-l.tx-ab:hover { filter:brightness(.92); } .sm-l.ed b::after { content:' ✎'; opacity:.6; font-weight:400; }
   .sm-vazio { padding:10px; font-size:12px; opacity:.7; margin:0; }
   /* 13/12/2026: aba Folgas */
   .fol-wrap { overflow-x:auto; }
@@ -308,11 +312,17 @@ function legenda() {
 // um cartão por dia, na ordem ☀️ DIA → 🌙 NOITE → 🟨 TAXAS E FREELAS. Cada pessoa aparece uma vez só. Toque no nome = editar;
 // toque no título do dia = abrir o dia completo (igual à planilha).
 function hCurta(t) { return t ? String(t).replace(/^0(\d)/, '$1').replace(/:00$/, 'h') : '?'; }
+// 13/12/2026 (Fábio): "amarelo é taxa e quando está verde ele está confirmado" e "separado corretamente por setores".
+const ORDEM_SETOR = ['escrit', 'produ', 'lanch', 'prato', 'deliv', 'sal'];
+function posSetor(x) { const k = setorBonito(x.setor).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const i = ORDEM_SETOR.findIndex((o) => k.indexOf(o) === 0); return i < 0 ? 99 : i; }
+function porSetor(ls) { return ls.map((x, i) => [x, i]).sort((a, b) => posSetor(a[0]) - posSetor(b[0]) || setorBonito(a[0].setor).localeCompare(setorBonito(b[0].setor), 'pt-BR') || a[1] - b[1]).map((a) => a[0]); }
+function eVerde(c) { return /^#?00B050$/i.test(String(c || '')); }
 function linhaSem(x) {
   const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
   const ab = x.buraco && !cob;
-  return '<div class="sm-l' + (ab ? ' ab' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '" role="button" tabindex="0" title="' + esc((x.funcao || '') + ' · ' + horario(x) + (x.obs ? ' · ' + x.obs : '')) + '">' +
+  const cor = eTaxa(x) ? (ab ? ' tx-ab' : (cob || eVerde(x.cn)) ? ' tx-ok' : ' tx-am') : '';
+  return '<div class="sm-l' + cor + (ab ? ' ab' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '" role="button" tabindex="0" title="' + esc((x.funcao || '') + ' · ' + horario(x) + (x.obs ? ' · ' + x.obs : '')) + '">' +
     '<b>' + esc(ab ? (p && p.status === 'pedido' ? 'pedido' + (p.quem ? ': ' + p.quem : '') : 'em aberto') : nome) + '</b>' +
     '<span class="hr">' + esc(hCurta(x.inicio) + '–' + hCurta(x.fim)) + '</span><span class="fn">' + esc(x.funcao || '') + '</span></div>';
 }
@@ -326,12 +336,19 @@ function vistaSem() {
       (ls.length ? '<small>' + ls.length + ' pessoas' + (abertos ? ' · <em>' + abertos + ' em aberto</em>' : '') + '</small>' : '') + '</header>';
     if (!ls.length) { h += '<p class="sm-vazio">Sem escala na planilha.</p></section>'; continue; }
     [['DIA', '☀️ Dia'], ['NOITE', '🌙 Noite']].forEach(([t, rot]) => {
-      const fx = ls.filter((x) => (x.turno || 'DIA').toUpperCase() === t && !eTaxa(x)); if (!fx.length) return;
+      const fx = porSetor(ls.filter((x) => (x.turno || 'DIA').toUpperCase() === t && !eTaxa(x))); if (!fx.length) return;
       h += '<div class="sm-t ' + t.toLowerCase() + '">' + rot + '</div>'; let st = null;
       fx.forEach((x) => { const sb = setorBonito(x.setor); if (sb !== st) { st = sb; h += '<div class="sm-s">' + esc(sb) + '</div>'; } h += linhaSem(x); });
     });
     const tx = ls.filter(eTaxa);
-    if (tx.length) h += '<div class="sm-t tx">🟨 Taxas e freelas <small>' + tx.length + '</small></div>' + tx.map((x) => linhaSem(x).replace('<span class="fn">', '<span class="fn">' + ((x.turno || '') === 'NOITE' ? '🌙 ' : '☀️ '))).join('');
+    if (tx.length) {
+      const ok = tx.filter((x) => !aberto(x) && (eVerde(x.cn) || (x.pedido && x.pedido.status === 'coberto'))).length;
+      h += '<div class="sm-t tx">🟨 Taxas e freelas <small>' + tx.length + (ok ? ' · ' + ok + ' confirmad' + (ok === 1 ? 'o' : 'os') : '') + '</small></div>';
+      [['DIA', '☀️'], ['NOITE', '🌙']].forEach(([t, ic]) => {
+        let st = null;
+        porSetor(tx.filter((x) => (x.turno || 'DIA').toUpperCase() === t)).forEach((x) => { const sb = setorBonito(x.setor); if (sb !== st) { st = sb; h += '<div class="sm-s">' + ic + ' ' + esc(sb) + '</div>'; } h += linhaSem(x); });
+      });
+    }
     h += '</section>';
   }
   return h + '</div><p class="eq-nota">Toque no nome do dia para ver a folha completa, igual à planilha. Toque numa pessoa para trocar, apagar ou incluir.</p>';

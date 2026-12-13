@@ -135,12 +135,62 @@
     carregar();
   }
 
+  // 13/12/2026 (Fábio: "identificando essas pessoas que está funcionando, deixa bonitinho, separa salão e cozinha, faz um
+  // design bonito"): quadro "Time que está dando certo" no topo. Entra quem é titular ou já trabalhou com a gente sem faltar mais
+  // do que trabalhou; quem é "não chamar" nunca entra. Só mostra, não grava nada.
+  function daCerto(p) {
+    if (p.confianca === 'nao_chamar' || p.situacao === 'nao_chamar') return false;
+    return p.confianca === 'titular' || ((p.trabalhou || 0) > 0 && (p.faltas || 0) < (p.trabalhou || 0));
+  }
+  function nomeBonito(n) {
+    var t = String(n || '').trim();
+    if (t && t === t.toUpperCase()) t = t.toLowerCase().replace(/(^|[\s(])\S/g, function (c) { return c.toUpperCase(); });
+    return t || '(sem nome)';
+  }
+  function iniciais(n) {
+    var ps = nomeBonito(n).replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+    return ((ps[0] || '?')[0] + (ps.length > 1 ? ps[ps.length - 1][0] : '')).toUpperCase();
+  }
+  var COLUNAS = [['Cozinha', '🍳 Cozinha', 'tb-coz'], ['Salão', '🍽️ Salão', 'tb-sal'], ['Produção', '🥖 Produção', 'tb-pro'], ['', '❔ Setor a confirmar', 'tb-sem']];
+  function timeBom(lista) {
+    var bons = lista.filter(daCerto);
+    if (!bons.length) return null;
+    var box = el('div', 'tb-box');
+    var cab = el('div', 'tb-cab');
+    cab.appendChild(el('h3', 'tb-titulo', '🏆 Time que está dando certo'));
+    cab.appendChild(el('span', 'tb-total', bons.length + (bons.length === 1 ? ' pessoa' : ' pessoas')));
+    box.appendChild(cab);
+    box.appendChild(el('p', 'fl-nota', 'Titulares (⭐) e quem já veio trabalhar e foi bem (✅). São os primeiros a chamar para cobrir a escala.'));
+    var cols = el('div', 'tb-cols');
+    COLUNAS.forEach(function (c) {
+      var dela = bons.filter(function (p) { return c[0] ? p.setor === c[0] : (['Cozinha', 'Salão', 'Produção'].indexOf(p.setor) < 0); });
+      if (!dela.length) return;
+      dela.sort(function (a, b) { return (a.confianca === 'titular' ? 0 : 1) - (b.confianca === 'titular' ? 0 : 1) || (b.trabalhou || 0) - (a.trabalhou || 0) || nomeBonito(a.nome).localeCompare(nomeBonito(b.nome), 'pt-BR'); });
+      var col = el('section', 'tb-col ' + c[2]);
+      var h = el('h4', 'tb-col-tit', c[1]); h.appendChild(el('span', 'tb-n', String(dela.length))); col.appendChild(h);
+      dela.forEach(function (p) {
+        var it = el('div', 'tb-pessoa');
+        it.appendChild(el('span', 'tb-av', iniciais(p.nome)));
+        var tx = el('div', 'tb-tx');
+        tx.appendChild(el('b', null, nomeBonito(p.nome)));
+        var sub = (p.confianca === 'titular' ? '⭐ Titular' : '✅ Foi bem') + ' · trabalhou ' + (p.trabalhou || 0) + 'x' + ((p.faltas || 0) ? ' · faltou ' + p.faltas + 'x' : '');
+        tx.appendChild(el('small', null, sub));
+        it.appendChild(tx);
+        col.appendChild(it);
+      });
+      cols.appendChild(col);
+    });
+    box.appendChild(cols);
+    return box;
+  }
+
   function desenhar() {
     var alvo = $('acLista');
     if (!alvo) return;
     alvo.textContent = '';
     var lista = filtrados();
     $('acContagem').textContent = lista.length + ' pessoa(s) nesta loja.';
+    var tb = timeBom(lista); if (tb) alvo.appendChild(tb);
     GRUPOS.forEach(function (g) {
       var dela = lista.filter(function (p) { return grupoDe(p) === g[0]; });
       if (!dela.length) return;
@@ -184,5 +234,5 @@
     carregar();
   }
 
-  window.FreelasAcompanha = { iniciar: iniciar, grupoDe: grupoDe };
+  window.FreelasAcompanha = { iniciar: iniciar, grupoDe: grupoDe, daCerto: daCerto, nomeBonito: nomeBonito };
 })();
