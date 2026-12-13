@@ -560,6 +560,8 @@ function visivel(chave) {
   // 04/12/2026 (Fábio): Mapa de Pedidos direto do iFood (backup do TrackEat) — só quem vê pessoal; o banco confere de novo (pode_ver_pessoal)
   // 04/12/2026 (Fábio): equipe do delivery vê o mapa (login com 'mapaped' ou 'chegada'); mexer só com modo emergência — o banco confere (mapa_entrega_pode)
   if (chave === 'mapaped') return VE_PESSOAL === true || (Array.isArray(PODE) && (PODE.includes('mapaped') || PODE.includes('chegada')));
+  // 13/12/2026 (Fábio): Ranking de saída dos motoboys — por enquanto só quem vê pessoal (Fábio olha primeiro); o banco confere (motoboy_saida_pode)
+  if (chave === 'rankingsaida') return VE_PESSOAL === true;
   // 17/11/2026: Escala e Clima usa a permissão do Delivery do dia; o banco filtra as lojas (painel_minhas_lojas)
   if (chave === 'escalaclima') return visivel('delivery');
   // 17/11/2026: Ponto dos taxas (QR) abre para quem vê Taxas e Freelas; o banco confere o papel (DONO, FINANCEIRO, FILIAL ou pessoal)
