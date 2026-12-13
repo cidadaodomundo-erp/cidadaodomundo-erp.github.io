@@ -163,7 +163,7 @@
     box.appendChild(el('p', 'fl-nota', 'Titulares (⭐) e quem já veio trabalhar e foi bem (✅). São os primeiros a chamar para cobrir a escala.'));
     var cols = el('div', 'tb-cols');
     COLUNAS.forEach(function (c) {
-      var dela = bons.filter(function (p) { return c[0] ? p.setor === c[0] : (['Cozinha', 'Salão', 'Produção'].indexOf(p.setor) < 0); });
+      var dela = bons.filter(function (p) { var k = chave(p.setor); return c[0] ? k === chave(c[0]) : (['COZINHA', 'SALAO', 'PRODUCAO'].indexOf(k) < 0); });
       if (!dela.length) return;
       dela.sort(function (a, b) { return (a.confianca === 'titular' ? 0 : 1) - (b.confianca === 'titular' ? 0 : 1) || (b.trabalhou || 0) - (a.trabalhou || 0) || nomeBonito(a.nome).localeCompare(nomeBonito(b.nome), 'pt-BR'); });
       var col = el('section', 'tb-col ' + c[2]);
