@@ -219,6 +219,12 @@ window.CASCA_MENU = [
     "origem": "fabio"
    },
    {
+    "chave": "rankingsaida",
+    "rotulo": "Ranking de saída dos motoboys",
+    "icone": "🏁",
+    "origem": "fabio"
+   },
+   {
     "chave": "reservas",
     "rotulo": "Reservas (GetIn)",
     "icone": "📖",

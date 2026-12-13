@@ -26,7 +26,7 @@
     ]),
     G('operacao', 'Operação', '🛵', [
       ['Vendas e canais', '🛵', ['promocoes', 'link:promos.html', 'cancelamentos', 'cardapio', 'site', 'frete']],
-      ['Entrega', '🏍️', ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds']],
+      ['Entrega', '🏍️', ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'rankingsaida', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds']],
       ['Salão', '🍽️', ['reservas', 'pausados', 'avalsalao', 'salao']],
       ['Manutenção', '🔧', ['manutencao', 'prestadores', 'temperaturas', 'compliance']],
     ]),
