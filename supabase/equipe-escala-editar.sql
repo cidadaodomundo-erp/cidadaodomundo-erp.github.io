@@ -14,7 +14,7 @@
 --           drop table equipe_escala_apagada; alter table equipe_escala drop column origem, drop column editado_por, drop column editado_em;
 --           alter table equipe_escala alter column ordem type integer using round(ordem)::int;
 
-alter table public.equipe_escala alter column ordem type numeric(9,3);
+alter table public.equipe_escala alter column ordem type numeric(12,6);
 alter table public.equipe_escala add column if not exists origem text not null default 'planilha';
 alter table public.equipe_escala add column if not exists editado_por text;
 alter table public.equipe_escala add column if not exists editado_em timestamptz;
@@ -76,7 +76,7 @@ begin
       raise exception 'horario invalido em %', v_nome using errcode='22023';
     end if;
   end loop;
-  v_nome := nullif(btrim(left(coalesce(p_dados->>'nome',''),60)),'');
+  v_nome := nullif(btrim(translate(left(coalesce(p_dados->>'nome',''),60), '%_', '')),'');
   v_bur := v_nome is null or upper(v_nome) in ('TAXA','EM ABERTO');
   v_ini := nullif(btrim(coalesce(p_dados->>'inicio','')),'')::time;
   v_ii  := nullif(btrim(coalesce(p_dados->>'int_ini','')),'')::time;
@@ -85,6 +85,7 @@ begin
   if v_ini is not null and v_fim is not null then
     v_min := ((extract(epoch from v_fim - v_ini)::int / 60) + 1440) % 1440;
     if v_ii is not null and v_if is not null then v_min := v_min - (((extract(epoch from v_if - v_ii)::int / 60) + 1440) % 1440); end if;
+    v_min := greatest(v_min, 0);
     v_carga := lpad((v_min / 60)::text, 2, '0') || ':' || lpad((v_min % 60)::text, 2, '0');
   end if;
 
@@ -104,7 +105,7 @@ begin
   -- incluir: logo abaixo da linha p_id (se p_id for o cabeçalho do setor, entra como primeira linha do setor)
   select coalesce(min(ordem), r.ordem + 1) into v_ord from equipe_escala
     where dia = r.dia and unidade = r.unidade and ordem > r.ordem;
-  v_ord := r.ordem + least((v_ord - r.ordem) / 2, 0.01);
+  v_ord := r.ordem + (v_ord - r.ordem) / 2;
   insert into equipe_escala (unidade, dia, ordem, tipo, turno, setor, funcao, nome, inicio, int_ini, int_fim, fim, carga, obs, buraco,
     cor_funcao, cor_nome, cor_hora, fonte, carregado_em, origem, editado_por, editado_em)
   values (r.unidade, r.dia, v_ord, 'linha', r.turno, case when r.tipo = 'setor' then r.funcao else r.setor end,
@@ -130,7 +131,7 @@ begin
   return coalesce((select jsonb_agg(distinct jsonb_build_object('nome', nome, 'setor', setor)) from (
     select btrim(p.quem) nome, initcap(lower(regexp_replace(e.setor, '\s+(DIA|NOITE)$', '', 'i'))) setor
       from equipe_escala e join equipe_escala_pedido p on p.escala_id = e.id
-     where e.dia = p_dia and upper(e.turno) = upper(p_turno) and e.buraco and p.status in ('pedido', 'coberto') and nullif(btrim(p.quem), '') is not null
+     where e.dia = p_dia and upper(e.turno) = upper(p_turno) and p.status in ('pedido', 'coberto') and nullif(btrim(p.quem), '') is not null
     union
     select btrim(e.nome), initcap(lower(regexp_replace(e.setor, '\s+(DIA|NOITE)$', '', 'i')))
       from equipe_escala e
