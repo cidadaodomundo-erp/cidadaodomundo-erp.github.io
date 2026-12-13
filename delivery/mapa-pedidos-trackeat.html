@@ -1101,6 +1101,9 @@ var LJ_COR={'Água Verde':'#f97316','Ahú':'#db2777','São Braz':'#0d9488'};
 /* 12/12/2026 (Fábio: "Ahú e São Braz têm um monte de pedido e não mostra nada"): loja cujo TrackEat ainda não chega ao ERP
    mostra os pedidos do iFood direto (mapa_entrega_ifood_tela), no mesmo formato. Rota e motoboy só se a equipe marcou "Saiu" no plano B. */
 function teFresco(j){ if(!j||!j.visto_em||!j.agora) return false; var m=function(t){var q=String(t).split(':');return (+q[0])*60+(+q[1]);}; var d=m(j.agora)-m(j.visto_em); if(d<0) d+=1440; return d<=10; }
+/* 12/12/2026 22h (Fábio: "não tá chegando rápido os pedidos no mapa"): o TrackEat travou às 21h29 mas a cópia seguia "vista".
+   Se há pedido do iFood com 6+ min que o TrackEat ainda não mostrou, o TrackEat está atrasado: a loja passa para o iFood direto. */
+function teTravado(j){ return (j&&j.novos||[]).some(function(n){ return n.min!=null&&n.min>=6; }); }
 var UNI_IF={'Água Verde':'AGUA VERDE','Ahú':'AHU','São Braz':'SÃO BRAZ'};
 async function doIfood(x,base){
   try{
@@ -1146,7 +1149,7 @@ async function rpc(nome,corpo){
       var u=corpo&&corpo.p_unidade, c=TE_CACHE[u];
       if(c&&Date.now()-c.em<5000) return await c.v;
       var le=async function(x){ var r=await trRpc('mapa_trackeat_tela',{p_unidade:x}); if(r.status===401||r.status===403){ exigirLogin('Entre para ver o Mapa de Pedidos.'); return null; } var j=r.ok?await r.json():null; if(j&&!j.lido_em) j.lido_em=(j.agora||'')+':00';
-        if(j&&j.vazio&&!teFresco(j)) j=await doIfood(x,j); return j; };
+        if(j&&(!teFresco(j)||teTravado(j))) j=await doIfood(x,j); return j; };
       var pr=(u==='Todas')?todasJuntas(le):le(u);
       TE_CACHE[u]={em:Date.now(),v:pr}; return await pr;
     }
