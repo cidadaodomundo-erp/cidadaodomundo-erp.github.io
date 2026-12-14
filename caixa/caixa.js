@@ -2249,12 +2249,7 @@ function cofreHtml() {
   // 05/11/2026 (dono: "podemos eliminar esse quadro, a contagem já é feita na linha de cada caixa"): a contagem foi para a
   // linha "Dinheiro da loja" de cada dia (cofreLinhaDia); aqui fica só o envio do SB para a AV
   void cards;
-  // 14/12/2026 [dono] (11/12: pendência fora da grade não pode existir): a diferença da contagem do cofre ficava solta em cima do dia, sem botão,
-  // e deixava o dia fechado como "por fechar". A última contagem de cada loja fica aqui, junto da contagem do cofre
-  const contC = LOJAS.map(([u, rot]) => [rot, COFRE_DIA.filter(r => r.unidade === u && r.contagem_cobre_cofre === true && r.diferenca != null).slice(-1)[0]])
-    .filter(([, r]) => r).map(([rot, r]) => { const d = Number(r.diferenca); return `<div style="margin:4px 0;">${rot} · contagem de ${dm(r.dia)}: ${Math.abs(d) < 0.005
-      ? '<span style="color:var(--farol-ok);">bateu</span>' : d > 0 ? `sobrou R$ ${fmt(d)} · vira receita` : `<b style="color:var(--farol-fora);">faltou R$ ${fmt(-d)}</b> · a responsável financeira confere e decide`}</div>`; }).join('');
-  return (contC ? `<div class="section-label">Última contagem do cofre</div><div class="contexto" style="text-align:left;">${contC}</div>` : '') + blocoSB;
+  return blocoSB;
 }
 // 25/11/2026 [dono] (Financeiro 19:35: o que a planilha "Conferencia Caixa" tinha e a tela não): o TROCO à parte (só mostra; a regra de
 // 10/09 diz que o troco de abertura entra na contagem, o total não muda) e "conferido em dd/mm hh:mm por <nome>" depois de gravar
@@ -2308,7 +2303,12 @@ function cofreLinhaDia(unidade, dia) {
   const dSel = COFRE_DATA[k] || dia, mom = COFRE_MOM[k] || 'manha';
   const sub2 = unidade === 'AGUA VERDE' ? 'o envelope mais a gaveta da Hellen — sem a gaveta do SB' : 'o envelope mais a gaveta da Hellen';
   const esc = (t) => String(t).replace(/'/g, "\\'");
-  const ctrl = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">
+  // 14/12/2026 [dono] (11/12: pendência fora da grade não pode existir): a diferença da contagem do cofre ficava solta em cima do dia, sem botão,
+  // e deixava o dia fechado como "por fechar". A última contagem fica aqui, no cartão da contagem do cofre (c167)
+  const uc = (COFRE_DIA || []).filter((x) => x.unidade === unidade && x.contagem_cobre_cofre === true && x.diferenca != null).slice(-1)[0], ud = uc ? Number(uc.diferenca) : 0;
+  const ultTxt = !uc ? '' : `<div class="cx-ult-cofre" style="margin-bottom:8px;">Última contagem, ${caixaDdm(String(uc.dia).slice(0, 10))}: ${Math.abs(ud) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
+    : ud > 0 ? `sobrou ${R(ud)} (vira receita)` : `<b style="color:var(--farol-fora);">faltou ${R(-ud)}</b> · a responsável financeira confere e decide`}</div>`;
+  const ctrl = ultTxt + `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">
       <label>Data da contagem <input type="date" value="${dSel}" max="${hojeSP}" onchange="COFRE_DATA['${k}']=this.value; cofreRedesenhar('${esc(unidade)}', '${dia}')" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></label>
       <select onchange="COFRE_MOM['${k}']=this.value; cofreRedesenhar('${esc(unidade)}', '${dia}')" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
         <option value="manha"${mom === 'manha' ? ' selected' : ''}>Antes de abrir</option><option value="noite"${mom === 'noite' ? ' selected' : ''}>Depois de fechar</option></select></div>`;
