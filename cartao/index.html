@@ -96,6 +96,9 @@ async function entrarCartao() {
     consultarTudo('vw_fin_cartao_fatura_status?select=*&vencimento=gte.2026-11-01&order=vencimento.desc,cartao').catch(() => null),
     consultarTudo('fin_cartao_regra?ativo=is.true&select=padrao,conta_cartao,categoria,descricao,usos,ultimo_uso,ensinado_por&order=criado_em.desc').catch(() => null),
     consultarTudo('fin_de_para_categoria?usar=is.true&select=categoria_nossa').then((L) => [...new Set((L || []).map((x) => x.categoria_nossa).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))).catch(() => null)]);
+  // 14/12/2026 [dono] (11/12 14:06: "como vamos fazer pra Hellen corrigir isso pelo painel quando eu não fizer mais com vc?"): as
+  // diferenças da fatura que nenhuma regra resolveu, com o botão de cada uma (só quem vê o financeiro recebe linhas)
+  CC.dif = await consultarTudo('vw_fin_cartao_diferenca_tela?select=*&order=vencimento,conta_cartao,data').catch(() => null);
   // linha marcada que já saiu da grade (foi para a fila) não fica presa na seleção
   const vivas = new Set((CC.pend || []).map((x) => Number(x.linha_id)).concat((CC.linhas || []).filter((x) => x.estado === 'FALTA REGISTRAR').map((x) => Number(x.linha_id))));
   CC.sel = new Set([...CC.sel].filter((id) => vivas.has(id)));
@@ -141,6 +144,7 @@ function ccDesenhar() {
       <input id="ccFatArq" type="file" accept=".pdf,.xlsx" onchange="if (this.files && this.files.length) ccAnexarFatura()"></div>`;
   // sem a leitura das faturas (view fora do ar), as cobranças sem registro na grade antiga
   if (!Array.isArray(CC.linhas)) h += ccPendHtml();
+  h += ccDifTelaHtml(nomeCartao, MI);
   h += ccGradeHtml(nomeCartao, MI);
   // 4) REGRAS ENSINADAS (recolhido)
   if (Array.isArray(CC.regras) && CC.regras.length) h += `<details style="margin-top:18px;"><summary style="cursor:pointer;font-weight:600;">Regras ensinadas · ${CC.regras.length}</summary>
@@ -456,6 +460,55 @@ function ccDifHtml(id) {
   return `<div style="margin-top:6px;overflow-x:auto;"><table style="font-size:12px;"><thead><tr><th>Data</th><th>Descrição</th><th>No Saipos</th><th>Na fatura</th><th>Diferença</th><th>Por quê</th></tr></thead><tbody>
     ${L.map((x) => `<tr><td>${ccD(x.data).slice(0, 5)}</td><td style="white-space:normal;">${ccE(x.descricao)}</td><td>${ccR(x.valor_saipos)}</td><td>${ccR(x.valor_fatura)}</td><td><b>${ccR(x.diferenca)}</b></td><td style="white-space:normal;">${ccE(x.motivo)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="4">Soma</td><td><b>${ccR(L.reduce((a, x) => a + Number(x.diferenca || 0), 0))}</b></td><td></td></tr></tfoot></table></div>`;
+}
+// DIFERENÇAS DA FATURA (14/12/2026 [dono]; proposta 2026-12-11-fatura-diferenca-botoes-hellen): só o que nenhuma regra explica.
+// Um botão por linha; cada clique vira pedido ao robô (rpc fin_cartao_diferenca_decidir), nunca "vá ao Saipos". Sem diferença, uma
+// linha só. O que está em observação (provisão que não veio uma vez) fica recolhido: é só informação.
+CC.difCat = {}; CC.difConf = null; CC.difIndo = null;
+const CC_DIFQ = { SEM_REGISTRO: 'cobrança sem registro', VALOR_DIFERENTE: 'valor diferente da fatura', SEM_COBRANCA: 'lançado, mas não veio na fatura' };
+function ccDifTelaHtml(nomeCartao, MI) {
+  if (!Array.isArray(CC.dif)) return '';
+  const D = CC.dif.filter((x) => String(x.vencimento).slice(0, 7) === MI.mes && (!CC.aberto || CC.aberto === x.conta_cartao + '|' + x.vencimento));
+  const V = D.filter((x) => x.grupo === 'VIGIA' && x.o_que_e !== 'DUAS_SEM_VIR'), L = D.filter((x) => !V.includes(x));
+  if (!D.length && !MI.F.some((f) => f.total_fatura != null)) return '';   // nenhuma fatura lida no mês: nada a comparar
+  const val = (v) => v == null ? '–' : ccR(v);
+  const acao = (x) => {
+    if (x.pedido_em) return `<span style="color:var(--tx-3);">✓ Pedido ao robô em ${new Date(x.pedido_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).replace(',', ' às')} · some quando ele fizer</span>`;
+    const id = Number(x.p_tipo === 'CATEGORIA' ? x.linha_id : x.id_titulo), k = x.p_tipo + id, indo = CC.difIndo === k;
+    const bt = (rot, extra) => `<button type="button" class="preset-btn${extra || ''}" ${CC.difIndo ? 'disabled' : ''} onclick="ccDifDecidir('${x.p_tipo}', ${id})">${indo ? 'enviando…' : rot}</button>`;
+    if (x.p_tipo === 'AJUSTAR') return bt('Ajustar para ' + ccR(x.valor_fatura), ' active');
+    if (x.p_tipo === 'EXCLUIR_MES') return CC.difConf === id
+      ? `<span style="font-size:12.5px;">Excluir só a deste mês?</span> ${bt('Sim, excluir')} <button type="button" class="preset-btn" onclick="CC.difConf=null;ccDesenhar()">Manter</button>`
+      : `<button type="button" class="preset-btn" onclick="CC.difConf=${id};ccDesenhar()">Excluir do mês</button>`;
+    if (x.p_tipo === 'CATEGORIA') return `<select class="cc-cat" aria-label="categoria" onchange="CC.difCat[${id}]=this.value;ccDesenhar()"><option value="">escolha a categoria…</option>${(CC.cats || []).map((c) => `<option value="${ccE(c)}"${CC.difCat[id] === c ? ' selected' : ''}>${ccE(c)}</option>`).join('')}</select>${CC.difCat[id] ? ' ' + bt('Mandar ao robô', ' active') : ''}`;
+    return '<span style="color:var(--tx-4);">confira se a assinatura foi cancelada</span>';
+  };
+  let h = '';
+  if (!L.length) h += '<div class="caption-label" style="text-align:left;margin-top:12px;">✓ Nenhuma diferença da fatura para decidir.</div>';
+  else h += `<div class="section-label" style="text-align:left;margin-top:18px;">Diferenças da fatura · ${L.length}</div>
+    <div id="tabelaCcDiferencas"><table><thead><tr><th>Data</th><th>Descrição</th><th>No Saipos</th><th>Na fatura</th><th>O que é</th><th>Ação</th></tr></thead><tbody>
+    ${L.map((x) => `<tr><td style="white-space:nowrap;">${ccD(x.data).slice(0, 5)}</td>
+      <td style="white-space:normal;">${ccE(x.descricao)}<div style="font-size:11px;color:var(--tx-4);">${ccE(ccNomeCurto(x, nomeCartao))} · vence ${ccD(x.vencimento).slice(0, 5)}</div></td>
+      <td style="white-space:nowrap;">${val(x.valor_saipos)}</td><td style="white-space:nowrap;">${val(x.valor_fatura)}</td>
+      <td style="white-space:normal;${x.grupo === 'VIGIA' ? 'color:var(--farol-fora);font-weight:700;' : ''}">${x.grupo === 'VIGIA' ? 'duas faturas seguidas sem cobrança' : ccE(CC_DIFQ[x.grupo] || x.o_que_e)}</td>
+      <td style="white-space:normal;">${acao(x)}</td></tr>`).join('')}</tbody></table></div>`;
+  if (V.length) h += `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:13px;color:var(--tx-3);">Em observação · ${V.length} · não ${V.length === 1 ? 'veio' : 'vieram'} nesta fatura; o robô exclui só a deste mês, nada a fazer</summary>
+    <div id="tabelaCcObservacao"><table><thead><tr><th>Assinatura</th><th>Cartão</th><th>Valor previsto</th></tr></thead><tbody>
+    ${V.map((x) => `<tr><td style="white-space:normal;">${ccE(x.descricao)}</td><td>${ccE(ccNomeCurto(x, nomeCartao))}</td><td>${val(x.valor_saipos)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  return h;
+}
+async function ccDifDecidir(tipo, id) {
+  if (CC.difIndo) return;
+  const cat = tipo === 'CATEGORIA' ? CC.difCat[id] : null;
+  if (tipo === 'CATEGORIA' && !cat) return avisoAcao('atencao', '! Escolha a categoria.');
+  CC.difIndo = tipo + id; ccDesenhar();
+  avisoAcao('enviando', 'Enviando ao robô…');
+  let r;
+  try { r = await ccRpcJson('fin_cartao_diferenca_decidir', { p_tipo: tipo, p_id_titulo: tipo === 'CATEGORIA' ? null : id, p_linha_id: tipo === 'CATEGORIA' ? id : null, p_categoria: cat }); }
+  catch (e) { CC.difIndo = null; ccDesenhar(); return avisoAcao('erro', '✗ Não foi possível enviar ao robô. ' + e.message, () => ccDifDecidir(tipo, id)); }
+  CC.difIndo = null; CC.difConf = null; delete CC.difCat[id];
+  avisoAcao(r && r.ok ? 'ok' : 'atencao', (r && r.ok ? '✓ ' : '! ') + ((r && r.mensagem) || 'Pedido enviado ao robô às ' + avisoHora() + '.'));
+  await entrarCartao();
 }
 function ccVerCobrancas(faturaId) {
   CC.fatFiltro = faturaId; CC.sel = new Set(); ccDesenhar();
