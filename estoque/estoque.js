@@ -3681,16 +3681,33 @@ async function prdCozinhaCarregar() {
 }
 const prdCozNome = (c) => ({ LANCHES: 'Lanches', PRATOS: 'Pratos', PRODUCAO: 'Produção' }[c] || c);
 const prdCozLinha = () => PRD_COZ && PRD_COZ.coz ? `<div class="caption-label" style="text-align:left;margin-bottom:6px;">Cozinha: <b>${trEscH(prdCozNome(PRD_COZ.coz))}</b> — aparecem só as ordens e receitas desta cozinha</div>` : '';
+// 14/12/2026 (Rita): com o banco cheio a tela mostrava o erro técnico (57014). Agora diz que está lento e tenta sozinha, até 4
+// vezes; o "Tentar agora" não espera. Só para banco ocupado ou conexão; outro erro segue mostrando o motivo.
+let PRD_LENTO = { n: 0, relogio: null };
+function prdSistemaLento(e) { return /57014|statement timeout|PGRST00|Erro (429|50[0-9]|52[0-9])\b|Failed to fetch|NetworkError/i.test(String((e && e.message) || e)); }
+function prdLentoAviso(alvo) {
+  clearTimeout(PRD_LENTO.relogio);
+  const sozinha = PRD_LENTO.n < 4;
+  if (sozinha) {
+    PRD_LENTO.n++;
+    PRD_LENTO.relogio = setTimeout(() => { const a = prdAlvo(); if (a && document.getElementById('prdLento')) entrarProducao(); }, 5000 * PRD_LENTO.n);
+  }
+  alvo.innerHTML = `<div class="contexto" id="prdLento" style="border-color:var(--amber-2);">O sistema está lento. ${sozinha ? 'Tentando de novo…' : 'Espere um minuto e tente de novo.'}
+    <button type="button" class="preset-btn" onclick="PRD_LENTO.n = 0; entrarProducao()">Tentar agora</button></div>`;
+}
 async function entrarProducao() {
+  clearTimeout(PRD_LENTO.relogio);
   EST_TELA = 'ordens';
   const alvo = prdAlvo();
   if (!alvo) return;
   const sessao = rmbSessao();
   if (!sessao) { alvo.innerHTML = `<div class="contexto">Entre no painel para apontar produção.</div>`; return; }
-  alvo.innerHTML = `<div class="contexto">Carregando…</div>`;
+  if (!document.getElementById('prdLento')) alvo.innerHTML = `<div class="contexto">Carregando…</div>`;   // na nova tentativa o aviso fica
   try {
     if (!PRD || !PRD.papel) {
       const [rp, ru, rop] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade'), trRpc('tr_eh_operacional')]);
+      // com o banco ocupado o papel não vem: antes a tela dizia "este login não tem papel" a quem tem
+      const caiu = [rp, rop].find((x) => !x.ok && x.status >= 429); if (caiu) throw new Error('Erro ' + caiu.status);
       const papel = rp.ok ? await rp.json() : null;
       // 09/12/2026 (dono): a Rita saiu do papel DONO; o operacional inteiro (cancelar ordem iniciada) vem de tr_eh_operacional
       const oper = rop.ok ? (await rop.json()) === true : false;
@@ -3711,7 +3728,10 @@ async function entrarProducao() {
     const uT = await estLojaDaTela(alvo, entrarOrdens); if (!uT) return;
     if (PRD.unidade !== uT) { PRD.unidade = uT; PRD.aberta = null; PRD.ingredientes = {}; }
     await prdCarregar();
+    PRD_LENTO.n = 0;
   } catch (e) {
+    console.error('ordens: não abriu', e);
+    if (prdSistemaLento(e)) { prdLentoAviso(alvo); return; }
     alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">Não consegui abrir a tela: ${e.message}</div>`;
   }
 }
