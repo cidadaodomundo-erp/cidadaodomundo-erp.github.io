@@ -11,7 +11,7 @@ const SISPAG_BLOCOS = [
   ['AVULSOS', 'Pix avulsos', 'Pix', 'Nenhum Pix avulso neste dia.']];
 const SISPAG_CONTAS = ['ITAU AV', 'ITAU SB', 'ITAU AHU', 'ITAU FF AV', 'ITAU FF SB'];
 let SISPAG_DIA = '', SISPAG_VISTA = 'dia', SISPAG_BUSCA = '', SISPAG_TODOS = false, SISPAG_FAV = null, SISPAG_VEZ = 0, SISPAG_RELOGIO = null;
-const SISPAG_ABERTOS = new Map(), SISPAG_MOTO_FEITO = new Set();   // listas que a pessoa abriu ou fechou; dias de motoboy já acertados
+const SISPAG_GRAVOU = new Map(), SISPAG_ABERTOS = new Map(), SISPAG_MOTO_FEITO = new Set();   // listas que a pessoa abriu ou fechou; dias de motoboy já acertados
 const SISPAG_GRUPOS = [['MOTOBOYS', 'Motoboys', 'do Pagar Motoboys'], ['TAXAS', 'Taxas', 'do Ponto das taxas'], ['PAGAMENTOS', 'Pagamentos', 'boletos fora do DDA e outros Pix']];
 const SISPAG_CHEG_URL = 'https://kqvoatdprjwxyadhvtdd.supabase.co/functions/v1/fabio-delivery-chegada';
 
@@ -55,7 +55,7 @@ async function sispagCard() {
   const cols = 'id,tipo,resumo,itens,baixado_por,transmitido_por';
   let L, P, X, W = [];
   try {
-    const rp = trRpcSeguro('sispag_pix_dia', { p_dia: dia }), rx = trRpcSeguro('sispag_arquivos_extra', {}), rw = dia === hoje ? trRpcSeguro('sispag_taxa_semanal', {}) : null;
+    const rp = trRpcSeguro('sispag_pix_grade', { p_dia: dia }), rx = trRpcSeguro('sispag_arquivos_extra', {}), rw = dia === hoje ? trRpcSeguro('sispag_taxa_semanal', {}) : null;
     const E = await consultarTudo('vw_sispag_arquivo_estado?select=*&order=dia.desc,conta.asc,id.asc');
     const ids = (E || []).filter(x => String(x.dia).slice(0, 10) === dia).map(x => x.id);
     const R = ids.length ? await consultarTudo(`itau_sispag_remessa?select=${cols}&tipo=eq.PRODUCAO&id=in.(${ids.join(',')})`) : [];
@@ -65,7 +65,7 @@ async function sispagCard() {
     const w = rw && await rw;
     if (w && !w.ok) throw new Error(await trErroDe(w));
     W = w ? (await w.json()) || [] : [];
-    P = (await a.json()) || []; X = new Map(((await b.json()) || []).map(x => [x.id, x]));
+    const g = (await a.json()) || {}; P = g.itens || []; window._sispagFut = g.futuros || []; X = new Map(((await b.json()) || []).map(x => [x.id, x]));
     const porId = new Map((R || []).map(x => [x.id, x]));
     L = (E || []).map(x => ({ ...(porId.get(x.id) || {}), ...x, ...(X.get(x.id) || {}), dia: String(x.dia).slice(0, 10) }));
   } catch (e) {
@@ -79,10 +79,10 @@ async function sispagCard() {
   if (!SISPAG_FAV) trRpcSeguro('fin_favorecido_lista', {}).then(async r => { if (r.ok) { SISPAG_FAV = await r.json(); sispagPreencherNomes(); } });
   else sispagPreencherNomes();
   // motoboys na mesma língua da tela Pagar motoboys: as chegadas (corte por atraso, garantido à mão) só o navegador logado lê
-  if (dia === hoje && await sispagMotoboyTela(P)) { sispagCard(); return; }
+  if (dia === hoje && await sispagMotoboyTela(P) && !document.querySelector('#sispagCard .sp-ed')) { sispagCard(); return; }
   clearTimeout(SISPAG_RELOGIO);   // esperando o robô refazer: olha de novo sozinho, sem atrapalhar quem está digitando
   if (L.some(x => x.dia === dia && x.estado === 'ESPERANDO_ROBO')) SISPAG_RELOGIO = setTimeout(() => {
-    const f = document.activeElement; if (document.getElementById('sispagCard') && !(f && f.closest && f.closest('#sispagCard') && /INPUT|SELECT/.test(f.tagName))) sispagCard();
+    const f = document.activeElement; if (document.getElementById('sispagCard') && !(f && f.closest && f.closest('#sispagCard') && /INPUT|SELECT/.test(f.tagName)) && !document.querySelector('#sispagCard .sp-ed')) sispagCard();
   }, 45000);
 }
 function sispagMoldura(corpo) {
@@ -109,7 +109,28 @@ function sispagMoldura(corpo) {
     #sispagCard .sp-min { color:var(--tx-4); font-size:12.5px; }
     #sispagCard .sp-aviso { border:1px solid var(--farol-perto); border-radius:10px; padding:10px 12px; margin-bottom:10px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; font-size:14px; text-align:left; }
     #sispagCard details > summary { cursor:pointer; padding:8px 0; font-size:13.5px; text-align:left; }
+    #sispagCard .sp-bl > details > summary { display:flex; align-items:center; gap:10px; padding:4px 0; list-style:none; min-height:36px; }
+    #sispagCard .sp-bl > details > summary::-webkit-details-marker { display:none; }
+    #sispagCard .sp-bl > details > summary::before { content:'▸'; color:var(--tx-4); font-size:14px; } #sispagCard .sp-bl > details[open] > summary::before { content:'▾'; }
+    #sispagCard .sp-bl > details > summary b { font-size:16px; } #sispagCard .sp-bl > details > summary .sp-sit { margin-left:auto; text-align:right; }
+    #sispagCard table.sp-t { width:100%; border-collapse:collapse; margin:4px 0 10px; font-size:13.5px; }
+    #sispagCard .sp-t th { text-align:left; font-size:12px; color:var(--tx-4); font-weight:600; padding:4px 8px; border-bottom:1px solid var(--line-2); }
+    #sispagCard .sp-t td { text-align:left; padding:3px 8px; border-bottom:1px solid var(--line); white-space:normal; vertical-align:middle; }
+    #sispagCard .sp-t th.n, #sispagCard .sp-t td.n { text-align:right; white-space:nowrap; }
+    #sispagCard .sp-cel { background:none; border:1px solid transparent; border-radius:6px; color:inherit; font:inherit; text-align:inherit; padding:4px 6px; margin:0 -6px; cursor:pointer; overflow-wrap:anywhere; }
+    #sispagCard .sp-cel:hover, #sispagCard .sp-cel:focus-visible { border-color:var(--marca-amarelo); }
+    #sispagCard .sp-ed { display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap; } #sispagCard .sp-ed input { min-width:0; width:100%; max-width:230px; }
+    #sispagCard .sp-ok { color:var(--farol-ok); font-size:12px; font-weight:700; }
+    @media (min-width:641px) { #sispagCard .sp-g { table-layout:fixed; } #sispagCard .sp-g th:nth-child(1) { width:19%; } #sispagCard .sp-g th:nth-child(2) { width:25%; } #sispagCard .sp-g th:nth-child(3) { width:17%; }
+      #sispagCard .sp-g th:nth-child(4) { width:9%; } #sispagCard .sp-g th:nth-child(5) { width:12%; } #sispagCard .sp-g th:nth-child(7) { width:68px; } }
     @media (max-width:640px) {
+      #sispagCard .sp-bl > details > summary { flex-wrap:wrap; gap:2px 10px; } #sispagCard .sp-bl > details > summary .sp-sit { margin-left:24px; text-align:left; flex-basis:100%; }
+      #sispagCard .sp-t thead { display:none; } #sispagCard .sp-t, #sispagCard .sp-t tbody { display:block; }
+      #sispagCard .sp-t tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 10px; padding:8px 0; border-bottom:1px solid var(--line-2); }
+      #sispagCard .sp-t td { border:none; padding:2px 0; } #sispagCard .sp-t td:empty { display:none; } #sispagCard .sp-t td.l { grid-column:1/-1; }
+      #sispagCard .sp-t td.l::before { content:attr(data-l) ' '; color:var(--tx-4); font-size:12px; } #sispagCard .sp-cel { margin:0; min-height:30px; padding:3px 4px; }
+      #sispagCard .sp-g td:nth-child(1) { grid-area:1/1; margin-left:-4px; } #sispagCard .sp-g td:nth-child(5) { grid-area:1/2; } #sispagCard .sp-g td:nth-child(2) { grid-area:2/1/3/3; } #sispagCard .sp-g td:nth-child(3) { grid-area:3/1; }
+      #sispagCard .sp-g td:nth-child(4) { grid-area:3/2; } #sispagCard .sp-g td:nth-child(6) { grid-area:4/1; } #sispagCard .sp-g td:nth-child(7) { grid-area:4/2; } #sispagCard .sp-g td:has(.sp-ed) { grid-column:1/-1; grid-row:auto; } #sispagCard .sp-ed input { font-size:16px; }
       #sispagCard .sp-fluxo { grid-template-columns:1fr; gap:0; }
       #sispagCard .sp-et { border-top:none; border-left:4px solid var(--line-2); padding:4px 0 4px 10px; display:flex; gap:8px; }
       #sispagCard .sp-et b { display:inline; min-width:120px; }
@@ -120,7 +141,7 @@ function sispagMoldura(corpo) {
 function sispagVista(v) { SISPAG_VISTA = v; sispagCard(); }
 function sispagIrDia(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return;
-  SISPAG_DIA = d > sispagHoje() ? sispagHoje() : d; SISPAG_VISTA = 'dia'; sispagCard();
+  const fim = sispagSoma(sispagHoje(), 60); SISPAG_DIA = d > fim ? fim : d; SISPAG_VISTA = 'dia'; sispagCard();
 }
 
 // PROCESSADO = tudo pago, cancelado ou refeito. Sai da vista e fica só para consulta (dono 14/12 13:06: "ficam só como histórico pra
@@ -137,7 +158,7 @@ function sispagHistoricoHtml(arqs, pessoas, pix, dia) {
       ${pago && lista ? sispagDet('h' + x.id, 'Ver a lista', false, lista) : ''}</div>`;
   }).join('');
   return `<section class="sp-bl">${sispagDet('hist' + dia, `Histórico do dia · ${arqs.length + pessoas.length}`, false,
-    `<div class="sp-min" style="text-align:left;">Já resolvido. Só para consulta.</div>${a}${pessoas.length ? `<div class="sp-min" style="text-align:left;margin-top:10px;">Pagos fora destes arquivos · ${pessoas.length}</div>${pessoas.map(p => sispagPessoa(p, false)).join('')}` : ''}`)}</section>`;
+    `<div class="sp-min" style="text-align:left;">Já resolvido. Só para consulta.</div>${a}${pessoas.length ? `<div class="sp-min" style="text-align:left;margin-top:10px;">Pagos fora destes arquivos · ${pessoas.length}</div>${pessoas.map(p => sispagPessoa(p)).join('')}` : ''}`)}</section>`;
 }
 function sispagTelaHtml(L, P, dia, hoje, W) {
   const eHoje = dia === hoje, fds = sispagFds(dia);
@@ -151,13 +172,13 @@ function sispagTelaHtml(L, P, dia, hoje, W) {
     <button type="button" class="preset-btn" onclick="sispagIrDia('${x.dia}')">Ver ${sispagDD(x.dia)}</button></div>`).join('');
   const total = vivos.reduce((a, x) => a + Number(x.valor_total || 0), 0);
   return `<div class="sp-dia"><button type="button" class="preset-btn" onclick="sispagIrDia('${sispagSoma(dia, -1)}')" aria-label="dia anterior">◀</button>
-      <b>${sispagDiaNome(dia)}</b><button type="button" class="preset-btn" ${eHoje ? 'disabled' : ''} onclick="sispagIrDia('${sispagSoma(dia, 1)}')" aria-label="dia seguinte">▶</button>
-      <input type="date" class="trc-in" value="${dia}" max="${hoje}" onchange="sispagIrDia(this.value)" aria-label="escolher o dia do pagamento">
+      <b>${sispagDiaNome(dia)}</b><button type="button" class="preset-btn" onclick="sispagIrDia('${sispagSoma(dia, 1)}')" aria-label="dia seguinte">▶</button>
+      <input type="date" class="trc-in" value="${dia}" max="${sispagSoma(hoje, 60)}" onchange="sispagIrDia(this.value)" aria-label="escolher o dia do pagamento">
       ${eHoje ? '<span class="sp-min">hoje</span>' : `<button type="button" class="preset-btn active" onclick="sispagIrDia('${hoje}')">Ir para hoje</button>`}
       <button type="button" class="sp-link" onclick="sispagVista('quem')">Quem recebe</button></div>
     <div style="text-align:left;font-size:14px;margin-bottom:12px;">${vivos.length ? `${eHoje ? 'Hoje' : 'Em ' + sispagDD(dia)}: <b>${vivos.length} arquivo${vivos.length === 1 ? '' : 's'} · ${sispagRS(total)}</b>${comela ? ` · <b style="color:var(--marca-laranja);">${comela} esperando você</b>` : ''}${banco ? ` · ${banco} esperando o banco` : ''}` : hist.length ? '<b>Nada pendente neste dia.</b> O que já foi resolvido está no Histórico do dia.' : '<b>Nenhum arquivo neste dia.</b>'}
       ${fds ? '<div class="sp-min">Sábado e domingo saem só os motoboys. O que for pago no fim de semana aparece no extrato na segunda.</div>' : ''}</div>
-    ${avisos}${SISPAG_BLOCOS.map(b => sispagBlocoHtml(b, vivos, P.filter(p => !hist.some(x => x.estado === 'PAGO' && x.id === p.remessa_id)), dia, eHoje, fds, W || [])).join('')}
+    ${avisos}${eHoje ? (window._sispagFut || []).map(x => `<div class="sp-min" style="text-align:left;margin-bottom:10px;">Marcado para ${sispagDiaNome(x.dia)}: ${x.n} pagamento${x.n > 1 ? 's' : ''} · ${sispagRS(x.total)} <button type="button" class="sp-link" onclick="sispagIrDia('${x.dia}')">Ver</button></div>`).join('') : ''}${SISPAG_BLOCOS.map(b => sispagBlocoHtml(b, vivos, P.filter(p => !hist.some(x => x.estado === 'PAGO' && x.id === p.remessa_id)), dia, eHoje, fds, W || [])).join('')}
     ${sispagHistoricoHtml(hist, foraPagos, P, dia)}`;
 }
 function sispagBlocoNome(b) { return (SISPAG_BLOCOS.find(x => x[0] === b) || ['', ''])[1]; }
@@ -168,31 +189,50 @@ function sispagDet(chave, titulo, aberto, corpo) {
 function sispagSemChave(p) { return p.situacao === 'PROPOSTO' && p.remessa_id == null && p.pronto !== 'chave' && p.pronto !== 'conta do extrato'; }
 
 // um bloco (Motoboys, Taxas, Boletos de outro CNPJ, Pix avulsos): total, quantidade e um cartão por conta
+function sispagSituacao(arqs, soltos) {   // o que falta neste bloco, legível com ele fechado
+  const n = (f) => arqs.filter(f).length, s = [], conta = (q, um) => { if (q) s.push(`${q} ${um}`); };
+  conta(n(x => x.bloqueio), 'parado'); conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_CONFERIR'), 'para conferir');
+  conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_ENVIO'), 'para baixar'); conta(n(x => !x.bloqueio && x.estado === 'BAIXADO'), 'para enviar');
+  conta(n(x => ['REJEITADO', 'NAO_APARECEU', 'PAGO_COM_REJEITADO'].includes(x.estado)), 'com recusa'); conta(soltos.filter(sispagSemChave).length, 'fora, sem chave Pix');
+  const pede = s.length > 0;
+  conta(n(x => !x.bloqueio && x.estado === 'ESPERANDO_ROBO'), 'o robô está refazendo'); conta(n(x => ['TRANSMITIDO', 'AGENDADO', 'PARCIAL'].includes(x.estado)), 'esperando o banco');
+  return [pede, s.join(' · ')];
+}
+function sispagLembra(k, aberto) {   // a escolha de abrir ou fechar vale para o dia, só neste navegador
+  const ch = 'sispag-blocos';
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(ch) || '{}'); if (m.dia !== sispagHoje()) m = { dia: sispagHoje() }; } catch (e) { m = {}; }
+  if (aberto === undefined) return m[k];
+  m[k] = aberto;
+  try { localStorage.setItem(ch, JSON.stringify(m)); } catch (e) { /* sem memória: abre só o que pede ação */ }
+}
 function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds, W) {
   const arqs = vivos.filter(x => sispagBloco(x) === k), pix = k === 'BOLETOS' ? [] : P.filter(p => sispagBloco(p) === k);
   const soltos = pix.filter(p => p.situacao === 'PROPOSTO' && !arqs.some(x => x.id === p.remessa_id));   // ainda fora de arquivo (sem chave, ou o robô inclui)
   const foraJa = pix.filter(p => p.situacao === 'REMOVIDO' && !sispagJaPago(p) && !/^paga na quarta/.test(String(p.retorno_motivo || '')));
   const semana = k !== 'TAXAS' ? '' : W.map(w => `<div class="sp-p"><div>${trEscH(w.nome)}<div class="sp-min">Paga na quarta, ${sispagDD(w.quarta)}${w.dias ? ' · dias ' + trEscH(w.dias) : ''}</div>${w.falta ? `<div class="sp-nao">Ponto incompleto em ${trEscH(w.falta)}: sem esse dia a semana não fecha</div>` : ''}</div><b>${sispagRS(w.valor)}</b><span></span></div>`).join('');
   const contas = [...new Set(arqs.map(x => x.conta).concat(soltos.map(p => p.conta)))].sort((a, b) => SISPAG_CONTAS.indexOf(a) - SISPAG_CONTAS.indexOf(b));
-  const qtd = arqs.reduce((a, x) => a + (Number(x.qtd_pagamentos) || 0), 0);
-  const tot = arqs.reduce((a, x) => a + Number(x.valor_total || 0), 0), falta = soltos.reduce((a, p) => a + Number(p.valor || 0), 0);
+  const qtd = arqs.length ? arqs.reduce((a, x) => a + (Number(x.qtd_pagamentos) || 0), 0) : soltos.length;   // o mesmo total do topo: só o que está em arquivo
+  const tot = arqs.length ? arqs.reduce((a, x) => a + Number(x.valor_total || 0), 0) : soltos.reduce((a, p) => a + Number(p.valor || 0), 0);
   const nada = fds && k !== 'MOTOBOYS' ? 'No fim de semana não sai; fica para o dia útil.' : k === 'MOTOBOYS' && eHoje ? 'Ainda não há motoboy para pagar hoje. Eles entram quando as entregas de ontem fecham, perto das 10:00.' : vazio;
   const cartoes = contas.map(c => {
     const a = arqs.filter(x => x.conta === c), s = soltos.filter(p => p.conta === c);
     return a.map((x, n) => sispagArquivoHtml(x, pix, n === a.length - 1 ? s : [], k, dia, eHoje)).join('')
-      || `<div class="sp-arq"><div class="sp-topo"><b>${trEscH(c)}</b><b>${sispagRS(s.reduce((t, p) => t + Number(p.valor || 0), 0))}</b></div><div class="sp-min">Sem arquivo ainda</div>${sispagSoltosHtml(s, eHoje)}</div>`;
+      || `<div class="sp-arq"><div class="sp-topo"><b>${trEscH(c)}</b><b>${sispagRS(s.reduce((t, p) => t + Number(p.valor || 0), 0))}</b></div><div class="sp-min">${dia > sispagHoje() ? 'O arquivo sai no dia' : 'Sem arquivo ainda'}</div>${sispagSoltosHtml(s)}</div>`;
   }).join('');
-  return `<section class="sp-bl" id="sispagBl${k}"><h3><span>${nome}</span><span>${qtd ? `${qtd} ${um}${qtd > 1 && um !== 'Pix' ? 's' : ''} · ${sispagRS(tot)}` : ''}${soltos.length ? `<span class="sp-nao" style="font-weight:600;">${qtd ? ' · ' : ''}fora do arquivo: ${soltos.length} · ${sispagRS(falta)}</span>` : ''}</span></h3>
+  const [pede, sit] = sispagSituacao(arqs, soltos), chave = k + '|' + dia, lembrado = sispagLembra(chave), aberto = lembrado === undefined ? pede : lembrado;
+  return `<section class="sp-bl" id="sispagBl${k}"><details${aberto ? ' open' : ''}><summary onclick="sispagLembra('${chave}', !this.parentNode.open)"><b>${nome}</b><span>${qtd ? `${qtd} ${um}${qtd > 1 && um !== 'Pix' ? 's' : ''} · <b style="font-size:inherit;">${sispagRS(tot)}</b>` : '<span class="sp-min">nada neste dia</span>'}</span>
+      <span class="sp-sit"${pede ? ' style="color:var(--marca-laranja);font-weight:700;"' : ''}>${sit}</span></summary>
     ${cartoes || `<div class="sp-min" style="text-align:left;margin-top:6px;">${nada}</div>`}
     ${semana ? `<div style="text-align:left;margin-top:12px;"><div class="sp-min">Recebem por semana · valor até agora</div>${semana}</div>` : ''}
-    ${foraJa.length ? sispagDet('ja' + k + dia, `Tirados da lista · ${foraJa.length}`, false, foraJa.map(p => sispagPessoa(p, eHoje)).join('')) : ''}
+    ${foraJa.length ? sispagDet('ja' + k + dia, `Tirados da lista · ${foraJa.length}`, false, sispagTabela(foraJa)) : ''}
     ${k === 'BOLETOS' ? '<div id="sispagTirados"></div>' : ''}
-    ${eHoje && !fds && (k === 'TAXAS' || k === 'AVULSOS') ? sispagIncluirHtml(k) : ''}</section>`;
+    ${eHoje && !fds && (k === 'TAXAS' || k === 'AVULSOS') ? sispagIncluirHtml(k) : ''}</details></section>`;
 }
-function sispagSoltosHtml(S, eHoje) {
+function sispagSoltosHtml(S) {
   const sem = S.filter(sispagSemChave), robo = S.filter(p => !sispagSemChave(p));
-  return (sem.length ? `<div class="sp-nao" style="margin-top:10px;">Falta a chave Pix · ${sem.length} · fora do arquivo até você gravar</div>${sem.map(p => sispagPessoa(p, eHoje)).join('')}` : '')
-    + (robo.length ? `<div class="sp-min" style="margin-top:10px;">O robô coloca no arquivo na próxima volta · ${robo.length}</div>${robo.map(p => sispagPessoa(p, eHoje)).join('')}` : '');
+  return (sem.length ? `<div class="sp-nao" style="margin-top:10px;">Falta a chave Pix · ${sem.length} · fora do arquivo até você gravar</div>${sispagTabela(sem)}` : '')
+    + (robo.length ? `<div class="sp-min" style="margin-top:10px;">${SISPAG_DIA > sispagHoje() ? 'Marcados para este dia' : 'O robô coloca no arquivo na próxima volta'} · ${robo.length}</div>${sispagTabela(robo)}` : '');
 }
 
 // as cinco etapas, com hora e quem fez; a da vez em amarelo
@@ -231,41 +271,97 @@ function sispagArquivoHtml(x, pix, soltos, k, dia, eHoje) {
   const meus = pix.filter(p => p.remessa_id === x.id), it = Array.isArray(x.itens) ? x.itens : [];
   const serv = sispagServicos(meus.length ? meus : it.map(i => ({ ...i, grupo: x.grupo })), k);
   const conferir = x.estado === 'PRONTO_PARA_CONFERIR';
-  const dif = (x.avisos || []).filter(a => /na tela Pagar motoboys|rejeitado no retorno/.test(String(a)));
+  const dif = (x.avisos || []).filter(a => /rejeitado no retorno/.test(String(a)));
   const lista = k === 'BOLETOS' || !meus.length
-    ? it.map(i => `<div class="sp-p"><div>${trEscH(i.favorecido || '')}<div class="sp-min">${trEscH(i.descricao || (i.data ? 'vence ' + sispagDD(i.data) : ''))}</div></div><b>${sispagRS(i.valor)}</b>
-        ${k === 'BOLETOS' && i.linha && eHoje && !x.baixado_em ? `<button type="button" class="preset-btn" data-linha="${trEscH(i.linha)}" onclick="sispagBoleto(${Number(x.id)}, this.dataset.linha, true, this)">Tirar</button>` : '<span></span>'}</div>`).join('')
-    : meus.sort((a, b) => sispagServico(a).localeCompare(sispagServico(b)) || String(a.favorecido || '').localeCompare(String(b.favorecido || ''))).map(p => sispagPessoa(p, eHoje)).join('');
+    ? `<table class="sp-t"><thead><tr><th>${k === 'BOLETOS' ? 'Quem recebe' : 'Favorecido'}</th><th>${k === 'BOLETOS' ? 'Vencimento' : 'Pagamento'}</th><th class="n">Valor</th><th></th></tr></thead><tbody>${it.map(i => `<tr><td>${trEscH(i.favorecido || '')}</td><td class="sp-min">${trEscH(i.data ? sispagDD(i.data) : '')}</td><td class="n"><b>${sispagRS(i.valor)}</b></td>
+        <td class="n">${k === 'BOLETOS' && i.linha && eHoje && !x.baixado_em ? `<button type="button" class="sp-link" data-linha="${trEscH(i.linha)}" onclick="sispagBoleto(${Number(x.id)}, this.dataset.linha, true, this)">Tirar</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+    : sispagTabela(meus);
   const n = Number(x.qtd_pagamentos) || 0;
   const faltou = ['PARCIAL', 'REJEITADO', 'PAGO_COM_REJEITADO', 'NAO_APARECEU'].includes(x.estado) ? it.filter(i => !i.pago_extrato_id) : [];
   return `<div class="sp-arq"><div class="sp-topo"><b>${trEscH(x.conta || '')}</b><b>${n} pagamento${n === 1 ? '' : 's'} · ${sispagRS(x.valor_total)}</b></div>
     ${serv ? `<div class="sp-min">${serv}</div>` : ''}${sispagFluxoHtml(x)}
     ${dif.map(a => `<div style="color:var(--farol-perto);font-size:13px;">⚠ ${trEscH(String(a).replace('rejeitado no retorno', 'recusado pelo banco'))}</div>`).join('')}
     ${faltou.length ? `<div class="sp-nao" style="margin-bottom:6px;">Faltou sair: ${faltou.map(i => `${trEscH(String(i.favorecido || 'sem nome').replace(/^[\d.\/-]+ /, ''))} ${sispagRS(i.valor)}`).join(', ')}</div>` : ''}
-    ${sispagDet('l' + x.id, conferir ? 'Confira a lista antes de baixar' : 'Ver a lista', conferir && !x.bloqueio, lista)}
-    <div class="sp-acoes">${sispagAcao(x, eHoje)}</div>${sispagSoltosHtml(soltos, eHoje)}</div>`;
+    ${conferir && !x.bloqueio ? '<div class="sp-min">Confira a lista antes de baixar. Para corrigir, clique no campo.</div>' : ''}${lista}
+    <div class="sp-acoes">${sispagAcao(x, eHoje)}</div>${sispagSoltosHtml(soltos)}</div>`;
 }
 // uma pessoa: nome, dia do serviço, valor; corrigir fica atrás do "corrigir"
-function sispagPessoa(p, eHoje) {
-  const mexe = eHoje && p.pode_mexer !== false && (p.situacao === 'PROPOSTO' || p.situacao === 'REMOVIDO'), tirado = p.situacao === 'REMOVIDO', id = Number(p.id);
-  const ja = tirado && /^já saiu/.test(String(p.retorno_motivo || ''));
-  const nota = p.situacao === 'PAGO' ? '<div style="color:var(--farol-ok);font-size:12.5px;">✓ saiu no extrato</div>'
-    : ja ? `<div style="color:var(--farol-ok);font-size:12.5px;">${trEscH(p.retorno_motivo.charAt(0).toUpperCase() + p.retorno_motivo.slice(1))}</div>`
-      : tirado ? '<div class="sp-min">tirado da lista</div>' : p.retorno_motivo && !/^já saiu/.test(p.retorno_motivo) ? `<div class="sp-nao">recusado pelo banco: ${trEscH(p.retorno_motivo)}</div>` : '';
-  const tela = p.situacao === 'PROPOSTO' && p.valor_tela != null && Math.abs(Number(p.valor_tela) - Number(p.valor)) > 0.004 ? `<div style="color:var(--farol-perto);font-size:12.5px;">Pagar motoboys diz ${sispagRS(p.valor_tela)}</div>` : '';
-  const corr = !mexe ? '<span></span>' : tirado ? `<button type="button" class="preset-btn" onclick="sispagPixTirar(${id}, false, this)">Devolver</button>`
-    : `<button type="button" class="sp-link" onclick="sispagCorrigir(${id}, this)">corrigir</button>`;
-  return `<div class="sp-p"><div>${trEscH(p.favorecido ? String(p.favorecido).replace(/^[\d.\/-]+ /, '') : String(p.descricao || 'sem cadastro').replace(/^(motoboy|taxa) /, '').replace(/ \d{2}\/\d{2} \(.*$/, ''))}<div class="sp-min">${trEscH(p.descricao || '')}</div>${nota}${tela}</div>
-    <b${tirado ? ' style="color:var(--tx-4);"' : ''}>${sispagRS(p.valor)}</b>${corr}<div class="sp-largo" id="sispagCorr${id}">${sispagSemChave(p) && mexe ? sispagChaveCampo(p) : ''}</div></div>`;
+// ---------- a grade: cada campo se corrige clicando nele (dono 14/12 14:15). Enter grava, Esc desiste. Regra 31 e 32 da ficha.
+function sispagQuemTrabalhou(p) { return p.pessoa || (p.origem === 'MANUAL' ? p.descricao || '' : String(p.descricao || '').replace(/^(motoboy|taxa|taxas?) /i, '').replace(/,? (\d{2}\/\d{2} \(.*|semana: .*)$/, '')); }
+function sispagTrabalho(p) {   // dia trabalhado e quantidade, em cinza
+  const d = String(p.descricao || ''), s = sispagServico(p), n = /\((\d+ entregas|[^)]*×[^)]*|\d+ dias)\)/.exec(d), w = /semana: dias ([\d, ]+)/.exec(d);
+  return [w ? 'dias ' + w[1].trim() : s ? sispagDD(s) : '', n ? n[1] : ''].filter(Boolean).join(' · ');
 }
-function sispagCorrigir(id, bt) {
-  const p = (window._sispagP || []).find(x => Number(x.id) === id), d = document.getElementById('sispagCorr' + id);
-  if (!p || !d) return;
-  if (d.dataset.aberto) { d.dataset.aberto = ''; d.innerHTML = sispagSemChave(p) ? sispagChaveCampo(p) : ''; return; }
-  d.dataset.aberto = '1';
-  d.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 0 8px;"><label class="sp-min">valor <input type="number" class="trc-in" step="0.01" min="0" value="${Number(p.valor).toFixed(2)}" style="width:104px;" onchange="sispagPixValor(${id}, this)"></label>
-    <button type="button" class="preset-btn" onclick="sispagPixTirar(${id}, true, this)">Tirar da lista</button>
-    <span><button type="button" class="sp-link" onclick="sispagTrocarAbrir(${id}, this)">trocar quem recebe</button></span></div>${sispagSemChave(p) ? sispagChaveCampo(p) : ''}`;
+function sispagChaveMostra(c) {
+  const s = String(c || ''), d = s.replace(/\D/g, '');
+  if (/^[\d.\-\/ ]+$/.test(s)) return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : s;
+  return /^\+55/.test(s) ? `+55 ${d.slice(2, 4)} ${d.slice(4)}` : s;
+}
+function sispagMexe(p) { return p.pode_mexer !== false && p.situacao === 'PROPOSTO' && SISPAG_DIA >= sispagHoje(); }
+function sispagPessoa(p) {   // só leitura, para o Histórico
+  const nota = p.situacao === 'PAGO' ? '<div style="color:var(--farol-ok);font-size:12.5px;">✓ saiu no extrato</div>' : p.retorno_motivo ? `<div style="color:var(--farol-ok);font-size:12.5px;">${trEscH(String(p.retorno_motivo).charAt(0).toUpperCase() + String(p.retorno_motivo).slice(1))}</div>` : '';
+  return `<div class="sp-p"><div>${trEscH(String(p.favorecido || sispagQuemTrabalhou(p)).replace(/^[\d.\/-]+ /, ''))}<div class="sp-min">${trEscH(p.descricao || '')}</div>${nota}</div><b>${sispagRS(p.valor)}</b><span></span></div>`;
+}
+function sispagTabela(P) {
+  const cel = (p, c, txt, cls, rot) => {
+    const g = SISPAG_GRAVOU.get(p.id + c), ok = g && Date.now() - g < 120000 ? ' <span class="sp-ok">✓ gravado</span>' : '';
+    return `<td class="${cls}"${rot ? ` data-l="${rot}"` : ''}>${sispagMexe(p) ? `<button type="button" class="sp-cel" title="clique para corrigir" onclick="sispagEditar(${Number(p.id)}, '${c}', this)">${txt}</button>` : txt}${ok}</td>`;
+  };
+  const linhas = P.slice().sort((a, b) => sispagServico(a).localeCompare(sispagServico(b)) || sispagQuemTrabalhou(a).localeCompare(sispagQuemTrabalhou(b))).map(p => {
+    const calc = p.valor_tela != null ? Number(p.valor_tela) : p.valor_robo != null ? Number(p.valor_robo) : null;
+    const dif = calc != null && calc > 0 && p.situacao === 'PROPOSTO' && Math.abs(calc - Number(p.valor)) > 0.004;
+    const tirado = p.situacao === 'REMOVIDO', rec = p.situacao === 'PROPOSTO' && p.retorno_motivo && !/^já saiu/.test(p.retorno_motivo);
+    const hist = (p.edicoes || []).map(e => `${{ pessoa: 'nome', favorecido: 'favorecido', chave: 'chave', data: 'data', valor: 'valor' }[e.campo]}: de ${e.de || 'vazio'} para ${e.para} (${sispagQuem(e.por)}, ${sispagQuando(e.em, '')})`).join('\n');
+    return `<tr>${cel(p, 'pessoa', `<b>${trEscH(sispagQuemTrabalhou(p) || 'sem nome')}</b>`, '', '')}${cel(p, 'favorecido', p.favorecido ? trEscH(String(p.favorecido).replace(/^[\d.\/-]+ /, '')) : '<span class="sp-nao">quem recebe?</span>', 'l', 'recebe:')}
+      ${cel(p, 'chave', p.chave ? trEscH(sispagChaveMostra(p.chave)) : p.pronto === 'conta do extrato' ? '<span class="sp-min">pela conta do banco</span>' : '<span class="sp-nao">pôr a chave</span>', 'l', 'chave:')}${cel(p, 'data', sispagDD(p.dia || SISPAG_DIA), 'l', 'paga em:')}
+      ${cel(p, 'valor', `<b${tirado ? ' style="color:var(--tx-4);"' : ''}>${sispagRS(p.valor)}</b>`, 'n', '').replace('</td>', dif ? `<div class="sp-min" style="color:var(--farol-perto);">calculado ${sispagRS(calc)}</div></td>` : '</td>')}
+      <td class="sp-min l" data-l="trabalho:">${trEscH(sispagTrabalho(p))}${rec ? `<div class="sp-nao">recusado pelo banco: ${trEscH(p.retorno_motivo)}</div>` : ''}${hist ? `<div title="${trEscH(hist)}">corrigido por ${trEscH([...new Set(p.edicoes.map(e => sispagQuem(e.por)))].join(', '))}</div>` : ''}</td>
+      <td class="n">${sispagMexe(p) ? `<button type="button" class="sp-link" onclick="sispagPixTirar(${Number(p.id)}, true, this)">Tirar</button>` : tirado && p.pode_mexer !== false && SISPAG_DIA >= sispagHoje() ? `<button type="button" class="sp-link" onclick="sispagPixTirar(${Number(p.id)}, false, this)">Devolver</button>` : ''}</td></tr>`;
+  }).join('');
+  return `<table class="sp-t sp-g"><thead><tr><th>Pessoa</th><th>Favorecido</th><th>Chave Pix</th><th>Pagamento</th><th class="n">Valor</th><th>Trabalho</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
+}
+function sispagEditar(id, campo, bt, extra) {
+  const p = (window._sispagP || []).find(x => Number(x.id) === id), td = bt.closest('td');
+  if (!p || !td) return;
+  const antes = td.innerHTML, v = { pessoa: sispagQuemTrabalhou(p), favorecido: '', chave: p.chave || '', data: String(p.dia || SISPAG_DIA).slice(0, 10), valor: Number(p.valor).toFixed(2).replace('.', ',') }[campo];
+  const at = { pessoa: 'placeholder="quem trabalhou"', favorecido: 'list="sispagNomes" placeholder="nome de quem recebe"', chave: 'placeholder="CPF, +55 celular, e-mail ou aleatória"',
+    data: `type="date" min="${sispagHoje()}" max="${sispagSoma(sispagHoje(), 60)}"`, valor: 'inputmode="decimal" style="width:96px;text-align:right;"' }[campo];
+  td.innerHTML = `<span class="sp-ed"><input class="trc-in" data-c="${campo}" ${at} value="${trEscH(v)}" aria-label="${campo}"><button type="button" class="preset-btn active" style="padding:5px 10px;" aria-label="gravar">✓</button></span>${campo === 'favorecido' && !document.getElementById('sispagNomes') ? `<datalist id="sispagNomes">${(SISPAG_FAV || []).map(f => `<option value="${trEscH(sispagNomeLista(f))}"></option>`).join('')}</datalist>` : ''}`;
+  const ed = td.querySelector('.sp-ed'), inp = ed.querySelector('input'), ok = ed.querySelector('button');
+  const sai = () => { td.innerHTML = antes; };
+  ed.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); sai(); } if (e.key === 'Enter') { e.preventDefault(); ok.click(); } };
+  ok.onclick = () => sispagGravarCelula(p, campo, ed, ok, sai);
+  inp.focus(); if (campo !== 'data') inp.select();
+}
+function sispagNomeLista(f) { return `${String(f.nome).replace(/^[\d.\/-]+ /, '')}${f.doc ? ' · ' + String(f.doc).slice(-4) : ''}`; }
+function sispagPede(ed, qual, rotulo) {   // só quando falta mesmo: nome ou CPF de pessoa nova
+  let i = ed.querySelector(`[data-c="${qual}"]`);
+  if (!i) { i = document.createElement('input'); i.className = 'trc-in'; i.dataset.c = qual; i.placeholder = rotulo; ed.insertBefore(i, ed.querySelector('button')); }
+  i.focus();
+}
+async function sispagGravarCelula(p, campo, ed, ok, sai) {
+  const val = (c) => ((ed.querySelector(`[data-c="${c}"]`) || {}).value || '').trim();
+  let c = campo, v = val(campo), nome = val('nome') || null;
+  const doc = val('cpf') || null;
+  if (!v) { avisoAcao('erro', '✗ O campo ficou vazio.'); return; }
+  if (campo === 'favorecido') {
+    const F = SISPAG_FAV || [], igual = F.find(f => sispagNomeLista(f) === v) || F.filter(f => sispagNomeLista(f).split(' · ')[0].toUpperCase() === v.toUpperCase())[0];
+    if (igual) v = String(igual.id);
+    else if (!val('chave')) { avisoAcao('atencao', `${v} ainda não recebeu por aqui. Escreva a chave Pix.`); sispagPede(ed, 'chave', 'chave Pix desta pessoa'); return; }
+    else { c = 'chave'; nome = v; v = val('chave'); }
+  }
+  ok.disabled = true;
+  avisoAcao('enviando', 'Gravando…');
+  const r = await trRpcSeguro('sispag_pix_editar', { p_id: Number(p.id), p_campo: c, p_valor: v, p_nome: nome, p_doc: doc });
+  ok.disabled = false;
+  if (!r.ok) { avisoAcao('erro', '✗ Não gravou: ' + (await trErroDe(r)), () => ok.click()); return; }
+  const j = (await r.json()) || {};
+  if (j.falta) { avisoAcao('atencao', j.motivo); sispagPede(ed, j.falta, j.falta === 'cpf' ? 'CPF de quem recebe' : 'nome completo'); return; }
+  SISPAG_GRAVOU.set(p.id + campo, Date.now());
+  if (c === 'chave' || campo === 'favorecido') SISPAG_FAV = null;
+  sai();
+  avisoAcao('ok', `✓ Gravado às ${avisoHora()}.${campo === 'pessoa' || j.igual ? '' : campo === 'data' ? ' Sai do arquivo deste dia e entra no do dia ' + sispagDD(v) + '.' : ' O robô refaz o arquivo em até 5 min e você confere de novo.'}`);
+  sispagCard();
 }
 function sispagIncluirHtml(k) {
   const taxa = k === 'TAXAS', c = SISPAG_CONTAS;
@@ -304,31 +400,6 @@ function sispagGrupo(x) {
   if (o.startsWith('TAXA')) return 'TAXAS';
   return 'PAGAMENTOS';
 }
-function sispagChaveCampo(p) {
-  const k = 'sispagCh' + Number(p.id), est = 'background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:5px;';
-  return `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px;">
-    ${p.favorecido_id ? '' : `<input id="${k}n" placeholder="nome completo" style="min-width:160px;${est}">`}
-    <input id="${k}" placeholder="chave Pix (CPF, CNPJ, +55 telefone, e-mail)" style="min-width:190px;${est}">
-    <input id="${k}d" placeholder="CPF/CNPJ (se a chave não for)" style="width:150px;${est}">
-    <label style="font-size:12px;"><input type="checkbox" id="${k}c"> conferi, é desta pessoa</label>
-    <button type="button" class="preset-btn active" style="padding:2px 10px;" onclick="sispagChaveLinha(${Number(p.id)}, '${k}', this)">Gravar chave</button></div>`;
-}
-async function sispagChaveLinha(id, k, bt) {
-  const v = (s) => ((document.getElementById(k + s) || {}).value || '').trim();
-  const chave = v(''), doc = v('d'), nome = v('n'), conf = !!(document.getElementById(k + 'c') || {}).checked;
-  if (!chave) { avisoAcao('erro', '✗ Falta a chave Pix.'); return; }
-  if (document.getElementById(k + 'n') && !nome) { avisoAcao('erro', '✗ Falta o nome completo de quem recebe.'); return; }
-  if (!conf) { avisoAcao('erro', '✗ Marque "conferi, é desta pessoa" antes de gravar: chave sem conferência não paga.'); return; }
-  bt.disabled = true;
-  avisoAcao('enviando', 'Gravando a chave…');
-  // sispag_pix_item_chave (Pagamentos 5, caso s25): confere a chave (telefone com +55, CPF válido, e-mail com CPF), cria ou atualiza quem
-  // recebe, liga o motoboy para os próximos dias e pede ao robô para refazer o arquivo da conta
-  const r = await trRpcSeguro('sispag_pix_item_chave', { p_id: id, p_chave: chave, p_doc: doc || null, p_nome: nome || null });
-  if (!r.ok) { bt.disabled = false; avisoAcao('erro', '✗ Não gravou a chave: ' + (await trErroDe(r)), () => sispagChaveLinha(id, k, bt)); return; }
-  SISPAG_FAV = null;
-  avisoAcao('ok', `✓ Chave gravada às ${avisoHora()}. O robô refaz o arquivo em até 5 min.`);
-  sispagCard();
-}
 async function sispagLerChegadas(dia) {
   const auth = (typeof cabecalhoLeitura === 'function' ? cabecalhoLeitura() : {}) || {};
   if (!auth.Authorization) return null;
@@ -362,35 +433,6 @@ async function sispagMotoboyTela(P) {
   }
   if (mudou) avisoAcao('ok', `✓ ${mudou} valor(es) de motoboy acertado(s) pela tela Pagar motoboys às ${avisoHora()}. O robô refaz o arquivo em até 5 min.`);
   return mudou > 0;
-}
-function sispagTrocarAbrir(id, a) {
-  const opts = (SISPAG_FAV || []).map(f => `<option value="${trEscH(f.nome)}${f.doc ? ' · ' + trEscH(String(f.doc).slice(-4)) : ''}"></option>`).join('');
-  a.parentNode.innerHTML = `<input id="sispagTroca${id}" list="sispagTrocaLista${id}" placeholder="busque o nome" style="min-width:170px;"><datalist id="sispagTrocaLista${id}">${opts}</datalist>
-    <button type="button" class="preset-btn" style="padding:1px 8px;font-size:12px;" onclick="sispagTrocar(${id}, this)">Trocar</button>`;
-}
-async function sispagTrocar(id, bt) {
-  const quem = ((document.getElementById('sispagTroca' + id) || {}).value || '').trim();
-  const F = SISPAG_FAV || [];
-  const f = F.find(x => `${x.nome}${x.doc ? ' · ' + String(x.doc).slice(-4) : ''}` === quem) || F.filter(x => x.nome === quem)[0];
-  if (!f) { avisoAcao('erro', '✗ Escolha quem recebe na lista (busque pelo nome). Se não está lá, cadastre em Quem recebe.'); return; }
-  bt.disabled = true;
-  avisoAcao('enviando', 'Trocando quem recebe…');
-  const r = await trRpcSeguro('sispag_pix_item_salvar', { p_id: id, p_valor: null, p_remover: null, p_favorecido_id: f.id });
-  bt.disabled = false;
-  if (!r.ok) { avisoAcao('erro', '✗ Não trocou: ' + (await trErroDe(r)), () => sispagTrocar(id, bt)); return; }
-  avisoAcao('ok', `✓ Agora quem recebe é ${f.nome} (às ${avisoHora()}). O robô refaz o arquivo em até 5 min.`);
-  sispagCard();
-}
-async function sispagPixValor(id, inp) {
-  const v = Number(inp.value);
-  if (!(v > 0)) { avisoAcao('erro', '✗ Valor inválido: use um valor maior que zero (para não pagar, use Tirar).'); return; }
-  inp.disabled = true;
-  avisoAcao('enviando', 'Gravando o valor…');
-  const r = await trRpcSeguro('sispag_pix_item_salvar', { p_id: id, p_valor: v, p_remover: null });
-  inp.disabled = false;
-  if (!r.ok) { avisoAcao('erro', '✗ Não gravou o valor: ' + (await trErroDe(r)), () => sispagPixValor(id, inp)); return; }
-  avisoAcao('ok', `✓ Valor gravado às ${avisoHora()}: ${sispagRS(v)}. O robô refaz o arquivo em até 5 min.`);
-  sispagCard();
 }
 async function sispagPixTirar(id, tirar, bt) {
   bt.disabled = true;
@@ -436,7 +478,7 @@ async function sispagQuemAba() {
     <div id="sispagQuemLista"></div>
     <div class="section-label" style="text-align:left;border-top:none;margin:12px 0 4px;">+ Nova pessoa (nunca recebeu)</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-      <input id="sispagNovoNome" placeholder="nome completo" style="min-width:200px;"><input id="sispagNovoDoc" placeholder="CPF ou CNPJ" style="width:150px;">
+      <input id="sispagNovoNome" placeholder="nome completo" style="min-width:200px;"><input id="sispagNovoDoc" placeholder="CPF (se a chave não for)" style="width:190px;">
       <input id="sispagNovoChave" placeholder="chave Pix" style="min-width:170px;">
       <label style="font-size:13px;"><input type="checkbox" id="sispagNovoConf"> conferi, a chave é desta pessoa</label>
       <button type="button" class="preset-btn active" onclick="sispagNovo(this)">Cadastrar</button></div>`;
@@ -475,11 +517,13 @@ async function sispagGravarChave(id, bt) {
 async function sispagNovo(bt) {
   const nome = document.getElementById('sispagNovoNome').value.trim(), doc = document.getElementById('sispagNovoDoc').value.trim();
   const chave = document.getElementById('sispagNovoChave').value.trim(), conf = document.getElementById('sispagNovoConf').checked;
-  if (!nome || !doc || !chave) { avisoAcao('erro', '✗ Preencha nome, CPF/CNPJ e chave Pix.'); return; }
+  const so = chave.replace(/\D/g, ''), docF = doc || (/^[\d.\-\/ ]+$/.test(chave) && [11, 14].includes(so.length) ? so : '');
+  if (!nome || !chave) { avisoAcao('erro', '✗ Preencha o nome e a chave Pix.'); return; }
+  if (!docF) { avisoAcao('erro', '✗ A chave não é o CPF: o Itaú exige o CPF de quem recebe.'); return; }
   if (!conf) { avisoAcao('erro', '✗ Marque "conferi, a chave é desta pessoa".'); return; }
   bt.disabled = true;
   avisoAcao('enviando', 'Cadastrando…');
-  const r = await trRpcSeguro('fin_favorecido_salvar', { p_id: null, p_nome: nome, p_doc: doc, p_chave: chave, p_confirmar: true });
+  const r = await trRpcSeguro('fin_favorecido_salvar', { p_id: null, p_nome: nome, p_doc: docF, p_chave: chave, p_confirmar: true });
   bt.disabled = false;
   if (!r.ok) { avisoAcao('erro', '✗ Não cadastrou: ' + (await trErroDe(r)), () => sispagNovo(bt)); return; }
   avisoAcao('ok', `✓ ${nome} cadastrado às ${avisoHora()}. Já aparece no + Incluir Pix.`);
