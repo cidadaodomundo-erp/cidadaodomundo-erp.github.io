@@ -290,7 +290,9 @@ function registrarUso(tela) {
 function prdHoje() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
-function trHoje() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()); }
+// 14/12/2026 (Telas 48): criar o formatador custa ~0,4 ms e a lista de Contas chama trHoje 1.700 vezes (1 a 6 s travados); um só
+const TR_HOJE_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' });
+function trHoje() { return TR_HOJE_FMT.format(new Date()); }
 async function trFetch(url, opts = {}) {
   const faz = () => fetch(`${SUPABASE_URL}/rest/v1/${url}`, { ...opts, headers: rmbHeaders(opts.headers || {}) });
   let r = await faz();

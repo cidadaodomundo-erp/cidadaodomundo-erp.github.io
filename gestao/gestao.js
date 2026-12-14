@@ -3687,7 +3687,7 @@ async function entrarHoje() {
   HOJE_CAIXA_LENDO = true;
   renderHoje();
   hojeLigarRelogio();
-  Promise.all([projCarregar().catch(e => { HOJE_ERROS.caixa = e.message; }), fxlCarregar().catch(() => {})])
+  Promise.all([projCarregar().catch(e => { HOJE_ERROS.caixa = e.message; }), fxlCarregar(true).catch(() => {})])
     .finally(() => { HOJE_CAIXA_LENDO = false; if (MODULO_ATUAL === 'hoje') renderHoje(); });
 }
 let HOJE_CAIXA_LENDO = false;
@@ -5435,7 +5435,7 @@ async function entrarSemana() {
     FX_S = { hoje, segAtual, vendas, itens, ifood, anuncios, funil, compras, listas, despesas, recebido, recDia, caixa, contas, parcial, outras, custoSem,
              metasGerais, metasMes: metasMes || [] };
     // 07/11/2026 (auditoria resultado-17, dinheiro-0): o saldo de hoje vem do Fluxo de caixa (fxlResumo)
-    if (!FXL) await fxlCarregar();
+    if (!FXL || !FXL.vale) await fxlCarregar(true);
     const fechadas = [...new Set(vendas.map(r => r.semana))].sort().filter(s => s < segAtual);
     FX_SEM_SEL = fechadas[fechadas.length - 1];
   }
@@ -7226,12 +7226,10 @@ async function entrarProjecao() {
   // anunciando um mes fechado que ela nao mostra, e ficaria presa na loja do Placar.
   plcCtxSolta('projecao');
   const alvo = document.getElementById('view-projecao');
-  if (PROJ_PAGAR === null) alvo.innerHTML = '<div class="contexto">Carregando projeção...</div>';
-  // 21/10/2026: o que falta conciliar, para o bloco Caixa de hoje (opcional: sem ela o bloco sai sem o aviso)
-  const [, conc] = await Promise.all([projCarregar(),
-    consultarTudo('vw_fin_conciliacao_a_fazer?select=conta,conta_exibida,unidade,ultimo_ok,dia_a_conciliar,em_dia').catch(() => null)]);
-  CXH_CONC = conc;
-  renderModuloProjecao();
+  // 14/12/2026: desde 23/10 a tela mostra só o Fluxo limpo (tabela e gráfico); as ~28 leituras do motor antigo (projCarregar) só atrasavam
+  if (FXL) renderModuloProjecao(); else alvo.innerHTML = '<div class="contexto">Carregando projeção...</div>';
+  await Promise.all([carregarApelidos(), fxlCarregar()]);
+  if (MODULO_ATUAL === 'projecao') renderModuloProjecao();
 }
 
 // A CARGA DO MOTOR, sem desenhar nada (16/10/2026). Fluxo de caixa, Contas a pagar, Contas a receber
@@ -7259,7 +7257,7 @@ async function projCarregar(jaLido) {
   const corteLim = new Date(); corteLim.setDate(corteLim.getDate() - 62);
   const corteLimIso = corteLim.toISOString().slice(0, 10);
   // 14/12/2026 (Telas 48): estas três leituras não dependem das de baixo e esperavam a vez delas; agora saem juntas
-  const fxlVindo = fxlCarregar();   // não falha: sem resposta, FXL = null e a tela diz
+  const fxlVindo = fxlCarregar(true);   // não falha: sem resposta, FXL = null e a tela diz
   const pecasVindo = consultarTudo('fin_provisao_regra?select=peca,ativo&order=peca').catch(() => null);
   const segundaLeva = Promise.all([
     consultarTudo('vw_beneficio_ifood_farol?select=ritmo_semanal,restante').catch(() => []),
@@ -7447,10 +7445,9 @@ async function cpCarregar() {
     false,
     // 12/11/2026 (proposta 09/11, dono: a baixa do que o banco pagou no centavo é do robô): título na fila do robô não é vencida
     consultarTudo('vw_fin_robo_baixando?select=id_titulo,data_banco,estado').catch(() => []),
-    // 12/11/2026 (dono, Organizador 02:28): o último saldo conciliado do banco ao lado da previsão do fim de hoje
-    consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,saldo_partida,conciliado_ate,ultimo_dia_extrato&fonte_partida=eq.EXTRATO').catch(() => []),
-    // 17/11/2026 (Financeiro; dono 26/10, 03/11, 16/11): conta que não movimenta todo dia não é "sem extrato" — a régua é a cobertura
-    consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null),
+    // 14/12/2026 (Telas 48): vw_fin_saldo_partida e vw_fin_conta_cobertura eram da linha "Previsão para o fim de hoje"
+    // (cpHojeLimpo), que saiu das duas telas em 10/12; seguravam a lista até 14 s com o banco cheio
+    null, null,
     // 07/12/2026 (Hellen, pelo Organizador): o código para pagar ao lado do nome — linha digitável do boleto fora do DDA e
     // da guia de imposto, ou o PIX copia e cola (vw_fin_contas_pagar_codigo, só o que está em aberto). Opcional.
     consultarTudo('vw_fin_contas_pagar_codigo?select=tipo,id_titulo,vencimento,valor,unidade,quem,codigo,pix').catch(() => []),
@@ -7487,9 +7484,13 @@ async function cpCarregar() {
          agrupar: CP ? CP.agrupar : { PAGAR: 'dia', RECEBER: 'dia' },   // como a lista se agrupa (16/10/2026)
          abertos: CP ? CP.abertos : new Set(),                       // grupos que a pessoa abriu
          loja: CP ? CP.loja : '',                                    // '' = Rede; vale para a tela inteira (16/10/2026)
+         // 14/12/2026: as linhas no dia do pagamento, como o motor do Fluxo deixava (a Contas a receber soma as filiais por elas)
+         pagar: (linhas || []).map(r => ({ ...r, credito: Number(r.credito), debito: Number(r.debito), vencimento: r.dia_pagamento || r.vencimento })),
          lidoEm: new Date(), saiposEm: impSaipos ? new Date(impSaipos.importado_em) : null, temMotor: motor };
   const cpAgora = CP;
-  const motorPronto = projCarregar({ pagar: linhas, vencStatus: venc }).then(() => true).catch(() => false).then((ok) => {
+  // 14/12/2026 (Telas 48; dono: "a tela do contas está bem lenta"): desde 10/12 a Contas a pagar não mostra nada do motor do
+  // Fluxo (~30 leituras que disputavam o banco com os cartões do topo); só a Contas a receber usa
+  const motorPronto = (cpSentidoAtual() !== 'RECEBER' ? Promise.resolve(false) : fxlCarregar().then(() => true)).catch(() => false).then((ok) => {
     if (!ok || CP !== cpAgora) return;
     CP.temMotor = true;
     if (['contaspagar', 'contasreceber'].includes(MODULO_ATUAL)) cpRender();
@@ -7533,10 +7534,11 @@ async function entrarContasPagar() {
   const alvo = document.getElementById('view-contaspagar');
   if (!alvo) return;
   if (!CP) alvo.innerHTML = '<div class="contexto">Carregando contas a pagar...</div>';
+  if (!CPCART.carregando) cpCartoesCarregar();   // 14/12/2026 (Telas 48): os cartões do topo saem JUNTO com a lista, não depois
+  sispagCard();   // 14/12/2026 (SISPAG): carrega junto, sem esperar a lista nem segurar ela
   await cpCarregar();
   renderContasPagar();
   cxhAplicarIr('contaspagar');
-  sispagCard();
 }
 
 // Pagamentos pelo Itaú (SISPAG): em sispag.js, carregado logo depois deste (14/12/2026).
@@ -7544,6 +7546,7 @@ async function entrarContasReceber() {
   const alvo = document.getElementById('view-contasreceber');
   if (!alvo) return;
   if (!CP) alvo.innerHTML = '<div class="contexto">Carregando contas a receber...</div>';
+  if (!CPCART.carregando) cpCartoesCarregar();
   await cpCarregar();
   renderContasReceber();
   cxhAplicarIr('contasreceber');
@@ -7851,10 +7854,26 @@ function cpEstadoHtml(tela) {
 const CPCART = { linhas: null, carregando: false, erro: null };
 async function cpCartoesCarregar() {
   CPCART.carregando = true; CPCART.erro = null;
-  try { const r = await trRpcSeguro('fin_contas_cartoes', {}); if (!r.ok) throw new Error(await trErroDe(r)); CPCART.linhas = await r.json(); }
+  // 14/12/2026: os cartões saem do último cálculo, com a hora (fin_contas_cartoes_foto); sem ele, a leitura de antes
+  const f = await fotoLer('fin_contas_cartoes_foto', { p_tendo: null });
+  if (f && f.linhas) { CPCART.linhas = f.linhas; CPCART.em = f.calculado_em; CPCART.vale = f.vale; }
+  else try { const r = await trRpcSeguro('fin_contas_cartoes', {}); if (!r.ok) throw new Error(await trErroDe(r)); CPCART.linhas = await r.json(); CPCART.em = null; }
   catch (e) { CPCART.erro = e.message; }
   CPCART.carregando = false;
-  document.querySelectorAll('.cp-cartoes3').forEach(w => { w.outerHTML = cpCartoes3(w.dataset.sentido); });
+  cpCartoesPintar(); cpCartoesVigiar();
+}
+function cpCartoesPintar() { if (CP) document.querySelectorAll('.cp-cartoes3').forEach(w => { w.outerHTML = cpCartoes3(w.dataset.sentido); }); }
+let CPCART_VIGIA = null;
+function cpCartoesVigiar() {
+  clearTimeout(CPCART_VIGIA);
+  if (!CPCART.em || CPCART.vale) return;
+  CPCART_VIGIA = setTimeout(async () => {
+    if (!document.hidden && CPCART.em && ['contaspagar', 'contasreceber'].includes(MODULO_ATUAL)) {
+      const f = await fotoLer('fin_contas_cartoes_foto', { p_tendo: CPCART.em });
+      if (f) { if (f.linhas) { CPCART.linhas = f.linhas; CPCART.em = f.calculado_em; } CPCART.vale = f.vale; cpCartoesPintar(); }
+    }
+    cpCartoesVigiar();
+  }, 20000);
 }
 const CP_CART3 = { PAGAR: [['VENCIDAS', 'Vencidas', 'neg', 'VENCIDA'], ['AGUARDANDO', 'Aguardando conciliação', 'neutral', 'AGUARDANDO EXTRATO'], ['VENCE_HOJE', 'Vence hoje', 'highlight', 'VENCE HOJE']],
                    RECEBER: [['VENCIDAS', 'Atrasado', 'neg', 'VENCIDA'], ['AGUARDANDO', 'Aguardando conciliação', 'neutral', 'AGUARDANDO EXTRATO'], ['VENCE_HOJE', 'Entra hoje', 'highlight', 'VENCE HOJE']] };
@@ -7876,7 +7895,7 @@ function cpCartoes3(sentido) {
         // 10/12 (Financeiro 4, regra b do dono: vence hoje = tudo que vence no dia, pago ou não): o cartão explica a lista de baixo
         const pago = l.filter(r => r.situacao && r.situacao !== 'EM ABERTO').reduce((s, r) => s + Number(r.valor || 0), 0);
         return pago > 0.005 ? `<div>R$ ${fmt(pago)} ${sentido === 'RECEBER' ? 'já entrou' : 'já pago'} · R$ ${fmt(v - pago)} em aberto</div>` : ''; })()}</div></div>`;
-  }).join('')}</div>`);
+  }).join('')}</div>${CPCART.erro || CPCART.linhas === null ? '' : fotoHoraHtml(CPCART.em, CPCART.vale)}`);
 }
 function cpCartao3(sit) { const f = CP.filtros[cpSentidoAtual()]; if (f.situacao !== sit) { f.per = 'hoje'; CP.tudo = false; } cpFiltro('situacao', sit); }
 
@@ -8445,10 +8464,10 @@ function renderContasReceber() {
   // 07/11/2026 (auditoria lote 1, dinheiro-13): os cartões mostram só a cobrança LANÇADA; a provisão das listas
   // que ainda não existem (origem PROVISAO) fica no Fluxo de caixa.
   const entreLancado = (r) => projEntreLojas(r) && r.origem !== 'PROVISAO';
-  const entreAberto = (PROJ_PAGAR || []).filter(entreLancado).reduce((s, r) => s + r.credito, 0);
+  const entreAberto = (CP.pagar || []).filter(entreLancado).reduce((s, r) => s + r.credito, 0);
   // a filial: o que ela deve a Agua Verde (o titulo mora na Agua Verde; do lado da filial e' conta a pagar)
   const SUB_FILIAL = { 'AHU': 'RECEITAS AHU', 'SÃO BRAZ': 'RECEITAS SAO BRAZ' };
-  const deveAV = SUB_FILIAL[CP.loja] ? (PROJ_PAGAR || []).filter(r => entreLancado(r) && r.subtipo === SUB_FILIAL[CP.loja]) : [];
+  const deveAV = SUB_FILIAL[CP.loja] ? (CP.pagar || []).filter(r => entreLancado(r) && r.subtipo === SUB_FILIAL[CP.loja]) : [];
   const hojeIso = trHoje();
   if (CP.temMotor && FXL) {
     // 24/10/2026: a MESMA composição do Fluxo limpo, por origem e janela
@@ -8481,7 +8500,7 @@ function renderContasReceber() {
     console.assert(Math.abs(totJ[0] - entra7) < 0.05, 'Contas a receber: a 1a coluna nao fecha com o A receber do Fluxo');
     const rotJ = JAN.map(([de, ate]) => de === 0 ? `Hoje a ${ffDdmm(ds[Math.min(ate, ds.length - 1)].dia)}` : `${ffDdmm(ds[Math.min(de, ds.length - 1)].dia)} a ${ffDdmm(ds[Math.min(ate, ds.length - 1)].dia)}`);
     const cel = (k, v) => Math.abs(v) < 0.5 ? '<td>—</td>' : `<td><a href="javascript:void(0)" data-fxl="1" onclick="crFxlAbrir('${k}')" style="color:inherit; text-decoration:underline dotted;">${cpMil(v)}</a></td>`;
-    topo = `<div class="cards cards-3">
+    topo = `${fotoHoraHtml(FXL.calcEm, FXL.vale)}<div class="cards cards-3">
       <div class="card pos" style="cursor:pointer;" onclick="mostrarModulo('projecao')" title="abrir o Fluxo de caixa"><div class="card-lbl">A receber até ${ffDdmm(ate7)}</div><div class="card-val">${reais(entra7)}</div></div>
       <div class="card ${totAtr > 0.005 ? 'neg' : 'pos'}" style="cursor:pointer;" onclick="cpFiltro('situacao','VENCIDA')"><div class="card-lbl">Atrasado</div><div class="card-val">${reais(totAtr)}</div>
         <div class="card-pct">${atrasados.length ? `${atrasados.length} título(s)${atrFilial > 0.005 ? ` · ${reais(atrFilial)} das filiais` : ''}` : 'ninguém atrasado'}</div></div>
@@ -8561,6 +8580,7 @@ function renderContasReceber() {
       <td style="text-align:left;">${og.tela ? `<a href="javascript:void(0)" style="color:var(--brand);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>` : g.origem === 'SAIPOS' ? 'lançado no Saipos' : og.baixa}</td></tr>`; }).join('')}</tbody></table></div>`
     : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}
   ${pagosAguardando.length ? `<div class="caption-label" style="text-align:left;">Já pago, não é atraso: ${pagosAguardando.map(r => `<b>${trEscH(r.fornecedor || r.descricao)}</b> ${fmt(r.valor)} — <span style="color:var(--amber-2);">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`).join(' · ')}</div>` : ''}`;
+  const detAberto = !!alvo.querySelector('details.detalhes-extra[open]');   // redesenhar não fecha o que a pessoa abriu
   alvo.innerHTML = `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
   ${cpEstadoHtml('CONTAS')}
@@ -8568,7 +8588,7 @@ function renderContasReceber() {
   ${cpBarra()}
   <div class="section-label">Títulos a receber · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
   ${cpTabela('RECEBER')}
-  <details class="detalhes-extra"><summary>O que vai entrar por origem e quem está atrasado</summary>${topo}${tabela}${blocoAtraso}</details>`;
+  <details class="detalhes-extra"${detAberto ? ' open' : ''}><summary>O que vai entrar por origem e quem está atrasado</summary>${topo}${tabela}${blocoAtraso}</details>`;
   // 12/11/2026 (lote 3 dinheiro-16): saiu a legenda "Aqui só o que tem título…" — a coluna "Como sabemos" da tabela de
   // cima já diz de onde vem cada linha (e o iFood não entra mais "pela média" com o Fluxo limpo)
 }
@@ -9657,7 +9677,50 @@ function fxlDiasAte() {
 }
 
 let FXL_ERRO = null;
-async function fxlCarregar() {
+// 14/12/2026 [dono] ("a tela do contas está bem lenta"): a tela abre com o ÚLTIMO cálculo do dia e diz a hora dele; se alguma coisa
+// mudou depois, escreve "atualizando…", pergunta de 20 em 20 s e troca sozinha. Antes esperava o cálculo novo inteiro (10 a 45 s).
+// fin_fluxo_foto: mesma conta e mesma trava de acesso de fin_fluxo_limpo; vazia (filial, ou sem cálculo hoje) = o caminho de antes.
+function fxlAplicar(j, em, vale) {
+  const aberto = FXL ? FXL.aberto : null;
+  const N = fxlMontar(j.partida || [], j.dia0 || [], j.detalhe || []);
+  // 10/12/2026 (dono, Tesouraria 4; ficha fluxo-projetado F8/F9): saldo das 00:00 de cada conta e o estado de cada
+  // título em aberto (em processo × pendência real) — o banco decide, a tela só mostra
+  N.inicio = j.inicio_dia || []; N.pend = {};
+  (j.pendencias || []).forEach((p) => { if (p.id_titulo != null) N.pend[p.id_titulo] = p.estado; });
+  N.aberto = aberto; N.calcEm = em || null; N.vale = vale !== false;
+  FXL = N; FXL_ERRO = null;
+}
+async function fotoLer(fn, args) {
+  try { const r = await trRpc(fn, args); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+function fotoHoraHtml(em, vale) {
+  if (!em) return '';
+  const h = new Date(em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+  return `<div class="caption-label foto-hora" style="text-align:left; margin:2px 0 8px;${vale ? '' : ' color:var(--amber-2);'}">Calculado às ${h}${vale ? '' : ', atualizando…'}</div>`;
+}
+let FXL_VIGIA = null;
+function fxlVigiar() {
+  clearTimeout(FXL_VIGIA);
+  if (!FXL || !FXL.calcEm || FXL.vale) return;
+  FXL_VIGIA = setTimeout(async () => {
+    if (!document.hidden && FXL && ['projecao', 'contasreceber'].includes(MODULO_ATUAL)) {
+      // o cálculo novo é do robô do banco, de 2 em 2 min; parado há mais de 10 min, a tela pede um (o banco faz um por vez)
+      if (Date.now() - new Date(FXL.calcEm).getTime() > 600000 && !FXL.pediu) { FXL.pediu = true; trRpc('fin_fluxo_limpo', { p_dias: 90 }).catch(() => {}); }
+      const f = await fotoLer('fin_fluxo_foto', { p_dias: 90, p_tendo: FXL.calcEm });
+      if (f && f.j) { fxlAplicar(f.j, f.calculado_em, f.vale); await fxlMarcas(f.j.partida, f.j.cobertura); fxlRedesenhar(); }
+      else if (f && f.vale !== FXL.vale) { FXL.vale = f.vale; fxlRedesenhar(); }
+    }
+    fxlVigiar();
+  }, 20000);
+}
+function fxlRedesenhar() {
+  if (MODULO_ATUAL === 'projecao') { const a = document.getElementById('fxlWrap'); if (a) { a.innerHTML = blocoFluxoLimpo(); fxlGrafico(); } }
+  if (MODULO_ATUAL === 'contasreceber' && CP) renderContasReceber();
+}
+// soValendo: a tela que não mostra a hora do cálculo (Hoje na rede) não usa número vencido; espera o novo, como antes
+async function fxlCarregar(soValendo) {
+  const foto = await fotoLer('fin_fluxo_foto', { p_dias: 90, p_tendo: null });
+  if (foto && foto.j && (foto.vale || !soValendo)) { fxlAplicar(foto.j, foto.calculado_em, foto.vale); await fxlMarcas(foto.j.partida, foto.j.cobertura); fxlVigiar(); return; }
   // 23/10/2026 (Financeiro): UMA chamada, a mesma foto das tres partes. A leitura paginada de antes (order=dia, nao unico)
   // podia repetir uma linha e perder outra entre as paginas — o quadro somaria errado.
   // 13/11/2026 (Financeiro, proposta 2026-11-13-fluxo-sem-leitura-de-reserva): sem a reserva paginada de vw_fin_previsto_detalhe
@@ -9667,12 +9730,8 @@ async function fxlCarregar() {
     try {
       const r = await trRpc('fin_fluxo_limpo', { p_dias: 90 });
       if (r.ok) {
-        const j = await r.json(); FXL = fxlMontar(j.partida || [], j.dia0 || [], j.detalhe || []); FXL_ERRO = null;
-        // 10/12/2026 (dono, Tesouraria 4; ficha fluxo-projetado F8/F9): saldo das 00:00 de cada conta e o estado de cada
-        // título em aberto (em processo × pendência real) — o banco decide, a tela só mostra
-        FXL.inicio = j.inicio_dia || []; FXL.pend = {};
-        (j.pendencias || []).forEach((p) => { if (p.id_titulo != null) FXL.pend[p.id_titulo] = p.estado; });
-        await fxlMarcas(j.partida); return;
+        const j = await r.json(); fxlAplicar(j, null, true);
+        await fxlMarcas(j.partida, j.cobertura); return;
       }
       motivo = r.status === 500 || r.status === 503 || r.status === 504 ? 'o banco demorou demais para responder' : 'o banco respondeu ' + r.status;
     } catch (e) { motivo = 'sem conexão com o banco'; }
@@ -9690,15 +9749,16 @@ async function fxlTentarDeNovo() {
 // 24/10/2026: as contas cujo saldo inicial vem de extrato PARCIAL ou atrasado. Desde a correção do Financeiro (24/10, tarde),
 // extrato parcial faz a partida RECUAR ao último dia completo (o número está certo, o aviso só explica de que dia ele vem);
 // atrasado é dado faltando de verdade. A parte `partida` da RPC já traz os campos; a leitura de reserva lê a view.
-async function fxlMarcas(par) {
+async function fxlMarcas(par, cobFoto) {
   if (!FXL) return;
   try {
     const m = (par && par.length && 'partida_parcial' in par[0]) ? par
       : await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,data_partida,partida_parcial,extrato_atrasado,fonte_partida,hora_extrato,ultimo_extrato_parcial_dia');
     FXL.parcial = (m || []).filter((p) => !fxlConta(p.conta) && p.fonte_partida !== 'SAIPOS' && (p.partida_parcial || p.extrato_atrasado));
   } catch (e) { FXL.parcial = null; }
-  const cobVindo = consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null);   // 14/12/2026: junto, não depois
-  FXL.conc = await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
+  // 14/12/2026: a cobertura e o "conciliado até" vêm na mesma foto; só sem eles a tela lê as duas views
+  const cobVindo = cobFoto ? Promise.resolve(cobFoto) : consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null);
+  FXL.conc = par && par.length && 'conciliado_ate' in par[0] ? par : await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
   // 17/11/2026 (Financeiro; dono 26/10, 03/11, 16/11): conta EM DIA na cobertura (sem movimento é normal nela) não leva "Extrato atrasado"
   const cob = await cobVindo;
   if (cob && FXL.parcial) { const emDia = new Set(cob.filter((c) => c.situacao === 'EM DIA').map((c) => c.conta)); FXL.parcial = FXL.parcial.filter((p) => !(p.extrato_atrasado && emDia.has(p.conta))); }
@@ -9881,8 +9941,8 @@ function blocoFluxoLimpo() {
   const k7 = Math.min(7, FXL.dias.length - 1);
   const lk = (k, v, cor) => `<a href="javascript:void(0)" data-fxl="1" onclick="fxlAbrir('${k}')" style="color:${cor || 'inherit'}; text-decoration:underline dotted;" title="ver o que compõe">${mil(v)}</a>`;
   const corHoje = corTokenA('--info', 0.22), cor7 = corTokenA('--amber-2', 0.22);
-  // ---- o quadro: por loja, hoje e 7 dias ----
-  let h = `<div class="section-label">Caixa de hoje — ${dm(d0.dia)}${rgSub(RG_CAIXA)}</div>
+  // ---- a hora do cálculo e o quadro: por loja, hoje e 7 dias ----
+  let h = `${fotoHoraHtml(FXL.calcEm, FXL.vale)}<div class="section-label">Caixa de hoje — ${dm(d0.dia)}${rgSub(RG_CAIXA)}</div>
     <div id="tabelaFxlQuadro" style="overflow-x:auto;"><table><thead>
       <tr><th rowspan="2">Loja</th><th rowspan="2" title="bancos + cofre no fim do último dia com extrato completo de cada conta; o que o Saipos mostra pago ou recebido depois disso entra em hoje">Saldo inicial</th><th colspan="3" style="background:${corHoje}; text-align:center;">Hoje</th>
         <th colspan="3" style="background:${cor7}; text-align:center;">Até ${dm(d7.dia)} (7 dias)</th></tr>
@@ -9952,245 +10012,11 @@ function blocoFluxoLimpo() {
 
 function renderModuloProjecao() {
   const alvo = document.getElementById('view-projecao');
-  // a Rede, sempre: e' a conta que esta tela mostra desde 12/09/2026
-  const { hoje, iso, hojeIso, HORIZONTE, caixaOper, investido, atrasoSaipos, idadeMax, dataExtrato, temAncora,
-          janelaReceb, mediaDow, mediaSemana, pagarDia, receberDia, itensDia, vencidas, entreLojasFora,
-          dias, serieSaldo, serieMedia, serieSemAtacado, menorSaldo, menorDia, pagar30, bonusDia, costumaDia, serieCostuma, atacado } = projCalc('');
-  // atacado sem contar em dobro (regra do maior acumulado): ha o que tirar? (false = sem boleto a receber, ou a leitura nao veio)
-  const temAtacado = !!(atacado && atacado.fora > 0.005);
-  // a media sem o atacado, em centavos fechados (para o texto do cartao bater com os dois numeros que estao na tela)
-  const mediaSemAtacado = temAtacado ? (Math.round(mediaSemana * 100) - Math.round(atacado.semana * 100)) / 100 : mediaSemana;
-
-  // ---- agenda de vencimentos (dias com lancamento, proximos 30) ----
-  const fmtDia = (dIso) => {
-    const d = new Date(dIso + 'T00:00:00');
-    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} (${['dom','seg','ter','qua','qui','sex','sáb'][d.getDay()]})`;
-  };
-  let agenda = '';
-  Object.keys(itensDia).sort().forEach(dia => {
-    if (dia > iso(new Date(hoje.getTime() + 30 * 86400000))) return;
-    const itens = itensDia[dia];
-    const tot = (pagarDia[dia] || 0) + (bonusDia[dia] || 0) - (receberDia[dia] || 0);
-    const eHoje = dia === hojeIso;
-    agenda += `
-    <details id="proj-dia-${dia}" style="border-bottom:1px solid #232321;">
-      <summary style="cursor:pointer; padding:7px 4px; display:flex; justify-content:space-between;">
-        <span>${fmtDia(dia)}${eHoje && vencidas > 0.005 ? ' <span style="color:#ff6b6b;">(inclui vencidas)</span>' : ''}</span>
-        <b class="${tot > 0 ? 'negativo' : ''}" style="${tot > 0 ? '' : 'color:#3fb950;'}">${tot > 0 ? '−' : '+'} R$ ${fmt(Math.abs(tot))}</b>
-      </summary>
-      ${itens.sort((a, b) => (b.debito - b.credito) - (a.debito - a.credito)).map(r => `
-        <div style="display:flex; justify-content:space-between; padding:3px 4px 3px 22px; font-size:12px; color:#a5a49a;">
-          <span>${r.subtipo}${r.descricao ? ' — ' + r.descricao.slice(0, 60) : ''}</span>
-          <span class="${r.debito > r.credito ? 'negativo' : ''}">${r.debito > r.credito ? '−' : '+'} R$ ${fmt(Math.abs(r.debito - r.credito))}</span>
-        </div>`).join('')}
-    </details>`;
-  });
-  const corMenor = menorSaldo < 0 ? corToken('--farol-fora') : menorSaldo < mediaSemana ? corToken('--farol-perto') : corToken('--farol-ok');
-
-  // ---- aplicado da proposta do chat financeiro (13/08/2026), decisoes do
-  // dono: XP fora do fluxo diario, frase de sobra/falta, de onde vem a
-  // entrada projetada e o a-pagar resumido por grupo ----
-  const diasAteMenor = Math.round((new Date(menorDia + 'T00:00:00') - hoje) / 86400000);
-
-  // ---- peca 4 (aplicada da fila em 17/08/2026): conta aberta do menor saldo ----
-  // A soma fecha com menorSaldo POR CONSTRUCAO (mesmos numeros do loop da projecao);
-  // o console.assert e' o guarda disso se alguem mexer no loop e esquecer daqui.
-  let entAteMenor = receberDia[hojeIso] || 0, comprPeriodo = 0;
-  for (let i = 1; i <= diasAteMenor; i++) {
-    const d = new Date(hoje); d.setDate(d.getDate() + i);
-    entAteMenor += serieMedia[i] + (receberDia[iso(d)] || 0) - ((serieSemAtacado || [])[i] || 0);   // a entrada que o motor USOU no dia (sem contar o atacado duas vezes)
-  }
-  Object.keys(pagarDia).forEach(dia => { if (dia <= menorDia) comprPeriodo += pagarDia[dia]; });
-  comprPeriodo -= vencidas;   // vencidas de verdade ganham linha propria
-  let bonusPeriodo = 0;       // o bonus que vai para a aplicacao ate o dia do aperto: linha propria
-  Object.keys(bonusDia).forEach(dia => { if (dia <= menorDia) bonusPeriodo += bonusDia[dia]; });
-  console.assert(Math.abs(caixaOper + entAteMenor - vencidas - comprPeriodo - bonusPeriodo - menorSaldo) < 0.01);
-
-  const linhasConta = [
-    ['Caixa hoje' + (temAncora ? ' (extrato do banco)' : ''), caixaOper, ''],
-    [`+ entradas previstas até ${fmtDia(menorDia)}`, entAteMenor, 'color:#3fb950;'],
-    vencidas > 0.005 ? ['− já vencido (sem débito no banco)', -vencidas, 'color:#ff6b6b;'] : null,
-    [`− contas que vencem até ${fmtDia(menorDia)}`, -comprPeriodo, ''],
-    bonusPeriodo > 0.005 ? [`− bônus do iFood guardado até ${fmtDia(menorDia)}`, -bonusPeriodo, ''] : null,
-  ].filter(Boolean);
-  const contaAberta = `<table style="width:100%; font-size:12.5px; margin-top:6px;">
-    ${linhasConta.map(([t, v, cor]) => `<tr><td>${t}</td>
-      <td style="text-align:right; ${cor}">R$ ${fmt(v)}</td></tr>`).join('')}
-    <tr style="border-top:1px solid #45443f;"><td><b>= menor saldo, em ${fmtDia(menorDia)}</b></td>
-      <td style="text-align:right;"><b style="color:${corMenor};">R$ ${fmt(menorSaldo)}</b></td></tr>
-  </table>`;
-
-  // a frase ganha o MOTIVO: o maior dos 3 componentes do aperto
-  const componentes = [
-    [vencidas, 'do que já venceu e ainda não saiu do banco — cobrar ou quitar'],
-    [comprPeriodo, 'de contas que vencem no período (as faturas de cartão já estão aqui, na data de cada uma) — dá para conversar data com fornecedor'],
-  ].sort((a, b) => b[0] - a[0]);
-  const motivo = componentes[0][0] > 0.005
-    ? `O maior peso vem ${componentes[0][1]} (R$ ${fmt(componentes[0][0])}).` : '';
-
-  // 22/10/2026: a pergunta "vai faltar?" responde pela conta REALISTA (com o que costuma sair e ninguém lança antes),
-  // na MESMA janela do Saldo dia a dia (até a segunda quarta-feira), para os dois números serem um só; as duas pontas da
-  // estimativa dão a faixa. Sem a estimativa, fica a frase de antes.
-  const P30 = projCalc('');
-  const dowP = (s) => new Date(s + 'T00:00:00').getDay();
-  let n30 = 0;
-  for (let k = 1, quartas = 0; k < dias.length && quartas < 2; k++) { if (dowP(dias[k]) === 3) quartas++; n30 = k; }
-  n30 = Math.min(n30 + 1, (P30.serieCostuma || []).length);
-  let fraseReal = '';
-  if (P30.serieCostuma && P30.serieRitmo && n30) {
-    let iC = 0, iR = 0;
-    for (let k = 0; k < n30; k++) { if (P30.serieCostuma[k] < P30.serieCostuma[iC]) iC = k; if (P30.serieRitmo[k] < P30.serieRitmo[iR]) iR = k; }
-    const lo = Math.min(P30.serieCostuma[iC], P30.serieRitmo[iR]), hi = Math.max(P30.serieCostuma[iC], P30.serieRitmo[iR]);
-    const diaPior = fmtDia(dias[iC]);
-    const volta = (() => { for (let k = iC + 1; k < P30.serieCostuma.length; k++) if (P30.serieCostuma[k] >= 0) return fmtDia(dias[k]); return null; })();
-    const faixaTxt = Math.abs(hi - lo) < 500 ? `R$ ${fxInt(Math.abs(lo))}` : `entre R$ ${fxInt(Math.abs(hi))} e R$ ${fxInt(Math.abs(lo))}`;
-    fraseReal = lo < 0
-      ? `<div class="contexto" style="border-color:var(--farol-fora); text-align:left;">
-           <b style="font-size:15px;">Vai faltar dinheiro: ${faixaTxt} por volta de ${diaPior}.</b>
-           ${volta ? `Volta ao azul em ${volta}.` : `Não volta ao azul até ${fmtDia(dias[n30 - 1])}.`}<br>
-           <span style="font-size:12px; color:var(--tx-3);">Contando o que costuma sair e ainda não foi lançado (mercadoria, motoboys, diaristas). Para cobrir: adiar pagamento ou antecipar recebível.
-           Só com o que já está lançado, o dia mais apertado é ${fmtDia(menorDia)}, com R$ ${fmt(menorSaldo)}.</span>
-         </div>`
-      : `<div class="contexto" style="border-color:var(--farol-ok); text-align:left;">
-           <b style="font-size:15px;">Não falta dinheiro até ${fmtDia(dias[n30 - 1])}.</b>
-           Dia mais apertado: ${diaPior}, com cerca de R$ ${fxInt(hi)}, contando o que costuma sair.
-         </div>`;
-  }
-  const fraseDecisao = fraseReal ? fraseReal : menorSaldo < 0
-    ? `<div class="contexto" style="border-color:#ff6b6b; text-align:left;">
-         <b style="font-size:15px;">Vai faltar R$ ${fmt(Math.abs(menorSaldo))} em ${fmtDia(menorDia)}</b>
-         (daqui a ${diasAteMenor} dias). ${motivo}<br>
-         <span style="font-size:12px; color:#a5a49a;">Para cobrir: adiar
-         pagamento ou antecipar recebível. O valor é o pior momento do período, não o fim dele.</span>
-         ${contaAberta}
-       </div>`
-    : `<div class="contexto" style="border-color:#3fb950; text-align:left;">
-         <b style="font-size:15px;">O caixa se sustenta nos próximos ${HORIZONTE} dias.</b>
-         Momento mais apertado: R$ ${fmt(menorSaldo)} em ${fmtDia(menorDia)}.
-         ${contaAberta}
-       </div>`;
-
-  // as alavancas: as maiores saidas ate o dia do aperto (cada linha e' uma decisao)
-  const maioresSaidas = Object.keys(itensDia).filter(d => d <= menorDia)
-    .flatMap(d => itensDia[d].filter(r => r.origem !== 'BONUS')   // o bonus vai de qualquer forma: nao e' alavanca
-      .map(r => ({ dia: d, txt: `${r.subtipo}${r.descricao ? ' — ' + r.descricao.slice(0, 40) : ''}`, v: r.debito - r.credito })))
-    .filter(x => x.v > 0);
-  maioresSaidas.sort((a, b) => b.v - a.v);
-  const alavancas = maioresSaidas.length ? `
-    <div class="contexto" style="text-align:left;">
-      <b>As maiores saídas até lá</b> — adiar, renegociar ou conferir uma delas muda o quadro:
-      <div style="margin-top:6px;">
-        ${maioresSaidas.slice(0, 5).map(x => `<div style="display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:12.5px;">
-          <span style="color:#a5a49a;">${fmtDia(x.dia)} · ${x.txt}</span>
-          <b style="white-space:nowrap;">R$ ${fmt(x.v)}</b></div>`).join('')}
-      </div>
-    </div>` : '';
-
-  const faixaAplicacao = `<div class="contexto" style="text-align:left; border-color:#58a6ff;">
-     <b>Aplicação (XP + Participações): R$ ${fmt(investido)}</b> — fora do fluxo diário.
-     <div style="font-size:12px; color:#a5a49a; margin-top:4px;">
-       No Saipos lançamos apenas a <b>saída do Itaú para a aplicação</b>; o que acontece lá dentro
-       (rendimento, IR, IOF) é controlado pelo Fabio, fora deste painel. Por isso este valor não
-       entra no saldo projetado nem cobre as contas a pagar.
-     </div>
-   </div>`;
-
-  const DIAS_SEM = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
-
-  // ---- a conta aberta da media, POR TIPO de receita (pedido do dono 17/08:
-  // conferir se as medias e as classificacoes estao coerentes). Usa EXATAMENTE
-  // a mesma janela de 28 dias da projecao — o TOTAL fecha com mediaSemana por
-  // construcao, e o console.assert e' o guarda disso. ----
-  const datasJanela = janelaReceb.map(r => r.data).filter(d => !projDistorcido(d));   // sem feriado e o dia que recebe por ele
-  const setDatas = new Set(datasJanela);
-  const blocos = [0, 1, 2, 3].map(i => datasJanela.slice(i * 7, i * 7 + 7));
-  const rotuloBloco = (b) => b.length ? `${b[0].slice(8,10)}/${b[0].slice(5,7)}–${b[b.length-1].slice(8,10)}/${b[b.length-1].slice(5,7)}` : '—';
-  const porSub = {};
-  const porSubDia = {};
-  (PROJ_RECEB_SUB || []).filter(r => setDatas.has(r.data) && !projForaDaMedia(r.subtipo)).forEach(r => {   // o Boqueirao entra pela provisao mensal, nao pela media (18/10/2026)
-    const p = porSub[r.subtipo] || (porSub[r.subtipo] = [0, 0, 0, 0]);
-    const i = blocos.findIndex(b => b.includes(r.data));
-    if (i >= 0) p[i] += r.recebido;
-    (porSubDia[r.subtipo] = porSubDia[r.subtipo] || {})[r.data] =
-      ((porSubDia[r.subtipo] || {})[r.data] || 0) + r.recebido;
-  });
-  // media semanal POR SUBTIPO calculada DO JEITO DO MOTOR: media por dia da
-  // semana (dia presente sem aquele subtipo conta como zero), somada nos 7
-  // dias — a soma dos subtipos fecha com mediaSemana EXATAMENTE.
-  const diasPorDow = {};
-  datasJanela.forEach(d => { const w = new Date(d + 'T00:00:00').getDay(); (diasPorDow[w] = diasPorDow[w] || []).push(d); });
-  const mediaMotorSub = (sub) => Object.values(diasPorDow).reduce((acc, ds) =>
-    acc + ds.reduce((s, d) => s + ((porSubDia[sub] || {})[d] || 0), 0) / ds.length, 0);
-  const subsOrdenados = Object.entries(porSub)
-    .map(([s, v]) => ({ s, v, total: v.reduce((a, x) => a + x, 0), media: mediaMotorSub(s) }))
-    .sort((a, b) => b.media - a.media);
-  const somaMedias = subsOrdenados.reduce((a, x) => a + x.media, 0);
-  console.assert(Math.abs(somaMedias - mediaSemana) < 0.05, 'media por subtipo nao fecha com a da projecao');
-  const composicaoSub = `
-    <div class="section-label">De onde vem a entrada projetada — por tipo de receita${rgSub(RG_CAIXA)}</div>
-    <div class="caption-label" style="text-align:center;">As mesmas 4 semanas que alimentam a média da projeção,
-      abertas tipo a tipo — para conferir se as médias e as classificações fazem sentido. Recebimentos
-      que <b>caíram na conta</b>, não vendas.</div>
-    <div id="tabelaProjReceitas"><table>
-      <tr><th>Tipo de receita</th>${blocos.map(b => `<th>${rotuloBloco(b)}</th>`).join('')}<th>Média / semana (a da projeção)</th><th>% da entrada</th></tr>
-      ${subsOrdenados.map(x => `<tr><td>${x.s}</td>
-        ${x.v.map(v => `<td>R$ ${fmt(v)}</td>`).join('')}
-        <td><b>R$ ${fmt(x.media)}</b></td>
-        <td>${somaMedias ? pct(x.media / somaMedias * 100) : 0}%</td></tr>`).join('')}
-      <tr class="liq"><td>TOTAL</td>${blocos.map((b, i) => `<td>R$ ${fmt(subsOrdenados.reduce((a, x) => a + x.v[i], 0))}</td>`).join('')}
-        <td><b>R$ ${fmt(mediaSemana)}</b></td><td>100%</td></tr>
-    </table></div>
-    <div class="caption-label">As 4 colunas de datas são os últimos 28 dias com recebimento, em blocos de 7 — por isso
-      um bloco pode atravessar mais de 7 dias de calendário. A média da direita é calculada como o motor da projeção
-      calcula: <b>média por dia da semana</b> — por isso ela não é a soma das colunas ÷ 4. O TOTAL fecha ao centavo
-      com a "Receita projetada / semana" do card lá em cima.${temAtacado ? ` <b>O atacado não conta duas vezes:</b> a projeção não soma
-      a média dele (R$ ${fmt(atacado.semana)} por semana) com os boletos a receber (R$ ${fmt(atacado.boletos)}) — de hoje até cada dia, vale o maior dos dois.` : ''}${projProvisaoFrase('') ? ' ' + projProvisaoFrase('') : ''}</div>`;
-
-  const composicao = `
-    ${composicaoSub}
-    <details class="detalhes-extra">
-      <summary>A mesma média, por dia da semana (é assim que ela entra na projeção)</summary>
-      <table style="width:100%; font-size:12.5px; margin-top:8px;">
-        <tr><th style="text-align:left;">Dia da semana</th><th>Média das últimas 4 semanas</th></tr>
-        ${[1,2,3,4,5,6,0].map(d => `<tr><td>${DIAS_SEM[d]}</td>
-          <td>R$ ${fmt(mediaDow[d] || 0)}</td></tr>`).join('')}
-        <tr style="border-top:1px solid #45443f;"><td><b>Semana</b></td>
-          <td><b>R$ ${fmt(mediaSemana)}</b></td></tr>
-      </table>
-      <div style="font-size:12px; color:#a5a49a; margin-top:6px;">
-        Contas a receber já lançadas no Saipos entram por cima disso, na data do vencimento —
-        R$ ${fmt(dias.reduce((s, d) => s + (receberDia[d] || 0), 0))} nos próximos ${HORIZONTE} dias.
-        ${entreLojasFora > 0.005 ? `Ficam de fora as cobranças em aberto da Água Verde contra o Ahú e o São Braz (listas e benefício): R$ ${fmt(entreLojasFora)} — na Rede é dinheiro que só troca de bolso.` : ''}
-      </div>
-    </details>`;
-
-  const porGrupo = {};
-  PROJ_PAGAR.filter(r => r.debito > 0).forEach(r => {
-    porGrupo[r.tipo] = (porGrupo[r.tipo] || 0) + r.debito;
-  });
-  const resumoPagar = Object.entries(porGrupo).sort((a, b) => b[1] - a[1]);
-  const blocoPagar = `<div class="section-label">O que tem para pagar (por grupo)${rgSub(RG_CAIXA)}</div>
-   <div class="contexto" style="text-align:left;">
-     ${resumoPagar.map(([g, v]) => `<div style="display:flex; justify-content:space-between; padding:3px 0;">
-        <span>${g}</span><b>R$ ${fmt(v)}</b></div>`).join('')}
-     <div style="display:flex; justify-content:space-between; padding:6px 0 0; border-top:1px solid #45443f;">
-       <b>Total lançado</b><b>R$ ${fmt(resumoPagar.reduce((s, x) => s + x[1], 0))}</b></div>
-   </div>`;
-
-  // FLUXO PROJETADO ENXUTO (dono, 16/10/2026: "o foco aqui é visualizar facilmente ... prioriza a ordem
-  // das informações mais importante de cima pra baixo"). A tela responde UMA pergunta — vai faltar dinheiro,
-  // quando e quanto. O que e' lista de pagar foi para Contas a pagar (pagar hoje conta a conta, vencidas,
-  // agenda, por grupo, maiores contas, comissao e bonus); o que e' a receber foi para Contas a receber
-  // (atacado, filiais). A conta por tras fica recolhida em "Como a conta e' feita".
-  const j7 = projJanela({ dias, serieMedia, receberDia, serieSemAtacado, pagarDia, bonusDia }, 0, 7);
-  const ate7 = fmtDia(j7.ate);
-  const cartao = (cls, rot, val, sub, tela, estilo) => `<div class="card ${cls}"${tela ? ` style="cursor:pointer;${estilo || ''}" onclick="mostrarModulo('${tela}')" title="abrir ${tela === 'contaspagar' ? 'Contas a pagar' : 'Contas a receber'}"` : (estilo ? ` style="${estilo}"` : '')}>
-      <div class="card-lbl">${rot}</div><div class="card-val"${cls === '' && estilo ? ` style="color:${corMenor};"` : ''}>${val}</div><div class="card-pct">${sub}</div></div>`;
   alvo.innerHTML = plcCabecalhoQuebra('projecao') + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de caixa</div>
   <div class="caption-label" style="text-align:center;">Pelo caixa: o que entra e sai do banco · quanto tem, o que sai e o que entra, por loja e na Rede.</div>
   ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `<div class="contexto" id="fxlErro" style="text-align:left;">Lendo o Fluxo… <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>`}
-  <div class="section-label">${FXL ? `Saldo final de cada dia — próximos ${FXL.dias.length - 1} dias` : `Os próximos ${HORIZONTE} dias`}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label">${FXL ? `Saldo final de cada dia — próximos ${FXL.dias.length - 1} dias` : 'Os próximos dias'}${rgSub(RG_CAIXA)}</div>
   <div style="height:260px; margin:6px 0 14px;"><canvas id="chartProjecao"></canvas></div>
   <div class="caption-label" style="text-align:left;">${FXL ? 'Os mesmos números da tabela, da loja escolhida acima. Ponto amarelo: dia em que sai bônus para a XP; vermelho: saldo negativo. Clique num dia para ir à linha dele.' : 'Clique num dia do gráfico para abrir as contas dele na tabela acima (até a segunda quarta-feira).'}</div>
 `;
@@ -10200,67 +10026,6 @@ function renderModuloProjecao() {
   { destroyChart('chartProjecao'); const cv = document.getElementById('chartProjecao'), cx = cv && cv.parentNode;
     if (cx) { [cx.previousElementSibling, cx, cx.nextElementSibling].forEach(e => { if (e) e.style.display = 'none'; }); }
     if (cx) return; }
-  destroyChart('chartProjecao');
-  chartInstances['chartProjecao'] = new Chart(document.getElementById('chartProjecao').getContext('2d'), {
-    type: 'line',
-    data: {
-      labels: dias.map(d => d.slice(8, 10) + '/' + d.slice(5, 7)),
-      datasets: [{
-        label: costumaDia ? 'Só com o que está lançado' : 'Saldo projetado',
-        data: serieSaldo,
-        borderColor: corToken('--info'),
-        backgroundColor: corTokenA('--info', 0.12),
-        fill: true, tension: 0.25,
-        pointRadius: dias.map(d => d === menorDia ? 5 : 2),
-        pointBackgroundColor: dias.map(d => d === menorDia ? corMenor : corToken('--info')),
-      }].concat(costumaDia ? [{
-        // ESTIMATIVA: o mesmo saldo menos o que costuma sair e ninguem lanca antes (a conta vem do banco, pelo motor)
-        label: 'Com o que costuma sair (estimativa)',
-        data: serieCostuma,
-        borderColor: corToken('--tx-2'),
-        borderDash: [6, 4], borderWidth: 2,
-        fill: false, tension: 0.25, pointRadius: 0,
-      }] : []),
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      // Clicar no dia abre a linha dele na agenda logo abaixo (12/09/2026). A
-      // agenda tem so os 30 primeiros dias e so os dias COM lancamento, enquanto
-      // o grafico vai ate HORIZONTE=45: nos dias sem destino o cursor nao vira
-      // mao, entao o clique que nao leva a lugar nenhum nem chega a ser
-      // oferecido. `index`/`intersect:false` para pegar o dia pela coluna — o
-      // ponto tem 2px e ninguem acerta nele.
-      interaction: { mode: 'index', intersect: false },
-      onClick: (_e, els) => {
-        if (!els.length) return;
-        const dia = dias[els[0].index];
-        if (!document.getElementById('proj-sd-' + dia)) return;
-        PROJ_DIA.aberto[dia] = true;
-        projDiaPintar();
-        const linha = document.getElementById('proj-sd-' + dia);
-        if (linha) linha.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      },
-      onHover: (e, els) => {
-        const temDestino = els.length && document.getElementById('proj-sd-' + dias[els[0].index]);
-        e.native.target.style.cursor = temDestino ? 'pointer' : 'default';
-      },
-      plugins: {
-        legend: { display: !!costumaDia },   // duas linhas pedem legenda
-        // com as duas linhas: o nome de cada uma, negativo com o sinal na frente, e a estimativa sem centavos
-        tooltip: { callbacks: { label: (c) => !costumaDia ? `R$ ${fmt(c.parsed.y)}`
-          : `${c.dataset.label}: ${c.parsed.y < -0.005 ? '−' : ''}R$ ${c.datasetIndex === 1 ? fxInt(Math.abs(c.parsed.y)) : fmt(Math.abs(c.parsed.y))}` } },
-      },
-      scales: {
-        // a linha do zero so aparece quando a escala cruza o zero — que e'
-        // exatamente quando importa (peca 4)
-        y: { title: { display: true, text: 'R$' },
-             ...(costumaDia ? (() => { const v = serieCostuma.concat(serieSaldo.slice(0, 15)); const lo = Math.min(0, ...v), hi = Math.max(...serieCostuma, 0);
-                                       const folga = Math.max(10000, (hi - lo) * 0.15); return { min: Math.floor((lo - folga) / 10000) * 10000, max: Math.ceil((hi + folga) / 10000) * 10000 }; })() : {}),
-             grid: { color: (ctx) => ctx.tick.value === 0 ? 'rgba(255,107,107,0.45)' : undefined } },
-        x: { ticks: { maxRotation: 60, autoSkip: true } },
-      },
-    },
-  });
 }
 
 // ------------------------------------------------------------------
