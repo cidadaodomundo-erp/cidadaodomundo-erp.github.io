@@ -53,15 +53,18 @@ async function sispagCard() {
   const dia = SISPAG_DIA;
   if (SISPAG_VISTA === 'quem') { box.innerHTML = sispagMoldura(`<button type="button" class="preset-btn" onclick="sispagVista('dia')">◀ Voltar aos arquivos</button><div id="sispagCorpo" style="margin-top:10px;">Carregando…</div>`); sispagQuemAba(); return; }
   const cols = 'id,tipo,resumo,itens,baixado_por,transmitido_por';
-  let L, P, X;
+  let L, P, X, W = [];
   try {
-    const rp = trRpcSeguro('sispag_pix_dia', { p_dia: dia }), rx = trRpcSeguro('sispag_arquivos_extra', {});
+    const rp = trRpcSeguro('sispag_pix_dia', { p_dia: dia }), rx = trRpcSeguro('sispag_arquivos_extra', {}), rw = dia === hoje ? trRpcSeguro('sispag_taxa_semanal', {}) : null;
     const E = await consultarTudo('vw_sispag_arquivo_estado?select=*&order=dia.desc,conta.asc,id.asc');
     const ids = (E || []).filter(x => String(x.dia).slice(0, 10) === dia).map(x => x.id);
     const R = ids.length ? await consultarTudo(`itau_sispag_remessa?select=${cols}&tipo=eq.PRODUCAO&id=in.(${ids.join(',')})`) : [];
     const a = await rp, b = await rx;
     if (!a.ok) throw new Error(await trErroDe(a));
     if (!b.ok) throw new Error(await trErroDe(b));
+    const w = rw && await rw;
+    if (w && !w.ok) throw new Error(await trErroDe(w));
+    W = w ? (await w.json()) || [] : [];
     P = (await a.json()) || []; X = new Map(((await b.json()) || []).map(x => [x.id, x]));
     const porId = new Map((R || []).map(x => [x.id, x]));
     L = (E || []).map(x => ({ ...(porId.get(x.id) || {}), ...x, ...(X.get(x.id) || {}), dia: String(x.dia).slice(0, 10) }));
@@ -71,7 +74,7 @@ async function sispagCard() {
   }
   if (vez !== SISPAG_VEZ) return;   // trocou de dia enquanto lia
   window._sispagL = L; window._sispagP = P;
-  box.innerHTML = sispagMoldura(sispagTelaHtml(L, P, dia, hoje));
+  box.innerHTML = sispagMoldura(sispagTelaHtml(L, P, dia, hoje, W));
   sispagBoletosTirados();
   if (!SISPAG_FAV) trRpcSeguro('fin_favorecido_lista', {}).then(async r => { if (r.ok) { SISPAG_FAV = await r.json(); sispagPreencherNomes(); } });
   else sispagPreencherNomes();
@@ -120,10 +123,28 @@ function sispagIrDia(d) {
   SISPAG_DIA = d > sispagHoje() ? sispagHoje() : d; SISPAG_VISTA = 'dia'; sispagCard();
 }
 
-function sispagTelaHtml(L, P, dia, hoje) {
+// PROCESSADO = tudo pago, cancelado ou refeito. Sai da vista e fica só para consulta (dono 14/12 13:06: "ficam só como histórico pra
+// consulta, não aparecem na tela pra não confundir"). Enviado sem confirmação, parcial e recusado continuam à vista. Ficha regra 28, caso s35
+function sispagProcessado(x) { return x.estado === 'PAGO' || x.estado === 'NAO_TRANSMITIR'; }
+function sispagJaPago(p) { return p.situacao === 'PAGO' || (p.situacao === 'REMOVIDO' && /^já saiu/.test(String(p.retorno_motivo || ''))); }
+function sispagHistoricoHtml(arqs, pessoas, pix, dia) {
+  if (!arqs.length && !pessoas.length) return '';
+  const a = arqs.map(x => {
+    const it = Array.isArray(x.itens) ? x.itens : [], pago = x.estado === 'PAGO';
+    const lista = it.map(i => `<div class="sp-p"><div>${trEscH(i.favorecido || '')}<div class="sp-min">${trEscH(i.descricao || (i.data ? 'vence ' + sispagDD(i.data) : ''))}</div></div><span>${sispagRS(i.valor)}</span><span></span></div>`).join('');
+    return `<div class="sp-arq"><div class="sp-topo"><span>${trEscH(sispagBlocoNome(sispagBloco(x)))} · ${trEscH(x.conta || '')}</span><span>${sispagRS(x.valor_total)}</span></div>
+      <div class="sp-min">${pago ? '✓ Pago' + (x.transmitido_em ? ` · enviado ${[sispagQuando(x.transmitido_em, x.dia), trEscH(sispagQuem(x.transmitido_por))].filter(Boolean).join(' · ')}` : '') + ' · saiu no extrato' : 'Não foi enviado: ' + trEscH(x.descartado_motivo || 'cancelado')}</div>
+      ${pago && lista ? sispagDet('h' + x.id, 'Ver a lista', false, lista) : ''}</div>`;
+  }).join('');
+  return `<section class="sp-bl">${sispagDet('hist' + dia, `Histórico do dia · ${arqs.length + pessoas.length}`, false,
+    `<div class="sp-min" style="text-align:left;">Já resolvido. Só para consulta.</div>${a}${pessoas.length ? `<div class="sp-min" style="text-align:left;margin-top:10px;">Pagos fora destes arquivos · ${pessoas.length}</div>${pessoas.map(p => sispagPessoa(p, false)).join('')}` : ''}`)}</section>`;
+}
+function sispagTelaHtml(L, P, dia, hoje, W) {
   const eHoje = dia === hoje, fds = sispagFds(dia);
-  const doDia = L.filter(x => x.dia === dia), vivos = doDia.filter(x => x.estado !== 'NAO_TRANSMITIR'), fora = doDia.filter(x => x.estado === 'NAO_TRANSMITIR');
-  const comela = vivos.filter(x => ['PRONTO_PARA_CONFERIR', 'PRONTO_PARA_ENVIO', 'BAIXADO', 'REJEITADO', 'NAO_APARECEU'].includes(x.estado)).length;
+  const doDia = L.filter(x => x.dia === dia), vivos = doDia.filter(x => !sispagProcessado(x)), hist = doDia.filter(sispagProcessado);
+  const foraPagos = P.filter(p => sispagJaPago(p) && !doDia.some(x => x.id === p.remessa_id && x.estado !== 'NAO_TRANSMITIR'));
+  const banco = vivos.filter(x => ['TRANSMITIDO', 'AGENDADO'].includes(x.estado) || (x.estado === 'PARCIAL' && x.transmitido_em)).length;
+  const comela = vivos.filter(x => !x.bloqueio && ['PRONTO_PARA_CONFERIR', 'PRONTO_PARA_ENVIO', 'BAIXADO'].includes(x.estado) || ['REJEITADO', 'NAO_APARECEU'].includes(x.estado)).length;
   // dia anterior ainda aberto: só um aviso com um clique, nunca misturado com o dia escolhido
   const antes = L.filter(x => x.dia < hoje && x.dia !== dia && !x.resolvido && !['TRANSMITIDO', 'AGENDADO'].includes(x.estado) && !(x.estado === 'PARCIAL' && x.transmitido_em));
   const avisos = antes.map(x => `<div class="sp-aviso"><span>⚠ <b>${sispagDiaNome(x.dia)}</b> ficou aberto: ${trEscH(sispagBlocoNome(sispagBloco(x)))} · ${trEscH(x.conta || '')} · ${sispagRS(x.valor_total)}</span>
@@ -134,10 +155,10 @@ function sispagTelaHtml(L, P, dia, hoje) {
       <input type="date" class="trc-in" value="${dia}" max="${hoje}" onchange="sispagIrDia(this.value)" aria-label="escolher o dia do pagamento">
       ${eHoje ? '<span class="sp-min">hoje</span>' : `<button type="button" class="preset-btn active" onclick="sispagIrDia('${hoje}')">Ir para hoje</button>`}
       <button type="button" class="sp-link" onclick="sispagVista('quem')">Quem recebe</button></div>
-    <div style="text-align:left;font-size:14px;margin-bottom:12px;">Para pagar ${eHoje ? 'hoje' : 'em ' + sispagDD(dia)}: <b>${vivos.length} arquivo(s) · ${sispagRS(total)}</b>${eHoje ? (comela ? ` · <b style="color:var(--marca-laranja);">${comela} esperando você</b>` : vivos.length ? ' · nada esperando você' : '') : ''}
+    <div style="text-align:left;font-size:14px;margin-bottom:12px;">${vivos.length ? `${eHoje ? 'Hoje' : 'Em ' + sispagDD(dia)}: <b>${vivos.length} arquivo${vivos.length === 1 ? '' : 's'} · ${sispagRS(total)}</b>${comela ? ` · <b style="color:var(--marca-laranja);">${comela} esperando você</b>` : ''}${banco ? ` · ${banco} esperando o banco` : ''}` : hist.length ? '<b>Nada pendente neste dia.</b> O que já foi resolvido está no Histórico do dia.' : '<b>Nenhum arquivo neste dia.</b>'}
       ${fds ? '<div class="sp-min">Sábado e domingo saem só os motoboys. O que for pago no fim de semana aparece no extrato na segunda.</div>' : ''}</div>
-    ${avisos}${SISPAG_BLOCOS.map(b => sispagBlocoHtml(b, vivos, P, dia, eHoje, fds)).join('')}
-    ${fora.length ? sispagDet('fora' + dia, `Arquivos cancelados ou refeitos · ${fora.length}`, false, fora.map(x => `<div class="sp-p"><div>${trEscH(sispagBlocoNome(sispagBloco(x)))} · ${trEscH(x.conta || '')}<div class="sp-min">${trEscH(x.descartado_motivo || 'não foi enviado')}</div></div><span>${sispagRS(x.valor_total)}</span><span></span></div>`).join('')) : ''}`;
+    ${avisos}${SISPAG_BLOCOS.map(b => sispagBlocoHtml(b, vivos, P.filter(p => !hist.some(x => x.estado === 'PAGO' && x.id === p.remessa_id)), dia, eHoje, fds, W || [])).join('')}
+    ${sispagHistoricoHtml(hist, foraPagos, P, dia)}`;
 }
 function sispagBlocoNome(b) { return (SISPAG_BLOCOS.find(x => x[0] === b) || ['', ''])[1]; }
 function sispagDet(chave, titulo, aberto, corpo) {
@@ -147,10 +168,11 @@ function sispagDet(chave, titulo, aberto, corpo) {
 function sispagSemChave(p) { return p.situacao === 'PROPOSTO' && p.remessa_id == null && p.pronto !== 'chave' && p.pronto !== 'conta do extrato'; }
 
 // um bloco (Motoboys, Taxas, Boletos de outro CNPJ, Pix avulsos): total, quantidade e um cartão por conta
-function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds) {
+function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds, W) {
   const arqs = vivos.filter(x => sispagBloco(x) === k), pix = k === 'BOLETOS' ? [] : P.filter(p => sispagBloco(p) === k);
   const soltos = pix.filter(p => p.situacao === 'PROPOSTO' && !arqs.some(x => x.id === p.remessa_id));   // ainda fora de arquivo (sem chave, ou o robô inclui)
-  const foraJa = pix.filter(p => p.situacao === 'REMOVIDO' || (p.situacao === 'PAGO' && !arqs.some(x => x.id === p.remessa_id)));
+  const foraJa = pix.filter(p => p.situacao === 'REMOVIDO' && !sispagJaPago(p) && !/^paga na quarta/.test(String(p.retorno_motivo || '')));
+  const semana = k !== 'TAXAS' ? '' : W.map(w => `<div class="sp-p"><div>${trEscH(w.nome)}<div class="sp-min">Paga na quarta, ${sispagDD(w.quarta)}${w.dias ? ' · dias ' + trEscH(w.dias) : ''}</div>${w.falta ? `<div class="sp-nao">Ponto incompleto em ${trEscH(w.falta)}: sem esse dia a semana não fecha</div>` : ''}</div><b>${sispagRS(w.valor)}</b><span></span></div>`).join('');
   const contas = [...new Set(arqs.map(x => x.conta).concat(soltos.map(p => p.conta)))].sort((a, b) => SISPAG_CONTAS.indexOf(a) - SISPAG_CONTAS.indexOf(b));
   const qtd = arqs.reduce((a, x) => a + (Number(x.qtd_pagamentos) || 0), 0);
   const tot = arqs.reduce((a, x) => a + Number(x.valor_total || 0), 0), falta = soltos.reduce((a, p) => a + Number(p.valor || 0), 0);
@@ -162,7 +184,8 @@ function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds) {
   }).join('');
   return `<section class="sp-bl" id="sispagBl${k}"><h3><span>${nome}</span><span>${qtd ? `${qtd} ${um}${qtd > 1 && um !== 'Pix' ? 's' : ''} · ${sispagRS(tot)}` : ''}${soltos.length ? `<span class="sp-nao" style="font-weight:600;">${qtd ? ' · ' : ''}fora do arquivo: ${soltos.length} · ${sispagRS(falta)}</span>` : ''}</span></h3>
     ${cartoes || `<div class="sp-min" style="text-align:left;margin-top:6px;">${nada}</div>`}
-    ${foraJa.length ? sispagDet('ja' + k + dia, `Fora do arquivo: já pagos ou tirados · ${foraJa.length}`, false, foraJa.map(p => sispagPessoa(p, eHoje)).join('')) : ''}
+    ${semana ? `<div style="text-align:left;margin-top:12px;"><div class="sp-min">Recebem por semana · valor até agora</div>${semana}</div>` : ''}
+    ${foraJa.length ? sispagDet('ja' + k + dia, `Tirados da lista · ${foraJa.length}`, false, foraJa.map(p => sispagPessoa(p, eHoje)).join('')) : ''}
     ${k === 'BOLETOS' ? '<div id="sispagTirados"></div>' : ''}
     ${eHoje && !fds && (k === 'TAXAS' || k === 'AVULSOS') ? sispagIncluirHtml(k) : ''}</section>`;
 }
@@ -185,12 +208,13 @@ function sispagAcao(x, eHoje) {
   const id = Number(x.id), prox = (t, f) => `<button type="button" class="preset-btn active sp-prox" onclick="${f}(${id}, this)">${t}</button>`;
   const nao = `<span><button type="button" class="sp-link" onclick="sispagNaoVouAbrir(${id}, this)">Não vou enviar</button></span>`;
   const passado = x.dia < sispagHoje() && !x.transmitido_em;
-  if (['PAGO', 'PAGO_COM_REJEITADO'].includes(x.estado)) return '';
+  if (sispagProcessado(x)) return '';
+  const esperando = x.transmitido_em || x.estado === 'AGENDADO', travado = x.bloqueio && !esperando && !/já passou/.test(x.bloqueio);   // a trava vem antes de qualquer botão
+  if (travado) return `<span class="sp-nao">⛔ ${trEscH(x.bloqueio.charAt(0).toUpperCase() + x.bloqueio.slice(1))}.</span>${x.baixado_em ? `<span>${nao}<button type="button" class="sp-link" onclick="sispagEnviei(${id}, this)">Já enviei</button></span>` : ''}`;
   if (passado && !Number(x.n_pagos)) {
     const tras = sispagEhBoleto(x) ? '<span class="sp-nao">Boleto deste dia não foi enviado: pague pelo site do banco.</span>' : prox('Trazer para hoje', 'sispagTrazer');
     return x.baixado_em ? `${prox('Enviei ao banco', 'sispagEnviei')}<span>Se não enviou: ${tras.replace(' active sp-prox', '')}</span>` : `<span class="sp-min" style="flex-basis:100%;">Não foi enviado no dia ${sispagDD(x.dia)}.</span>${tras}${nao}`;
   }
-  if (x.bloqueio) return `<span class="sp-nao">⛔ ${trEscH(x.bloqueio.charAt(0).toUpperCase() + x.bloqueio.slice(1))}.</span>${x.baixado_em && !x.transmitido_em ? `<span>${nao}<button type="button" class="sp-link" onclick="sispagEnviei(${id}, this)">Já enviei</button></span>` : ''}`;
   switch (x.estado) {
     case 'PRONTO_PARA_CONFERIR': return prox('Conferi a lista', 'sispagConferir') + nao;
     case 'ESPERANDO_ROBO': return `<span class="sp-min">A lista mudou. O robô refaz o arquivo${x.refazer_ate ? ' até ' + sispagQuando(x.refazer_ate, x.dia) : ' em até 5 min'} e você confere de novo.</span>`;
@@ -199,8 +223,8 @@ function sispagAcao(x, eHoje) {
       <span><button type="button" class="sp-link" onclick="sispagBaixar(${id}, this)">Baixar de novo</button>${nao}</span>`;
     case 'NAO_APARECEU': case 'REJEITADO': return `<span class="sp-nao" style="flex-basis:100%;">${x.estado === 'REJEITADO' ? 'O banco recusou parte dos pagamentos.' : 'Enviado, mas não saiu no extrato.'}</span>
       <label class="preset-btn active sp-prox" style="cursor:pointer;">Anexar a resposta do banco (.RET)<input type="file" accept=".ret,.RET,.txt" style="display:none;" onchange="sispagRetornoAnexar(this)"></label>`;
-    case 'AGENDADO': return '<span class="sp-min">O banco aceitou. Falta sair no extrato.</span>';
-    default: return x.transmitido_em ? `<span class="sp-min">Enviado. O extrato confirma sozinho${sispagFds(x.dia) ? ' na segunda' : ''}.</span>` : '';
+    case 'AGENDADO': return '<span><b>O banco aceitou.</b> <span class="sp-min">Falta sair no extrato.</span></span>';
+    default: return x.transmitido_em ? `<span><b>Enviado, esperando o banco.</b> <span class="sp-min">O extrato confirma sozinho${sispagFds(x.dia) ? ' na segunda' : ''}.</span></span>` : '';
   }
 }
 function sispagArquivoHtml(x, pix, soltos, k, dia, eHoje) {
@@ -213,9 +237,11 @@ function sispagArquivoHtml(x, pix, soltos, k, dia, eHoje) {
         ${k === 'BOLETOS' && i.linha && eHoje && !x.baixado_em ? `<button type="button" class="preset-btn" data-linha="${trEscH(i.linha)}" onclick="sispagBoleto(${Number(x.id)}, this.dataset.linha, true, this)">Tirar</button>` : '<span></span>'}</div>`).join('')
     : meus.sort((a, b) => sispagServico(a).localeCompare(sispagServico(b)) || String(a.favorecido || '').localeCompare(String(b.favorecido || ''))).map(p => sispagPessoa(p, eHoje)).join('');
   const n = Number(x.qtd_pagamentos) || 0;
+  const faltou = ['PARCIAL', 'REJEITADO', 'PAGO_COM_REJEITADO', 'NAO_APARECEU'].includes(x.estado) ? it.filter(i => !i.pago_extrato_id) : [];
   return `<div class="sp-arq"><div class="sp-topo"><b>${trEscH(x.conta || '')}</b><b>${n} pagamento${n === 1 ? '' : 's'} · ${sispagRS(x.valor_total)}</b></div>
     ${serv ? `<div class="sp-min">${serv}</div>` : ''}${sispagFluxoHtml(x)}
     ${dif.map(a => `<div style="color:var(--farol-perto);font-size:13px;">⚠ ${trEscH(String(a).replace('rejeitado no retorno', 'recusado pelo banco'))}</div>`).join('')}
+    ${faltou.length ? `<div class="sp-nao" style="margin-bottom:6px;">Faltou sair: ${faltou.map(i => `${trEscH(String(i.favorecido || 'sem nome').replace(/^[\d.\/-]+ /, ''))} ${sispagRS(i.valor)}`).join(', ')}</div>` : ''}
     ${sispagDet('l' + x.id, conferir ? 'Confira a lista antes de baixar' : 'Ver a lista', conferir && !x.bloqueio, lista)}
     <div class="sp-acoes">${sispagAcao(x, eHoje)}</div>${sispagSoltosHtml(soltos, eHoje)}</div>`;
 }
