@@ -73,7 +73,7 @@
 <script src="../nucleo/vendas.js?v=20261211vel2"></script>
 <script src="../nucleo/loja.js?v=20261207lojas"></script>
 <script src="../canal/canal.js?v=20261211vel"></script>
-<script src="gestao.js?v=20261214sispag"></script>
+<script src="gestao.js?v=20261214leit"></script>
 <script src="sispag.js?v=20261214b"></script>
 <script>
 // O que é desta página: qual tela abrir, a carga de vendas antes dela e a troca de tela por dentro.
@@ -99,7 +99,8 @@ const MODULOS_COM_FILTRO_TOPO = new Set(['estasemana', 'resumo', 'cancelamentos'
 let VENDAS_CARREGADAS = false;
 // 14/12/2026 [dono] ("a tela está lenta para carregar"): a Conciliação bancária não usa as vendas do iFood e esperava uns 9 s
 // por elas. Tela desta lista abre sem ler as vendas; quem for dali para outra tela lê nessa hora (vindo do Placar, lê antes).
-const TELAS_SEM_VENDAS = new Set(['concbanco']);
+// 14/12/2026 (Telas 48): DRE, Fluxo de caixa (DFC), Fluxo projetado e Contas também não usam — texto da tela comparado, igual.
+const TELAS_SEM_VENDAS = new Set(['concbanco', 'dre', 'fluxo', 'projecao', 'contaspagar', 'contasreceber']);
 const abreSemVendas = (nome) => TELAS_SEM_VENDAS.has(nome) && !plcCtx(nome);
 let VENDAS_VINDO = null;
 function garantirVendas() {
@@ -172,7 +173,14 @@ async function abrirTela() {
       await lojaCarregar();
       renderPerimetro();
       // trocou a loja no topo antes de as vendas virem (depois, quem cuida é o canalLojaPreparar)
-      aoMudarLoja(() => { if (VENDAS_CARREGADAS || !MODULO_ATUAL) return; aplicarLojaFin(); mostrarModulo(MODULO_ATUAL); });
+      aoMudarLoja(() => {
+        if (VENDAS_CARREGADAS || !MODULO_ATUAL) return;
+        aplicarLojaFin();
+        // Contas e Fluxo projetado já têm os dados: trocar a loja só refiltra (o mesmo do canalLojaPreparar)
+        if (CP && ['contaspagar', 'contasreceber'].includes(MODULO_ATUAL)) { cpRender(); return; }
+        if (MODULO_ATUAL === 'projecao' && PROJ_PAGAR) { renderModuloProjecao(); return; }
+        mostrarModulo(MODULO_ATUAL);
+      });
     } else await garantirVendas();
     document.getElementById('loadingMsg').style.display = 'none';
     document.getElementById('painel').style.display = 'block';

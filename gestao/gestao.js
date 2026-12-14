@@ -5661,10 +5661,18 @@ document.addEventListener('click', (e) => {
 });
 
 // Carrega os dados financeiros uma vez so — compartilhados entre DFC e DRE.
+// 14/12/2026 [dono] ("a tela demora a carregar"): a API entrega 1.000 linhas por vez e refaz a conta inteira a cada página (DRE,
+// DFC e Contas a pagar saíam calculadas 3 a 5 vezes por abertura). fin_ler_inteiro lê uma vez só, com o acesso de quem está
+// logado. `reserva` = a leitura antiga, usada só se a função ainda não existir na API.
+function finLerInteiro(qual, reserva) {
+  return consultarTudo('rpc/fin_ler_inteiro?p_qual=' + qual + '&limit=1')
+    .catch((e) => { if (e && e.status === 404) return consultarTudo(reserva); throw e; });
+}
+
 async function garantirDadosFin() {
   if (DFC_MENSAL !== null) return;
   [DFC_RAW, DFC_CONTAS_RAW, DFC_MOV_RAW, DFC_CONF_RAW] = await Promise.all([
-    consultarTudo("vw_fin_dfc_mensal?select=unidade,mes,natureza,tipo,subtipo,ordem,credito,debito&order=mes,ordem"),
+    finLerInteiro('dfc_mensal', "vw_fin_dfc_mensal?select=unidade,mes,natureza,tipo,subtipo,ordem,credito,debito&order=mes,ordem"),
     // ativa=is.true: BRADESCO e FABIO PESSOAL tem zero lancamento e zero
     // extrato. Antes apareciam com saldo 0,00, e conta morta em lista de saldo
     // faz a pessoa procurar o que nao existe.
@@ -6343,7 +6351,7 @@ async function entrarDre() {
     alvo.innerHTML = '<div class="contexto">Carregando DRE...</div>';
     let metas, benefMes, metasMes;
     [DRE_RAW, DRE_VENDAS_RAW, metas, BENEF_FAROL, benefMes, DRE_CANAL, metasMes] = await Promise.all([
-      consultarTudo('vw_fin_dre_mensal?select=unidade,mes,natureza,tipo,subtipo,ordem,credito,debito&order=mes,ordem'),
+      finLerInteiro('dre_mensal', 'vw_fin_dre_mensal?select=unidade,mes,natureza,tipo,subtipo,ordem,credito,debito&order=mes,ordem'),
       // 17/11/2026 (auditoria resultado-12): a venda do mês vem de vw_mes_vendas, a mesma do Placar (receita igual; pedidos sem os de R$ 0)
       consultarTudo('vw_mes_vendas?select=unidade,mes,canal,vendas:pedidos,receita:faturamento&order=mes'),
       consultarTudo('fin_metas_dre?select=chave,sentido,pct_meta&order=ordem'),
@@ -6352,7 +6360,7 @@ async function entrarDre() {
       // DRE_BENEF sobrescrevia o mes e mostrava o beneficio de uma loja so
       // (achado 24/08/2026 — a linha do beneficio ficava menor que a verdade
       // no consolidado e trocada de loja quando o dono filtrava).
-      consultarTudo('vw_fin_dre_beneficio?select=mes,unidade,beneficio_ifood&order=mes'),
+      finLerInteiro('dre_beneficio', 'vw_fin_dre_beneficio?select=mes,unidade,beneficio_ifood&order=mes'),
       // custo dos canais por FATO nas 3 lojas (vw_canal_custo_mes, 03/09/2026):
       // cada cobranca do iFood e da Rede com nome — abre a linha de deducoes
       consultarTudo('vw_canal_custo_mes?select=mes,unidade,linha,classe,rotulo,custo&mes=gte.2026-01-01'),
@@ -7250,12 +7258,26 @@ async function projCarregar(jaLido) {
   const fimProjIso = fimProj.toISOString().slice(0, 10);
   const corteLim = new Date(); corteLim.setDate(corteLim.getDate() - 62);
   const corteLimIso = corteLim.toISOString().slice(0, 10);
+  // 14/12/2026 (Telas 48): estas três leituras não dependem das de baixo e esperavam a vez delas; agora saem juntas
+  const fxlVindo = fxlCarregar();   // não falha: sem resposta, FXL = null e a tela diz
+  const pecasVindo = consultarTudo('fin_provisao_regra?select=peca,ativo&order=peca').catch(() => null);
+  const segundaLeva = Promise.all([
+    consultarTudo('vw_beneficio_ifood_farol?select=ritmo_semanal,restante').catch(() => []),
+    consultarTudo('vw_comissao_atacado_pagamento?select=semana_ini,pagamento,pessoa,devido,pago,lancado_em,saiu_banco_em,diferenca,situacao,ajuste').catch(() => null),
+    consultarTudo('vw_fin_bonus_previsto?select=dia,valor,estimativa,semana,texto&order=dia,semana').catch(() => null),
+    consultarTudo('vw_fin_receita_prevista?select=unidade,dia,media,sem_atacado,feriado_movido&order=unidade,dia').catch(() => null),
+    // o Boqueirao fora da media (18/10/2026): a regra, a provisao de cada mes e a parte de cada dia que saiu da media. Opcionais.
+    consultarTudo('fin_receita_fora_da_media?select=subtipo,unidade,nome_tela').catch(() => null),
+    consultarTudo('vw_fin_receita_mensal_prevista?select=*&order=mes_referencia').catch(() => null),
+    consultarTudo(`vw_fin_receitas_diarias_conta?select=data,unidade,recebido_fora_media&recebido_fora_media=neq.0&data=gte.${corteIso}&order=data`).catch(() => null),
+  ]);
   const [pagar, receb, ancora, vencStatus, caixaDia, comAtacado, recebSub, benefSem, benefXp, benefCobr, _fin, atacadoReceber, recebConta, feriados, costumaSair, limiteCfg, limiteDias, limiteMeses, recebAtacado, foraExtrato] = await Promise.all([
-    pagarLido || consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem&order=dia_pagamento,vencimento'),
+    pagarLido || finLerInteiro('contas_pagar', 'vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem&order=dia_pagamento,vencimento')
+      .then(L => projLinhasDe(L, PROJ_COLS_PAGAR)),
     consultarTudo(`vw_fin_receitas_diarias?select=data,recebido&data=gte.${corteIso}&order=data`),
     consultarTudo('vw_fin_saldo_banco_atual?select=conta,data_saldo,saldo_banco,idade_dias,saldo_saipos,diferenca'),
     vencLido || consultarTudo('vw_fin_vencidas_status?select=vencimento,conta,subtipo,tipo,descricao,debito,dias_vencida,data_debito_banco,achou_no_banco,aguarda_extrato'),
-    consultarTudo('vw_fin_caixa_do_dia?select=*&order=ordem'),
+    null,   // 14/12/2026 (Telas 48): era vw_fin_caixa_do_dia (3 a 12 s) para o quadro blocoCaixaDoDia, que nenhuma tela mostra mais
     consultarTudo('vw_comissao_atacado_semanal?select=*&order=semana_ini.desc&limit=6'),
     consultarTudo(`vw_fin_receitas_diarias_subtipo?select=data,subtipo,recebido&data=gte.${corteIso}&order=data`),
     // Benefício do iFood (comissão zero): quadro semanal para a Hellen acompanhar
@@ -7308,9 +7330,9 @@ async function projCarregar(jaLido) {
     PROJ_ATACADO = { porLoja, rede };
   }
   PROJ_FORA_EXTRATO = foraExtrato || null;
-  await fxlCarregar();   // 23/10/2026: o Fluxo limpo (sem as views novas, FXL = null e a tela de antes)
+  await fxlVindo;   // 23/10/2026: o Fluxo limpo (sem as views novas, FXL = null e a tela de antes)
   // 23/10/2026: quais provisões estão ligadas — muda só o texto (os números já vêm do banco)
-  try { PROJ_PECAS = await consultarTudo('fin_provisao_regra?select=peca,ativo&order=peca'); } catch (e) { PROJ_PECAS = null; }
+  PROJ_PECAS = await pecasVindo;
   projAplicarPecas();
   PROJ_FERIADOS = {};
   (feriados || []).forEach(f => { PROJ_FERIADOS[f.data] = f.nome; });
@@ -7330,16 +7352,7 @@ async function projCarregar(jaLido) {
   PROJ_ATACADO_RECEBER = (atacadoReceber || []).map(r => ({ ...r, valor: Number(r.valor), dias_atraso: Number(r.dias_atraso) }));
   PROJ_BENEF = { sem: benefSem || [], xp: benefXp || [], cobr: benefCobr || [] };
   // o ritmo do bonus (o mesmo numero do aviso do beneficio) estima a semana que ainda nao fechou
-  const [farolBonus, comPag, bonusPrev, receitaPrev, foraMediaRegra, provMensal, foraMediaDia] = await Promise.all([
-    consultarTudo('vw_beneficio_ifood_farol?select=ritmo_semanal,restante').catch(() => []),
-    consultarTudo('vw_comissao_atacado_pagamento?select=semana_ini,pagamento,pessoa,devido,pago,lancado_em,saiu_banco_em,diferenca,situacao,ajuste').catch(() => null),
-    consultarTudo('vw_fin_bonus_previsto?select=dia,valor,estimativa,semana,texto&order=dia,semana').catch(() => null),
-    consultarTudo('vw_fin_receita_prevista?select=unidade,dia,media,sem_atacado,feriado_movido&order=unidade,dia').catch(() => null),
-    // o Boqueirao fora da media (18/10/2026): a regra, a provisao de cada mes e a parte de cada dia que saiu da media. Opcionais.
-    consultarTudo('fin_receita_fora_da_media?select=subtipo,unidade,nome_tela').catch(() => null),
-    consultarTudo('vw_fin_receita_mensal_prevista?select=*&order=mes_referencia').catch(() => null),
-    consultarTudo(`vw_fin_receitas_diarias_conta?select=data,unidade,recebido_fora_media&recebido_fora_media=neq.0&data=gte.${corteIso}&order=data`).catch(() => null),
-  ]);
+  const [farolBonus, comPag, bonusPrev, receitaPrev, foraMediaRegra, provMensal, foraMediaDia] = await segundaLeva;
   PROJ_COM_PAG = comPag;
   PROJ_BONUS_PREV = bonusPrev;
   PROJ_RECEITA_PREV = null;
@@ -7426,7 +7439,7 @@ async function cpCarregar() {
   const [linhas, venc, imp, motor, robo, partida, cobertura, codigos] = await Promise.all([
     // 11/12/2026 (velocidade): os títulos e as vencidas já vêm com as colunas que o motor do Fluxo usa (conta, sentido,
     // natureza; conta, subtipo, tipo, dias_vencida) — o projCarregar recebe estas linhas e não lê as duas views de novo
-    consultarTudo('vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem,id_titulo,titulo,fornecedor&order=dia_pagamento,vencimento'),
+    finLerInteiro('contas_pagar', 'vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,dias_vencida,sentido,subtipo,tipo,natureza,descricao,credito,debito,origem,id_titulo,titulo,fornecedor&order=dia_pagamento,vencimento'),
     consultarTudo('vw_fin_vencidas_status?select=vencimento,conta,subtipo,tipo,descricao,debito,dias_vencida,data_debito_banco,achou_no_banco,aguarda_extrato').catch(() => null),
     consultarTudo('vw_fin_ultima_importacao?select=fonte,importado_em').catch(() => []),
     // 07/11/2026: a projeção do fluxo (~20 consultas) NÃO segura mais a lista. Com o servidor cheio ela passava de 30 s e a
@@ -9684,9 +9697,10 @@ async function fxlMarcas(par) {
       : await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,data_partida,partida_parcial,extrato_atrasado,fonte_partida,hora_extrato,ultimo_extrato_parcial_dia');
     FXL.parcial = (m || []).filter((p) => !fxlConta(p.conta) && p.fonte_partida !== 'SAIPOS' && (p.partida_parcial || p.extrato_atrasado));
   } catch (e) { FXL.parcial = null; }
+  const cobVindo = consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null);   // 14/12/2026: junto, não depois
   FXL.conc = await consultarTudo('vw_fin_saldo_partida?select=conta,unidade,fonte_partida,data_partida,conciliado_ate,ultimo_dia_extrato').catch(() => null);
   // 17/11/2026 (Financeiro; dono 26/10, 03/11, 16/11): conta EM DIA na cobertura (sem movimento é normal nela) não leva "Extrato atrasado"
-  const cob = await consultarTudo('vw_fin_conta_cobertura?select=conta,situacao').catch(() => null);
+  const cob = await cobVindo;
   if (cob && FXL.parcial) { const emDia = new Set(cob.filter((c) => c.situacao === 'EM DIA').map((c) => c.conta)); FXL.parcial = FXL.parcial.filter((p) => !(p.extrato_atrasado && emDia.has(p.conta))); }
 }
 
@@ -10999,20 +11013,30 @@ function prepararTela(nome) {
 }
 
 // O PEDAÇO DO mostrarModulo QUE É DA GESTÃO (05/11/2026): o que cada tela faz ao entrar.
+// 14/12/2026: com o banco cheio uma leitura pode falhar; a tela ficava em "Carregando…" para sempre. Agora diz e oferece tentar.
+function finAbrir(nome, entrar) {
+  return entrar().catch((e) => {
+    console.error(nome + ': não abriu', e);
+    const alvo = document.getElementById('view-' + nome);
+    if (MODULO_ATUAL !== nome || !alvo || !/^\s*Carregando/.test(alvo.innerText)) return;
+    alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">✗ O sistema está ocupado e a tela não abriu.
+      <button type="button" class="preset-btn" onclick="mostrarModulo('${nome}')">Tentar de novo</button></div>`;
+  });
+}
 function entrarTelaGestao(nome) {
   if (nome === 'hoje') entrarHoje();
   if (nome === 'evolucao') entrarEvolucao();
   if (nome === 'placar') entrarPlacar();
   if (nome === 'concbanco') entrarConcbanco();
   if (nome === 'rede') entrarRede();
-  if (nome === 'fluxo') entrarFluxo();
-  if (nome === 'dre') entrarDre();
+  if (nome === 'fluxo') finAbrir(nome, entrarFluxo);
+  if (nome === 'dre') finAbrir(nome, entrarDre);
   if (nome === 'semana') entrarSemana();
   if (nome === 'fechamento') entrarFechamento();
   if (nome === 'lucrouni') entrarLucroUni();
-  if (nome === 'projecao') entrarProjecao();
-  if (nome === 'contaspagar') entrarContasPagar();
-  if (nome === 'contasreceber') entrarContasReceber();
+  if (nome === 'projecao') finAbrir(nome, entrarProjecao);
+  if (nome === 'contaspagar') finAbrir(nome, entrarContasPagar);
+  if (nome === 'contasreceber') finAbrir(nome, entrarContasReceber);
   if (nome === 'despesas') entrarDespesas();
   if (nome === 'conciliacao') entrarConciliacao();
   if (nome === 'indicadores') entrarIndicadores();
