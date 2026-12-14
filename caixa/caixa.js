@@ -2982,11 +2982,16 @@ function caixaQuadroHtml(todos, vis) {
     const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
     const n = pend + so.length;
     const esp = cf.length ? '' : caixaEsperaTxt(u, d);   // dia fechado não espera mais nada
-    const ord = ab.length ? 0 : (n || semEnv || esp) ? 1 : 2;
+    // 14/12 [dono] (c168): quem diz que o caixa fechou é o banco (carimbo em caixa_conferencia), nunca a falta de pendência na tela.
+    // SB 06/12 delivery seguia aberto no banco e tinha sumido daqui
+    const semCarimbo = !lote && !ab.length && (CAIXA_TURNOS || []).some(t => { if (t.unidade !== u || String(t.dia).slice(0, 10) !== d) return false;
+      const fr = t.caixa === 'SALÃO' || t.caixa === 'DELIVERY' ? t.caixa : caixaFrenteDoCanal(t.canal_dominante); return caixaNaFrente(fr) && !cf.some(c => c.caixa === fr); });
+    const autom = semCarimbo && !n && !semEnv && !esp ? 'Tudo resolvido. O sistema fecha este caixa sozinho na próxima rodada.' : '';
+    const ord = ab.length ? 0 : (n || semEnv || esp || semCarimbo) ? 1 : 2;
     // 02/12/2026 [dono] (17:49, chat Rotinas: "quando um caixa fecha, ele sai da tela de pendencias e vai pro botão 'Ver os fechados'
     // que fica abaixo"): a tabela mostra só o que falta; os ✓ (inclusive lote) dos últimos 30 dias ficam numa tabela à parte, sob o botão
     if (ord === 2 && !CAIXA_PER && d < caixaHellenMais(hojeSP, -7)) return;   // 02/12 (dono 22:05): fechados só dos últimos 7 dias; o resto pelo filtro
-    linhas.push({ u, d, ab, n, so, semEnv, lote, ord, esp });
+    linhas.push({ u, d, ab, n, so, semEnv, lote, ord, esp: esp || autom });
   }));
   // 30/11 15:13 (dono: "na lista inicial com os dias pendentes, sempre ordena do mais antigo pra mais novo"): abertos e com pendência
   // juntos, só pela data crescente; os ✓ depois
@@ -3631,7 +3636,7 @@ function caixaPendGrade(L) {
     // Rede manda; 00:00 é meia-noite de verdade, nunca hora vazia), mesa · comanda impressa, garçom e itens da venda
     const F = caixaLinhaCampos(p0, X);
     const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : caixaHorasSub(F.id)) : nada('—');
-    const deOutro = p.origem ? pq('venda de ' + caixaDdm(p.origem) + ', chegou depois que o caixa fechou') : '';
+    const deOutro = p.origem ? `<div style="font-size:12px;color:var(--tx-3);white-space:normal;">${ch.startsWith('rede:') ? 'Pagamento' : 'Venda'} de ${caixaDdm(p.origem)} que chegou depois</div>` : '';
     const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
     const mesa = F.mesaComanda;
     let reg, pas;
@@ -3640,7 +3645,7 @@ function caixaPendGrade(L) {
     else if (p.tipo === 'taxa_servico') { const tx = caixaTaxaLados(p.det); reg = tx ? `<b>R$ ${tx.reg}</b>${pq(tx.regTxt)}` : h(p.det || ''); pas = tx ? `<b>R$ ${tx.pas}</b>${pq(tx.pasTxt)}` : ''; }
     else { reg = `<b>${R(p.valor)}</b>${pq(p.forma || p.det)}`; pas = nada('Sem registro na maquininha'); }
     const [oq, on] = caixaPendOqueOnde(p, X);
-    return caixaGradeLinha({ id: F.id, dlv: setor === 'delivery', hora: hora + deOutro, mesa: (mesa ? h(mesa) : '') + pq(setor), garcom: F.garcom ? h(F.garcom) : '', itens: F.itens ? caixaItensLinhas(F.itens) : '',
+    return caixaGradeLinha({ id: F.id, dlv: setor === 'delivery', hora: deOutro + hora, mesa: (mesa ? h(mesa) : '') + pq(setor), garcom: F.garcom ? h(F.garcom) : '', itens: F.itens ? caixaItensLinhas(F.itens) : '',
       reg, pas, dif: `<b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} ${R(p.valor)}</b>`, oque: h(oq), onde: h(on),
       // corte de clique 1 (04/12, Organizador): falta do delivery sem cobrança achada = os dois botões direto na linha, sem "Decidir"
       acao: caixaDlvNaoCobrou(p) ? `<div style="display:flex;flex-direction:column;gap:4px;">${caixaPend3Bts(idx)}</div>`
