@@ -2153,11 +2153,21 @@ function caixaFiltrar(campo, valor) {
 // loja (SB 159,54 em 20/10; Ahú 430,75 e AV 11.585,71 em 21/10). O contado só vira diferença quando a contagem cobrir
 // cofre + gaveta (contagem_cobre_cofre); hoje caixa_contagem é a da gaveta do salão, então mostra e não acusa.
 // ------------------------------------------------------------------
-let COFRE_DIA = null, COFRE_ENVIOS = null, COFRE_GAVETA_SB = null;
+let COFRE_DIA = null, COFRE_ENVIOS = null, COFRE_GAVETA_SB = null, COFRE_MAQDIN = [];
+// 14/12/2026 [regra] (c169, AV 11/12): alguém digitou o total da maquininha no campo Dinheiro do Saipos e a tela dizia "faltou R$ 6.714,60".
+// Quem acha o erro é o banco (vw_caixa_maquininha_no_dinheiro); some sozinho quando o Saipos for corrigido. ate = conta o próprio dia d
+function cofreMaqNoDinheiro(u, d, ate) {
+  const L = (COFRE_MAQDIN || []).filter(x => x.unidade === u && (ate ? String(x.dia) <= d : String(x.dia) < d));
+  if (!L.length) return null;
+  const v = L.reduce((a, x) => a + Number(x.a_mais || 0), 0);
+  return { v, txt: dif => { const c = Math.round((dif + v) * 100) / 100;
+    return L.map(x => `Em ${caixaDdm(x.dia)}, o total da maquininha foi digitado no Dinheiro do ${x.caixa === 'SALÃO' ? 'Salão' : 'Delivery'} (R$ ${fmt(Number(x.a_mais))} a mais).`).join(' ')
+      + ` Sem esse erro: ${Math.abs(c) < 0.005 ? 'bateu' : (c < 0 ? 'faltou' : 'sobrou') + ' R$ ' + fmt(Math.abs(c))}.`; } };
+}
 async function cofreCarregar() {
   try {
     // 05/12 [dono] (02:04, "a tela leva uns 15 s"): as 5 leituras do cofre numa leva só (antes 3 + 1 + 1 em fila) — caso c136
-    const [d, e, g, cdia, tdata] = await Promise.all([
+    const [d, e, g, cdia, tdata, maqdin] = await Promise.all([
       consultarTudo('vw_caixa_cofre_dia?select=*&order=unidade,dia'),
       consultarTudo('vw_caixa_cofre_sb_envios?select=*&order=data_envio.desc,saida_id_titulo'),
       // 11/11/2026 (regra do dono: o dinheiro do SB tem gaveta própria na AV e fica fora da contagem da AV): o saldo dessa gaveta
@@ -2166,8 +2176,9 @@ async function cofreCarregar() {
       consultarTudo('vw_caixa_contagem_dia?select=*').catch(() => []),
       // 02/12 (dono 19:01): lançamento que o robô ainda vai mudar de dia (ex. retirada "taxa gabriel" 27/11 → 26/11)
       consultarTudo('vw_caixa_troca_data_aguardando?select=*').catch(() => []),
+      consultarTudo('vw_caixa_maquininha_no_dinheiro?select=unidade,dia,caixa,a_mais').catch(() => []),
     ]);
-    COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g; COFRE_CDIA = cdia; COFRE_TDATA = tdata;
+    COFRE_MAQDIN = maqdin; COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g; COFRE_CDIA = cdia; COFRE_TDATA = tdata;
   } catch (err) { COFRE_DIA = []; COFRE_ENVIOS = []; COFRE_GAVETA_SB = []; console.warn('cofre:', err.message); }
 }
 function cofreHtml() {
@@ -2306,7 +2317,8 @@ function cofreLinhaDia(unidade, dia) {
   // 14/12/2026 [dono] (11/12: pendência fora da grade não pode existir): a diferença da contagem do cofre ficava solta em cima do dia, sem botão,
   // e deixava o dia fechado como "por fechar". A última contagem fica aqui, no cartão da contagem do cofre (c167)
   const uc = (COFRE_DIA || []).filter((x) => x.unidade === unidade && x.contagem_cobre_cofre === true && x.diferenca != null).slice(-1)[0], ud = uc ? Number(uc.diferenca) : 0;
-  const ultTxt = !uc ? '' : `<div class="cx-ult-cofre" style="margin-bottom:8px;">Última contagem, ${caixaDdm(String(uc.dia).slice(0, 10))}: ${Math.abs(ud) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
+  const ucErr = uc ? cofreMaqNoDinheiro(unidade, String(uc.dia).slice(0, 10), true) : null;
+  const ultTxt = !uc ? '' : `<div class="cx-ult-cofre" style="margin-bottom:8px;">Última contagem, ${caixaDdm(String(uc.dia).slice(0, 10))}: ${ucErr ? ucErr.txt(ud) : Math.abs(ud) < 0.005 ? '<span style="color:var(--farol-ok);">bateu</span>'
     : ud > 0 ? `sobrou ${R(ud)} (vira receita)` : `<b style="color:var(--farol-fora);">faltou ${R(-ud)}</b> · a responsável financeira confere e decide`}</div>`;
   const ctrl = ultTxt + `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">
       <label>Data da contagem <input type="date" value="${dSel}" max="${hojeSP}" onchange="COFRE_DATA['${k}']=this.value; cofreRedesenhar('${esc(unidade)}', '${dia}')" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;"></label>
@@ -2358,13 +2370,13 @@ async function cofreGravarDia(unidade, dia, k, caixa, valorFixo) {
   } catch (e) { avisoAcao('erro', '✗ Não foi possível gravar. Tente de novo. (' + e.message + ')', () => cofreGravarDia(unidade, dia, k, caixa)); }
 }
 let COFRE_CORRIGINDO = {}, COFRE_CDIA = [], COFRE_TDATA = [], CDIA_CORRIGINDO = {}, COFRE_DATA = {}, COFRE_MOM = {};
-let COFRE_SALDO = {};
+let COFRE_SALDO = {}, COFRE_SALDO_ERR = {};
 async function cofreSaldoCarregar(unidade, data, k, mom) {
   const r = await trRpcSeguro('caixa_cofre_saldo_saipos', { p_unidade: unidade, p_data: data });
   const j = r.ok ? await r.json().catch(() => null) : null, row = Array.isArray(j) ? j[0] : j;
   const el = document.getElementById('cfSaldo_' + k); if (!el) return;
   if (!row) { COFRE_SALDO[k] = null; el.innerHTML = `<span style="color:var(--tx-4);">Saldo de ${caixaDdm(data)} ainda indisponível</span>`; cedSomar(k); return; }
-  COFRE_SALDO[k] = Number(mom === 'noite' ? row.saldo_fim_dia : row.saldo_inicio_dia);
+  COFRE_SALDO[k] = Number(mom === 'noite' ? row.saldo_fim_dia : row.saldo_inicio_dia); COFRE_SALDO_ERR[k] = cofreMaqNoDinheiro(unidade, data, mom === 'noite');
   el.innerHTML = `Saldo do cofre no Saipos · Em ${caixaDdm(data)}, ${mom === 'noite' ? 'depois de fechar' : 'antes de abrir'}: <b>R$ ${fmt(COFRE_SALDO[k])}</b>`;
   cedSomar(k);
 }
@@ -2376,8 +2388,9 @@ async function cofreResultado(unidade, data, k, mom, tot) {
   const el2 = document.getElementById('cfRes_' + k); if (!el2) return;
   if (!row) { el2.innerHTML = `Contado <b>R$ ${fmt(tot)}</b> · Aguardando saldo do Saipos de ${caixaDdm(data)}`; return; }
   const sal = Number(mom === 'noite' ? row.saldo_fim_dia : row.saldo_inicio_dia), dif = Math.round((tot - sal) * 100) / 100;
+  const err = cofreMaqNoDinheiro(unidade, data, mom === 'noite');
   el2.innerHTML = `Contado <b>R$ ${fmt(tot)}</b> · Saldo do cofre em ${caixaDdm(data)}, ${mom === 'noite' ? 'depois de fechar' : 'antes de abrir'}: <b>R$ ${fmt(sal)}</b> · `
-    + (Math.abs(dif) < 0.005 ? '<b style="color:var(--farol-ok);">Bateu</b>' : `<b style="color:${dif < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${dif < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(dif))}</b>`);
+    + (err ? err.txt(dif) : Math.abs(dif) < 0.005 ? '<b style="color:var(--farol-ok);">Bateu</b>' : `<b style="color:${dif < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${dif < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(dif))}</b>`);
 }
 function cofreRedesenhar(unidade, dia) {
   const k = (unidade + dia).replace(/[^A-Z0-9]/g, ''), box = document.getElementById('cfBox_' + k);
@@ -2442,8 +2455,9 @@ async function cofreGravarTotal(unidade, dia, k, ced) {
     const nova = await consultarTudo(`caixa_contagem?select=*&unidade=eq.${encodeURIComponent(unidade)}&data=eq.${dia}&caixa=eq.${encodeURIComponent('SALÃO')}`).catch(() => []);
     if (nova && nova[0]) { CAIXA_CONTAGENS = (CAIXA_CONTAGENS || []).filter((c) => !(c.unidade === unidade && String(c.data).slice(0, 10) === dia && c.caixa === 'SALÃO')); CAIXA_CONTAGENS.unshift(nova[0]); }
     const x = (COFRE_DIA || []).find((y) => y.unidade === unidade && String(y.dia).slice(0, 10) === dia);
-    const dif = x && x.diferenca != null ? Number(x.diferenca) : null;
-    avisoAcao(dif != null && Math.abs(dif) >= 0.005 ? 'atencao' : 'ok', dif == null ? `✓ Contagem de ${dia.split('-').reverse().join('/')} gravada às ${avisoHora()}.`
+    const dif = x && x.diferenca != null ? Number(x.diferenca) : null, err = dif != null ? cofreMaqNoDinheiro(unidade, dia, true) : null;
+    if (err) avisoAcao('atencao', `! Contagem gravada às ${avisoHora()}. ${err.txt(dif)}`);
+    else avisoAcao(dif != null && Math.abs(dif) >= 0.005 ? 'atencao' : 'ok', dif == null ? `✓ Contagem de ${dia.split('-').reverse().join('/')} gravada às ${avisoHora()}.`
       : Math.abs(dif) < 0.005 ? `✓ Contagem de ${dia.split('-').reverse().join('/')} gravada às ${avisoHora()} · Bateu.` : `! Contagem de ${dia.split('-').reverse().join('/')} gravada às ${avisoHora()} · ${dif < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(dif))}.`);
     CAIXA_HELLEN_CALC = null;
     if (CAIXA_DRILL_DADOS && CAIXA_DRILL_DADOS.unidade === unidade && CAIXA_DRILL_DADOS.dia === dia) { const d = CAIXA_DRILL_DADOS; renderDiaConcartao(d.unidade, d.dia, d.trs, d.pix, d.cobr, d.forma, d.descs, d.onl); }
@@ -2495,7 +2509,7 @@ function cedSomar(k) {
   });
   const dEl = document.getElementById('cfDif_' + k);
   if (dEl && tot.COFRE != null && COFRE_SALDO[k] != null) { const df = Math.round((tot.COFRE - COFRE_SALDO[k]) * 100) / 100;
-    dEl.innerHTML = `Total R$ ${fmt(tot.COFRE)} · ` + (Math.abs(df) < 0.005 ? '<span style="color:var(--farol-ok);">Bateu</span>' : `<span style="color:var(--farol-fora);">${df < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(df))}</span>`); }
+    dEl.innerHTML = `Total R$ ${fmt(tot.COFRE)} · ` + (COFRE_SALDO_ERR[k] ? COFRE_SALDO_ERR[k].txt(df) : Math.abs(df) < 0.005 ? '<span style="color:var(--farol-ok);">Bateu</span>' : `<span style="color:var(--farol-fora);">${df < 0 ? 'Faltou' : 'Sobrou'} R$ ${fmt(Math.abs(df))}</span>`); }
   const t = document.getElementById(`ced_${k}_TOTAL`);
   if (t) t.textContent = `gaveta + cofre: R$ ${fmt(Math.round(((tot.CAIXA || 0) + (tot.DEPOSITO || 0)) * 100) / 100)}`;
   return tot;
