@@ -47,7 +47,7 @@ async function sispagCard() {
   let box = document.getElementById('sispagCard'), pode = false;
   try { const r = await trRpcSeguro('itau_sispag_pode_ver', {}); pode = r.ok && (await r.json()) === true; } catch (e) { pode = false; }
   if (!pode) { if (box) box.remove(); return; }
-  if (!box) { box = document.createElement('div'); box.id = 'sispagCard'; alvo.parentNode.insertBefore(box, alvo); }
+  if (!box) { box = document.createElement('div'); box.id = 'sispagCard'; box.innerHTML = sispagMoldura('<div class="sp-min">Carregando os pagamentos…</div>'); alvo.parentNode.insertBefore(box, alvo); }
   const hoje = sispagHoje(), vez = ++SISPAG_VEZ;
   if (!SISPAG_DIA) SISPAG_DIA = hoje;
   const dia = SISPAG_DIA;
