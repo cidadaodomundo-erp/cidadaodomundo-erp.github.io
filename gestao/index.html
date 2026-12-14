@@ -73,7 +73,7 @@
 <script src="../nucleo/vendas.js?v=20261211vel2"></script>
 <script src="../nucleo/loja.js?v=20261207lojas"></script>
 <script src="../canal/canal.js?v=20261211vel"></script>
-<script src="gestao.js?v=20261214conc"></script>
+<script src="gestao.js?v=20261214rapida"></script>
 <script>
 // O que é desta página: qual tela abrir, a carga de vendas antes dela e a troca de tela por dentro.
 const TELAS_GESTAO = ['estasemana', 'hoje', 'placar', 'indicadores', 'semana', 'fechamento', 'evolucao', 'dre', 'fluxo',
@@ -96,6 +96,23 @@ const MODULOS_COM_RODAPE = new Set(['estasemana', 'resumo', 'cancelamentos', 'pr
 const MODULOS_COM_FILTRO_TOPO = new Set(['estasemana', 'resumo', 'cancelamentos',
   'promocoes', 'qualidade', 'site', 'evolucao']);
 let VENDAS_CARREGADAS = false;
+// 14/12/2026 [dono] ("a tela está lenta para carregar"): a Conciliação bancária não usa as vendas do iFood e esperava uns 9 s
+// por elas. Tela desta lista abre sem ler as vendas; quem for dali para outra tela lê nessa hora (vindo do Placar, lê antes).
+const TELAS_SEM_VENDAS = new Set(['concbanco']);
+const abreSemVendas = (nome) => TELAS_SEM_VENDAS.has(nome) && !plcCtx(nome);
+let VENDAS_VINDO = null;
+function garantirVendas() {
+  if (VENDAS_CARREGADAS) return Promise.resolve();
+  if (!VENDAS_VINDO) VENDAS_VINDO = carregar().then(() => {
+    montarFiltrosBase();
+    renderPerimetro();
+    renderTopNav();
+    rebuildLojaOptions();
+    VENDAS_CARREGADAS = true;
+  }).catch((e) => { VENDAS_VINDO = null; throw e; });
+  return VENDAS_VINDO;
+}
+let TELA_QUERIDA = null;   // a última tela pedida enquanto as vendas vêm: só ela abre
 function abrirGrupoDoModulo() {}   // o menu é o da casca
 function moduloAtivo() { return MODULO_ATUAL; }
 
@@ -129,6 +146,13 @@ function mostrarModulo(nome, jaLeu) {
     if (NA_CASCA) { TROCA_DENTRO = false; avisarCasca({ tipo: 'casca-modulo', nome }); return; }
     location.href = '../sistema.html#' + nome; return;
   }
+  TELA_QUERIDA = nome;
+  if (!VENDAS_CARREGADAS && !abreSemVendas(nome)) {
+    avisoAcao('lendo', 'Abrindo…');
+    garantirVendas().then(() => { avisoAcao(null); if (TELA_QUERIDA === nome) mostrarModulo(nome); },
+      (e) => { console.error('vendas: não leu', e); avisoAcao('erro', '✗ Não consegui abrir a tela.', () => mostrarModulo(nome)); });
+    return;
+  }
   // 11/12/2026 (velocidade): a carga de vendas abre com uns 3 meses; recorte mais antigo lê o que falta ANTES de desenhar
   const diaRecorte = jaLeu === true ? null : vendasDiaDoRecorte(nome);
   if (diaRecorte && vendasFalta(diaRecorte)) { vendasComPeriodo(diaRecorte, () => mostrarModulo(nome, true)); return; }
@@ -143,12 +167,12 @@ async function abrirTela() {
   try {
     MODULO_ATUAL = null;
     await rmbGarantirTokenValido();
-    await carregar();
-    montarFiltrosBase();
-    renderPerimetro();
-    renderTopNav();
-    rebuildLojaOptions();
-    VENDAS_CARREGADAS = true;
+    if (abreSemVendas(TELA)) {
+      await lojaCarregar();
+      renderPerimetro();
+      // trocou a loja no topo antes de as vendas virem (depois, quem cuida é o canalLojaPreparar)
+      aoMudarLoja(() => { if (VENDAS_CARREGADAS || !MODULO_ATUAL) return; aplicarLojaFin(); mostrarModulo(MODULO_ATUAL); });
+    } else await garantirVendas();
     document.getElementById('loadingMsg').style.display = 'none';
     document.getElementById('painel').style.display = 'block';
     mostrarModulo(TELA_PEDIDA);

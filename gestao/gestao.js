@@ -569,7 +569,7 @@ function concbLigarVolta() {
   CONCB_VOLTA = true;
   document.addEventListener('visibilitychange', () => {
     // 14/12/2026: quem foi conferir no Saipos com linhas marcadas volta e encontra as marcas
-    if (!document.hidden && !concbOcupada() && MODULO_ATUAL === 'concbanco' && CONCB) { CONCB = null; entrarConcbanco().catch(() => {}); }
+    if (!document.hidden && !concbOcupada() && MODULO_ATUAL === 'concbanco' && CONCB) entrarConcbanco(true).catch(() => {});   // relê por trás, sem apagar a tela
   });
   setInterval(() => { concbVigiarFresco().catch(() => {}); }, 5 * 60000);
 }
