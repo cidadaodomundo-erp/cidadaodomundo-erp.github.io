@@ -99,7 +99,7 @@
   .sm-vazio { padding:10px; font-size:12px; opacity:.7; margin:0; }
   /* 13/12/2026: aba Folgas */
   .fol-wrap { overflow-x:auto; }
-  .g52 th, .g52 td { text-align:center; } .g52 td:first-child, .g52 td:nth-child(2), .g52 th:first-child, .g52 th:nth-child(2) { text-align:left; }
+  .g52 th, .g52 td { text-align:center; } .g52 td:first-child, .g52 th:first-child { text-align:left; } .g52-bl td { text-align:left !important; background:#2a2a2a; color:#ffd84d; font-weight:800; font-size:15px; padding-top:10px; } .g52-c.outro { opacity:.55; font-size:12px; }
   .g52-d { cursor:pointer; } .g52-d.dom { color:#e5534b; }
   .g52-c.fol { background:#00B050; color:#fff; font-weight:700; } .g52-c.fol.nova { background:#0070C0; } .g52-l { text-align:left !important; white-space:nowrap; } .g52-c.fora { opacity:.45; font-size:12px; } .g52-c.mais { color:#e5534b; font-weight:700; }
   .fol-tab td:last-child { white-space:normal; min-width:240px; }
@@ -456,36 +456,59 @@ function vistaFol() {
 
 // 15/12/2026 (Fábio: "tô com preguiça de olhar dia a dia, onde tão as folgas?"): grade da semana da escala 5x2 —
 // cada pessoa fixa numa linha, os 7 dias nas colunas; ☀️/🌙 = trabalha, FOLGA = não trabalha. Toque no dia para abrir a folha.
+// 15/12/2026 (Fábio): separar por turno e setor — cozinha almoço, cozinha jantar, salão almoço, salão jantar,
+// delivery almoço e jantar, produção (horário único) e escritório. Quem trabalha nos dois turnos aparece nos dois blocos.
+const BLOCOS52 = ['Cozinha almoço', 'Cozinha jantar', 'Salão almoço', 'Salão jantar', 'Delivery almoço', 'Delivery jantar', 'Produção', 'Escritório'];
+function bloco52(x) {
+  const s = String(x.setor || ''), noite = /noite/i.test(s) || /noite/i.test(x.turno || '');
+  if (/PRODU/i.test(s)) return 'Produção';
+  if (/ESCRIT/i.test(s)) return 'Escritório';
+  if (/SAL[AÃ]O|ATEND/i.test(s)) return noite ? 'Salão jantar' : 'Salão almoço';
+  if (/DELIV/i.test(s)) return noite ? 'Delivery jantar' : 'Delivery almoço';
+  if (/LANCH|PRAT|COZ/i.test(s)) return noite ? 'Cozinha jantar' : 'Cozinha almoço';
+  return s ? setorBonito(s) + (noite ? ' jantar' : '') : '';
+}
 function vistaG52() {
   const dias = []; for (let i = 0; i < 7; i++) dias.push(somaDia(D.ini, i));
   const P = new Map();
-  const pega = (nome) => { const k = chaveNome(nome); let p = P.get(k); if (!p) { p = { nome: String(nome).trim(), trab: {}, setores: {}, fixo: false, f52: false, nova: new Set() }; P.set(k, p); } return p; };
-  // Entra na grade quem tem folga 5x2 marcada, ou quem tem linha branca (CLT) e trabalha 3 dias ou mais na semana.
-  // Dia de trabalho = qualquer linha com o nome da pessoa (mesmo pintada de amarelo).
+  const pega = (nome) => { const k = chaveNome(nome); let p = P.get(k); if (!p) { p = { nome: String(nome).trim(), trab: {}, bl: {}, fixo: false, f52: false, nova: new Set() }; P.set(k, p); } return p; };
+  const noBloco = (p, b, d, o) => { if (!b) return; const q = p.bl[b] = p.bl[b] || { trab: new Set(), nova: new Set() }; if (o === 'nova') q.nova.add(d); else q.trab.add(d); };
+  // Entra quem tem folga 5x2 marcada, ou quem tem linha branca (CLT) e trabalha 3 dias ou mais na semana.
   D.linhas.forEach((x) => {
     if (x.tipo !== 'linha') return;
     const fol = /^FOLGA 5x2 \(era (.*)\)$/.exec(x.obs || '');
-    if (fol) { const p = pega(fol[1]); p.f52 = true; p.nova.add(x.dia); const st = setorBonito(x.setor); p.setores[st] = (p.setores[st] || 0) + 1; return; }
+    if (fol) { const p = pega(fol[1]); p.f52 = true; p.nova.add(x.dia); noBloco(p, bloco52(x), x.dia, 'nova'); return; }
     if (x.buraco || !String(x.nome || '').trim() || /^taxa$/i.test(String(x.nome).trim())) return;
-    const p = pega(x.nome); if (!eTaxa(x)) p.fixo = true; const st = setorBonito(x.setor); p.setores[st] = (p.setores[st] || 0) + 1;
-    (p.trab[x.dia] = p.trab[x.dia] || new Set()).add(/noite/i.test(x.turno || '') ? '🌙' : '☀️');
+    const p = pega(x.nome); if (!eTaxa(x)) p.fixo = true;
+    (p.trab[x.dia] = p.trab[x.dia] || new Set()).add(/noite/i.test(x.turno || '') ? 'jantar' : 'almoço');
+    noBloco(p, bloco52(x), x.dia, 'trab');
   });
-  const mais = (o) => Object.keys(o).sort((a, b) => o[b] - o[a])[0] || '';
-  const pessoas = [...P.values()].filter((p) => p.f52 || (p.fixo && Object.keys(p.trab).length >= 3)).map((p) => Object.assign(p, { setor: mais(p.setores) }))
-    .sort((a, b) => a.setor.localeCompare(b.setor, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const pessoas = [...P.values()].filter((p) => p.f52 || (p.fixo && Object.keys(p.trab).length >= 3)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const comEscala = new Set(D.linhas.filter((x) => x.tipo === 'linha').map((x) => x.dia));
   if (!pessoas.length) return '<div class="eq-vazio">A escala 5x2 não tem esta semana. Ela vai de 21/12 a 31/12.</div>';
-  let h = '<div class="eq-aviso"><b>Folgas da escala 5x2 nesta semana.</b> Cada linha é uma pessoa fixa (CLT). ☀️ = trabalha de dia · 🌙 = trabalha à noite · <b>FOLGA</b> = folga que a pessoa já tinha · <b>FOLGA NOVA</b> = folga que entrou com a 5x2. Taxas e freelas não entram. Toque no nome do dia para abrir a folha do dia.</div>';
-  h += '<div class="fol-wrap"><table class="eq-tab g52"><thead><tr><th>Pessoa</th><th>Setor</th>' +
+  const blocos = BLOCOS52.concat([...new Set(pessoas.flatMap((p) => Object.keys(p.bl)))].filter((b) => !BLOCOS52.includes(b)));
+  let h = '<div class="eq-aviso"><b>Folgas da escala 5x2 nesta semana, por setor e turno.</b> Cada linha é uma pessoa fixa (CLT). ✔ = trabalha neste turno · <b>FOLGA</b> = folga que a pessoa já tinha · <b>FOLGA NOVA</b> = folga que entrou com a 5x2 · "no jantar"/"no almoço" = nesse dia ela está no outro turno. Quem faz os dois turnos aparece nos dois blocos. Taxas e freelas não entram. Toque no nome do dia para abrir a folha do dia.</div>';
+  h += '<div class="fol-wrap"><table class="eq-tab g52"><thead><tr><th>Pessoa</th>' +
     dias.map((d) => '<th class="g52-d' + (dow(d) === 0 ? ' dom' : '') + '" data-ir="' + esc(d) + '" role="button" tabindex="0">' + esc(DOW[dow(d)].slice(0, 3)) + '<br><small>' + esc(br(d)) + '</small></th>').join('') +
     '<th>As folgas da semana</th><th>Dias de trabalho</th></tr></thead><tbody>';
-  pessoas.forEach((p) => {
-    const n = dias.filter((d) => p.trab[d]).length;
-    const fols = dias.filter((d) => comEscala.has(d) && !p.trab[d]);
-    h += '<tr><td><b>' + esc(p.nome) + '</b></td><td>' + esc(p.setor) + '</td>' +
-      dias.map((d) => !comEscala.has(d) ? '<td class="g52-c fora">sem escala</td>' : p.trab[d] ? '<td class="g52-c">' + [...p.trab[d]].join(' ') + '</td>' : p.nova.has(d) ? '<td class="g52-c fol nova">FOLGA NOVA</td>' : '<td class="g52-c fol">FOLGA</td>').join('') +
-      '<td class="g52-l">' + (fols.length ? fols.map((d) => esc(DOW[dow(d)].slice(0, 3).toLowerCase() + ' ' + br(d).slice(0, 2)) + (p.nova.has(d) ? ' (nova)' : '')).join(', ') : '—') + '</td>' +
-      '<td class="g52-c' + (n > 5 ? ' mais' : '') + '">' + n + (n > 5 ? ' ⚠️' : '') + '</td></tr>';
+  blocos.forEach((b) => {
+    const gente = pessoas.filter((p) => p.bl[b]);
+    if (!gente.length) return;
+    const noite = /jantar/.test(b);
+    h += '<tr class="g52-bl"><td colspan="' + (dias.length + 3) + '">' + (noite ? '🌙 ' : /almoço/.test(b) ? '☀️ ' : '') + esc(b) + ' <small>(' + gente.length + ')</small></td></tr>';
+    gente.forEach((p) => {
+      const q = p.bl[b], n = dias.filter((d) => p.trab[d]).length;
+      const fols = dias.filter((d) => comEscala.has(d) && !p.trab[d]);
+      h += '<tr><td><b>' + esc(p.nome) + '</b></td>' +
+        dias.map((d) => {
+          if (!comEscala.has(d)) return '<td class="g52-c fora">sem escala</td>';
+          if (q.trab.has(d)) return '<td class="g52-c">✔</td>';
+          if (p.trab[d]) return '<td class="g52-c outro">no ' + esc([...p.trab[d]].join(' e ')) + '</td>';
+          return p.nova.has(d) ? '<td class="g52-c fol nova">FOLGA NOVA</td>' : '<td class="g52-c fol">FOLGA</td>';
+        }).join('') +
+        '<td class="g52-l">' + (fols.length ? fols.map((d) => esc(DOW[dow(d)].slice(0, 3).toLowerCase() + ' ' + br(d).slice(0, 2)) + (p.nova.has(d) ? ' (nova)' : '')).join(', ') : '—') + '</td>' +
+        '<td class="g52-c' + (n > 5 ? ' mais' : '') + '">' + n + (n > 5 ? ' ⚠️' : '') + '</td></tr>';
+    });
   });
   return h + '</tbody></table></div>';
 }
