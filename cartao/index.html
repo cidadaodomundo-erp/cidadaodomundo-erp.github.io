@@ -102,6 +102,9 @@ async function entrarCartao() {
   // 14/12/2026 [dono] (11/12 14:06: "como vamos fazer pra Hellen corrigir isso pelo painel quando eu não fizer mais com vc?"): as
   // diferenças da fatura que nenhuma regra resolveu, com o botão de cada uma (só quem vê o financeiro recebe linhas)
   CC.dif = await consultarTudo('vw_fin_cartao_diferenca_tela?select=*&order=vencimento,conta_cartao,data').catch(() => null);
+  // 15/12/2026 [dono] (14:47: "ele deve aparecer somente em lançamentos que a regra ainda não existe, os que já estão ok não precisa"):
+  // as linhas sem regra, pela MESMA conta do robô (vw_fin_cartao_ensinar_botao; null = não leu → nenhum botão)
+  CC.semRegra = await consultarTudo('vw_fin_cartao_ensinar_botao?select=origem,ref_id').then((L) => new Set((L || []).map((x) => (x.origem === 'FATURA' ? 'F' : 'C') + Number(x.ref_id)))).catch(() => null);
   // linha marcada que já saiu da grade (foi para a fila) não fica presa na seleção
   const vivas = new Set((CC.pend || []).map((x) => Number(x.linha_id)).concat((CC.linhas || []).filter((x) => x.estado === 'FALTA REGISTRAR').map((x) => Number(x.linha_id))));
   CC.sel = new Set([...CC.sel].filter((id) => vivas.has(id)));
@@ -423,8 +426,10 @@ function ccLinhaGradeHtml(r, nomeCartao, todas) {
 // o que já está no Saipos não muda. Compra do Mercado Livre registrada se reconhece pelo nome do item (é por ele que o robô a lê).
 CC.ens = null; CC.mapa = {}; CC.regrasAb = false;
 const ccChave = (r) => r.l ? 'L' + Number(r.l.linha_id) : 'C' + Number(r.c.compra_id) + '_' + (Number(r.parcela) || 1);
-const ccFaltaEnsinar = (r) => r.s === 'SEM_REGISTRO' || r.s === 'SEM_CATEGORIA';
-const ccPodeEnsinar = (r) => Array.isArray(CC.regras) && !!(r.l || (r.c && r.c.origem === 'MERCADO_LIVRE'));
+// o botão só na linha que nenhuma regra ligada pega e ainda sem categoria (dono 15/12 14:47); casada, aceita, baixada ou com regra: sem botão
+const ccSemRegra = (r) => !!CC.semRegra && !!((r.l && CC.semRegra.has('F' + Number(r.l.linha_id))) || (r.c && CC.semRegra.has('C' + Number(r.c.compra_id))));
+const ccFaltaEnsinar = (r) => (r.s === 'SEM_REGISTRO' || r.s === 'SEM_CATEGORIA') && (!CC.semRegra || ccSemRegra(r));
+const ccPodeEnsinar = (r) => Array.isArray(CC.regras) && ccSemRegra(r) && ccFaltaEnsinar(r) && !!(r.l || (r.c && r.c.origem === 'MERCADO_LIVRE'));
 const ccSemAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 const ccCatDaLista = (c) => (CC.cats || []).find((x) => ccSemAcento(x) === ccSemAcento(c)) || '';
 function ccEnsinarAbrir(k) {
