@@ -345,7 +345,7 @@
 <script src="casca/modulos.js?v=20261215fin"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
 <script src="casca/busca.js?v=20261124a"></script>
-<script src="casca/previa-menu-novo.js?v=20261215b"></script>
+<script src="casca/previa-menu-novo.js?v=20261215menu"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
 const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
@@ -642,8 +642,9 @@ function visivel(chave) {
   if (it.link) return false;
   return PODE.includes(chave);
 }
-let GRUPOS_ABERTOS = {};
-try { GRUPOS_ABERTOS = JSON.parse(localStorage.getItem('cascaGrupos') || '{}') || {}; } catch (e) {}
+// PRÉVIA: acordeão — o módulo que a pessoa abriu ('-' = fechou todos; null = segue a tela em uso)
+let GRUPO_ESCOLHIDO = null;
+function telasDoLogin() { return new Set(MODULOS.flatMap((m) => [...telasDo(m, 'lancar'), ...telasDo(m, 'acompanhar')]).filter((k) => k !== 'agenda')).size; }
 
 // 07/11/2026 (dono, pelo Organizador: "no menu aparecer um sinal quando a agenda tiver mensagem não resolvida"):
 // número ao lado da tela; some quando zera. Grupo fechado mostra a soma no próprio título.
@@ -671,7 +672,9 @@ function desenharMenu() {
     const itens = [...telasDo(g, 'lancar'), ...telasDo(g, 'acompanhar')].filter((k) => (MOD_CFG.hojeNoModulo || k !== 'hoje') && k !== 'agenda').map((k) => Object.assign({ chave: k }, ITENS[k]));
     if (!itens.length) return;
     const tem = itens.some((i) => emItem(i.chave));
-    const aberto = tem || GRUPOS_ABERTOS[g.id] || PODE;   // acesso restrito: tudo aberto, são poucas telas
+    // PRÉVIA 15/12/2026 (dono 15:43: "o submodulo dentro do modulo deixou a tela poluída"): um módulo aberto por vez (abrir um fecha
+    // o outro); sem escolha, fica aberto o da tela em uso. Login restrito com até 15 telas continua com tudo aberto.
+    const aberto = (PODE && telasDoLogin() <= 15) || (GRUPO_ESCOLHIDO ? GRUPO_ESCOLHIDO === g.id : tem);
     h += `<button class="grp${aberto ? ' aberto' : ''}" type="button" data-grupo="${esc(g.id)}" aria-expanded="${aberto ? 'true' : 'false'}">${esc(g.nome)}${aberto ? '' : sinalHtml(itens.reduce((a, i) => a + (SINAIS[i.chave] || 0), 0))}<span class="seta">▶</span></button>`;
     const botao = (i) => semPagina(i.chave)
       ? `<button class="mi" type="button" disabled title="Integração pendente: acesso ainda não conectado nesta casca"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${marcaFab(i)}<span class="obs">integração pendente</span></button>`
@@ -738,14 +741,13 @@ function desenharAbasJuncao() {
 $('menu').addEventListener('click', (e) => {
   const g = e.target.closest('.grp');
   if (g) {
-    const aberto = !g.classList.contains('aberto');
-    g.classList.toggle('aberto', aberto); g.setAttribute('aria-expanded', aberto ? 'true' : 'false');
-    GRUPOS_ABERTOS[g.dataset.grupo] = aberto;
-    try { localStorage.setItem('cascaGrupos', JSON.stringify(GRUPOS_ABERTOS)); } catch (x) {}
+    GRUPO_ESCOLHIDO = g.classList.contains('aberto') ? '-' : g.dataset.grupo;
+    desenharMenu();
+    const n = document.querySelector(`#menu .grp[data-grupo="${g.dataset.grupo}"]`); if (n) n.focus();
     return;
   }
   const b = e.target.closest('.mi');
-  if (b) abrir(b.dataset.chave);
+  if (b) { GRUPO_ESCOLHIDO = null; abrir(b.dataset.chave); }
 });
 $('miInicio').addEventListener('click', () => inicio());
 $('abasJuncao').addEventListener('click', (e) => { const b = e.target.closest('[data-aba-juncao]'); if (b && b.dataset.abaJuncao !== ATUAL) abrir(b.dataset.abaJuncao); });

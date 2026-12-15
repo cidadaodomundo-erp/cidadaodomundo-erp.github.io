@@ -11,7 +11,7 @@
   // as duas telas novas da prévia. Lucro real fica no grupo Agora, logo depois da tela Agora: as duas respondem "como estamos";
   // o Financeiro é onde se trabalha (caixa, conciliação, contas) e guarda a DRE, que explica o número
   cfg.extras = Object.assign({}, cfg.extras, { agoratela: { rotulo: 'Agora', icone: '🎯' }, lucroreal: { rotulo: 'Lucro real', icone: '💰' } });
-  cfg.rotulos = Object.assign({}, cfg.rotulos, { placar: 'Placar' });
+  cfg.rotulos = Object.assign({}, cfg.rotulos, { placar: 'Placar', 'link:promos.html': 'Calendário de promoções', mapaped: 'Mapa de pedidos do iFood' });
   window.CASCA_PAGINAS = Object.assign({}, window.CASCA_PAGINAS, { agoratela: 'previa-agora.html', lucroreal: 'previa-lucro-real.html' });
   window.CASCA_TELAS_POR_LOJA = [...(window.CASCA_TELAS_POR_LOJA || []), 'agoratela', 'lucroreal'];
   window.CASCA_BUSCA = Object.assign({}, window.CASCA_BUSCA, {
@@ -38,14 +38,28 @@
   // estas 4 moram em "Agora" no menu oficial e vão para outro grupo na proposta: reservadas antes de montar o Agora
   const DO_SISTEMA = ['biblioteca', 'estudos', 'regras'], DA_MANUTENCAO = ['compliance'];
   const agora = of('agora').filter((k) => !DO_SISTEMA.includes(k) && !DA_MANUTENCAO.includes(k) && k !== 'hoje' && k !== 'agenda');
+  // 15/12/2026 16:10 (dono 15:43: "o submodulo dentro do modulo deixou a tela poluída ... manter apenas o submodulo como principal"):
+  // sem grupos com subtítulos — 13 módulos soltos, um aberto por vez (acordeão em previa-menu-novo.html). Claude e GPT escolheram o
+  // mesmo caminho (ponte-gpt 2-do-gpt/2026-12-15-menu-disposicao.md). Cortes pelo trabalho do dia e por quem usa:
+  // Pessoas = Ponto e escala (lojas) + Folha e RH (Hellen); Entrega sem as telas da cozinha; Estoque e Compras juntos; Listas na Produção.
+  const DA_COZINHA = ['cozinha', 'kds', 'tvcozinha', 'tvs'];
+  const DO_CLIENTE = ['atendimento', 'avaldel', 'qualidel', 'pausadosdel'];
+  const DO_PONTO = ['pcartao', 'pao', 'taxaponto', 'escalaequipe', 'freelas'];
+  const M = (id, nome, icone, chaves) => G(id, nome, icone, [S(nome, icone, chaves)]);
   const grupos = [
-    G('agora', 'Agora', '📍', [S('Agora', '🎯', ['agoratela', 'lucroreal', 'hoje', ...of('resultado'), ...agora])]),
-    G('financeiro', 'Financeiro', '💰', [S('Financeiro', '💰', of('dinheiro'))]),
-    G('operacao', 'Operação', '🛵', [S('Vendas e canais', '🛵', of('vendas')), S('Entrega', '🏍️', of('entrega')), S('Salão', '🍽️', of('salao')),
-      S('Manutenção', '🔧', [...of('manutencao'), ...DA_MANUTENCAO])]),
-    G('producao', 'Produção e estoque', '🍳', [S('Produção', '🍳', of('producao')), S('Estoque', '📦', of('estoque')), S('Compras', '🛒', of('compras')),
-      S('Listas', '🧺', of('listas')), S('Cardápio e custo', '📋', of('cardapiocusto')), S('Atacado', '🚚', of('atacado'))]),
-    G('pessoas', 'Pessoas e sistema', '👥', [S('Pessoas', '👥', of('pessoas')), S('Sistema', '⚙️', [...of('sistema'), ...DO_SISTEMA])]),
+    G('agora', 'Agora', '📍', [S('Agora', '🎯', ['agoratela', 'lucroreal', 'hoje', 'vendasagora', ...of('resultado'), ...agora])]),
+    M('financeiro', 'Financeiro', '💰', of('dinheiro')),
+    M('producao', 'Produção e listas', '🍳', [...of('listas'), 'plprod', 'separacao', 'ordens', ...of('producao')]),
+    M('estoque', 'Estoque e compras', '📦', ['reqpedir', 'reqseparar', 'contagem', 'conferencias', 'posicao', ...of('estoque'), ...of('compras')]),
+    M('vendas', 'Vendas e clientes', '🛵', [...of('vendas'), ...DO_CLIENTE]),
+    M('entrega', 'Entrega e motoboys', '🏍️', ['delivery', 'atrasos', 'mapaped', 'sacola', ...of('entrega').filter((k) => !DA_COZINHA.includes(k))]),
+    M('salao', 'Cozinha e salão', '🍽️', ['salao', ...of('salao'), ...DA_COZINHA]),
+    M('manutencao', 'Manutenção e documentos', '🔧', [...of('manutencao'), ...DA_MANUTENCAO]),
+    M('cardapiocusto', 'Cardápio e custo', '📋', of('cardapiocusto')),
+    M('atacado', 'Atacado', '🚚', of('atacado')),
+    M('ponto', 'Ponto e escala', '⏱️', DO_PONTO.filter((k) => of('pessoas').includes(k))),
+    M('pessoas', 'Folha e RH', '👥', of('pessoas')),
+    M('sistema', 'Sistema', '⚙️', [...of('sistema'), ...DO_SISTEMA]),
   ];
   const novos = oficial.filter((m) => !usados.has(m.id) && !m.externo);
   if (novos.length) grupos.push(G('outros', 'Outros módulos', '📁', novos.map((m) => S(m.nome, m.icone, of(m.id)))));
