@@ -3700,7 +3700,11 @@ function cgRescPasso(r) {
     const oque = r.situacao === 'ERRO' ? 'a leitura do arquivo falhou' : ((p && p.texto) || r.veredito_texto || 'diferença com a nossa conta');
     return { passo: 'Tem erro', txt: 'Tem erro · ' + String(oque).replace(/\s*\n[\s\S]*$/, '').replace(/^Ol[áa]!?[^:]*corrigir:\s*/i, '').slice(0, 140), cor: 'var(--farol-fora)' };
   }
-  if (['CONFERE', 'CONFERE_COM_RESSALVAS'].includes(r.veredito)) {
+  // 15/12/2026 (dono pelo Organizador 14:03/14:28): "A pagar" só com "Bate" (CONFERE; o aceite do dono por pessoa também vira
+  // CONFERE). "Bate, com ressalvas" ainda tem diferença sem prova: espera a conferência fechar ou o aceite do dono.
+  if (r.veredito === 'CONFERE_COM_RESSALVAS')
+    return { passo: 'Conferido', txt: 'Conferido, com ressalvas · o pagamento espera o aceite do dono ou a correção', cor: 'var(--farol-perto)' };
+  if (r.veredito === 'CONFERE') {
     if (r.data_pagamento) return { passo: 'A pagar', txt: 'A pagar · ' + cgRescDia(r.data_pagamento), cor: 'var(--farol-perto)' };
     return { passo: 'Conferido', txt: 'Conferido · falta a data de pagamento', cor: 'var(--farol-perto)' };
   }
