@@ -1895,25 +1895,29 @@ async function cgFolhaCorrEnviada(comp, emp) {
 }
 // IMPORTAR FOLHA (05/11/2026, proposta do RH 2026-11-05-rh-importar-folha-e-por-fora-sem-baixa-manual.md; dono: "igual temos no OFX")
 // O PDF vai em base64 para rh_folha_arquivo; o robô do RH (5 em 5 min) lê, grava e responde em vw_rh_folha_importacao.
-function cgFolhaImportarHtml() {
-  if (CARGOS.folhaImp === undefined) { CARGOS.folhaImp = null; cgFolhaImpCarregar(); }
-  const L = (CARGOS.folhaImp || []).slice(0, 4);
+// 15/12/2026 [dono] (11:52: "tem que colocar os botões de importar a folha para conferencia, no conferencia da folha nas parcelas do 13º"):
+// o mesmo botão e o mesmo histórico no 13º (tipo = '13_1' ou '13_2'); lá a leitura é na hora, sem o robô (cg13Importar)
+function cgFolhaImportarHtml(tipo) {
+  const t13 = tipo === '13_1' || tipo === '13_2';
+  if (t13) { if (!CARGOS.imp13) CARGOS.imp13 = {}; if (CARGOS.imp13[tipo] === undefined) { CARGOS.imp13[tipo] = null; cg13ImpCarregar(tipo); } }
+  else if (CARGOS.folhaImp === undefined) { CARGOS.folhaImp = null; cgFolhaImpCarregar(); }
+  const L = ((t13 ? CARGOS.imp13[tipo] : CARGOS.folhaImp) || []).slice(0, 4);
   const em = (x) => x.enviado_em ? new Date(x.enviado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
   const st = (x) => x.situacao === 'LENDO' ? `<span style="color:var(--farol-perto);font-weight:700;">⏳ ${x.resultado ? cgEsc(x.resultado) : 'lendo (até 5 min)'}</span>`
     : x.situacao === 'LIDA' ? `<span style="color:var(--farol-ok);font-weight:700;">✓ ${cgEsc(x.resultado || 'lida e gravada')}</span>`
-    : `<span style="color:var(--farol-fora);font-weight:700;">✗ ${cgEsc(x.resultado || 'não lida')}</span> — confira se é o Extrato Mensal da Folha e envie de novo`;
+    : `<span style="color:var(--farol-fora);font-weight:700;">✗ ${cgEsc(x.resultado || 'não lida')}</span>${t13 ? '' : ' — confira se é o Extrato Mensal da Folha e envie de novo'}`;
   const linha = (x) => `<div style="font-size:12.5px;margin-top:4px;">${cgEsc(x.nome || '')} <span style="color:var(--tx-4);">· ${cgEsc(String(x.quem || '').split('@')[0])} ${em(x)}</span> — ${st(x)}</div>`;
   // 12/11/2026 (usabilidade pconf): uma linha só — o botão e a última importação; as 4 últimas ficam no histórico recolhido
   const u = L[0];
   return `<div class="contexto" style="text-align:left;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-    <label class="preset-btn" style="cursor:pointer;display:inline-block;" title="o robô lê em até 5 min e a conferência atualiza sozinha">📄 Importar folha da contabilidade (PDF)
-      <input type="file" accept=".pdf,application/pdf" multiple style="display:none;" onchange="cgFolhaImportar(this)"></label>
+    <label class="preset-btn" style="cursor:pointer;display:inline-block;" title="${t13 ? 'o Extrato ou os Recibos do 13º, um arquivo por empresa; a conferência aparece na hora' : 'o robô lê em até 5 min e a conferência atualiza sozinha'}">📄 Importar folha da contabilidade (PDF)
+      <input type="file" accept=".pdf,application/pdf" multiple style="display:none;" onchange="${t13 ? `cg13Importar(this,'${tipo}')` : 'cgFolhaImportar(this)'}"></label>
     ${u ? `<span style="font-size:12.5px;">última: ${st(u)} <span style="color:var(--tx-4);">${em(u)}</span></span>` : ''}
     ${L.length ? `<details style="flex-basis:100%;"><summary style="cursor:pointer;font-size:12px;color:var(--tx-3);">histórico das importações (${L.length})</summary>${L.map(linha).join('')}</details>` : ''}</div>`;
 }
 async function cgFolhaImpCarregar() {
-  try { const r = await trFetch('vw_rh_folha_importacao?select=id,nome,quem,enviado_em,atendido_em,ok,resultado,situacao&order=enviado_em.desc,id.desc&limit=4');
-    CARGOS.folhaImp = r.ok ? await r.json() : []; }
+  try { const r = await trFetch('vw_rh_folha_importacao?select=id,nome,quem,enviado_em,atendido_em,ok,resultado,situacao&tipo=eq.MENSAL&order=enviado_em.desc,id.desc&limit=4');
+    CARGOS.folhaImp =r.ok ? await r.json() : []; }
   catch (e) { CARGOS.folhaImp = []; }
   const lendo = CARGOS.folhaImp.some((x) => x.situacao === 'LENDO');
   if (CARGOS.folhaImpLendo && !lendo) { CARGOS.folhaImpLendo = false; await cgFolhaCarregar(); return; }
@@ -2554,7 +2558,7 @@ async function cgPedidosCarregar(comp) {
     const rc = await trFetch(`vw_rh_folha_ciclo?select=*&competencia=eq.${comp}&order=tipo`).catch(() => null);   // 30/11 11:24 (dono): as 5 etapas
     CARGOS.ped = { comp, L: r.ok ? await r.json() : [], sit: rs && rs.ok ? ((await rs.json()) || [])[0] || null : null, ciclo: rc && rc.ok ? await rc.json() : [] }; }
   catch (e) { CARGOS.ped = { comp, L: [] }; }
-  if (CARGOS_F.aba === 'envio') renderModuloCargos();
+  if (CARGOS_F.aba === 'envio' || (CARGOS_F.aba === 'folha' && /^13_/.test(CARGOS_F.folhaComp || ''))) renderModuloCargos();   // 15/12: os passos do 13º também na Conferência
   clearTimeout(CARGOS.pedT);
   if (CARGOS.ped.L.some((x) => x.status === 'ABERTO' || x.status === 'FAZENDO')) CARGOS.pedT = setTimeout(() => cgPedidosCarregar(comp), 20000);
 }
@@ -2641,6 +2645,106 @@ function cg13Campos(x, um) {
   const pag = n(um ? x.parcela1 : x.parcela2), adt = n(um ? x.adiantado_p1 : x.adiantado_p2), pf = n(um ? x.por_fora_p1 : x.por_fora_p2);
   return { nulo, so: /^SÓ POR FORA/.test(String(x.tipo || '')), hol: pag + adt, adt, pag, pf, tot: n(um ? x.total_p1 : x.total_p2) };
 }
+// 15/12/2026 [dono] (11:52): IMPORTAR A FOLHA DO 13º e conferir pessoa por pessoa. A tela lê o PDF (folha-13-leitor.js), rh_13_importar
+// confere a parcela, o ano, a empresa e as somas e grava em rh_13_folha (nunca na folha do mês); vw_rh_13_conferencia compara com o
+// nosso cálculo. O que desconta por fora do holerite (Edgar, Maerson) e o "13º por fora" não são diferença. Ficha folha.md §9
+async function cg13ImpCarregar(tipo) {
+  let L = [];
+  try { const r = await trFetch(`vw_rh_folha_importacao?select=id,nome,quem,enviado_em,atendido_em,ok,resultado,situacao&tipo=eq.${tipo}&order=enviado_em.desc,id.desc&limit=4`); L = r.ok ? await r.json() : []; }
+  catch (e) { L = []; }
+  CARGOS.imp13[tipo] = L;
+  if (CARGOS_F.aba === 'folha') renderModuloCargos();
+}
+async function cg13ConfCarregar() {
+  try { CARGOS.conf13 = await consultarTudo('vw_rh_13_conferencia?select=*&order=empresa,nome,parcela') || []; }
+  catch (e) { CARGOS.conf13 = { erro: e.message }; }
+  if (CARGOS_F.aba === 'folha') renderModuloCargos();
+}
+async function cg13Importar(inp, tipo) {
+  const arqs = [...inp.files]; inp.value = '';
+  if (!arqs.length) return;
+  const b64 = (f) => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => erro(new Error('não consegui ler o arquivo')); r.readAsDataURL(f); });
+  const lidas = [], ruins = [];
+  for (let i = 0; i < arqs.length; i++) {
+    const f = arqs[i];
+    avisoAcao('enviando', `Lendo ${arqs.length > 1 ? (i + 1) + ' de ' + arqs.length + ' ' : ''}(${f.name})…`);
+    try {
+      if (f.size > 10000000) throw new Error('o arquivo é grande demais para ser a folha');
+      let doc = null;
+      try { doc = f13Ler(await f13Paginas(new Uint8Array(await f.arrayBuffer()))); }
+      catch (e) { if (/leitor de PDF/.test(e.message)) throw e; }   // PDF que não abre cai na recusa "não é o Extrato nem o Recibo"
+      const recusa = f13Recusa(doc, tipo, 2026);
+      const r = await trRpcSeguro('rh_13_importar', { p_tipo: tipo, p_ano: 2026, p_nome: f.name.slice(0, 200), p_conteudo: recusa ? '' : await b64(f), p_doc: recusa ? { recusa } : doc });
+      if (recusa) { ruins.push(`${f.name}: ${recusa}`); continue; }
+      if (!r.ok) throw new Error(await trErroDe(r));
+      const d = await r.json();
+      if (d && d.ok) lidas.push(d.resultado); else ruins.push(`${f.name}: ${(d && d.resultado) || 'não gravou'}`);
+    } catch (e) { ruins.push(`${f.name}: ${e.message}`); }
+  }
+  CARGOS.ped = null;
+  await Promise.all([cg13ImpCarregar(tipo), cg13ConfCarregar()]);
+  if (ruins.length) avisoAcao('erro', `✗ ${lidas.length ? `${lidas.length} de ${arqs.length} entraram. ` : 'Nada foi gravado. '}${ruins.join(' · ')}.`);
+  else avisoAcao('ok', `✓ ${lidas.length === 1 ? lidas[0] : lidas.length + ' arquivos lidos e gravados'} às ${avisoHora()}. A conferência está logo abaixo.`);
+}
+// de onde vem a diferença, com os dois números; '' = nada a explicar
+function cg13Motivo(x) {
+  const m = [], tem = (v) => v !== null && v !== undefined, dif = (a, b, folga) => tem(a) && tem(b) && Math.abs(Number(a) - Number(b)) >= folga, q = (v) => String(Number(v)).replace('.', ',');
+  if (x.situacao === 'FALTOU') return 'não veio no arquivo desta empresa';
+  if (x.situacao === 'NA_RESCISAO') return `saiu em ${cgData(x.desligamento)}: o 13º foi acertado na rescisão`;
+  if (x.situacao === 'SEM_CADASTRO') return 'não está no nosso cadastro';
+  if (x.situacao === 'SOBROU') return x.desligamento ? `saiu em ${cgData(x.desligamento)}: o 13º já foi na rescisão` : 'não está no nosso cálculo do 13º desta empresa';
+  if (x.situacao === 'BATE') return '';
+  if (dif(x.nosso_avos, x.deles_avos, 0.01)) m.push(`meses: nós ${q(x.nosso_avos)} × eles ${q(x.deles_avos)}`);
+  if (dif(x.nosso_salario, x.deles_salario, 0.01)) m.push(`salário: nós ${cgR(x.nosso_salario)} × eles ${cgR(x.deles_salario)}`);
+  if (dif(x.nossa_media, x.deles_media, 0.15)) m.push(`média por mês: nós ${cgR(x.nossa_media)} × eles ${cgR(x.deles_media)}`);
+  if (dif(x.primeira_holerite, x.deles_primeira, 0.01)) m.push(`1ª parcela: o holerite foi ${cgR(x.primeira_holerite)}, eles descontaram ${cgR(x.deles_primeira)}`);
+  else if (dif(x.nossa_primeira, x.deles_primeira, 0.01)) m.push(`1ª parcela: nós previmos ${cgR(x.nossa_primeira)}, o holerite foi ${cgR(x.deles_primeira)}`);
+  if (dif(x.nosso_inss, x.deles_inss, 0.01)) m.push(`INSS: nós ${cgR(x.nosso_inss)} × eles ${cgR(x.deles_inss)}`);
+  if (cgN(x.deles_irrf)) m.push(`IRRF no holerite: ${cgR(x.deles_irrf)}`);
+  if (cgN(x.deles_outros_prov)) m.push(`outros valores a mais: ${cgR(x.deles_outros_prov)}`);
+  if (cgN(x.deles_outros_desc)) m.push(`outros descontos: ${cgR(x.deles_outros_desc)}`);
+  return m.join(' · ');
+}
+const CG_13_SIT = { FALTOU: [0, '✗ faltou', 'var(--farol-fora)'], SOBROU: [1, '✗ sobrou', 'var(--farol-fora)'], SEM_CADASTRO: [1, '✗ sobrou', 'var(--farol-fora)'],
+  DIFERENCA: [2, 'diferença', 'var(--farol-perto)'], NA_RESCISAO: [3, 'na rescisão', 'var(--tx-3)'], BATE: [4, '✓ bate', 'var(--farol-ok)'] };
+function cg13Linhas(tipo) {
+  const par = tipo === '13_1' ? 1 : 2, C = Array.isArray(CARGOS.conf13) ? CARGOS.conf13 : [];
+  return C.filter((x) => Number(x.parcela) === par && (!CARGOS_F.unidade || !x.unidade || x.unidade === CARGOS_F.unidade));   // sem cadastro = sem loja: aparece sempre
+}
+function cg13ConferenciaHtml(tipo) {
+  if (CARGOS.conf13 === undefined) { CARGOS.conf13 = null; cg13ConfCarregar(); }
+  if (CARGOS.conf13 === null) return '<div class="contexto">Lendo a conferência do 13º…</div>';
+  if (CARGOS.conf13.erro) return `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler a conferência: ${cgEsc(CARGOS.conf13.erro)}</div>`;
+  const T = cg13Linhas(tipo), P = T.filter((x) => x.situacao !== 'AGUARDANDO');
+  if (!P.length) return '<div class="contexto" style="text-align:left;">A conferência com a contabilidade aparece aqui depois de importar os arquivos das 4 empresas.</div>';
+  const S = (Q, k) => Q.reduce((a, x) => a + cgN(x[k]), 0), sinal = (v) => `${v > 0 ? '+ ' : v < 0 ? '− ' : ''}${cgR(Math.abs(v))}`;
+  const emps = [...new Set(T.map((x) => x.empresa))].sort(), qt = (Q, ...s) => Q.filter((x) => s.includes(x.situacao)).length;
+  const resumo = (Q) => [[qt(Q, 'BATE'), 'bate', 'batem'], [qt(Q, 'DIFERENCA'), 'diferença', 'diferenças'], [qt(Q, 'FALTOU'), 'faltou', 'faltaram'], [qt(Q, 'SOBROU', 'SEM_CADASTRO'), 'sobrou', 'sobraram'], [qt(Q, 'NA_RESCISAO'), 'na rescisão', 'na rescisão']]
+    .filter(([n]) => n).map(([n, u, p]) => `${n} ${n === 1 ? u : p}`).join(' · ');
+  const O = [...P].sort((a, b) => CG_13_SIT[a.situacao][0] - CG_13_SIT[b.situacao][0] || Math.abs(cgN(b.diferenca)) - Math.abs(cgN(a.diferenca)) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  const pend = qt(P, 'DIFERENCA', 'FALTOU', 'SOBROU', 'SEM_CADASTRO'), par2 = tipo === '13_2';
+  return `<div class="section-label" style="margin-top:14px;">Conferência com a contabilidade</div>
+    ${par2 ? '<div style="font-size:12px;color:var(--tx-4);margin:0 0 8px;">Calculamos = 13º do ano − 1ª parcela já paga − INSS. A lista "O que vamos pagar" ainda conta metade na 1ª, por isso o total dela é outro.</div>' : ''}
+    <div class="cards">${emps.map((e) => { const Q = P.filter((x) => x.empresa === e);
+      return `<div class="card ${!Q.length || qt(Q, 'FALTOU', 'SOBROU', 'SEM_CADASTRO') ? 'highlight' : 'neutral'}" style="text-align:left;"><div class="card-lbl">${cgEsc(e)}</div>
+        <div class="card-val" style="font-size:18px;">${Q.length ? `${cgR(S(Q, 'recebido'))} <span style="font-size:12px;color:var(--tx-4);font-weight:600;">no holerite</span>` : '⏳ falta o arquivo'}</div>
+        <div class="card-pct">${Q.length ? resumo(Q) : 'importe o PDF desta empresa'}</div></div>`; }).join('')}</div>
+    <div id="tabelaCg13Conf" style="overflow-x:auto;"><table><thead><tr><th>Quem</th><th>Calculamos</th><th>Contabilidade</th><th>Diferença</th><th>Situação</th></tr></thead><tbody>
+    ${O.map((x) => { const [, rot, cor] = CG_13_SIT[x.situacao], mot = cg13Motivo(x);
+      return `<tr><td>${cgEsc(cgNome(x.nome))}<div style="font-size:11px;color:var(--tx-4);">${cgEsc(x.empresa)}</div></td><td>${x.calculado == null ? '–' : cgR(x.calculado)}</td><td>${x.recebido == null ? '–' : cgR(x.recebido)}</td>
+      <td>${x.diferenca == null ? '–' : x.situacao === 'BATE' ? cgR(0) : `<b>${sinal(cgN(x.diferenca))}</b>`}</td>
+      <td style="white-space:normal;min-width:220px;text-align:left;"><b style="color:${cor};">${rot}</b>${mot ? `<div style="font-size:12px;color:var(--tx-3);">${cgEsc(mot)}</div>` : ''}${
+        cgN(x.fora_holerite) && x.recebido != null ? `<div style="font-size:12px;color:var(--tx-4);">no pagamento desconta ${cgR(x.fora_holerite)}, por fora do holerite</div>` : ''}</td></tr>`; }).join('')}
+    </tbody><tfoot><tr class="liq"><td>Total · ${P.length}</td><td>${cgR(S(P, 'calculado'))}</td><td>${cgR(S(P, 'recebido'))}</td><td>${sinal(S(P, 'recebido') - S(P, 'calculado'))}</td><td></td></tr></tfoot></table></div>
+    ${pend ? `<div style="margin:8px 0 4px;">${cgBotaoPasso('Copiar as diferenças para a contabilidade', `cg13Copiar('${tipo}')`, true)}</div>` : ''}`;
+}
+async function cg13Copiar(tipo) {
+  const P = cg13Linhas(tipo).filter((x) => ['DIFERENCA', 'FALTOU', 'SOBROU', 'SEM_CADASTRO'].includes(x.situacao));
+  const l = (x) => `- ${cgNome(x.nome)}: ${x.recebido == null ? `não veio no arquivo (nossa conta: ${cgR(x.calculado)})` : x.calculado == null ? `veio ${cgR(x.recebido)}; ${cg13Motivo(x)}` : `no holerite ${cgR(x.recebido)}, nossa conta ${cgR(x.calculado)}${cg13Motivo(x) ? ` (${cg13Motivo(x)})` : ''}`}`;
+  const txt = `13º de 2026, ${tipo === '13_1' ? '1ª' : '2ª'} parcela: podem conferir estes pontos?\n` + [...new Set(P.map((x) => x.empresa))].sort().map((e) => `\n${e}\n${P.filter((x) => x.empresa === e).map(l).join('\n')}`).join('\n');
+  try { await navigator.clipboard.writeText(txt); avisoAcao('ok', `✓ Texto copiado às ${avisoHora()}. Cole no e-mail ou no WhatsApp da contabilidade e clique em "Dúvidas enviadas".`); }
+  catch (e) { avisoAcao('erro', '✗ Não copiou. Tente de novo.', () => cg13Copiar(tipo)); }
+}
 function cgEnvio13Html(comps, tipo, campo) {
   campo = campo || 'envioComp';   // 30/11 11:45 (dono): o 13º também no filtro da Conferência da folha (folhaComp)
   if (CARGOS.t13 === undefined) { CARGOS.t13 = null; consultarTudo('vw_rh_13_lista?select=*&order=empresa,tipo,nome').then((L) => { CARGOS.t13 = L || []; renderModuloCargos(); }).catch((e) => { CARGOS.t13 = { erro: e.message }; renderModuloCargos(); }); }
@@ -2649,12 +2753,14 @@ function cgEnvio13Html(comps, tipo, campo) {
   const um = tipo === '13_1', L = CARGOS.t13;
   // as etapas do ciclo: a linha do tipo, em qualquer competência
   cgPedidos('2026-11-01');   // carrega o ciclo (vw_rh_folha_ciclo)
-  let h = sel + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: a folha é o holerite aprovado (27/11); o por fora vem dos títulos "13 SALARIO POR FORA". Vence em 30/11.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento), mais o por fora. Pagamento em 18/12.'}</div>`;
+  const imp = campo === 'folhaComp' ? cgFolhaImportarHtml(tipo) : '';   // 15/12 [dono]: o mesmo botão da folha do mês
+  let h = sel + imp + `<div class="caption-label" style="text-align:left;">${um ? '1ª parcela: a folha é o holerite aprovado (27/11); o por fora vem dos títulos "13 SALARIO POR FORA". Vence em 30/11.' : '2ª parcela: o total menos a 1ª, menos o INSS (e o que sobrou de adiantamento), mais o por fora. Pagamento em 18/12.'}</div>`;
   h += cgQuadroHtml('2026-11-01', tipo, null);
   // 30/11/2026 [dono] (18:08: "pra esse o envio à contabilidade e conferência ficou igual"): o 13º mora na Conferência da folha (lista,
   // imprimir, etapas); o Envio mostra só as etapas do ciclo e o atalho para a lista
   if (campo === 'envioComp') return h + `<div class="contexto" style="text-align:left;">A lista do 13º (folha, por fora e total, por empresa) e o botão de imprimir ficam na <b>Conferência da folha</b>.
     <div style="margin-top:8px;"><button type="button" class="preset-btn active" onclick="try { sessionStorage.setItem('cg13', '${tipo}'); } catch (e) {} mostrarModulo('pconf')">Ver a lista na Conferência da folha →</button></div></div>`;
+  h += cg13ConferenciaHtml(tipo) + '<div class="section-label" style="margin-top:14px;">O que vamos pagar</div>';
   if (L === null) return h + '<div class="contexto">Lendo o 13º…</div>';
   if (L && L.erro) return h + `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler o 13º: ${cgEsc(L.erro)}</div>`;
   // 30/11/2026 [dono] (15:16: "não está considerando e mostrando os por fora que combinamos, meu, Hellen, Rita..."; RH): vw_rh_13_lista —
