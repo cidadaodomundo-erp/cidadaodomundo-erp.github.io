@@ -3003,6 +3003,9 @@ function caixaQuadroHtml(todos, vis) {
     const lote = cf.some(caixaFechouLote);
     const ab = abertosDe(u, d);
     if (d === hojeSP && (ab.length || !CAIXA_TURNOS || !temCaixa(u, d))) return;   // hoje só com o caixa já fechado no Saipos (c148)
+    // 15/12 (c177; dono 13:29, AV: "está trazendo a linha com o caixa de hoje já, está correto?"): a madrugada do caixa de ONTEM (o Saipos
+    // põe as vendas depois da meia-noite no dia seguinte) não é o caixa de hoje — hoje só entra com um caixa ABERTO hoje e já fechado
+    if (d === hojeSP && !(CAIXA_TURNOS || []).some(t => t.unidade === u && String(t.dia).slice(0, 10) === d && String(t.aberto_em || '').slice(0, 10) === d)) return;
     // r13 (A): a MESMA conta do dia aberto (caixaDiaContagem) — cartão e Pix, fiado, descontos e cancelamentos (caso c66)
     const pend = caixaDiaContagem(u, d).nTot;
     const so = soltas(u, d);
