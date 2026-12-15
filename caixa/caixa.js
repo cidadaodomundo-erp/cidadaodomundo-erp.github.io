@@ -195,12 +195,11 @@ const caixaFechNaoFiado = x => !/fiado/i.test(x.forma || '');
 // com autorização)"; Financeiro: vw_caixa_desconto_quadro / vw_caixa_cancelamento_quadro, decisões DESCONTO_/CANCELAMENTO_AUTORIZADO e
 // _NAO_AUTORIZADO; precisa_decisao=false (refeição da equipe, cancelamento de R$ 0, iFood) aparece em Resolvidas, sem travar).
 let CAIXA_QDESC = null, CAIXA_QCANC = null, CAIXA_QFALHA = false;
-function caixaQuadrosCarregar(des, un) {
-  Promise.all([consultarTudo('vw_caixa_desconto_quadro?select=*&dia=gte.' + des + '&' + un + '&order=dia,hora'),
+function caixaQuadrosCarregar(des, un) {   // 15/12 (c176): só lê; quem desenha é a lista, uma vez
+  return Promise.all([consultarTudo('vw_caixa_desconto_quadro?select=*&dia=gte.' + des + '&' + un + '&order=dia,hora'),
     consultarTudo('vw_caixa_cancelamento_quadro?select=*&dia=gte.' + des + '&' + un + '&order=dia,hora')])
-    // 05/12: a lista agora lê junto com a base; sem a base ainda, não desenha (o desenho da lista vem depois dela)
-    .then(([d, c]) => { CAIXA_QDESC = d || []; CAIXA_QCANC = c || []; CAIXA_QFALHA = false; if (CAIXA_DIAS !== null) renderModuloCaixa(); })
-    .catch(e => { CAIXA_QFALHA = true; console.warn('quadros de desconto/cancelamento:', e); if (CAIXA_DIAS !== null) renderModuloCaixa(); });
+    .then(([d, c]) => { CAIXA_QDESC = d || []; CAIXA_QCANC = c || []; CAIXA_QFALHA = false; })
+    .catch(e => { CAIXA_QFALHA = true; console.warn('quadros de desconto/cancelamento:', e); });
 }
 const caixaQD = {
   desc: { L: () => CAIXA_QDESC, tit: '3 · Descontos', bloco: 'desconto', pre: 'DESCONTO', val: x => x.desconto, nome: 'desconto' },
@@ -515,14 +514,19 @@ async function caixaFechVendaJustificar(bt, chave, idSale, valor, total, dec0, t
   avisoAcao('ok', `✓ Gravado às ${avisoHora()} · ${feitas >= total ? 'Todas as vendas explicadas' : `${feitas} de ${total} vendas explicadas`}.`);
   renderModuloCaixa();
 }
+// lê as vendas das formas pendentes do dia; devolve a promessa (true = leu) e não desenha. A abertura chama antes do desenho único (c176)
+function caixaFVendLer(u, dia, forma) {
+  const k = u + '|' + dia;
+  CAIXA_FVEND[k] = null;
+  const fs = [...new Set([...(CAIXA_FVEND_FS[k] || []), forma].concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma)))];
+  CAIXA_FVEND_FS[k] = new Set(fs);
+  return consultarTudo(`vw_saipos_pagamentos?select=id_sale,tipo,valor,hora_ref,canal&unidade=eq.${encodeURIComponent(u)}&shift_date=eq.${dia}&cancelada=is.false&tipo=in.(${fs.map(f => '"' + encodeURIComponent(f) + '"').join(',')})`)
+    .then(L => { CAIXA_FVEND[k] = L || []; return true; }).catch(() => { CAIXA_FVEND[k] = []; return false; });
+}
 function caixaFormaVendasHtml(u, dia, forma, cx) {
   const k = u + '|' + dia;
   if (CAIXA_FVEND[k] === undefined || caixaFVendFalta(k, forma)) {
-    CAIXA_FVEND[k] = null;
-    const fs = [...new Set([...(CAIXA_FVEND_FS[k] || []), forma].concat((CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && (x.situacao === 'PENDENTE' || x.situacao === 'DECIDIDA')).map(x => x.forma)))];
-    CAIXA_FVEND_FS[k] = new Set(fs);
-    consultarTudo(`vw_saipos_pagamentos?select=id_sale,tipo,valor,hora_ref,canal&unidade=eq.${encodeURIComponent(u)}&shift_date=eq.${dia}&cancelada=is.false&tipo=in.(${fs.map(f => '"' + encodeURIComponent(f) + '"').join(',')})`)
-      .then(L => { CAIXA_FVEND[k] = L || []; renderModuloCaixa(); }).catch(() => { CAIXA_FVEND[k] = []; });
+    caixaFVendLer(u, dia, forma).then(leu => { if (leu) renderModuloCaixa(); });
     return '';
   }
   const L = (CAIXA_FVEND[k] || []).filter(v => v.tipo === forma && (!cx || !CAIXA_VREF[String(v.id_sale)] || !CAIXA_VREF[String(v.id_sale)].caixa || CAIXA_VREF[String(v.id_sale)].caixa === cx));
@@ -741,7 +745,6 @@ function caixaTravarDia(unidade, dia) {
   const old = document.getElementById('cxTravaAviso'); if (old) old.remove();
   if (trava) cont.insertAdjacentHTML('afterbegin', `<div id="cxTravaAviso" class="contexto" style="text-align:left;border-color:var(--farol-perto);"><b style="color:var(--farol-perto);">🔒 Aguardando o fechamento de ${caixaDdm(dv.dia)}.</b> Este dia está disponível para consulta. <button class="preset-btn cx-livre" onclick="abrirDiaConcartao('${String(unidade).replace(/'/g, "\\'")}', '${dv.dia}')">Abrir ${caixaDdm(dv.dia)}</button></div>`);
 }
-let CAIXA_ANTES = {};   // loja → mostra os dias antes do recomeço (só consulta)
 async function abrirDiaConcartao(unidade, dia) {
   const cont = document.getElementById('concartao-dia');
   if (!cont) return;
@@ -2021,7 +2024,8 @@ async function entrarCaixa() {
     CAIXA_PIX.forEach(r => { ['pdv', 'recebido', 'sem_par', 'aguardando', 'pdv_qr', 'recebido_qr', 'sem_par_qr', 'aguardando_qr',
                               'pdv_chave', 'recebido_chave', 'sem_par_chave', 'aguardando_chave'].forEach(k => { r[k] = Number(r[k]); }); });
   } finally { if (liberar) liberar(); }
-  renderModuloCaixa();
+  // 15/12/2026 (Organizador; caso c176): na abertura quem desenha é a lista, uma vez, com tudo lido (eram 5 a 6 desenhos de ~1 s)
+  if (!liberar || CAIXA_HELLEN !== null) renderModuloCaixa();
   if (listaHellen && !liberar) caixaHellenCarregar();
 }
 
@@ -2595,6 +2599,7 @@ async function caixaHellenCarregar() {
   const ate = mais(hoje, -1), des = [lojas.map(caixaHellenCorte).sort()[0], CAIXA_PER ? CAIXA_PER.de : ''].sort()[1];   // 02/12 (dono 22:05): só o período mostrado
   const un = 'unidade=in.(' + lojas.map(u => '"' + encodeURIComponent(u) + '"').join(',') + ')';
   const faixa = (a, b) => '&dia=gte.' + a + '&dia=lte.' + b + '&' + un;
+  let pronta, complemento = null, completo = false;   // a lista só aparece (CAIXA_HELLEN) quando está pronta para o desenho único
   try {
     // 06/11/2026 (dono: "caixa aberto no Saipos e caixa com diferença são coisas diferentes"): nomes das frentes e a diferença
     // que o turno deixou no fechamento do Saipos (lançamento "Diferença de Frente de Caixa - <nome>", subtipo DIFERENÇA DE CAIXA)
@@ -2650,14 +2655,14 @@ async function caixaHellenCarregar() {
       consultarTudo('vw_descontos_venda_detalhe?select=id_sale,data_hora,ref_venda,canal,bruto,total,itens,forma_pagamento,lancado_por_nome,para_quem&dia=gte.' + CAIXA_DESC_DESDE + '&' + un).catch(() => []),
     ]);
     // 02/12/2026 [dono] (Financeiro 19:5x): o contexto de cada pendência — garçom, itens, terminal, entregas do Trackeat, extrato do PIX.
-    // 21:5x (dono: "demorando pra carregar"): fora da leva principal, lido depois de a tela abrir, para não somar à carga do banco
-    caixaHellenCarregar.ctx = () => Promise.all([consultarTudo('vw_caixa_pendencia_contexto?select=*&dia=gte.' + des + '&' + un).catch(() => []),
+    // 21:5x (dono: "demorando pra carregar"): fora da leva principal, para não somar à carga do banco; 15/12 (c176): sai junto com os quadros 3 e 4
+    const contexto = Promise.all([consultarTudo('vw_caixa_pendencia_contexto?select=*&dia=gte.' + des + '&' + un).catch(() => []),
       // 02/12 22:17 [dono] (livro caixa-cartao-sobrou-faltou): o quadro de cartão lê o que o banco deixou aberto, sem par feito pela tela
       // 14/12/2026 [dono] (14:30, "as pendências ... que já havíamos definido na sexta, quando vai corrigir a tela?"): lia a tabela crua, sem a
       // trava do dia completo, e refazia a conta do Pix aqui; dia fechado voltava como "por fechar". Agora tudo, Pix incluído, vem da view (c167)
       consultarTudo('vw_caixa_pendencias_dia?select=*&tipo=in.(venda_sem_maquininha,maquininha_sem_venda,taxa_servico,pix_sem_banco)&dia=gte.' + des + '&' + un).catch(() => null),
       consultarTudo('vw_caixa_dia_espera?select=dia,unidade,espera&dia=gte.' + des + '&' + un).catch(() => [])])
-      .then(([L, PA, ES]) => { CAIXA_PABERTA = PA; CAIXA_ESPERA = {}; (ES || []).forEach(x => { CAIXA_ESPERA[x.unidade + '|' + String(x.dia).slice(0, 10)] = x.espera; }); CAIXA_CTX = {}; (L || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; }); renderModuloCaixa(); });
+      .then(([L, PA, ES]) => { CAIXA_PABERTA = PA; CAIXA_ESPERA = {}; (ES || []).forEach(x => { CAIXA_ESPERA[x.unidade + '|' + String(x.dia).slice(0, 10)] = x.espera; }); CAIXA_CTX = {}; (L || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; }); });
     CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
@@ -2668,11 +2673,15 @@ async function caixaHellenCarregar() {
     // 30/11/2026 [dono] (16:27/16:37; Financeiro 45e7ab6): passada da maquininha casada pelo banco com venda(s) sem forma
     // r17 (03/12): pedido cancelado e cobrado na entrega; pedido da logística do iFood cobrado pelo iFood — resolvidos pelo banco
     // 02/12 (dono 16:06): quadros 3 e 4, sem segurar o resto da tela; 05/12 (c140): só depois da leva principal, para não disputar o banco
-    caixaQuadrosCarregar(des, un);
+    complemento = Promise.all([caixaQuadrosCarregar(des, un), contexto]);
     const [tfp, formasL, sugf, casauto, casregra, recdin] = await leva2;
     CAIXA_TFP = tfp; CAIXA_RECDIN = recdin; CAIXA_SUGF = sugf; CAIXA_CASAUTO = casauto; CAIXA_CASREGRA = casregra;
     CAIXA_FORMAS = {}; formasL.forEach(x => { (CAIXA_FORMAS[x.unidade] = CAIXA_FORMAS[x.unidade] || []).push(x.forma); });
     CAIXA_TRANSITO = transito; CAIXA_FECHDIF = fechdif; CAIXA_FIADO = fiado;
+    // 15/12 (c176): as vendas das formas pendentes também chegam antes do desenho (a contagem "a decidir" do dia depende delas)
+    const formasPend = new Map(fechdif.filter(x => (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && (CAIXA_FVEND[x.unidade + '|' + String(x.dia).slice(0, 10)] === undefined
+      || caixaFVendFalta(x.unidade + '|' + String(x.dia).slice(0, 10), x.forma))).map(x => [x.unidade + '|' + x.dia, x]));
+    complemento = Promise.all([complemento, ...[...formasPend.values()].map(x => caixaFVendLer(x.unidade, String(x.dia).slice(0, 10), x.forma))]).then(() => { completo = true; });
     CAIXA_VALE = (valeD || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.frente || 'DELIVERY', valor: x.valor, id: x.id_sale }))
       .concat((valeS || []).map(x => ({ dia: x.dia, unidade: x.unidade, caixa: x.caixa, valor: x.valor, id: x.referencia })));
     CAIXA_VREF = {};
@@ -2680,12 +2689,15 @@ async function caixaHellenCarregar() {
     CAIXA_ABERTO = {};
     (aberto || []).forEach((x) => {
       const kk = x.unidade + '|' + String(x.dia).slice(0, 10); CAIXA_ABERTO[kk] = !!(CAIXA_ABERTO[kk] || x.aberto); });
-    CAIXA_HELLEN = { lojas, des, ate, hoje, trs, pix, cobr, forma, onl, robo, quebras, desc, motos, canc: canc || [] };
-  } catch (e) { CAIXA_HELLEN = { lojas, erro: e.message }; }
+    pronta = { lojas, des, ate, hoje, trs, pix, cobr, forma, onl, robo, quebras, desc, motos, canc: canc || [] };
+  } catch (e) { pronta = { lojas, erro: e.message }; }
   if (caixaHellenCarregar.espera) { const w = caixaHellenCarregar.espera; caixaHellenCarregar.espera = null; await w; }
-  CAIXA_HELLEN_CALC = null;
+  // 15/12/2026 (caso c176): a tela se desenha UMA vez ao abrir, com descontos, cancelamentos e pendências já lidos. Se esse complemento
+  // passar de 8 s, a lista aparece sem ele e se completa quando chegar
+  if (complemento && !pronta.erro) await Promise.race([complemento, new Promise(r => setTimeout(r, 8000))]);
+  if (complemento && !completo && !pronta.erro) complemento.then(() => renderModuloCaixa());
+  CAIXA_HELLEN = pronta; CAIXA_HELLEN_CALC = null;
   renderModuloCaixa();
-  if (caixaHellenCarregar.ctx) { const f = caixaHellenCarregar.ctx; caixaHellenCarregar.ctx = null; setTimeout(f, 0); }
   if (CAIXA_LINK && !caixaHellenCarregar.foi) { caixaHellenCarregar.foi = 1; setTimeout(() => { const t = document.getElementById('cxDiaAberto'); if (t) t.scrollIntoView({ block: 'start' }); }, 50); }
 }
 function caixaHellenItens() {
@@ -4226,216 +4238,9 @@ function renderModuloCaixa() {
   caixaDiaParaCasa();   // o quadro do dia pode estar dentro de um cartão: volta para o lugar dele antes de redesenhar
   // a loja escolhida não estava nos dados lidos (ex.: abriu numa loja e trocou para a Rede): lê de novo
   if (CAIXA_HELLEN && !CAIXA_HELLEN.erro && CAIXA_HELLEN.lojas && caixaHellenLojas().some((u) => !CAIXA_HELLEN.lojas.includes(u))) { caixaHellenDeNovo(); return; }
-  // data local de verdade (toISOString e' UTC e vira amanha depois das 21h)
-  const hoje = new Date().toLocaleDateString('en-CA');
-  const LOJAS_CAIXA = caixaLojas();
   const visao = caixaLojaVisao();
-  // na casca a loja é a do topo; solta, botões com as lojas do login (as permitidas, mais a Rede quando ela vale)
-  const naCasca = window.parent !== window;
-  const botoesLoja = naCasca || !visao || typeof LOJA_INFO === 'undefined' || !LOJA_INFO || LOJA_INFO.travado ? ''
-    : LOJA_INFO.lojas.map((u) => `<button class="navbtn ${visao === u ? 'active' : ''}" onclick="caixaTrocarLoja('${u}')">${lojaNome(u)}</button>`).join('') + '<span style="width:12px;"></span>';
-  const F = CAIXA_FILTRO;
-  const dias = [];
-  for (let i = 0; i < F.dias; i++) {
-    const d = new Date(hoje + 'T12:00:00');
-    d.setDate(d.getDate() - i);
-    const iso = d.toLocaleDateString('en-CA');
-    if (iso < '2026-08-01') break;         // a serie comeca aqui
-    dias.push(iso);
-  }
-  const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-  const fmtDia = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)} (${DIAS_SEMANA[new Date(iso + 'T12:00:00').getDay()]})`;
-  const vazio = '<span style="color:#9aa4af;">—</span>';
-  const num = (v) => (v === undefined || v === null || Math.abs(+v) < 0.005) ? vazio : 'R$ ' + fmt(+v);
-  const dif = (v) => (v === undefined || v === null || Math.abs(+v) < 0.01) ? vazio : '<b style="color:var(--farol-perto);">R$ ' + fmt(+v) + '</b>';
-  const cartaoDe = {}, pixDe = {};
-  // com o filtro de caixa, cartao e PIX vem das views por caixa (mesma regua)
-  (F.caixa ? (CAIXA_CARTAO_CX || []).filter(r => r.caixa === F.caixa) : CAIXA_CARTAO).forEach(r => { cartaoDe[r.unidade + '|' + r.dia + '|' + r.grupo] = r; });
-  (F.caixa ? (CAIXA_PIX_CX || []).filter(r => r.caixa === F.caixa) : CAIXA_PIX).forEach(r => { pixDe[r.unidade + '|' + r.dia] = r; });
-  const saldoDe = (u, g) => { const l = CAIXA_CARTAO.filter(r => r.unidade === u && r.grupo === g); return l.length ? l[l.length - 1].saldo_acumulado : null; };
-  const corSaldo = s => s === null ? '#9aa4af' : Math.abs(s) < 0.01 ? '#3f9c5a' : 'var(--farol-perto)';
-  const td = 'padding:3px 6px; text-align:right; white-space:nowrap;';
-  const sep = ' border-left:1px solid rgba(154,164,175,.25);';
-  const th = 'padding:3px 6px; font-weight:normal; text-align:right; white-space:nowrap;';
-  // Lista de dias enxuta (dono, 10/09/2026 noite: "toda essa tabela inicial passar a compor
-  // a tela abaixo de fechamento"): os numeros por forma vivem no clique do dia; aqui so o
-  // dia, o que falta e quem conferiu.
-  const cabecalho = `
-        <tr style="color:#9aa4af; text-align:left; font-size:11px; text-transform:uppercase;">
-          <th style="padding:3px 6px; font-weight:normal;">dia</th>
-          <th style="padding:3px 6px; font-weight:normal;">o que falta</th>
-          <th style="padding:3px 6px; font-weight:normal;" title="carimbo de quem conferiu cada caixa do turno">conferido</th>
-          <th></th></tr>`;
-  const btn = (ativo, onclick, rotulo) => `<button class="navbtn ${ativo ? 'active' : ''}" onclick="${onclick}">${rotulo}</button>`;
-  // 11/11/2026 (proposta 3.3): os filtros ficam num "filtros" recolhido; o filtro de caixa ligado aparece numa faixa à vista
-  const filtroLigado = F.dias !== 15 || F.soPend || F.naoConf;
-  const filtros = `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0 4px;">
-    ${botoesLoja}
-    <details style="font-size:12px; color:var(--tx-3);"${filtroLigado ? ' open' : ''}><summary style="cursor:pointer;">filtros${filtroLigado ? ' (ligados)' : ''}</summary>
-      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:4px;">
-      ${[7, 15, 30, 60].map(n => btn(F.dias === n, `caixaFiltrar('dias',${n})`, n + ' dias')).join('')}
-      <span style="width:12px;"></span>
-      ${btn(F.soPend, `caixaFiltrar('soPend',${!F.soPend})`, 'só pendências')}
-      ${btn(F.naoConf, `caixaFiltrar('naoConf',${!F.naoConf})`, 'não conferidos')}
-      <span style="width:12px;"></span>
-      <span title="muda o módulo inteiro para um caixa só: tabela do dia, contagem, conferido e o clique no dia">caixa:</span>${btn(!F.caixa, "caixaFiltrar('caixa','')", 'Os dois')}${btn(F.caixa === 'SALÃO', "caixaFiltrar('caixa','SALÃO')", 'Salão')}${btn(F.caixa === 'DELIVERY', "caixaFiltrar('caixa','DELIVERY')", 'Delivery')}
-      </div></details>
-    <button onclick="caixaAvisar()" title="manda um recado para o Neto com a loja e o dia que você está vendo — ele recebe pelo resumo do robô" style="font:inherit; font-size:12px; padding:3px 12px; cursor:pointer; margin-left:auto; font-weight:600;">✉ Avisar o Neto</button>
-  </div>
-  ${F.caixa ? `<div class="contexto" style="text-align:left; border-color:var(--farol-perto); font-size:12px;">mostrando só o ${F.caixa === 'SALÃO' ? 'Salão' : 'Delivery'} · <a href="javascript:void(0)" onclick="caixaFiltrar('caixa','')">mostrar os dois</a></div>` : ''}`;
-
-  let blocos = '';
-  let pendTotal = 0, semFechTotal = 0;
-
-  for (const [unidade, rotulo] of LOJAS_CAIXA) {
-    const porDia = {};
-    const diasLoja = CAIXA_DIAS.filter(r => r.unidade === unidade);
-    diasLoja.forEach(r => { porDia[r.data] = r; });
-
-    // diasCx aqui so responde UMA pergunta: esta loja tem caixa de SALÃO? A conta da
-    // contagem (vendido x enviado, por caixa) mudou de lugar em 10/09/2026 e vive
-    // dentro do dia, em abrirDiaConcartao — nao ha mais conta nenhuma nesta lista.
-    const diasCx = (CAIXA_DIAS_CX || []).filter(r => r.unidade === unidade);
-    const temSalao = diasCx.some(r => r.caixa === 'SALÃO' && (r.dinheiro_pdv > 0 || r.lancado_cofre > 0));
-    const caixasDaLoja = (temSalao ? ['SALÃO', 'DELIVERY'] : ['DELIVERY']).filter(cx => !F.caixa || cx === F.caixa);
-    const saldoC = saldoDe(unidade, 'CARTAO'), saldoV = saldoDe(unidade, 'VOUCHER');
-
-    let semFech = 0, pend = 0, depoisDaVez = null;
-    const linhasDia = dias.map(iso => {
-      const r = porDia[iso];
-      const aberto = iso === hoje;
-      const c = cartaoDe[unidade + '|' + iso + '|CARTAO'] || {};
-      const v = cartaoDe[unidade + '|' + iso + '|VOUCHER'] || {};
-      const p = pixDe[unidade + '|' + iso] || {};
-      // bloco maquininha = cartao + vale + PIX QR (tudo que passa na maquina)
-      const maqPdv = (c.saipos || 0) + (v.saipos || 0) + (p.pdv_qr || 0);
-      const maqReal = (c.rede || 0) + (v.rede || 0) + (p.recebido_qr || 0);
-      // turno de ontem: a Rede so entrega a madrugada (00h-06h) amanha — o que o PDV
-      // registrou nessa faixa fica "aguardando", nao pendencia (10/09/2026)
-      const redeIncompleta = (c.rede_completa === false) || (v.rede_completa === false);
-      const madrugada = redeIncompleta ? (c.saipos_madrugada || 0) + (v.saipos_madrugada || 0) : 0;
-      const maqDif = (c.diferenca || 0) + (v.diferenca || 0) + (p.sem_par_qr || 0) - madrugada;
-      const maqAguard = (p.aguardando_qr || 0) + madrugada;
-      const chavePdv = p.pdv_chave || 0, chaveReal = p.recebido_chave || 0;
-      const chaveSem = p.sem_par_chave || 0, chaveAguard = p.aguardando_chave || 0;
-      // dinheiro = contagem por caixa (10/09/2026 noite); o cofre do Saipos saiu da regua
-      const dinCx = aberto ? [] : caixaDinheiroDia(unidade, iso).filter(d => !F.caixa || d.caixa === F.caixa);
-      const temDinheiro = F.caixa ? dinCx.some(d => d.vendido >= 0.01 || d.contagem) : (r && r.situacao !== 'SEM MOVIMENTO');
-      const semFechDia = F.caixa ? dinCx.some(d => d.aberto) : (r && r.situacao === 'SEM FECHAMENTO');
-      const dinVend = dinCx.reduce((a, d) => a + d.vendido, 0);
-      const dinCont = dinCx.filter(d => d.contagem);
-      const dinEnv = dinCont.reduce((a, d) => a + d.enviado, 0);
-      const dinDif = Math.round(dinCont.reduce((a, d) => a + (d.bateu ? 0 : d.dif), 0) * 100) / 100;
-      const faltaContar = dinCx.some(d => d.faltaContar);
-      const difDin = v => Math.abs(v) < 0.01 ? vazio : '<b style="color:' + (v < 0 ? 'var(--farol-fora)' : 'var(--farol-perto)') + ';">R$ ' + fmt(v) + '</b>';
-      // memoria de validacao (09/09/2026): o que foi explicado sai da diferenca do
-      // bloco; dia com diferenca ja zerada ignora as explicadas (o vale apareceu)
-      const vals = (CAIXA_VALID || []).filter(v => v.unidade === unidade && v.dia === iso && (!F.caixa || !v.caixa || v.caixa === F.caixa));
-      const efeito = b => vals.filter(v => v.bloco === b).reduce((a, v) => a + +v.efeito, 0);
-      const maqResto = Math.abs(maqDif) < 0.01 ? 0 : maqDif - efeito('maquininha');
-      const chaveResto = chaveSem <= 0 ? 0 : Math.max(0, chaveSem - efeito('pix_chave'));
-      const dinExplicado = vals.some(v => v.bloco === 'dinheiro');
-      const aguardHtml0 = '<span style="color:#9aa4af;" title="vale esperando a Rede (até 5 dias): não precisa fazer nada">aguardando</span>';
-      // 11/11/2026 (proposta 3.3): o "· N explicada(s)" saiu da lista (confundia "fechou" com "tem coisa"); as explicadas seguem no dia
-      const badge = '';
-      const expl = v => '<span style="color:#9aa4af; text-decoration:line-through;" title="explicada">R$ ' + fmt(v) + '</span>';
-      let situacao, cor = '', alerta = false;
-      // 06/11/2026 (dono, via Financeiro: "veja se essa tela está trazendo as pendencias atualizadas"): com a lista
-      // "Para você resolver" montada, o status do dia sai dos MESMOS itens dela (a diferença total não decide mais)
-      const HI = CAIXA_HELLEN && !CAIXA_HELLEN.erro && (CAIXA_HELLEN.lojas || []).includes(unidade) && CAIXA_HELLEN.trs && iso >= caixaHellenCorte(unidade) ? caixaHellenItens() : null;
-      const itDia = HI ? HI.filter(x => x.u === unidade && x.dia === iso && x.bloco !== 'quebra' && (!F.caixa || !x.caixa || x.caixa === F.caixa)) : null;
-      // 11/11/2026 (proposta 3.3): a situação em frase com verbo, o que a pessoa vai fazer
-      const tipoIt = { aberto: 'fechar o caixa no Saipos', difsaipos: 'explicar a diferença do Saipos', contagem: 'contar o dinheiro', cofre: 'explicar o dinheiro contado', troca: 'o robô troca a bandeira', semcobr: 'conferir a maquininha', pix: 'achar o PIX', online: 'a Hellen corrige a forma do online', erro: 'abrir o dia' };
-      if (aberto) situacao = '<span style="color:#9aa4af;">dia em aberto</span>';
-      else if (itDia) {
-        const ac = itDia.filter(x => x.bloco !== 'aguardando');
-        if (ac.length) { situacao = `<b style="color:${ac.some(x => x.bloco === 'aberto') ? 'var(--farol-fora)' : 'var(--farol-perto)'};">${[...new Set(ac.map(x => tipoIt[x.bloco] || 'conferir a maquininha'))].join(', ')}</b>` + badge; cor = 'background:rgba(245,166,35,.07);'; alerta = true; if (ac.some(x => x.bloco === 'aberto')) semFech++; }
-        else if (itDia.length) situacao = aguardHtml0;
-        else situacao = '<span style="color:#3f9c5a;">✔ fechou</span>' + badge;
-      }
-      else if (!temDinheiro && maqPdv === 0 && maqReal === 0 && chavePdv === 0) situacao = '<span style="color:#9aa4af;">sem movimento</span>';
-      else if (semFechDia && !dinExplicado) { situacao = '<b style="color:var(--farol-fora);">fechar o caixa no Saipos</b>' + badge; cor = 'background:rgba(255,107,107,.07);'; alerta = true; semFech++; }
-      else {
-        const o = [];
-        if (!dinExplicado) { if (faltaContar) o.push('contar o dinheiro'); else if (Math.abs(dinDif) >= 0.01) o.push('explicar o dinheiro'); }
-        if (Math.abs(maqResto) >= 0.01) o.push('conferir a maquininha');
-        if (chaveResto > 0) o.push('achar o PIX chave');
-        if (o.length) { situacao = `<b style="color:var(--farol-perto);">${o.join(', ')}</b>` + badge; cor = 'background:rgba(245,166,35,.07);'; alerta = true; }
-        else situacao = '<span style="color:#3f9c5a;">✔ fechou</span>' + badge;
-      }
-      // dias antes do recomeço: a lista não cobre, não ficam verdes — escondidos (Financeiro, 06/11), com link de consulta
-      const temLista = CAIXA_HELLEN && !CAIXA_HELLEN.erro && (CAIXA_HELLEN.lojas || []).includes(unidade) && CAIXA_HELLEN.trs;
-      if (temLista && iso < caixaHellenCorte(unidade) && !CAIXA_ANTES[unidade]) return '';
-      const dvz = temLista && iso >= caixaHellenCorte(unidade) ? caixaDiaDaVez(unidade) : null;
-      // 11/11/2026 (proposta 3.2): a trava sai de cada linha e fica dita uma vez no alto da lista (travaTopo)
-      const ehVez = !!(dvz && dvz.dia && iso === dvz.dia);
-      if (dvz && dvz.dia && iso > dvz.dia && iso < CAIXA_NOVO_FLUXO && !aberto) depoisDaVez = dvz.dia;
-      // dia verde (fechou ou sem movimento) que não é hoje nem o dia da vez: entra no grupo "✓ … fecharam" (proposta 3.3)
-      const quieto = !aberto && !alerta && !ehVez && /✔ fechou|sem movimento/.test(situacao);
-      if (ehVez) situacao += ' <b style="color:var(--tx-1);">← dia da vez</b>';
-      if (alerta) pend++;
-      if (F.soPend && !alerta) return '';
-      // carimbo de conferido por caixa (10/09/2026)
-      const confs = (CAIXA_CONF || []).filter(c => c.unidade === unidade && c.dia === iso);
-      const semMov = !temDinheiro && maqPdv === 0 && maqReal === 0 && chavePdv === 0;
-      const faltaConf = !aberto && !semMov && caixasDaLoja.some(cx => !confs.some(c => c.caixa === cx));
-      if (F.naoConf && !faltaConf) return '';
-      // 11/11/2026 (proposta 3.4): quem conferiu e quando, à vista ("Arissa, 09/11 19:12"); sem carimbo, "—"; caixa sem carimbo diz qual falta
-      const carimbo = c => { const nome = String(c.quem || '').split('@')[0].split(/[._-]/)[0]; const ts = c.conferido_em || c.hora; const d = ts ? new Date(ts) : null;
-        const qd = d && !isNaN(d) ? d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
-        if (caixaFechouLote(c)) return 'fechado em lote pelo dono';
-        if (caixaFechouSozinho(c)) return '✔ fechou sozinho' + (qd ? ', ' + qd : '');
-        return (nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : 'alguém') + (qd ? ', ' + qd : ''); };
-      const comC = caixasDaLoja.map(cx => ({ cx, c: confs.find(x => x.caixa === cx) })), feitos = comC.filter(o => o.c);
-      const ultC = feitos.map(o => o.c).sort((a, b) => String(b.conferido_em || '').localeCompare(String(a.conferido_em || '')))[0];
-      const faltamC = comC.filter(o => !o.c).map(o => o.cx === 'SALÃO' ? 'Salão' : 'Delivery');
-      const confHtml = aberto || semMov || !ultC ? vazio
-        : `<span style="color:var(--farol-ok);" title="${feitos.map(o => (o.cx === 'SALÃO' ? 'Salão' : 'Delivery') + ': ' + carimbo(o.c)).join(' · ')}">${carimbo(ultC)}</span>${faltamC.length ? ` <span style="color:var(--tx-4);">· falta o ${faltamC.join(' e o ')}</span>` : ''}`;
-      return { iso, quieto, semMov: /sem movimento/.test(situacao), html: `<tr style="${cor} cursor:pointer;" onclick="abrirDiaConcartao('${unidade.replace(/'/g, "\\'")}', '${iso}')" title="clique para abrir as transações do dia e o que cada caixa fechou">
-        <td style="padding:3px 6px; white-space:nowrap;">${fmtDia(iso)}</td>
-        <td style="padding:3px 6px; white-space:nowrap;">${situacao}</td>
-        <td style="padding:3px 6px; white-space:nowrap;">${confHtml}</td>
-        <td style="padding:3px 6px; color:#9aa4af; font-size:11px; white-space:nowrap;">abrir ›</td></tr>` };
-    }).filter(Boolean);
-    // 11/11/2026 (proposta 3.3): dias verdes seguidos viram uma linha "✓ dd/mm a dd/mm fecharam (N dias)", que abre ao clicar
-    const kGrupo = unidade.replace(/[^A-Za-z]/g, '');
-    let linhas = '', run = [];
-    const fechaRun = () => {
-      if (run.length >= 2) {
-        const gid = 'cxg_' + kGrupo + '_' + run[0].iso.replace(/-/g, ''), nSem = run.filter(x => x.semMov).length;
-        const ini = run[run.length - 1].iso, fim = run[0].iso;   // a lista vem do mais novo para o mais velho
-        linhas += `<tr style="cursor:pointer;" onclick="document.querySelectorAll('.${gid}').forEach(t => { t.style.display = t.style.display === 'none' ? '' : 'none'; })" title="clique para ver os dias">
-          <td colspan="4" style="padding:3px 6px; color:var(--farol-ok);">✓ ${caixaDdm(ini)} a ${caixaDdm(fim)} fecharam (${run.length} dias${nSem ? ', ' + nSem + ' sem movimento' : ''}) <span style="color:var(--tx-4); font-size:11px;">ver ›</span></td></tr>`
-          + run.map(x => x.html.replace('<tr style="', `<tr class="${gid}" style="display:none; `)).join('');
-      } else linhas += run.map(x => x.html).join('');
-      run = [];
-    };
-    linhasDia.forEach(x => { if (x.quieto) run.push(x); else { fechaRun(); linhas += x.html; } });
-    fechaRun();
-    const travaTopo = depoisDaVez ? `<div style="font-size:12px; color:var(--tx-4); margin-bottom:4px;">🔒 Os dias depois de ${caixaDdm(depoisDaVez)} abrem quando o ${caixaDdm(depoisDaVez)} ficar ✓.</div>` : '';
-    pendTotal += pend; semFechTotal += semFech;
-
-    const corBorda = semFech ? 'var(--farol-fora)' : (pend ? 'var(--farol-perto)' : '#3f9c5a');
-    const resumo = pend
-      ? `<b>${pend}</b> dia(s) para conferir${semFech ? ` (<b class="negativo">${semFech}</b> com turno sem fechamento)` : ''} nos últimos ${dias.length} dias.`
-      : `Nenhuma pendência nos últimos ${dias.length} dias.`;
-    blocos += `
-    <div class="section-label">${rotulo}</div>
-    <div class="contexto" style="border-color:${corBorda}; text-align:left;">
-      <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:baseline; margin-bottom:6px;">
-        <div>${resumo}</div>
-        ${typeof souODono === 'function' && souODono() ? `<div style="font-size:12px; color:#9aa4af;" title="PDV − maquininha, acumulado desde 19/02; diferença que aparece e some no dia seguinte é horário, a que fica é venda sem par">saldo desde 19/02:
-          cartão <b style="color:${corSaldo(saldoC)};">${saldoC === null ? '—' : 'R$ ' + fmt(saldoC)}</b> ·
-          vale <b style="color:${corSaldo(saldoV)};">${saldoV === null ? '—' : 'R$ ' + fmt(saldoV)}</b></div>` : ''}
-      </div>
-      ${travaTopo}
-      <div style="overflow-x:auto;"><table style="border-collapse:collapse; width:100%; font-size:12px;">
-        ${cabecalho}${linhas || `<tr><td colspan="4" style="padding:8px 6px; color:#9aa4af;">nenhum dia com pendência na janela</td></tr>`}</table></div>
-      ${CAIXA_HELLEN && !CAIXA_HELLEN.erro && (CAIXA_HELLEN.lojas || []).includes(unidade) && CAIXA_HELLEN.trs && dias.some(d => d < caixaHellenCorte(unidade))
-        ? `<a href="javascript:void(0)" style="font-size:11.5px;color:var(--tx-4);" onclick="CAIXA_ANTES['${unidade.replace(/'/g, "\'")}']=!CAIXA_ANTES['${unidade.replace(/'/g, "\'")}'];renderModuloCaixa()">${CAIXA_ANTES[unidade] ? 'esconder' : 'ver'} dias antes de ${caixaDdm(caixaHellenCorte(unidade))} (só consulta)</a>` : ''}
-    </div>`;
-  }
-
+  // 15/12/2026 (caso c176): saiu daqui a lista antiga de dias por loja com os filtros recolhidos: era montada a cada desenho e não aparecia
+  // na tela desde a lista nova dos caixas
   alvo.innerHTML = `
     <div class="section-label">Fechamento de caixa${visao ? ' · ' + (typeof lojaNome === 'function' ? lojaNome(visao) : visao) : ''}</div>
     ${visao === null ? '<div class="contexto" style="border-color:var(--farol-fora);">Sua conta ainda não tem acesso à loja. Em Ajuda, informe sua loja e cidade.</div>' : ''}
