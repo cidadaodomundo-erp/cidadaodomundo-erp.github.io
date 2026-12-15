@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-<title>Compra no cartão · Cidadão do Mundo</title>
+<title>Cartões de crédito · Cidadão do Mundo</title>
 <meta name="theme-color" content="#111110">
 <link rel="icon" type="image/png" href="../icon-192.png">
 <!-- COMPRA NO CARTÃO (Financeiro, sex 13/11/2026; missão do dono 02:26 e 02:29; proposta contexto/propostas-telas/2026-11-13-compra-no-cartao.md).
@@ -31,6 +31,9 @@
   #tabelaCcCompras, #tabelaCcFaturaLinhas, #tabelaCcSemCat { max-height:none; overflow-y:visible; }
   #tabelaCcCompras tr.cc-grupo td { background:var(--surface-2); color:var(--tx-2); }
   #tabelaCcCompras select.cc-cat { background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:4px 6px; font:inherit; font-size:12px; max-width:190px; }
+  /* 15/12/2026 [dono] (12:00): o formulário "Ensinar regra" abre embaixo da própria linha; no celular acompanha a largura da tela */
+  .cc-ens { position:sticky; left:8px; box-sizing:border-box; width:100%; max-width:min(900px, calc(100vw - 60px)); white-space:normal; text-align:left; margin:4px 0 8px; border-color:var(--info); }
+  #tabelaCcRegras { max-height:none; overflow-y:visible; }
   @media (max-width: 600px) {
     #tabelaCcCompras .cc-m-sai { display:none; }
     #tabelaCcCompras th, #tabelaCcCompras td { padding:5px 6px; }
@@ -71,7 +74,7 @@ async function ccRpcJson(fn, args) {
 }
 async function entrarCartao() {
   const alvo = document.getElementById('view-cartao');
-  alvo.innerHTML = '<h2>Compra no cartão</h2><div class="contexto">Carregando cartões…</div>';
+  alvo.innerHTML = '<h2>Cartões de crédito</h2><div class="contexto">Carregando cartões…</div>';
   try {
     // 27/11/2026 [conserto] (Organizador 17:42): o dono e o gestor veem TODAS as compras, com quem registrou (pessoa ou robô);
     // cada funcionário segue vendo só as dele e filial só a sua (fin_cartao_compras_tela; se faltar, a de antes)
@@ -94,7 +97,7 @@ async function entrarCartao() {
     consultarTudo('fin_cartao_fatura?select=id,conta_cartao,vencimento,total,anexado_por,anexado_em,estado,leitura_obs,lido_em&order=vencimento.desc,conta_cartao&limit=24').catch(() => null),
     consultarTudo('vw_fin_cartao_fatura_pendente?select=fatura_id,conta_cartao,unidade,vencimento,linha_id,data_compra,descricao,final_cartao,parcela,parcelas,valor,grupo&order=grupo,data_compra').catch(() => null),
     consultarTudo('vw_fin_cartao_fatura_status?select=*&vencimento=gte.2026-11-01&order=vencimento.desc,cartao').catch(() => null),
-    consultarTudo('fin_cartao_regra?ativo=is.true&select=padrao,conta_cartao,categoria,descricao,usos,ultimo_uso,ensinado_por&order=criado_em.desc').catch(() => null),
+    ccRpcJson('fin_cartao_regras_tela').catch(() => null),   // 15/12: as da fatura e as do item do Mercado Livre; null = login sem financeiro (sem botão de ensinar)
     consultarTudo('fin_de_para_categoria?usar=is.true&select=categoria_nossa').then((L) => [...new Set((L || []).map((x) => x.categoria_nossa).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))).catch(() => null)]);
   // 14/12/2026 [dono] (11/12 14:06: "como vamos fazer pra Hellen corrigir isso pelo painel quando eu não fizer mais com vc?"): as
   // diferenças da fatura que nenhuma regra resolveu, com o botão de cada uma (só quem vê o financeiro recebe linhas)
@@ -102,15 +105,16 @@ async function entrarCartao() {
   // linha marcada que já saiu da grade (foi para a fila) não fica presa na seleção
   const vivas = new Set((CC.pend || []).map((x) => Number(x.linha_id)).concat((CC.linhas || []).filter((x) => x.estado === 'FALTA REGISTRAR').map((x) => Number(x.linha_id))));
   CC.sel = new Set([...CC.sel].filter((id) => vivas.has(id)));
+  ccLinkAplicar();
   ccDesenhar();
 }
 function ccDesenhar() {
   const alvo = document.getElementById('view-cartao');
-  if (CC.erro) { alvo.innerHTML = `<h2>Compra no cartão</h2><div class="contexto" style="border-color:var(--farol-fora);">✗ Não foi possível carregar os cartões. <button type="button" class="preset-btn" onclick="entrarCartao()">Tentar de novo</button><div class="caption-label" style="text-align:left;">Detalhes: ${ccE(CC.erro)}</div></div>`; return; }
-  if (!CC.cartoes.length) { alvo.innerHTML = '<h2>Compra no cartão</h2><div class="contexto" style="text-align:left;border-color:var(--farol-perto);"><b style="color:var(--farol-perto);">Sua conta ainda não tem acesso a um cartão.</b> Peça acesso ao Fabio.</div>'; return; }
+  if (CC.erro) { alvo.innerHTML = `<h2>Cartões de crédito</h2><div class="contexto" style="border-color:var(--farol-fora);">✗ Não foi possível carregar os cartões. <button type="button" class="preset-btn" onclick="entrarCartao()">Tentar de novo</button><div class="caption-label" style="text-align:left;">Detalhes: ${ccE(CC.erro)}</div></div>`; return; }
+  if (!CC.cartoes.length) { alvo.innerHTML = '<h2>Cartões de crédito</h2><div class="contexto" style="text-align:left;border-color:var(--farol-perto);"><b style="color:var(--farol-perto);">Sua conta ainda não tem acesso a um cartão.</b> Peça acesso ao Fabio.</div>'; return; }
   const opc = CC.cartoes.map((c) => `<option value="${ccE(c.conta)}">${ccE(ccRotulo(c))}</option>`).join('');
   const nomeCartao = (conta) => { const c = CC.cartoes.find((x) => x.conta === conta); return c ? ccRotulo(c) : conta; };
-  let h = '<h2>Compra no cartão</h2><div class="caption-label" style="text-align:left;margin:-4px 0 8px;"><a href="../guia-cartao.html" target="_blank" rel="noopener">Ver guia de compra no cartão ›</a></div>';
+  let h = '<h2>Cartões de crédito</h2><div class="caption-label" style="text-align:left;margin:-4px 0 8px;"><a href="../guia-cartao.html" target="_blank" rel="noopener">Ver guia de compra no cartão ›</a></div>';
   // 0) FILTRO: 09/12/2026 [dono] (00:37: "o bloco da fatura pode servir como filtro? e tiramos os filtros do topo da tela?") — os botões
   // de cartão do topo saíram; o quadro de cada cartão em "Faturas do mês" é o filtro (ccQuadro: CC.filtro = cartão, CC.fatVenc = fatura)
   // 30/11/2026 [dono] (14:09): "Lançar compra" no topo, como entrada única; abaixo, um quadro por cartão de cada empresa no mês, com o
@@ -147,12 +151,7 @@ function ccDesenhar() {
   h += ccDifTelaHtml(nomeCartao, MI);
   h += ccGradeHtml(nomeCartao, MI);
   // 4) REGRAS ENSINADAS (recolhido)
-  if (Array.isArray(CC.regras) && CC.regras.length) h += `<details style="margin-top:18px;"><summary style="cursor:pointer;font-weight:600;">Regras ensinadas · ${CC.regras.length}</summary>
-    <div class="caption-label" style="text-align:left;">Compras que repetem o trecho cadastrado entram sozinhas na fila do robô.</div>
-    <div id="tabelaCcRegras"><table><thead><tr><th>Trecho da fatura</th><th>Cartão</th><th>Categoria</th><th>Descrição no Saipos</th><th>Usos</th><th>Quem ensinou</th></tr></thead><tbody>
-    ${CC.regras.map((r) => `<tr><td><b>${ccE(r.padrao)}</b></td><td>${r.conta_cartao ? ccE(nomeCartao(r.conta_cartao)) : 'Todos os cartões'}</td><td>${ccE(r.categoria)}</td>
-      <td style="white-space:normal;">${ccE(r.descricao)}</td><td>${Number(r.usos) || 0}${r.ultimo_uso ? ` · ${ccD(String(r.ultimo_uso).slice(0, 10))}` : ''}</td>
-      <td style="white-space:normal;font-size:12px;color:var(--tx-4);">${ccE(r.ensinado_por || '')}</td></tr>`).join('')}</tbody></table></div></details>`;
+  h += ccRegrasHtml(nomeCartao);
   alvo.innerHTML = h;
 }
 // COMPRAS SEM CATEGORIA (09/12/2026): elas ficam na grade da fatura com a situação "sem categoria" (dono 01:47: tudo da fatura na
@@ -358,14 +357,16 @@ function ccGradeHtml(nomeCartao, MI) {
   const F = MI.F.filter((f) => !CC.aberto || CC.aberto === kOf(f));
   let R = []; F.forEach((f) => { R = R.concat(ccLinhasGrade(f)); });
   const todas = CC.compras.some((x) => x.vejo_todas), fa = CC.aberto ? F[0] : null;
-  const V = R.filter((r) => (!CC.quemLinha || (CC.quemLinha === '—' ? !r.c : r.quem === CC.quemLinha)) && (!CC.sitG || r.s === CC.sitG));
+  if (CC.sitG === 'ENSINAR' && !R.some(ccFaltaEnsinar)) CC.sitG = null;
+  const V = R.filter((r) => (!CC.quemLinha || (CC.quemLinha === '—' ? !r.c : r.quem === CC.quemLinha)) && (!CC.sitG || (CC.sitG === 'ENSINAR' ? ccFaltaEnsinar(r) : r.s === CC.sitG)));
+  CC.mapa = {}; R.forEach((r) => { CC.mapa[ccChave(r)] = r; });
   let h = `<div class="section-label" style="text-align:left;margin-top:18px;">${fa ? ccE(ccNomeCurto(fa, nomeCartao)) + ' · fatura que vence ' + ccD(fa.vencimento) : 'Tudo das faturas de ' + ccE(MI.rot(MI.mes))}${V.length ? ' · ' + V.length + (V.length === 1 ? ' linha' : ' linhas') : ''}</div>`;
   if (!R.length) return h + `<div class="caption-label" style="text-align:left;">${fa ? `Nenhuma compra registrada no ${ccE(nomeCartao(fa.conta_cartao))} para a fatura que vence ${ccD(fa.vencimento)}, e a fatura ainda não foi lida.` : 'Nenhuma compra registrada nem fatura lida neste mês.'}</div>`;
   const sel = 'background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px 8px;font:inherit;';
   const sits = Object.keys(CC_SIT).filter((k) => R.some((r) => r.s === k));
   const quemL = [...new Set(R.map((r) => r.quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   h += `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;">
-      <select style="${sel}" aria-label="situação" onchange="CC.sitG=this.value||null;CC.sel=new Set();CC.semSel=new Set();ccDesenhar()"><option value="">Situação: todas</option>${sits.map((k) => `<option value="${k}"${CC.sitG === k ? ' selected' : ''}>${CC_SIT[k][2]} (${R.filter((r) => r.s === k).length})</option>`).join('')}</select>
+      <select style="${sel}" aria-label="situação" onchange="CC.sitG=this.value||null;CC.sel=new Set();CC.semSel=new Set();ccDesenhar()"><option value="">Situação: todas</option>${R.some(ccFaltaEnsinar) ? `<option value="ENSINAR"${CC.sitG === 'ENSINAR' ? ' selected' : ''}>falta ensinar (${R.filter(ccFaltaEnsinar).length})</option>` : ''}${sits.map((k) => `<option value="${k}"${CC.sitG === k ? ' selected' : ''}>${CC_SIT[k][2]} (${R.filter((r) => r.s === k).length})</option>`).join('')}</select>
       ${todas ? `<select style="${sel}" aria-label="quem registrou" onchange="CC.quemLinha=this.value||null;ccDesenhar()"><option value="">Quem registrou: todos</option>${quemL.map((q) => `<option value="${ccE(q)}"${CC.quemLinha === q ? ' selected' : ''}>${ccE(q)}</option>`).join('')}<option value="—"${CC.quemLinha === '—' ? ' selected' : ''}>Sem compra registrada</option></select>` : ''}
       <span style="font-size:12.5px;">${sits.map((k) => { const n = V.filter((r) => r.s === k).length; return n ? `<span style="color:${CC_SIT[k][1]};font-weight:700;">${n} ${CC_SIT[k][2]}</span>` : ''; }).filter(Boolean).join(' · ')}</span></div>`;
   // as ações da seleção: cobrança sem registro → Classificar (regra ensinada); compra sem categoria → Mandar ao robô
@@ -407,11 +408,148 @@ function ccLinhaGradeHtml(r, nomeCartao, todas) {
     ? `<div><span style="color:var(--farol-fora);font-size:12.5px;">Cancelar esta compra e todas as parcelas?</span> <button type="button" class="preset-btn" style="color:var(--farol-fora);" onclick="ccCancelar(${Number(c.compra_id)})">Sim, cancelar</button> <button type="button" class="preset-btn" onclick="CC.cancelando=null;ccDesenhar()">Manter compra</button></div>`
     : ` <button type="button" class="preset-btn" onclick="CC.cancelando=${Number(c.compra_id)};ccDesenhar()">Cancelar compra</button>`;
   if (s === 'SEM_REGISTRO' && r.valor > 0) acao = ` <button type="button" class="preset-btn" onclick='ccEhMinha(${ccE(JSON.stringify({ c: l.conta_cartao, d: l.data_compra, v: l.valor, t: l.descricao }))})'>Registrar minha compra</button>`;
+  const k = ccChave(r);
+  if (ccPodeEnsinar(r)) acao += ` <button type="button" class="preset-btn cc-ensina" onclick="ccEnsinarAbrir('${k}')">Ensinar regra</button>`;
   return `<tr><td>${chk}</td><td style="white-space:nowrap;">${ccD(r.data)}</td><td class="cc-m-sai" style="white-space:normal;font-size:12px;">${ccE(ccNomeCurto(r.f, nomeCartao))} · ${ccD(r.f.vencimento).slice(0, 5)}</td>
     <td style="white-space:normal;">${ccE(desc)}${sub.length ? `<div style="font-size:11px;color:var(--tx-4);">${sub.join(' · ')}</div>` : ''}</td>
     <td style="white-space:nowrap;">${cat}</td><td>${Number(r.parcela) || 1}/${Number(r.parcelas) || 1}</td>
     <td style="white-space:nowrap;color:${r.valor < 0 ? 'var(--farol-ok)' : 'var(--tx-1)'};">${ccR(r.valor)}</td>
-    <td style="white-space:nowrap;"><span style="color:${cor};font-weight:700;">${rot}</span>${acao}</td></tr>`;
+    <td style="white-space:nowrap;"><span style="color:${cor};font-weight:700;">${rot}</span>${acao}</td></tr>${CC.ens && CC.ens.chave === k ? `<tr><td colspan="8">${ccEnsinarHtml(nomeCartao)}</td></tr>` : ''}`;
+}
+// ENSINAR REGRA EM CADA LINHA (15/12/2026 [dono] 12:00: "poderia ter um botão de ensinar regras em cada linha de lançamento da
+// fatura, quando o robo não saber qualquer lançamento, avisa a Hellen pra ensinar a regra e qual categoria é"). Abre embaixo da linha,
+// preenchido com o texto da fatura e a categoria atual; antes de gravar, fin_cartao_regra_previa diz quantas linhas abertas a regra
+// pega, se o trecho é genérico e se já há regra. Grava por fin_cartao_regra_ensinar: vale para as próximas e para as linhas abertas;
+// o que já está no Saipos não muda. Compra do Mercado Livre registrada se reconhece pelo nome do item (é por ele que o robô a lê).
+CC.ens = null; CC.mapa = {}; CC.regrasAb = false;
+const ccChave = (r) => r.l ? 'L' + Number(r.l.linha_id) : 'C' + Number(r.c.compra_id) + '_' + (Number(r.parcela) || 1);
+const ccFaltaEnsinar = (r) => r.s === 'SEM_REGISTRO' || r.s === 'SEM_CATEGORIA';
+const ccPodeEnsinar = (r) => Array.isArray(CC.regras) && !!(r.l || (r.c && r.c.origem === 'MERCADO_LIVRE'));
+const ccSemAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+const ccCatDaLista = (c) => (CC.cats || []).find((x) => ccSemAcento(x) === ccSemAcento(c)) || '';
+function ccEnsinarAbrir(k) {
+  if (CC.ens && CC.ens.chave === k) return ccEnsinarFechar();
+  const r = CC.mapa[k]; if (!r) return;
+  const item = r.c && r.c.origem === 'MERCADO_LIVRE' ? String(r.c.descricao || '').replace(/\s+/g, ' ').trim() : '';
+  const fatura = r.l ? String(r.l.descricao || '').trim() : '', kc = r.c && CC.catCompra && CC.catCompra[Number(r.c.compra_id)];
+  CC.ens = { chave: k, regraId: null, tipo: item ? 'ITEM' : 'FATURA', item, fatura, trecho: item || fatura, conta: r.f.conta_cartao, soEste: true,
+    categoria: ccCatDaLista(kc && kc.categoria ? kc.categoria : r.l && (r.l.compra_categoria || r.l.titulo_categoria)), descricao: fatura.toUpperCase(), previa: null };
+  ccDesenhar(); ccEnsinarPrevia(true);
+}
+function ccRegraCorrigir(tipo, id) {
+  const g = (CC.regras || []).find((x) => x.tipo === tipo && Number(x.id) === Number(id)); if (!g) return;
+  CC.ens = { chave: 'R' + tipo + g.id, regraId: Number(g.id), tipo, item: '', fatura: '', trecho: g.trecho, fixo: !g.editavel, conta: g.conta_cartao, soEste: !!g.conta_cartao,
+    categoria: ccCatDaLista(g.categoria), descricao: g.descricao || '', previa: null };
+  CC.regrasAb = true; ccDesenhar(); ccEnsinarPrevia(true);
+  const el = document.getElementById('ccEns'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function ccEnsinarFechar() { CC.ens = null; ccDesenhar(); }
+function ccEnsinarCampo(k, v) {
+  const E = CC.ens; if (!E) return;
+  E[k] = v;
+  if (k === 'tipo') { E.trecho = v === 'ITEM' ? E.item : E.fatura; ccDesenhar(); }
+  if (k !== 'categoria' && k !== 'descricao') ccEnsinarPrevia(k !== 'trecho');
+}
+const ccEnsConta = (E) => E.tipo === 'FATURA' && E.soEste ? E.conta : null;
+let CC_ENS_T = null, CC_ENS_N = 0;
+function ccEnsinarPrevia(ja) {
+  clearTimeout(CC_ENS_T);
+  const E = CC.ens, n = ++CC_ENS_N; if (!E) return;
+  E.previa = null; ccEnsinarPintar();
+  if (E.fixo) return;
+  CC_ENS_T = setTimeout(async () => {
+    let p; try { p = await ccRpcJson('fin_cartao_regra_previa', { p_tipo: E.tipo, p_trecho: E.trecho, p_conta: ccEnsConta(E), p_regra_id: E.regraId }); } catch (e) { p = { erro: e.message }; }
+    if (n !== CC_ENS_N || CC.ens !== E) return;   // a pessoa já mudou o trecho: esta resposta é velha
+    E.previa = p; ccEnsinarPintar();
+  }, ja ? 0 : 400);
+}
+function ccEnsinarPintar() {
+  const d = document.getElementById('ccEnsPrevia'), b = document.getElementById('ccEnsBt'), E = CC.ens;
+  if (d) d.innerHTML = ccEnsinarPreviaHtml();
+  if (b && E) { b.disabled = !!E.indo || !!(!E.fixo && (!E.previa || E.previa.existe || E.previa.curto)); b.textContent = ccEnsinarRotulo(); }
+}
+const ccEnsinarRotulo = () => { const E = CC.ens || {}; return E.indo ? 'gravando…' : E.previa && E.previa.generico ? 'Gravar mesmo assim' : E.regraId ? 'Gravar correção' : 'Gravar regra'; };
+function ccEnsinarPreviaHtml() {
+  const E = CC.ens, p = E && E.previa;
+  if (!E) return '';
+  if (E.fixo) return 'Regra antiga com várias palavras: aqui só a categoria muda. Para separar uma palavra, ensine uma regra nova na linha da compra.';
+  if (!p) return 'conferindo…';
+  if (p.erro) return `<span style="color:var(--farol-fora);">✗ Não consegui conferir: ${ccE(p.erro)}</span>`;
+  if (p.curto) return 'Digite pelo menos três letras.';
+  const onde = (g) => E.tipo === 'ITEM' ? '' : g.conta_cartao ? ' (só um cartão)' : ' (todos os cartões)';
+  const corr = (g) => `<button type="button" class="preset-btn" onclick="ccRegraCorrigir('${E.tipo}', ${Number(g.id)})">Corrigir essa regra</button>`;
+  let h = p.abertas ? `<b>Vai pegar agora ${p.abertas} ${p.abertas === 1 ? 'lançamento aberto' : 'lançamentos abertos'} · ${ccR(p.valor)}</b>: ${p.lista.map((x) => `${ccD(x.data).slice(0, 5)} ${ccE(x.descricao)} ${ccR(x.valor)}`).join(' · ')}${p.abertas > p.lista.length ? ` e mais ${p.abertas - p.lista.length}` : ''}`
+    : '<b>Nenhum lançamento aberto agora.</b> A regra vale para os próximos; o que já está no Saipos não muda.';
+  if (p.existe) h += `<div style="color:var(--farol-fora);margin-top:4px;">! Já existe regra para esse texto: <b>${ccE(p.existe.trecho)}</b> → ${ccE(p.existe.categoria)}${onde(p.existe)}. ${corr(p.existe)}</div>`;
+  else if ((p.outras || []).length) h += `<div style="color:var(--farol-perto);margin-top:4px;">! Já há regra parecida: ${p.outras.map((g) => `<b>${ccE(String(g.trecho).slice(0, 60))}</b> → ${ccE(g.categoria)}${onde(g)} ${corr(g)}`).join(' · ')}</div>`;
+  if (p.generico) h += `<div style="color:var(--farol-fora);margin-top:4px;"><b>! Trecho genérico demais:</b> ${ccE(p.generico)}.${p.categorias.length > 1 ? ` Até hoje pegou ${p.ja_vistas} compras: ${ccE(p.categorias.slice(0, 5).join(', '))}${p.categorias.length > 5 ? ' e outras' : ''}.` : ''} Escreva mais do texto ou, se esta compra é única, use a categoria só nela.</div>`;
+  else if (p.categorias.length === 1) h += `<div style="margin-top:4px;color:var(--tx-4);">Até hoje esse texto foi ${ccE(p.categorias[0])} (${p.ja_vistas} ${p.ja_vistas === 1 ? 'vez' : 'vezes'}).</div>`;
+  return h;
+}
+function ccEnsinarHtml(nomeCartao) {
+  const E = CC.ens, cats = (CC.cats || []).map((c) => `<option value="${ccE(c)}"${E.categoria === c ? ' selected' : ''}>${ccE(c)}</option>`).join('');
+  return `<div class="contexto cc-ens" id="ccEns"><b>${E.regraId ? 'Corrigir a regra' : 'Ensinar regra'}</b>
+    <div class="cc-form" style="margin-top:8px;">
+      ${E.item && E.fatura ? `<label>Reconhecer por<select onchange="ccEnsinarCampo('tipo', this.value)"><option value="ITEM"${E.tipo === 'ITEM' ? ' selected' : ''}>Nome do item</option><option value="FATURA"${E.tipo === 'FATURA' ? ' selected' : ''}>Texto da fatura</option></select></label>` : ''}
+      <label style="grid-column:span 2;">${E.tipo === 'ITEM' ? 'Palavras do item (apague o que muda de uma compra para outra)' : 'Trecho da fatura'}<input value="${ccE(E.fixo ? String(E.trecho).replace(/\|/g, ', ') : E.trecho)}" ${E.fixo ? 'disabled' : ''} oninput="ccEnsinarCampo('trecho', this.value)"></label>
+      <label>Categoria<select onchange="ccEnsinarCampo('categoria', this.value)"><option value="">Escolha a categoria</option>${cats}</select></label>
+      ${E.tipo === 'FATURA' ? `<label style="grid-column:span 2;">Descrição no Saipos <span style="color:var(--tx-5);">({mes} vira o mês da compra)</span><input value="${ccE(E.descricao)}" oninput="ccEnsinarCampo('descricao', this.value)"></label>` : ''}</div>
+    ${E.tipo === 'FATURA' && E.conta ? `<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;"><input type="checkbox" ${E.soEste ? 'checked' : ''} onchange="ccEnsinarCampo('soEste', this.checked)" style="width:18px;height:18px;"> Só no cartão ${ccE(nomeCartao(E.conta))}</label>` : ''}
+    <div id="ccEnsPrevia" style="margin-top:8px;font-size:13px;line-height:1.5;">${ccEnsinarPreviaHtml()}</div>
+    <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;"><button type="button" id="ccEnsBt" class="preset-btn active" style="padding:9px 14px;" ${E.indo || (!E.fixo && (!E.previa || E.previa.existe || E.previa.curto)) ? 'disabled' : ''} onclick="ccEnsinarGravar()">${ccEnsinarRotulo()}</button>
+      <button type="button" class="preset-btn" onclick="ccEnsinarFechar()">Fechar</button></div></div>`;
+}
+async function ccEnsinarGravar() {
+  const E = CC.ens; if (!E || E.indo) return;
+  if (!E.categoria) return avisoAcao('atencao', '! Escolha a categoria.');
+  if (E.tipo === 'FATURA' && !String(E.descricao || '').trim()) return avisoAcao('atencao', '! Preencha a descrição no Saipos.');
+  E.indo = true; ccEnsinarPintar(); avisoAcao('enviando', 'Gravando a regra…');
+  let r;
+  try { r = await ccRpcJson('fin_cartao_regra_ensinar', { p_tipo: E.tipo, p_trecho: String(E.trecho).trim(), p_categoria: E.categoria, p_descricao: E.tipo === 'FATURA' ? String(E.descricao).trim() : null,
+    p_conta: ccEnsConta(E), p_regra_id: E.regraId, p_confirmo_generico: !!(E.previa && E.previa.generico) }); }
+  catch (e) { E.indo = false; ccEnsinarPintar(); return avisoAcao('erro', '✗ A regra não foi gravada. ' + e.message, () => ccEnsinarGravar()); }
+  E.indo = false;
+  if (!r.ok) { ccEnsinarPrevia(true); return avisoAcao('atencao', r.motivo === 'JA_EXISTE' ? '! Já existe regra para esse texto. Corrija a que existe.' : '! Trecho genérico demais: confira o aviso antes de gravar.'); }
+  avisoAcao('ok', `✓ Regra gravada: ${String(E.trecho).trim().slice(0, 40)} → ${E.categoria}. ${r.linhas ? `${r.linhas} ${r.linhas === 1 ? 'lançamento foi' : 'lançamentos foram'} para a fila do robô (${ccR(r.valor)}).` : 'Vale para os próximos lançamentos.'} Ela está em "Regras ensinadas", no fim da tela — às ${avisoHora()}.`);
+  CC.ens = null; CC.regrasAb = true;
+  if (r.linhas) return ccRecarregarNoLugar();
+  CC.regras = await ccRpcJson('fin_cartao_regras_tela').catch(() => CC.regras);
+  ccDesenhar();
+}
+// recarrega sem perder o lugar na página (a fatura pode ter mais de cem linhas)
+async function ccRecarregarNoLugar() { const s = document.scrollingElement, y = s ? s.scrollTop : 0; await entrarCartao(); if (s) s.scrollTop = y; }
+async function ccRegraLigar(tipo, id, ativo) {
+  avisoAcao('enviando', ativo ? 'Ligando a regra…' : 'Desligando a regra…');
+  try { await ccRpcJson('fin_cartao_regra_ligar', { p_tipo: tipo, p_id: Number(id), p_ativo: ativo }); }
+  catch (e) { return avisoAcao('erro', '✗ Não foi possível mudar a regra. ' + e.message, () => ccRegraLigar(tipo, id, ativo)); }
+  CC.regras = await ccRpcJson('fin_cartao_regras_tela').catch(() => CC.regras);
+  CC.regrasAb = true; ccDesenhar();
+  avisoAcao('ok', ativo ? `✓ Regra ligada: vale para os próximos lançamentos — às ${avisoHora()}.` : `✓ Regra desligada. O que ela já lançou fica como está — às ${avisoHora()}.`);
+}
+// REGRAS ENSINADAS (recolhido): as da fatura e as do item do Mercado Livre; Corrigir e Desligar em cada uma; a desligada fica no fim
+function ccRegrasHtml(nomeCartao) {
+  if (!Array.isArray(CC.regras) || !CC.regras.length) return '';
+  const on = CC.regras.filter((r) => r.ativo).length;
+  return `<details style="margin-top:18px;" ${CC.regrasAb ? 'open' : ''} ontoggle="CC.regrasAb=this.open"><summary style="cursor:pointer;font-weight:600;">Regras ensinadas · ${on}${on < CC.regras.length ? ` · ${CC.regras.length - on} desligada${CC.regras.length - on === 1 ? '' : 's'}` : ''}</summary>
+    <div class="caption-label" style="text-align:left;">Compras que repetem o trecho cadastrado entram sozinhas na fila do robô.</div>
+    <div id="tabelaCcRegras"><table><thead><tr><th>Trecho da fatura</th><th>Cartão</th><th>Categoria</th><th>Descrição no Saipos</th><th>Usos</th><th>Quem ensinou</th><th>Ação</th></tr></thead><tbody>
+    ${CC.regras.map((r) => { const item = r.tipo === 'ITEM', cor = r.ativo ? '' : 'color:var(--tx-5);';
+      return `<tr><td style="white-space:normal;${cor}"><b>${ccE(String(r.trecho).replace(/\|/g, ', ').toUpperCase())}</b></td><td style="${cor}">${item ? 'Item do Mercado Livre' : r.conta_cartao ? ccE(nomeCartao(r.conta_cartao)) : 'Todos os cartões'}</td><td style="${cor}">${ccE(r.categoria)}</td>
+      <td style="white-space:normal;${cor}">${item ? 'o nome do item' : ccE(r.descricao)}</td><td style="${cor}">${Number(r.usos) || 0}${r.ultimo_uso ? ` · ${ccD(String(r.ultimo_uso).slice(0, 10))}` : ''}</td>
+      <td style="white-space:normal;font-size:12px;color:var(--tx-4);">${ccE(r.ensinado_por || '')}</td>
+      <td style="white-space:nowrap;">${r.ativo ? `<button type="button" class="preset-btn" onclick="ccRegraCorrigir('${r.tipo}', ${Number(r.id)})">Corrigir</button> <button type="button" class="preset-btn" onclick="ccRegraLigar('${r.tipo}', ${Number(r.id)}, false)">Desligar</button>`
+        : `desligada <button type="button" class="preset-btn" onclick="ccRegraLigar('${r.tipo}', ${Number(r.id)}, true)">Ligar</button>`}</td></tr>${CC.ens && CC.ens.chave === 'R' + r.tipo + r.id ? `<tr><td colspan="7">${ccEnsinarHtml(nomeCartao)}</td></tr>` : ''}`; }).join('')}</tbody></table></div></details>`;
+}
+// o link da tarefa da Hellen: sistema.html?fatura=<fim da conta>_<vencimento>#cartao abre a fatura já nas linhas a ensinar (uma vez)
+let CC_LINK_FEITO = false;
+function ccLinkAplicar() {
+  if (CC_LINK_FEITO) return; CC_LINK_FEITO = true;
+  let q = ''; try { q = (window.parent !== window ? parent.location.search : '') || location.search; } catch (e) { q = location.search; }
+  const m = String(new URLSearchParams(q).get('fatura') || '').match(/^([A-Za-z0-9]+)_(\d{4}-\d{2}-\d{2})$/); if (!m) return;
+  const f = ccMesInfo().ST.find((x) => String(x.conta_cartao).split(' ').pop() === m[1] && String(x.vencimento) === m[2]); if (!f) return;
+  CC.mesQ = m[2].slice(0, 7); CC.aberto = f.conta_cartao + '|' + f.vencimento; CC.filtro = f.conta_cartao; CC.fatVenc = f.vencimento;
+  if (ccLinhasGrade(f).some(ccFaltaEnsinar)) { CC.sitG = 'ENSINAR'; setTimeout(() => { const g = document.getElementById('tabelaCcCompras'); if (g) g.scrollIntoView({ block: 'start' }); }, 200); }
+  else avisoAcao('ok', '✓ Nada mais para ensinar nesta fatura.');
 }
 // a tabela das faturas: Cartão · Fechamento · Vencimento · Fatura · Saipos · Banco · Situação
 function ccFaturasHtml(nomeCartao) {
