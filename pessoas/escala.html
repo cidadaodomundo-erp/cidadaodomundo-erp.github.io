@@ -313,7 +313,7 @@ function linhaPessoa(x, rotulo, topo) {
   const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
   const cn = x.pt || (cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn));
-  const fol = V52 && /^FOLGA 5x2 \(era (.*)\)$/.exec(x.obs || ''); // na aba Escala 5x2 a folga aparece com o nome de quem folga
+  const fol = null; // 15/12: na aba Escala 5x2 a folga aparece como "em aberto", igual à escala oficial
   const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
   return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '"' + (x.editado_em ? ' title="Mexido na tela por ' + esc(x.editado_por || '?') + ' em ' + esc(quando(x.editado_em)) + '"' : '') + '><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + (fol ? '🕳 folga ' + esc(fol[1]) : esc(nome || (x.buraco ? 'em aberto' : ''))) +
     (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs && !fol ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
@@ -381,14 +381,14 @@ function linhaSem(x) {
   const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
   const ab = x.buraco && !cob;
-  const fol = V52 && /^FOLGA 5x2 \(era (.*)\)$/.exec(x.obs || ''); // 15/12: na Escala 5x2 o furo mostra de quem é a folga
+  const fol = null; // 15/12 (Fábio: "igual a nossa escala"): na Escala 5x2 a folga vira "em aberto" no bloco das taxas, como os buracos de hoje
   const cor = eTaxa(x) ? (ab ? ' tx-ab' : (cob || eVerde(x.cn)) ? ' tx-ok' : ' tx-am') : '';
   return '<div class="sm-l' + cor + (fol ? ' f52' : '') + (ab ? ' ab' : '') + (x.editado_em ? ' ed' : '') + (x.pt ? ' pt' : '') + '" data-id="' + Number(x.id) + '"' + (x.pt ? ' style="--pt:' + esc(x.pt) + '"' : '') + ' role="button" tabindex="0" title="' + esc((x.funcao || '') + ' · ' + horario(x) + (x.obs ? ' · ' + x.obs : '')) + '">' +
     '<b>' + esc(ab ? (p && p.status === 'pedido' ? 'pedido' + (p.quem ? ': ' + p.quem : '') : fol ? '🕳 folga ' + fol[1] : 'em aberto') : nome) + '</b>' +
     '<span class="hr">' + esc(hCurta(x.inicio) + '–' + hCurta(x.fim)) + '</span><span class="fn">' + esc(x.funcao || '') + '</span></div>';
 }
 // 15/12: na Escala 5x2 o furo da folga fica no lugar da pessoa (no setor dela), em amarelo, e não no bloco das taxas.
-function eFol52(x) { return V52 && /^FOLGA 5x2 \(era /.test(x.obs || ''); }
+function eFol52(x) { return false; } // 15/12: desenho igual ao da escala oficial (a folga vai para Taxas e freelas)
 function vistaSem() {
   let h = '<div class="sm-grid">';
   for (let i = 0; i < 7; i++) {
@@ -692,7 +692,7 @@ async function salvar(card) {
 function desenhar() {
   if (!D) return;
   document.getElementById('sub').innerHTML = V52
-    ? '<b>Escala 5x2 (proposta, separada da escala de hoje).</b> Folgas na terça e na quarta; o lugar de quem folga vira um furo amarelo "🕳 folga fulano", para chamar taxa. Só para ver: aqui nada é alterado. Vai até ' + esc(br(D.ultimo_dia)) + '.'
+    ? '<b>Escala 5x2 (proposta, separada da escala de hoje).</b> Mesmo desenho da escala oficial: quem folga pela 5x2 sai da lista e o lugar vira vaga em aberto, para chamar taxa. Só para ver: aqui nada é alterado. Vai até ' + esc(br(D.ultimo_dia)) + '.'
     : 'Água Verde · planilha de escala de dezembro (Drive), carregada em ' + esc(quando(D.carregado_em)) +
     ' · escala até ' + esc(br(D.ultimo_dia)) + '. Toque em qualquer nome para trocar, apagar ou incluir; no buraco aparecem as sugestões de quem chamar.';
   document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === abaOn()));
@@ -700,7 +700,7 @@ function desenhar() {
   document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : VISTA === 'g52' ? vistaG52() : VISTA === 'fol' ? vistaFol() : vistaBur();
 }
 
-document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; const v = b.dataset.v; V52 = v === 'd52' || v === 'g52'; VISTA = v === 'd52' ? 'sem' : v; if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2; carregar(); });
+document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; const v = b.dataset.v; V52 = v === 'd52' || v === 'g52'; VISTA = v === 'd52' ? 'dia' : v; // 15/12 (Fábio): a 5x2 segue o padrão da aba Dia oficial if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2; carregar(); });
 document.getElementById('btnAntes').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, -1) : somaDia(DIA, VISTA === 'dia' ? -1 : -7); carregar(); });
 document.getElementById('btnDepois').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, 1) : somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
