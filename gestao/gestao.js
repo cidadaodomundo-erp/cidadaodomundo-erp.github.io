@@ -553,6 +553,11 @@ const CONCB_TOL_CENTAVOS = 0.005;   // zero de verdade; so o arredondamento pass
 // tem que mostrar pro usuário o que depende dele e como fazer". O que está com o robô (lançar, baixar, corrigir) e o que ainda
 // está em conferência NÃO aparece para a Hellen; supera o bloco "Com o robô do Fabio" de 07/12 e a linha recolhida de 14/12 (c60).
 const CONCB_VOLTA_AO_ROBO = 'Depois que você preenche, a linha volta ao robô, que lança no Saipos.';
+// ter 15/12/2026 13:44 [dono] ("ensinei a regra do Rodrigo, deveria aparecer algum indicativo que a regra foi ensinada e está na fila do
+// lançamento, quando clica não acontece nada na tela"): o que a pessoa respondeu (ensinar, Não sei, recado) sai da lista NA HORA e vai
+// para o resumo recolhido "Na fila do robô (N)"; some quando o robô lança. É a confirmação da ação dela, não o estado do robô (c61).
+const CONCB_ENVIADAS = new Map();   // 'conta|fitid' -> { tipo, hora }
+const CONCB_NA_FILA_ABERTO = new Set();
 // 07/12/2026 [dono]: de onde vem o extrato de cada conta, para a tela dizer quando faltar
 function concbOrigemExtrato(conta) {
   if (conta === 'SANTANDER') return 'o extrato do Santander depende do OFX que a Hellen sobe (Enviar extrato)';
@@ -649,7 +654,7 @@ async function entrarConcbanco(quieto) {
     if (typeof carregarEmailDono === 'function') await carregarEmailDono().catch(() => null);
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
            diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco,
-           fresco, corrigindo] = await Promise.all([
+           fresco, corrigindo, licoesNovas] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -687,10 +692,14 @@ async function entrarConcbanco(quieto) {
       // 14/12/2026 [dono]: hora da última leitura e os títulos que já estão na fila do robô (casa só pelo id_titulo)
       consultarTudo('vw_fin_conciliacao_frescor?select=*').catch(() => []),
       consultarTudo('vw_fin_conciliacao_robo_corrigindo?select=id_titulo,acao,desde&order=id_titulo').catch(() => []),
+      // 15/12/2026 [dono] 13:44: o que já foi respondido e o robô ainda não aplicou (c61)
+      consultarTudo('fin_licao?select=conta,fitid,tipo,texto,criado_em&fitid=not.is.null&aplicada_em=is.null&criado_em=gte.'
+        + new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10) + '&order=id').catch(() => []),
     ]);
     if (quieto && concbOcupada()) return;   // começou a marcar ou escrever enquanto lia: fica como está
+    CONCB_ENVIADAS.clear();   // 15/12/2026: leitura nova manda; o que segue sem aplicar volta por licoesNovas (c61)
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
-              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco, fresco, corrigindo };
+              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco, fresco, corrigindo, licoesNovas };
   } catch (e) {
     console.error('conciliação: não leu', e);
     if (quieto) return;
@@ -1166,7 +1175,7 @@ async function concbFormEnsinar(d) {
       tipo_lancamento: tipoLanc || null, metodo_pagamento: met || null,
       conta_origem: contas.origem || null, conta_destino: contas.destino || null,
       agrupa: agrupa, palavra_chave: palavra || null, robo_lanca: robo === 'SIM',
-      acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null }, true);
+      acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null }, true, d.valor);
   });
 }
 
@@ -1202,7 +1211,7 @@ async function concbDuvida(d, texto) {
   await concbResponsavel();
   return concbGravarLicao({ tipo: 'DUVIDA', conta: d.conta, fitid: d.fitid,
     memo_banco: d.memo || null, nome_banco: d.nome || null,
-    texto: texto.trim() || 'sem observação' });
+    texto: texto.trim() || 'sem observação' }, false, d.valor);
 }
 
 // MANDAR UMA REGRA: qualquer coisa que nao seja um par de nomes. Fica esperando
@@ -1214,24 +1223,32 @@ async function concbRecado() {
   await concbGravarLicao({ tipo: 'RECADO', texto: texto.trim() });
 }
 
-async function concbGravarLicao(corpo, atualizar) {
+async function concbGravarLicao(corpo, atualizar, valor) {
   corpo.quem = (await concbGarantirQuem()) || 'PAINEL';
   let r;
   // try/catch em volta: sem ele, qualquer erro daqui morre como promessa
   // rejeitada e a pessoa fica achando que gravou. Aviso na cara e obrigatorio.
   // 12/11/2026 (usabilidade, T9): enviando → ✓ às HH:MM / ✗ motivo + tentar de novo, na barra fixa
-  const deNovo = () => concbGravarLicao(corpo);
+  const deNovo = () => concbGravarLicao(corpo, atualizar, valor);
   avisoAcao('atencao', 'Gravando…');
   r = await concbGravar(() => fetch(`${SUPABASE_URL}/rest/v1/fin_licao`, {
     method: 'POST', headers: rmbHeaders({ Prefer: 'return=minimal' }),
     body: JSON.stringify(corpo) }));
   if (!r.ok) { avisoAcao('erro', '✗ ' + r.msg, deNovo); return false; }
+  const vTxt = valor != null && valor !== '' && isFinite(Number(valor))
+    ? ' (R$ ' + Math.abs(Number(valor)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ')' : '';
+  // 15/12/2026 [dono] 13:44: a linha respondida sai da lista na hora e vai para "Na fila do robô" (c61)
+  if (corpo.conta && corpo.fitid) {
+    CONCB_ENVIADAS.set(corpo.conta + '|' + corpo.fitid, { tipo: corpo.tipo, sem: corpo.texto === 'sem observação', hora: concbHora() });
+    if (CONCB && MODULO_ATUAL === 'concbanco') renderConcbanco();
+  }
   avisoAcao('ok', corpo.tipo === 'NOME'
-    ? '✓ Regra guardada às ' + concbHora() + ' · O sistema usa a regra na próxima atualização.'
+    ? (corpo.robo_lanca ? '✓ Regra ensinada às ' + concbHora() + ': o robô lança na próxima rodada' + vTxt + '.'
+                        : '✓ Regra ensinada às ' + concbHora() + ': a linha concilia sozinha na próxima rodada' + vTxt + '.')
     // 09/12/2026 (dono 18:36): ninguém é avisado na hora — o recado fica para o robô ler (aplicar_licoes, R2r)
     : corpo.tipo === 'DUVIDA' ? (corpo.texto && corpo.texto !== 'sem observação'
-      ? '✓ Recado guardado às ' + concbHora() + ' · o robô lê na próxima rodada'
-      : '✓ Marcado como dúvida às ' + concbHora())
+      ? '✓ Recado enviado às ' + concbHora() + vTxt + ' · o robô lê na próxima rodada'
+      : '✓ Dúvida enviada às ' + concbHora() + vTxt + ' · a linha foi para "Na fila do robô"')
     : '✓ Recado guardado às ' + concbHora() + ' · Aguardando leitura.');
   // 04/12/2026 (rodada 3, cliques): guardar a regra já pede a atualização — sem o clique a mais em "atualizar"
   const btAt = document.getElementById('concbAtualizar');
@@ -1269,7 +1286,8 @@ async function concbConciliarMarcadas(bt) {
     body: JSON.stringify(corpo) }));
   bt.disabled = false; bt.textContent = texto;
   if (!r.ok) { avisoAcao('erro', '✗ ' + r.msg, () => concbConciliarMarcadas(bt)); return; }
-  avisoAcao('ok', '✓ ' + marcadas.length + (marcadas.length === 1 ? ' linha conciliada' : ' linhas conciliadas') + ' às ' + concbHora());
+  avisoAcao('ok', '✓ ' + marcadas.length + (marcadas.length === 1 ? ' linha conciliada' : ' linhas conciliadas') + ' às ' + concbHora()
+    + ' · saíram da lista');
   CONCB = null;
   await entrarConcbanco();
 }
@@ -2057,7 +2075,28 @@ function renderConcbanco() {
         + '<button class="preset-btn concb-conciliar" data-alvo="' + idTabela + '">conciliar as marcadas</button></div>' : '');
   };
   // 15/12/2026 12:30 [dono]: o bloco "Com o robô do Fabio" (07/12) saiu: o que o robô lança ou baixa não depende da Hellen (c60).
-  const blocosConferir = Object.entries(porConta).sort((a, b) => concbOrdem(a[0], b[0])).map(([conta, todas]) => {
+  // 15/12/2026 [dono] 13:44: o que já foi respondido (nesta sessão ou lição ainda não aplicada) sai da lista (c61)
+  (cru.licoesNovas || []).forEach(l => { const k = l.conta + '|' + l.fitid;
+    if (!CONCB_ENVIADAS.has(k)) CONCB_ENVIADAS.set(k, { tipo: l.tipo, sem: l.texto === 'sem observação',
+      hora: new Date(l.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) }); });
+  const enviadaP = (p) => CONCB_ENVIADAS.has(p.conta + '|' + p.fitid);
+  const blocoNaFila = (conta, lst) => {
+    if (!lst.length) return '';
+    const fez = (e) => e.tipo === 'NOME' ? 'regra ensinada' : e.tipo === 'DUVIDA' ? (e.sem ? 'dúvida enviada' : 'recado enviado') : 'respondida';
+    return '<details class="concb-na-fila" data-conta="' + esc(conta) + '"' + (CONCB_NA_FILA_ABERTO.has(conta) ? ' open' : '') + ' style="margin:10px 0">'
+      + '<summary style="cursor:pointer;font-size:13px;min-height:28px;color:var(--farol-ok)">✓ <b>Na fila do robô (' + lst.length + ')</b> · R$ '
+      + rs(lst.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '<span style="color:var(--tx-3)"> · você já respondeu; saem daqui quando o robô lançar</span></summary>'
+      + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
+      + lst.map(p => { const e = CONCB_ENVIADAS.get(p.conta + '|' + p.fitid);
+          return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
+            + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
+            + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
+            + '<td style="text-align:left;font-size:12px">✓ ' + fez(e) + ' às ' + esc(e.hora) + '</td></tr>'; }).join('')
+      + '</tbody></table></div></details>';
+  };
+  const blocosConferir = Object.entries(porConta).sort((a, b) => concbOrdem(a[0], b[0])).map(([conta, todasCru]) => {
+    const naFila = todasCru.filter(enviadaP);
+    const todas = todasCru.filter(p => !enviadaP(p));
     const emConf = todas.filter(p => !doRoboP(p) && !validadaP(p));
     const lista = todas.filter(p => !doRoboP(p) && validadaP(p))
       .map(p => { const v = valDe[p.conta + '|' + p.fitid]; return v && v.o_que_fazer ? Object.assign({}, p, { pista: v.o_que_fazer }) : p; });
@@ -2071,7 +2110,7 @@ function renderConcbanco() {
     // se perdia no meio.
     const corpoConta = tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
       tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false)
-      + blocoConferencia(conta, emConf);
+      + blocoConferencia(conta, emConf) + blocoNaFila(conta, naFila);
     if (!corpoConta) return '';   // 15/12/2026: conta só com o que é do robô some da lista (c60)
     return '<div id="concb-conta-' + encodeURIComponent(conta)
       + '" style="margin:22px 0 4px;font-size:16px;font-weight:700;'
@@ -2254,6 +2293,9 @@ function renderConcbanco() {
     const k = b.dataset.alvo;
     if (CONCB_VER_TODAS.has(k)) CONCB_VER_TODAS.delete(k); else CONCB_VER_TODAS.add(k);
     renderConcbanco();
+  }));
+  alvo.querySelectorAll('.concb-na-fila').forEach(x => x.addEventListener('toggle', () => {
+    if (x.open) CONCB_NA_FILA_ABERTO.add(x.dataset.conta); else CONCB_NA_FILA_ABERTO.delete(x.dataset.conta);
   }));
   alvo.querySelectorAll('.concb-explica').forEach(b => b.addEventListener('click', () => concbJaExplicado(b)));
   alvo.querySelectorAll('.concb-res-excluir').forEach(b => b.addEventListener('click', () => concbResExcluir(b)));
