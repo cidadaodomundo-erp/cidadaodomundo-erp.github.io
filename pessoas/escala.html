@@ -98,6 +98,9 @@
   .sm-vazio { padding:10px; font-size:12px; opacity:.7; margin:0; }
   /* 13/12/2026: aba Folgas */
   .fol-wrap { overflow-x:auto; }
+  .g52 th, .g52 td { text-align:center; } .g52 td:first-child, .g52 td:nth-child(2), .g52 th:first-child, .g52 th:nth-child(2) { text-align:left; }
+  .g52-d { cursor:pointer; } .g52-d.dom { color:#e5534b; }
+  .g52-c.fol { background:#00B050; color:#fff; font-weight:700; } .g52-c.fol.nova { background:#0070C0; } .g52-l { text-align:left !important; white-space:nowrap; } .g52-c.fora { opacity:.45; font-size:12px; } .g52-c.mais { color:#e5534b; font-weight:700; }
   .fol-tab td:last-child { white-space:normal; min-width:240px; }
   .fol-tit { font-size:15px; margin:14px 0 8px; }
   .fol-doms { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
@@ -194,6 +197,7 @@
       <button type="button" data-v="bur">🕳 Buracos e pedidos de taxa</button>
       <button type="button" data-v="fol">🛌 Folgas</button>
       <button type="button" data-v="d52">🧩 Escala 5x2</button>
+      <button type="button" data-v="g52">🗓 Folgas 5x2 da semana</button>
       <button type="button" data-v="p52">✅ Plano 5x2</button>
     </div>
     <div class="eq-nav">
@@ -218,7 +222,7 @@ const CANAIS = ['', 'Freela Certo', 'WhatsApp', 'Direto (já conhecido)', 'Outro
 let D = null, VISTA = 'dia', DIA = null, HOJE = null;
 // 15/12/2026 (Fábio: "faça ela separada pra mim"): aba Escala 5x2 = mesma folha do Dia, lida da proposta separada (equipe_escala_5x2), só leitura.
 let V52 = false; const INICIO_5X2 = '2026-12-21';
-function abaOn() { return V52 ? 'd52' : VISTA; }
+function abaOn() { return V52 ? (VISTA === 'sem' ? 'g52' : 'd52') : VISTA; }
 let TX_FECHADO = false; try { TX_FECHADO = localStorage.getItem('escalaTxFechado') === '1'; } catch (e) {}
 
 function exigirLogin(r) { localStorage.removeItem('rmbSessao'); if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: r || '' }); return; } location.href = '../sistema.html'; }
@@ -446,6 +450,42 @@ function vistaFol() {
   return h + '</tbody></table></div>';
 }
 
+// 15/12/2026 (Fábio: "tô com preguiça de olhar dia a dia, onde tão as folgas?"): grade da semana da escala 5x2 —
+// cada pessoa fixa numa linha, os 7 dias nas colunas; ☀️/🌙 = trabalha, FOLGA = não trabalha. Toque no dia para abrir a folha.
+function vistaG52() {
+  const dias = []; for (let i = 0; i < 7; i++) dias.push(somaDia(D.ini, i));
+  const P = new Map();
+  const pega = (nome) => { const k = chaveNome(nome); let p = P.get(k); if (!p) { p = { nome: String(nome).trim(), trab: {}, setores: {}, fixo: false, f52: false, nova: new Set() }; P.set(k, p); } return p; };
+  // Entra na grade quem tem folga 5x2 marcada, ou quem tem linha branca (CLT) e trabalha 3 dias ou mais na semana.
+  // Dia de trabalho = qualquer linha com o nome da pessoa (mesmo pintada de amarelo).
+  D.linhas.forEach((x) => {
+    if (x.tipo !== 'linha') return;
+    const fol = /^FOLGA 5x2 \(era (.*)\)$/.exec(x.obs || '');
+    if (fol) { const p = pega(fol[1]); p.f52 = true; p.nova.add(x.dia); const st = setorBonito(x.setor); p.setores[st] = (p.setores[st] || 0) + 1; return; }
+    if (x.buraco || !String(x.nome || '').trim() || /^taxa$/i.test(String(x.nome).trim())) return;
+    const p = pega(x.nome); if (!eTaxa(x)) p.fixo = true; const st = setorBonito(x.setor); p.setores[st] = (p.setores[st] || 0) + 1;
+    (p.trab[x.dia] = p.trab[x.dia] || new Set()).add(/noite/i.test(x.turno || '') ? '🌙' : '☀️');
+  });
+  const mais = (o) => Object.keys(o).sort((a, b) => o[b] - o[a])[0] || '';
+  const pessoas = [...P.values()].filter((p) => p.f52 || (p.fixo && Object.keys(p.trab).length >= 3)).map((p) => Object.assign(p, { setor: mais(p.setores) }))
+    .sort((a, b) => a.setor.localeCompare(b.setor, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const comEscala = new Set(D.linhas.filter((x) => x.tipo === 'linha').map((x) => x.dia));
+  if (!pessoas.length) return '<div class="eq-vazio">A escala 5x2 não tem esta semana. Ela vai de 21/12 a 31/12.</div>';
+  let h = '<div class="eq-aviso"><b>Folgas da escala 5x2 nesta semana.</b> Cada linha é uma pessoa fixa (CLT). ☀️ = trabalha de dia · 🌙 = trabalha à noite · <b>FOLGA</b> = folga que a pessoa já tinha · <b>FOLGA NOVA</b> = folga que entrou com a 5x2. Taxas e freelas não entram. Toque no nome do dia para abrir a folha do dia.</div>';
+  h += '<div class="fol-wrap"><table class="eq-tab g52"><thead><tr><th>Pessoa</th><th>Setor</th>' +
+    dias.map((d) => '<th class="g52-d' + (dow(d) === 0 ? ' dom' : '') + '" data-ir="' + esc(d) + '" role="button" tabindex="0">' + esc(DOW[dow(d)].slice(0, 3)) + '<br><small>' + esc(br(d)) + '</small></th>').join('') +
+    '<th>As folgas da semana</th><th>Dias de trabalho</th></tr></thead><tbody>';
+  pessoas.forEach((p) => {
+    const n = dias.filter((d) => p.trab[d]).length;
+    const fols = dias.filter((d) => comEscala.has(d) && !p.trab[d]);
+    h += '<tr><td><b>' + esc(p.nome) + '</b></td><td>' + esc(p.setor) + '</td>' +
+      dias.map((d) => !comEscala.has(d) ? '<td class="g52-c fora">sem escala</td>' : p.trab[d] ? '<td class="g52-c">' + [...p.trab[d]].join(' ') + '</td>' : p.nova.has(d) ? '<td class="g52-c fol nova">FOLGA NOVA</td>' : '<td class="g52-c fol">FOLGA</td>').join('') +
+      '<td class="g52-l">' + (fols.length ? fols.map((d) => esc(DOW[dow(d)].slice(0, 3).toLowerCase() + ' ' + br(d).slice(0, 2)) + (p.nova.has(d) ? ' (nova)' : '')).join(', ') : '—') + '</td>' +
+      '<td class="g52-c' + (n > 5 ? ' mais' : '') + '">' + n + (n > 5 ? ' ⚠️' : '') + '</td></tr>';
+  });
+  return h + '</tbody></table></div>';
+}
+
 function vistaBur() {
   const bur = D.linhas.filter((x) => x.buraco);
   const ab = bur.filter(aberto);
@@ -630,10 +670,10 @@ function desenhar() {
     ' · escala até ' + esc(br(D.ultimo_dia)) + '. Toque em qualquer nome para trocar, apagar ou incluir; no buraco aparecem as sugestões de quem chamar.';
   document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === abaOn()));
   document.getElementById('navTxt').textContent = VISTA === 'dia' ? DOW[dow(DIA)] + ', ' + br(DIA) : VISTA === 'fol' ? 'Folgas de ' + MESES[Number(DIA.slice(5, 7)) - 1] + ' de ' + DIA.slice(0, 4) : 'Semana de ' + br(D.ini) + ' a ' + br(D.fim);
-  document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : VISTA === 'fol' ? vistaFol() : vistaBur();
+  document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? (V52 ? vistaG52() : vistaSem()) : VISTA === 'fol' ? vistaFol() : vistaBur();
 }
 
-document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; V52 = b.dataset.v === 'd52'; VISTA = V52 ? 'dia' : b.dataset.v; if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2; carregar(); });
+document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; const v = b.dataset.v; V52 = v === 'd52' || v === 'g52'; VISTA = v === 'd52' ? 'dia' : v === 'g52' ? 'sem' : v; if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2; carregar(); });
 document.getElementById('btnAntes').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, -1) : somaDia(DIA, VISTA === 'dia' ? -1 : -7); carregar(); });
 document.getElementById('btnDepois').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, 1) : somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
