@@ -50,8 +50,14 @@ window.CASCA_MODULOS_CFG = {
     projecao: { abas: [['projecao', 'Projetado'], ['fluxo', 'Realizado']] },
     evolucao: { abas: [['evolucao', 'Evolução de vendas'], ['resumo', 'Resumo do iFood']] },
     // 09/12/2026 (dono, pelo Organizador, aprovado): Fechar o turno vira aba de Ordens e apontar; Regras em vigor vira aba de Rotinas
-    ordens: { abas: [['ordens', 'Ordens'], ['prodhist', 'Históricos'], ['fechaturno', 'Fechar o turno']] },
+    // 15/12/2026 (dono 16:35 pelo Organizador, "aprovado as 4"): Fechar o turno SAI (0 fechamentos desde sempre); #fechaturno abre Ordens
+    // (sistema.html TELA_NOVA_DE). Lana e Gabriel ganharam 'ordens' no painel_acesso. Teste telas_padrao_casos p18.
+    ordens: { abas: [['ordens', 'Ordens'], ['prodhist', 'Históricos']] },
     rotinas: { abas: [['rotinas', 'Rotinas'], ['regras', 'Regras em vigor']] },
+    // 15/12/2026 (dono 16:35, "aprovado as 4"): Processos vira aba do Planejar produção; o Calendário de promoções vira aba de Promoções
+    // (abre promos.html em outra aba do navegador, como antes). Teste telas_padrao_casos p19 e p20.
+    plprod: { abas: [['plprod', 'Planejar'], ['processos', 'Processos']] },
+    promocoes: { abas: [['promocoes', 'Promoções'], ['link:promos.html', 'Calendário ↗']] },
     // 08/12/2026 (dono 23:41: "vamos juntar o a pagar e receber, só ficou essa pendente das junções de tela"; nome do Organizador):
     // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
     contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
@@ -80,7 +86,7 @@ window.CASCA_MODULOS = [
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 15/12: a DRE foi para o Financeiro   // 05/12: Semana e Indicadores = abas do Placar; Resumo do iFood = aba da Evolução
   { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',
-    lancar: [], acompanhar: ['promocoes', 'link:promos.html', 'cancelamentos', 'cardapio', 'site', 'frete'] },
+    lancar: [], acompanhar: ['promocoes', 'cancelamentos', 'cardapio', 'site', 'frete'] },
   { id: 'entrega', nome: 'Entrega', icone: '🏍️',   // 18/11: as telas do delivery do Fabio + as nossas que a junção propõe juntar nelas
     lancar: [], acompanhar: ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'rankingsaida', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds'] },
   { id: 'salao', nome: 'Salão', icone: '🍽️',
@@ -89,7 +95,7 @@ window.CASCA_MODULOS = [
     lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle', 'posicao'] },
   { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou', 'notasfaltam'], acompanhar: ['comprateto', 'mercadolivre'] },
   { id: 'producao', nome: 'Produção', icone: '🍳',
-    lancar: ['processos', 'plprod', 'separacao', 'ordens', 'fechaturno'], acompanhar: [] },   // 07/12: Apontar = botão dentro de cada ordem   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
+    lancar: ['plprod', 'separacao', 'ordens'], acompanhar: [] },   // 15/12: Fechar o turno saiu; Processos = aba do Planejar produção (juncoes)   // 07/12: Apontar = botão dentro de cada ordem   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
   // 24/11/2026: Manutenção virou módulo próprio (saiu da Produção): pedidos de manutenção, técnicos e temperaturas das câmaras.
   { id: 'manutencao', nome: 'Manutenção', icone: '🔧',
     lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },
@@ -100,7 +106,7 @@ window.CASCA_MODULOS = [
     lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro'], acompanhar: ['pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
   // 22/11/2026 (Fábio): saiu o cartão 'Portal da operação' que abria o portal antigo. Nenhum atalho para o portal antigo.
   { id: 'sistema', nome: 'Sistema', icone: '⚙️',
-    lancar: ['usuarios'], acompanhar: ['rotinas', 'conciliacao'] },
+    lancar: ['usuarios'], acompanhar: ['rotinas'] },   // 15/12 (dono 16:35): Conferência da base saiu do menu (só o dono usava); #conciliacao segue abrindo
 ];
 
 
