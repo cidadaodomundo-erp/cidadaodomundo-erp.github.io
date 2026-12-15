@@ -170,15 +170,24 @@ function renovar() {
   return RENOVANDO;
 }
 function cab() { return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((sessao() || {}).access_token || '') }; }
+// 15/12/2026: no máximo 4 leituras ao mesmo tempo (eram 11 juntas) e 12 s por leitura — em 15/12 12:45, com o banco recarregando, a
+// leitura da sobra pelo caixa ficou 40 s pendurada e segurou a tela inteira (padrao-telas R5)
+const LEITURA_MAX = 4; let LENDO = 0; const ESPERA = [];
+async function pedir(q) {
+  if (LENDO >= LEITURA_MAX) await new Promise((ok) => ESPERA.push(ok)); else LENDO++;
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
+  try { const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab(), signal: ac.signal }); return { status: r.status, ok: r.ok, corpo: r.ok ? await r.json() : null }; }
+  finally { clearTimeout(t); const p = ESPERA.shift(); if (p) p(); else LENDO--; }
+}
 async function ler(q) {
   if (!sessaoValida()) await renovar();
-  let r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
-  if (r.status === 401 && await renovar()) r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
+  let r = await pedir(q);
+  if (r.status === 401 && await renovar()) r = await pedir(q);
   if (r.status === 401) { telaLogin('Sessão vencida, entre de novo.'); throw new Error('401'); }
   if (!r.ok) throw new Error(q.split('?')[0] + ' (' + r.status + ')');
-  return r.json();
+  return r.corpo;
 }
-const tenta = (q) => ler(q).catch((e) => { if (e.message === '401') throw e; return new Promise((ok) => setTimeout(ok, 2500)).then(() => ler(q)); });
+const tenta = (q, vezes = 2) => ler(q).catch((e) => { if (e.message === '401' || vezes <= 0) throw e; return new Promise((ok) => setTimeout(ok, 2500)).then(() => tenta(q, vezes - 1)); });
 const opc = (q) => tenta(q).catch((e) => { if (e.message === '401') throw e; return null; });   // leitura opcional: sem ela o cartão diz "ainda sem fonte"
 async function podeVer() {
   for (let i = 0; i < 4; i++) {
@@ -300,6 +309,7 @@ function desenhar() {
         ${!rede && Math.abs(n(S.lista_entre_lojas)) >= 1 ? ` A lista entre lojas já está na conta: ${mil(n(S.lista_entre_lojas))}.` : ''}${!rede && Math.abs(n(S.entre_lojas_e_aportes)) >= 1 ? ` Ficou fora o dinheiro passado entre as lojas (aporte): ${mil(n(S.entre_lojas_e_aportes))}.` : ''}</p>
       <p class="frase">${S.bate_com_o_banco ? `<span class="ok">✓ Confere com o saldo do banco</span> (as contas variaram ${mil(n(S.variacao_caixa))} no mês).`
         : `<span class="fora">⚠ Não bate com o saldo do banco</span> — o número pode mudar; o Financeiro confere.`}</p>`
+      : D.sobra == null ? '<div class="hero-v cinza">—</div><div class="hero-s">O banco está ocupado e não consegui ler este número agora. <a href="" onclick="location.reload();return false">Tentar de novo</a></div>'
       : '<div class="hero-v cinza">—</div><div class="hero-s">ainda sem a leitura do caixa deste mês</div>'}</div>
     <div class="hero-lado">
       <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Lucro do mês (competência)</span>${ate}</div><b class="${sH}">${mil(N.sobra)}</b>
