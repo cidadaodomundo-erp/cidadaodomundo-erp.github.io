@@ -27,8 +27,11 @@
 
   const oficial = window.CASCA_MODULOS || [], usados = new Set(), postas = new Set();
   const of = (id) => { usados.add(id); const m = oficial.find((x) => x.id === id); return m ? [...(m.lancar || []), ...(m.acompanhar || [])] : []; };
+  // a tela que é aba de outra (Fechar o turno em Ordens, Regras em vigor em Rotinas) não vira botão solto: abre pela aba dela
+  const abaDeOutra = new Set(Object.entries(cfg.juncoes || {}).flatMap(([j, v]) => (v.abas || []).map((a) => a[0]).filter((k) => k !== j)));
   // cada tela entra uma vez só, no primeiro lugar em que aparece
-  const S = (nome, icone, chaves) => ({ nome, icone, chaves: chaves.filter((k) => !postas.has(k) && postas.add(k)) });
+  const S = (nome, icone, chaves) => ({ nome, icone,
+    chaves: chaves.filter((k) => !postas.has(k) && !abaDeOutra.has(k) && !window.PREVIA_FORA_DO_MENU.includes(k) && postas.add(k)) });
   const G = (id, nome, icone, setores) => ({ id, nome, icone, lancar: [], acompanhar: setores.flatMap((s) => s.chaves),
     setores: setores.length < 2 ? undefined : setores.map((s) => ({ id: id + '-' + s.nome.toLowerCase(), nome: s.nome, icone: s.icone, chaves: s.chaves })) });
 
