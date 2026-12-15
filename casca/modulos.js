@@ -31,14 +31,18 @@ window.CASCA_MODULOS_CFG = {
     biblioteca: { rotulo: 'Biblioteca', icone: '📚' },
     estudos: { rotulo: 'Estudos', icone: '🗂️' },   // 19/11: cópia dos artefatos do Neto, só Neto e Fabio (pode_ver_plano)
     usuarios: { rotulo: 'Usuários do painel', icone: '🔑' },   // 18/11: criar login, senha e telas de cada um (só o dono, #1093)   // 18/11: guias e estudos de um clique (dono 01:40)   // 16/11: o que combinamos está valendo? (só o dono)
-    motoboys: { rotulo: 'Motoboys', icone: '🛵' } },   // 12/11: junção abaixo (Financeiro da logística + Acertos)
+    // 15/12/2026 (dono pelo Organizador 15:33: "pode seguir com a sugestão dos motoboys"): a tela Motoboys (Financeiro da logística +
+    // Acertos) saiu do menu; o que serve a quem paga virou a aba "Semana" do Pagar motoboys (junção abaixo). A simulação de diária
+    // ficou em Estudos. #motoboys, #logfin e #macertos abrem a aba Semana (sistema.html). Proposta 2026-12-15-motoboys-aba-do-pagar.md.
+    msemana: { rotulo: 'Motoboys na semana', icone: '📆' } },
   // JUNÇÕES (dono 12/11/2026 00:32: "Pode juntar as duas sugestões"; livro chat-frente-telas/respostas/juncoes-contestacoes-motoboys):
   // um item só no menu; ao abrir, a casca mostra as abas logo abaixo do título. Cada aba é a tela que já existia (mesma
   // chave, mesma página, mesmo cálculo). Quem vê o item: quem pode abrir qualquer uma das abas (painel_acesso das chaves
   // antigas continua valendo, sem SQL). Os endereços antigos (#contestacoes, #logfin, #macertos) abrem a aba deles.
   juncoes: {
     cancelamentos: { abas: [['cancelamentos', 'Cancelamentos'], ['contestacoes', 'Contestações']] },
-    motoboys: { abas: [['logfin', 'Financeiro da logística'], ['macertos', 'Acertos']] },
+    // 15/12/2026 (dono 15:33): Pagar motoboys (página do Fabio, não é tocada) ganha a aba Semana, página nossa. Teste dinheiro_casos r15.
+    pagarmoto: { abas: [['pagarmoto', 'Pagar motoboys'], ['msemana', 'Semana']] },
     // 05/12/2026 (dono 03:31: "para o juntar a mesma coisa, o que for nosso pode fazer"; destinos do CHECKLIST-TELAS.md):
     // cada aba é a tela que já existia (mesma chave, mesma página, mesmo cálculo) — nada de função ou coluna sai.
     placar: { abas: [['placar', 'Placar'], ['semana', 'A semana'], ['indicadores', 'Indicadores e metas']] },
@@ -71,7 +75,7 @@ window.CASCA_MODULOS = [
   // word"; nome e Acertos da folha: 16:34). O id segue 'dinheiro' (menu aberto guardado no navegador e testes). A DRE veio do
   // Resultado e a Listas · Financeiro veio de Listas; chave, acesso e endereço de cada tela não mudam. Teste: telas_padrao_casos p15.
   { id: 'dinheiro', nome: 'Financeiro', icone: '💰',
-    lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'pagarmoto', 'motoboys'],   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
+    lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'pagarmoto'],   // 15/12: Motoboys saiu (aba Semana do Pagar motoboys)   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
     acompanhar: ['projecao', 'dre', 'contabfech', 'listasfin'] },   // Fluxo realizado = aba do Fluxo de caixa; Despesas e Lucro por unidade = abas da DRE
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 15/12: a DRE foi para o Financeiro   // 05/12: Semana e Indicadores = abas do Placar; Resumo do iFood = aba da Evolução

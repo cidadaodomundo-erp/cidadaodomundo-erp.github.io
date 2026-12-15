@@ -306,10 +306,10 @@
 </div>
 
 <script src="casca/menu.js?v=20261208t"></script>
-<script src="casca/paginas.js?v=20261211tvs"></script>
-<script src="casca/modulos.js?v=20261215fin"></script>
+<script src="casca/paginas.js?v=20261215moto"></script>
+<script src="casca/modulos.js?v=20261215moto"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
-<script src="casca/busca.js?v=20261124a"></script>
+<script src="casca/busca.js?v=20261215moto"></script>
 <script src="casca/modulos-proposta.js?v=20261107f"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
@@ -337,7 +337,8 @@ SO_NA_CASCA.forEach((i) => { ITENS[i.chave] = Object.assign({ grupo: null }, i);
 // 19/11/2026 (dono, pelo Organizador: "pode seguir com tudo"): Clientes do iFood, Resumos semanais e Telas do painel saem do menu
 // (só o Neto usava); as páginas continuam abrindo pelo endereço.
 const FORA_DO_MENU = new Set(['avaliacoes', 'qualidade', 'negociacoes', 'estasemana', 'fechamento', 'prh', 'encomendas', 'peventos', 'clientes', 'relatorios', 'telas',
-  'pacertos']);   // 15/12/2026: Acertos da folha no Saipos saiu do menu (dono 10/12 16:34: o robô acerta); #pacertos segue abrindo
+  'pacertos',   // 15/12/2026: Acertos da folha no Saipos saiu do menu (dono 10/12 16:34: o robô acerta); #pacertos segue abrindo
+  'logfin', 'macertos']);   // 15/12/2026 (dono 15:33): a tela Motoboys saiu do menu; #motoboys, #logfin e #macertos abrem a aba Semana do Pagar motoboys (TELA_NOVA_DE)
 // 22/11/2026 (Fábio: "nao pode ter coisas que levem ao portal antigo"): sai o atalho 'Qualidade e avaliações → portal da
 // operação'. No lugar dele, a tela Qualidade e avaliações do Delivery (qualidel), deste portal.
 // MENU NOVO OFICIAL (dono, sáb 07/11/2026 03:51: "gostei do menu, pode aplicar"): nomes e telas extras do menu novo vêm de
@@ -547,6 +548,8 @@ function visivel(chave) {
   if (chave === 'chegada') return visivel('delivery');
   // 16/11/2026: Pagar motoboys só para quem vê pessoal (dono, Fábio, Hellen) e vê o Delivery; o banco confere de novo (pode_ver_pessoal)
   if (chave === 'pagarmoto') return VE_PESSOAL === true && visivel('delivery');
+  // 15/12/2026 (dono 15:33): a aba Semana do Pagar motoboys tem a mesma regra do Pagar motoboys; o banco confere de novo (pode_ver_pessoal)
+  if (chave === 'msemana') return visivel('pagarmoto');
   // 17/11/2026: Documentos dos motoboys, mesma regra do Pagar motoboys; o banco confere de novo (pode_ver_pessoal)
   // 22/11/2026 (Fábio): Garantido e escala (página do Jaison) — donos e quem vê pessoal, ou login com 'garantido' no painel_acesso; o banco confere (pode_ver_garantido)
   if (chave === 'garantido') return VE_PESSOAL === true || (Array.isArray(PODE) && PODE.includes('garantido'));
@@ -783,14 +786,17 @@ function mostrarSo(el) {
   [...$('vista').children].forEach((c) => { c.hidden = c !== el; });
 }
 
+// 15/12/2026 (dono 15:33, "pode seguir com a sugestão dos motoboys"): endereço de tela que saiu e foi para outra
+const TELA_NOVA_DE = { motoboys: 'msemana', logfin: 'msemana', macertos: 'msemana' };
 function abrir(chave, deDentro) {
+  if (TELA_NOVA_DE[chave]) chave = TELA_NOVA_DE[chave];
   // 12/11/2026 (dono 16:39: "junção do em desenvolvimento com a agenda"): o Plano virou o bloco Desenvolvimentos da agenda
   if (chave === 'plano') { const f = MOLDURAS[PAGINAS.agenda]; ABA_PEDIDA = 'desenvolvimentos'; abrir('agenda', deDentro); ABA_PEDIDA = null;
     try { if (f && f.contentWindow.agIrDesenv) f.contentWindow.agIrDesenv(); } catch (e) {} return; }
   // 12/11/2026 (dono 16:55, grupo "Agora"): o Controle das atividades virou o bloco "Equipe" da agenda do dono
   if (chave === 'atividades') { const f = MOLDURAS[PAGINAS.agenda]; ABA_PEDIDA = 'atividades'; abrir('agenda', deDentro); ABA_PEDIDA = null;
     try { if (f && f.contentWindow.agIrAtiv) f.contentWindow.agIrAtiv(); } catch (e) {} return; }
-  // item de junção: abre a primeira aba que o login pode abrir (Motoboys → Financeiro da logística ou Acertos)
+  // item de junção: abre a primeira aba que o login pode abrir (ex.: Cancelamentos → Cancelamentos ou Contestações)
   if (JUNCOES[chave]) { const a = alvoMenu(chave); if (a && a !== chave) { abrir(a, deDentro); return; } }
   const it = ITENS[chave];
   if (!it || !visivel(chave)) { inicio(); return; }
@@ -1192,7 +1198,7 @@ async function montar() {
   [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO, EH_OPERACIONAL] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano(), carregarEhOperacional()]);
   desenharLoja();
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
-  const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').split('/');
+  const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').replace(/^(motoboys|logfin|macertos)$/, 'msemana').split('/');
   const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));
   const primeira = primeiraEntradaDoDia();
   // 09/12/2026 (dono 10:10: "temos que fazer com que eles acompanhem a agenda ... criar o hábito de consultar"):

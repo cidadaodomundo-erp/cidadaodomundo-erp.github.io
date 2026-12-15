@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<title>Motoboys na semana · Cidadão do Mundo</title>
+<meta name="theme-color" content="#111110">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<!-- SEMANA DOS MOTOBOYS (15/12/2026; dono pelo Organizador 15:33: "pode seguir com a sugestão dos motoboys"; proposta
+     contexto/propostas-telas/2026-12-15-motoboys-aba-do-pagar.md). Aba "📆 Semana" do Pagar motoboys, pela junção da casca
+     (casca/modulos.js juncoes.pagarmoto): a página do Pagar motoboys (do Fabio) não é tocada. Substitui a tela Motoboys
+     (Financeiro da logística + Acertos), que saiu do menu.
+     O número de cada dia é o MESMO do "Quanto pagar": a mesma leitura das chegadas (fabio-delivery-chegada) e a mesma função
+     pagar_motoboys_dia(p_dia, p_chegadas), dia a dia, somados na semana (seg–dom). Os acertos do período vêm de motoboy_acerto
+     (a mesma tabela da aba Acerto). O frete do cliente acima de 3 km abate o custo (regra do dono 14/08/2026), de
+     vw_foody_financeiro_min. Só quem vê pessoal (pode_ver_pessoal no banco). Esta página não grava nada.
+     Teste: script/testes/dinheiro_casos.py r15 e r16. -->
+<script>
+  const NA_CASCA = window.parent !== window;
+  if (NA_CASCA) document.documentElement.classList.add('na-casca');
+  function avisarCasca(msg) { if (NA_CASCA) { try { parent.postMessage(msg, location.origin); } catch (e) {} } }
+</script>
+<link rel="stylesheet" href="../nucleo/nucleo.css?v=20261126m">
+<style>
+  .na-casca body::before { display:none !important; }
+  .sm-topo { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:flex-end; margin:8px 0 12px; border-bottom:1px solid var(--line); padding-bottom:10px; }
+  .sm-topo h1 { font-size:22px; margin:0; }
+  .sm-topo .sub { font-size:12px; color:var(--tx-3); margin-top:2px; }
+  .sm-btn { font:inherit; font-size:13px; padding:6px 12px; border-radius:8px; border:1px solid var(--line-2); background:var(--surface); color:inherit; cursor:pointer; }
+  .sm-btn:hover:not(:disabled) { border-color:var(--brand); }
+  .sm-btn:disabled { opacity:.45; cursor:default; }
+  .sm-caixa { display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 10px; }
+  .sm-semana { font-weight:700; font-variant-numeric:tabular-nums; }
+  .sm-lojas button { font:inherit; font-size:13px; padding:5px 11px; border-radius:999px; border:1px solid var(--line-2); background:var(--surface); color:inherit; cursor:pointer; }
+  .sm-lojas button.on { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .sm-rot { font-size:11px; font-weight:700; color:var(--tx-3); letter-spacing:.5px; }
+  .sm-tot { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0 0 12px; }
+  .sm-tot > div { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .sm-tot .k { font-size:11px; font-weight:700; color:var(--tx-3); text-transform:uppercase; letter-spacing:.5px; }
+  .sm-tot .v { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; margin-top:2px; }
+  .sm-tot .grande .v { font-size:28px; color:var(--brand); }
+  .sm-tot .p { font-size:12px; color:var(--tx-3); }
+  .sm-wrap { overflow-x:auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; }
+  .sm-tab { width:100%; border-collapse:collapse; font-size:14px; }
+  .sm-tab th { font-size:10.5px; font-weight:700; color:var(--tx-3); text-transform:uppercase; letter-spacing:.5px; padding:9px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  .sm-tab td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .sm-tab th:first-child, .sm-tab td:first-child { text-align:left; white-space:normal; }
+  .sm-tab tr.tot td { font-weight:800; border-top:2px solid var(--line-2); }
+  .sm-tab td.mot { white-space:normal; text-align:left; max-width:340px; }
+  .sm-riscado td { text-decoration:line-through; color:var(--tx-4); }
+  .sm-nota { font-size:13px; color:var(--tx-3); margin:10px 2px; }
+  .sm-vazio { padding:18px; color:var(--tx-3); text-align:center; }
+  .sm-aviso { border:1px solid var(--line-2); border-left:4px solid var(--farol-fora, #e5534b); background:var(--surface); border-radius:8px; padding:9px 12px; margin:0 0 10px; font-size:13px; }
+  details.sm-det { margin-top:14px; }
+  details.sm-det summary { cursor:pointer; font-weight:700; font-size:14px; padding:6px 0; }
+  @media (max-width: 640px) {
+    .sm-tab thead { display:none; }
+    .sm-tab, .sm-tab tbody, .sm-tab tr, .sm-tab td { display:block; width:100%; box-sizing:border-box; }
+    .sm-tab tr { border-bottom:1px solid var(--line-2); padding:6px 0; }
+    .sm-tab td { border:none; padding:3px 12px; display:flex; justify-content:space-between; gap:10px; text-align:right; }
+    .sm-tab td::before { content:attr(data-rot); color:var(--tx-3); font-size:12px; text-align:left; }
+    .sm-tab td:first-child { font-weight:700; }
+    .sm-tab td:first-child::before { content:''; }
+    .sm-tab td.mot { max-width:none; }
+  }
+</style>
+</head>
+<body>
+<div class="main-content">
+  <div class="wrap">
+    <div class="sm-topo">
+      <div>
+        <h1>📆 Motoboys na semana</h1>
+        <div class="sub">Quanto foi pago a cada motoboy de segunda a domingo, com os acertos. É a soma do "Quanto pagar" dia a dia.</div>
+      </div>
+      <div style="margin-left:auto;"><button type="button" class="sm-btn" id="btnAtualizar">🔄 Atualizar</button></div>
+    </div>
+    <div class="sm-caixa">
+      <button type="button" class="sm-btn" id="btnAntes">◀ semana anterior</button>
+      <span class="sm-semana" id="semRot">—</span>
+      <button type="button" class="sm-btn" id="btnDepois">semana seguinte ▶</button>
+    </div>
+    <div class="sm-caixa sm-lojas" id="lojas"></div>
+    <div id="conteudo"><div class="sm-vazio">Carregando a semana…</div></div>
+  </div>
+</div>
+<script src="../nucleo/nucleo.js?v=20261122d"></script>
+<script src="../nucleo/loja.js?v=20261207lojas"></script>
+<script>
+function exigirLogin(recado) {
+  if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: recado || '' }); return; }
+  location.href = '../sistema.html';
+}
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sinal = (v) => (Number(v) < 0 ? '− ' : '+ ') + brl(Math.abs(Number(v)));
+  const LOJAS = ['Água Verde', 'São Braz', 'Ahú'];
+  const NOME = { 'AGUA VERDE': 'Água Verde', 'SÃO BRAZ': 'São Braz', 'SAO BRAZ': 'São Braz', 'AHU': 'Ahú' };
+  let LOJA = 'todas', SEM = null, SEQ = 0, CACHE = {};
+
+  function hojeSP() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()); }
+  function somaDias(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
+  function segundaDe(d) { const x = new Date(d + 'T12:00:00'); return somaDias(d, -((x.getDay() + 6) % 7)); }
+  const ddmm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+  const ONTEM = () => somaDias(hojeSP(), -1);
+  // abre na última semana fechada (seg–dom que já terminou); a semana em curso abre até ontem
+  let INI = segundaDe(somaDias(segundaDe(hojeSP()), -1));
+
+  // Chegada no pátio: a MESMA leitura do Pagar motoboys (só leitura). Sem ela, a conta sai sem hora do pátio (igual lá).
+  const CHEG_URL = 'https://kqvoatdprjwxyadhvtdd.supabase.co/functions/v1/fabio-delivery-chegada';
+  async function lerChegadas(dia) {
+    const auth = (typeof cabecalhoLeitura === 'function' ? cabecalhoLeitura() : {}) || {};
+    if (!auth.Authorization) return null;
+    const lojas = ['AGUA VERDE', 'SAO BRAZ', 'AHU'];
+    const res = await Promise.allSettled(lojas.map((u) => fetch(CHEG_URL + '?dia=' + encodeURIComponent(dia) + '&unidade=' + encodeURIComponent(u),
+      { method: 'GET', headers: { Authorization: auth.Authorization }, cache: 'no-store', credentials: 'omit' }).then((x) => (x.ok ? x.json() : null))));
+    const out = []; let algum = false;
+    res.forEach((x) => {
+      const j = x.status === 'fulfilled' ? x.value : null;
+      (j && j.por_unidade || []).forEach((u) => {
+        if (u.status !== 'ok' || !Array.isArray(u.linhas)) return; algum = true;
+        u.linhas.forEach((l) => out.push({ unidade: u.unidade, motoboy: l.motoboy, fila: l.chegada_fila_txt, gps: l.patio_gps_txt, anotado: l.anotado_txt, escala: l.escala_txt,
+          gar_manual: l.garantido_manual, rango_manual: l.rango_manual }));
+      });
+    });
+    return algum ? out : null;
+  }
+  // um dia = exatamente o que o "Quanto pagar" mostra naquele dia
+  async function lerDia(dia) {
+    if (CACHE[dia]) return CACHE[dia];
+    const cheg = await lerChegadas(dia);
+    const r = await trRpc('pagar_motoboys_dia', { p_dia: dia, p_chegadas: cheg || [] });
+    if (r.status === 401) { exigirLogin('Sua sessão venceu.'); throw new Error('sessão'); }
+    if (!r.ok) throw new Error(r.status === 403 || r.status === 400 ? 'Esta tela é só do dono e de quem cuida do pessoal.' : await trErroDe(r));
+    const j = await r.json();
+    CACHE[dia] = j;
+    return j;
+  }
+
+  async function carregar() {
+    const seq = ++SEQ, ini = INI, fim = somaDias(ini, 6), ate = fim < ONTEM() ? fim : ONTEM();
+    $('semRot').textContent = ddmm(ini) + ' a ' + ddmm(fim) + (ate < fim ? ' (até ontem, ' + ddmm(ate) + ')' : '');
+    $('btnDepois').disabled = somaDias(ini, 7) > ONTEM();
+    const dias = []; for (let d = ini; d <= ate; d = somaDias(d, 1)) dias.push(d);
+    SEM = null; desenharLojas();
+    if (!dias.length) { $('conteudo').innerHTML = '<div class="sm-vazio">A semana ainda não tem dia fechado.</div>'; return; }
+    const res = new Array(dias.length); let feitos = 0, erro = null;
+    $('conteudo').innerHTML = '<div class="sm-vazio">Lendo o "Quanto pagar" de cada dia… 0 de ' + dias.length + '</div>';
+    // dois dias por vez: o banco é pequeno
+    let prox = 0;
+    async function trabalhador() {
+      while (prox < dias.length && !erro && seq === SEQ) {
+        const i = prox++;
+        try { res[i] = await lerDia(dias[i]); } catch (e) { erro = e.message || 'Sem conexão com o banco agora.'; }
+        feitos++;
+        if (seq === SEQ && !erro) $('conteudo').innerHTML = '<div class="sm-vazio">Lendo o "Quanto pagar" de cada dia… ' + feitos + ' de ' + dias.length + '</div>';
+      }
+    }
+    await Promise.all([trabalhador(), trabalhador()]);
+    if (seq !== SEQ) return;
+    if (erro) { $('conteudo').innerHTML = '<div class="sm-aviso">✗ Não consegui ler a semana: ' + esc(erro) + ' Toque em 🔄 Atualizar.</div>'; return; }
+    let acertos = [], frete = [];
+    try { acertos = await consultarTudo('motoboy_acerto?select=id,dia,motoboy,unidade,valor,motivo,lancado_por,lancado_em,cancelado_em,motivo_cancelamento&dia=gte.' + ini + '&dia=lte.' + ate + '&order=dia'); } catch (e) { acertos = null; }
+    try { frete = await consultarTudo('vw_foody_financeiro_min?select=unidade,taxa_entrega&dist_km=gt.3&data_local=gte.' + ini + '&data_local=lte.' + ate); } catch (e) { frete = null; }
+    if (seq !== SEQ) return;
+    SEM = { ini, fim, ate, dias, res, acertos, frete };
+    desenharLojas(); desenhar();
+  }
+
+  function linhasDe(lj) {
+    const m = {};
+    SEM.res.forEach((d) => (d.linhas || []).forEach((l) => {
+      if (lj !== 'todas' && l.loja !== lj) return;
+      const k = l.loja + '|' + (l.id_entregador != null ? l.id_entregador : (l.nome || l.motoboy));
+      const g = m[k] || (m[k] = { nome: l.nome || l.motoboy || '?', loja: l.loja, dias: 0, entregas: 0, pagar: 0, ajustes: 0 });
+      g.dias += 1; g.entregas += Number(l.entregas || 0); g.pagar += Number(l.pagar || 0); g.ajustes += Number(l.ajustes || 0);
+    }));
+    return Object.values(m).sort((a, b) => b.pagar - a.pagar);
+  }
+  function desenharLojas() {
+    const cont = (k) => (SEM ? linhasDe(k).length : '');
+    $('lojas').innerHTML = '<span class="sm-rot">LOJA</span>' + ['todas'].concat(LOJAS).map((k) =>
+      '<button type="button" data-loja="' + esc(k) + '" class="' + (LOJA === k ? 'on' : '') + '">' + esc(k) + (SEM ? ' <span style="opacity:.7">' + cont(k) + '</span>' : '') + '</button>').join('');
+  }
+  function desenhar() {
+    if (!SEM) return;
+    const ls = linhasDe(LOJA);
+    if (!ls.length) { $('conteudo').innerHTML = '<div class="sm-vazio">Nenhuma entrega do TrackEat nesta semana' + (LOJA !== 'todas' ? ' em ' + esc(LOJA) : '') + '.</div>'; return; }
+    const soma = (f) => ls.reduce((a, l) => a + f(l), 0);
+    const tot = soma((l) => l.pagar), ent = soma((l) => l.entregas), aj = soma((l) => l.ajustes);
+    const daLoja = (u) => LOJA === 'todas' || NOME[u] === LOJA;
+    const ac = (SEM.acertos || []).filter((x) => daLoja(x.unidade));
+    const vivos = ac.filter((x) => !x.cancelado_em);
+    const desc = vivos.filter((x) => Number(x.valor) < 0).reduce((a, x) => a + Number(x.valor), 0);
+    const amais = vivos.filter((x) => Number(x.valor) > 0).reduce((a, x) => a + Number(x.valor), 0);
+    const abate = SEM.frete ? SEM.frete.filter((r) => daLoja(r.unidade)).reduce((a, r) => a + (Number(r.taxa_entrega) || 0), 0) : null;
+    let h = '<div class="sm-tot"><div class="grande"><div class="k">Pago na semana</div><div class="v">' + brl(tot) + '</div><div class="p">' + SEM.dias.length + ' dia(s), soma do Quanto pagar</div></div>' +
+      '<div><div class="k">Entregas</div><div class="v">' + ent.toLocaleString('pt-BR') + '</div><div class="p">' + ls.length + ' motoboy(s)</div></div>' +
+      '<div><div class="k">Custo por entrega</div><div class="v">' + brl(ent ? tot / ent : 0) + '</div></div>' +
+      '<div><div class="k">Acertos da semana</div><div class="v">' + (vivos.length ? vivos.length : '0') + '</div><div class="p">descontado ' + brl(Math.abs(desc)) + ' · pago a mais ' + brl(amais) + '</div></div></div>';
+    h += '<div class="sm-wrap"><table class="sm-tab" id="tabelaSemanaMotoboys"><thead><tr><th>Motoboy</th>' + (LOJA === 'todas' ? '<th>Loja</th>' : '') + '<th>Dias</th><th>Entregas</th><th>Acertos e descontos</th><th>Pago na semana</th></tr></thead><tbody>';
+    ls.forEach((l) => {
+      h += '<tr><td>' + esc(l.nome) + '</td>' + (LOJA === 'todas' ? '<td data-rot="Loja">' + esc(l.loja) + '</td>' : '') + '<td data-rot="Dias">' + l.dias + '</td><td data-rot="Entregas">' + l.entregas.toLocaleString('pt-BR') +
+        '</td><td data-rot="Acertos e descontos">' + (Math.abs(l.ajustes) > 0.004 ? sinal(l.ajustes) : '—') + '</td><td data-rot="Pago na semana"><b>' + brl(l.pagar) + '</b></td></tr>';
+    });
+    h += '<tr class="tot"><td>Total</td>' + (LOJA === 'todas' ? '<td></td>' : '') + '<td data-rot="Dias">' + SEM.dias.length + '</td><td data-rot="Entregas">' + ent.toLocaleString('pt-BR') +
+      '</td><td data-rot="Acertos e descontos">' + (Math.abs(aj) > 0.004 ? sinal(aj) : '—') + '</td><td data-rot="Pago na semana">' + brl(tot) + '</td></tr></tbody></table></div>';
+    if (abate !== null) h += '<p class="sm-nota">O frete pago pelo cliente acima de 3 km abate ' + brl(abate) + ' → custo líquido da logística na semana: <b>' + brl(tot - abate) + '</b>.</p>';
+    h += '<details class="sm-det"><summary>Acertos da semana (' + ac.length + ')</summary>';
+    if (SEM.acertos === null) h += '<div class="sm-vazio">Não consegui ler os acertos agora.</div>';
+    else if (!ac.length) h += '<div class="sm-vazio">Nenhum acerto lançado nesta semana.</div>';
+    else {
+      h += '<div class="sm-wrap"><table class="sm-tab"><thead><tr><th>Dia</th><th>Motoboy</th><th>Loja</th><th>Valor</th><th>Motivo</th><th>Quem lançou</th></tr></thead><tbody>';
+      ac.forEach((x) => {
+        const quem = String(x.lancado_por || '').split('@')[0];
+        h += '<tr' + (x.cancelado_em ? ' class="sm-riscado"' : '') + '><td>' + ddmm(x.dia) + '</td><td data-rot="Motoboy">' + esc(x.motoboy || '—') + '</td><td data-rot="Loja">' + esc(NOME[x.unidade] || x.unidade) +
+          '</td><td data-rot="Valor">' + brl(x.valor) + '</td><td data-rot="Motivo" class="mot">' + esc(x.motivo || '') + (x.cancelado_em ? ' (cancelado: ' + esc(x.motivo_cancelamento || '') + ')' : '') +
+          '</td><td data-rot="Quem lançou">' + esc(quem) + '</td></tr>';
+      });
+      h += '</tbody></table></div><p class="sm-nota">Para lançar ou cancelar um acerto, use a aba 📒 Acerto do Pagar motoboys, no dia do trabalho.</p>';
+    }
+    h += '</details>';
+    $('conteudo').innerHTML = h;
+  }
+
+  $('lojas').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-loja]'); if (!b) return; LOJA = b.dataset.loja; desenharLojas(); desenhar(); });
+  $('btnAntes').onclick = () => { INI = somaDias(INI, -7); carregar(); };
+  $('btnDepois').onclick = () => { INI = somaDias(INI, 7); carregar(); };
+  $('btnAtualizar').onclick = () => { CACHE = {}; carregar(); };
+  window.reentrarTela = () => { CACHE = {}; carregar(); };
+  const lojaDaCasca = () => { const l = typeof lojaAtual === 'function' ? lojaAtual() : null; return !l || l === 'REDE' ? 'todas' : (NOME[l] || l); };
+  if (typeof aoMudarLoja === 'function') aoMudarLoja(() => { LOJA = lojaDaCasca(); desenharLojas(); desenhar(); });
+  if (typeof registrarUso === 'function') registrarUso('msemana');
+  (async () => { try { if (typeof lojaCarregar === 'function') await lojaCarregar(); } catch (e) {} LOJA = lojaDaCasca(); carregar(); })();
+})();
+</script>
+</body>
+</html>
