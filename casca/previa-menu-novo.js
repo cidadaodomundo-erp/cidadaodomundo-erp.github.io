@@ -1,48 +1,52 @@
-// PRÉVIA DO MENU NOVO (qui 10/12/2026, chat "Telas do painel (36)"). Só vale em docs/previa-menu-novo.html.
-// Pedido do dono (16:43): "tem como simular a tela com esse novo modelo de menu? pra eu avaliar melhor e compartilhar com o Fabio".
-// Proposta: contexto/propostas-telas/2026-12-10-novo-menu-e-agora.md. O menu de verdade (casca/modulos.js) NÃO muda até o
-// dono e o Fabio aprovarem. Este arquivo roda DEPOIS do modulos.js e troca só a arrumação: as chaves, os acessos e as telas
-// são as mesmas (cada item abre a tela de verdade).
+// PRÉVIA DO MENU NOVO (qui 10/12/2026; refeita ter 15/12/2026, chat "Prévia do menu novo"). Só vale em docs/previa-menu-novo.html.
+// Dono, 15/12 11:52: "o novo menu proposto pelo GPT e o lucro real somente previas por enquanto, esse mudamos depois do ok final do
+// Fabio / o lucro real entraria no novo menu como uma nova tela". O menu de verdade (casca/modulos.js) NÃO muda nem aponta para cá
+// até esse OK (ficha padrao-telas R11; teste telas_padrao_casos p16).
+// Este arquivo roda DEPOIS do modulos.js e troca só a arrumação: as chaves, os acessos e as telas são as mesmas.
 // 5 grupos; dentro de cada grupo, os módulos aparecem como subtítulos (o mesmo desenho dos setores da casca).
+// AS TELAS DE CADA MÓDULO VÊM DO MENU OFICIAL (of('entrega') = o módulo 'entrega' de modulos.js, na ordem de lá): tela nova ou ordem
+// nova no oficial aparece aqui sozinha, sem mexer neste arquivo. Módulo novo no oficial cai em "Outros módulos" (nada some).
 (function () {
   const cfg = window.CASCA_MODULOS_CFG = window.CASCA_MODULOS_CFG || {};
-  cfg.extras = Object.assign({}, cfg.extras, { agoratela: { rotulo: 'Agora', icone: '🎯' } });
-  cfg.rotulos = Object.assign({}, cfg.rotulos, { caixa: 'Fechamento de caixas', placar: 'Placar', evolucao: 'Evolução de vendas' });
-  // a tela nova da prévia
-  window.CASCA_PAGINAS = Object.assign({}, window.CASCA_PAGINAS, { agoratela: 'previa-agora.html' });
-  window.PREVIA_FORA_DO_MENU = ['pacertos', 'reembolsos'];   // reembolsos: arquivada pelo dono em 09/12 (modulos.js)   // Acertos da folha no Saipos sai do menu (o robô resolve; Organizador 10/12 16:40)
+  // as duas telas novas da prévia. Lucro real fica no grupo Agora, logo depois da tela Agora: as duas respondem "como estamos";
+  // o Financeiro é onde se trabalha (caixa, conciliação, contas) e guarda a DRE, que explica o número
+  cfg.extras = Object.assign({}, cfg.extras, { agoratela: { rotulo: 'Agora', icone: '🎯' }, lucroreal: { rotulo: 'Lucro real', icone: '💰' } });
+  cfg.rotulos = Object.assign({}, cfg.rotulos, { placar: 'Placar' });
+  window.CASCA_PAGINAS = Object.assign({}, window.CASCA_PAGINAS, { agoratela: 'previa-agora.html', lucroreal: 'previa-lucro-real.html' });
+  window.CASCA_TELAS_POR_LOJA = [...(window.CASCA_TELAS_POR_LOJA || []), 'agoratela', 'lucroreal'];
+  window.CASCA_BUSCA = Object.assign({}, window.CASCA_BUSCA, {
+    agoratela: ['agora', 'metas do mes', 'como estamos', 'resumo do mes'],
+    lucroreal: ['lucro real', 'quanto sobrou', 'sobra', 'dinheiro que sobrou', 'cada 100 reais', 'alavancas'] });
+  window.PREVIA_TELAS = ['agoratela', 'lucroreal'];          // só Neto e Fabio (pode_ver_plano)
+  // fora do menu: Acertos da folha no Saipos (o robô resolve; Organizador 10/12 16:40) e Pedir reembolso (arquivada pelo dono em 09/12)
+  window.PREVIA_FORA_DO_MENU = ['pacertos', 'reembolsos'];
   // quem tem até 8 telas abre direto em "Minhas telas", sem grupos
   window.PREVIA_MINHAS_TELAS_ATE = 8;
   // exemplo de login da equipe, só para mostrar como fica "Minhas telas" (botão "Ver como equipe" na faixa da prévia)
   window.PREVIA_EXEMPLO_EQUIPE = { nome: 'gerente de loja (exemplo)', telas: ['caixa', 'listas', 'contagem', 'conferencias', 'cartao', 'manutencao', 'compliance'] };
-  const G = (id, nome, icone, setores) => ({ id, nome, icone, lancar: [],
-    acompanhar: setores.flatMap((s) => s[2]), setores: setores.length < 2 ? undefined : setores.map((s) => ({ id: id + '-' + s[0].toLowerCase(), nome: s[0], icone: s[1], chaves: s[2] })) });
-  window.CASCA_MODULOS = [
-    G('agora', 'Agora', '📍', [
-      ['Agora', '🎯', ['agoratela', 'hoje', 'placar', 'evolucao', 'vendasagora', 'reuniao']],
-    ]),
-    G('financeiro', 'Financeiro', '💰', [
-      ['Financeiro', '💰', ['caixa', 'concbanco', 'contaspagar', 'cartao', 'projecao', 'dre', 'rede', 'contabfech', 'pagarmoto', 'motoboys', 'listasfin']],
-    ]),
-    G('operacao', 'Operação', '🛵', [
-      ['Vendas e canais', '🛵', ['promocoes', 'link:promos.html', 'cancelamentos', 'cardapio', 'site', 'frete']],
-      ['Entrega', '🏍️', ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'rankingsaida', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds']],
-      ['Salão', '🍽️', ['reservas', 'pausados', 'avalsalao', 'salao']],
-      ['Manutenção', '🔧', ['manutencao', 'prestadores', 'temperaturas', 'compliance']],
-    ]),
-    G('producao', 'Produção e estoque', '🍳', [
-      ['Produção', '🍳', ['processos', 'plprod', 'separacao', 'ordens']],
-      ['Estoque', '📦', ['contagem', 'conferencias', 'reqpedir', 'reqseparar', 'controle', 'posicao']],
-      ['Compras', '🛒', ['notaschegou', 'notasfaltam', 'comprateto', 'mercadolivre']],
-      ['Listas', '🧺', ['listas']],
-      ['Cardápio e custo', '📋', ['fichas', 'engcard', 'rateio']],
-      ['Atacado', '🚚', ['orcamentos', 'pedidosgrupo', 'lojaempresas']],
-    ]),
-    G('pessoas', 'Pessoas e sistema', '👥', [
-      ['Pessoas', '👥', ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro', 'pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto']],
-      ['Sistema', '⚙️', ['usuarios', 'rotinas', 'conciliacao', 'biblioteca', 'estudos']],
-    ]),
+
+  const oficial = window.CASCA_MODULOS || [], usados = new Set(), postas = new Set();
+  const of = (id) => { usados.add(id); const m = oficial.find((x) => x.id === id); return m ? [...(m.lancar || []), ...(m.acompanhar || [])] : []; };
+  // cada tela entra uma vez só, no primeiro lugar em que aparece
+  const S = (nome, icone, chaves) => ({ nome, icone, chaves: chaves.filter((k) => !postas.has(k) && postas.add(k)) });
+  const G = (id, nome, icone, setores) => ({ id, nome, icone, lancar: [], acompanhar: setores.flatMap((s) => s.chaves),
+    setores: setores.length < 2 ? undefined : setores.map((s) => ({ id: id + '-' + s.nome.toLowerCase(), nome: s.nome, icone: s.icone, chaves: s.chaves })) });
+
+  // estas 4 moram em "Agora" no menu oficial e vão para outro grupo na proposta: reservadas antes de montar o Agora
+  const DO_SISTEMA = ['biblioteca', 'estudos', 'regras'], DA_MANUTENCAO = ['compliance'];
+  const agora = of('agora').filter((k) => !DO_SISTEMA.includes(k) && !DA_MANUTENCAO.includes(k) && k !== 'hoje' && k !== 'agenda');
+  const grupos = [
+    G('agora', 'Agora', '📍', [S('Agora', '🎯', ['agoratela', 'lucroreal', 'hoje', ...of('resultado'), ...agora])]),
+    G('financeiro', 'Financeiro', '💰', [S('Financeiro', '💰', of('dinheiro'))]),
+    G('operacao', 'Operação', '🛵', [S('Vendas e canais', '🛵', of('vendas')), S('Entrega', '🏍️', of('entrega')), S('Salão', '🍽️', of('salao')),
+      S('Manutenção', '🔧', [...of('manutencao'), ...DA_MANUTENCAO])]),
+    G('producao', 'Produção e estoque', '🍳', [S('Produção', '🍳', of('producao')), S('Estoque', '📦', of('estoque')), S('Compras', '🛒', of('compras')),
+      S('Listas', '🧺', of('listas')), S('Cardápio e custo', '📋', of('cardapiocusto')), S('Atacado', '🚚', of('atacado'))]),
+    G('pessoas', 'Pessoas e sistema', '👥', [S('Pessoas', '👥', of('pessoas')), S('Sistema', '⚙️', [...of('sistema'), ...DO_SISTEMA])]),
   ];
+  const novos = oficial.filter((m) => !usados.has(m.id) && !m.externo);
+  if (novos.length) grupos.push(G('outros', 'Outros módulos', '📁', novos.map((m) => S(m.nome, m.icone, of(m.id)))));
   // a Minha agenda fica fixa no topo (fora dos grupos); entra no "Agora" só para não cair em "outras telas"
-  window.CASCA_MODULOS[0].acompanhar.push('agenda');
+  grupos[0].acompanhar.push('agenda');
+  window.CASCA_MODULOS = grupos;
 })();
