@@ -116,7 +116,7 @@ async function carregar() {
   const mesIni = `${a}-${String(m).padStart(2, '0')}-01`;
   const pa = m === 1 ? a - 1 : a, pm = m === 1 ? 12 : m - 1, antIni = `${pa}-${String(pm).padStart(2, '0')}-01`;
   const b3 = new Date(a, m - 4, 1), b3Ini = `${b3.getFullYear()}-${String(b3.getMonth() + 1).padStart(2, '0')}-01`;   // 3 meses fechados (base das metas de pedidos e itens)
-  const [fato, metaVenda, metasDre, metasMes, kpi, parcial, x] = await Promise.all([
+  const [fato, metaVenda, metasDre, metasMes, kpi, parcial, x, listaAnt] = await Promise.all([
     ler(`vw_fin_resultado_fato?select=mes,unidade,rec_bruta,base,resultado&mes=gte.${b3Ini}&mes=lte.${mesIni}`),
     ler('fin_meta_venda_loja?select=unidade,vale_desde,receita_mes,resultado_meta_pct&order=vale_desde'),
     ler('fin_metas_dre?select=chave,pct_meta'),
@@ -124,6 +124,8 @@ async function carregar() {
     ler('metas_kpi?select=chave,meta,sentido&ativo=eq.true'),
     ler('vw_mes_cmv_parcial?select=*'),
     rpc('previa_agora_numeros'),
+    // 15/12/2026: a Rede não conta a lista entre lojas na venda (a DRE e o Lucro real fazem assim): sem isto, novembro dava 9,5% aqui e 10,1% lá
+    ler(`vw_fin_resultado_unidade?select=unidade,receita_lista_filiais&mes=eq.${antIni}`),
   ]);
   // adendo 10/12: a hora da carga do Saipos (vendas e pedidos) e a fila de pendências (a mesma do "Hoje na rede"); opcionais
   // na 1ª abertura elas caíam junto com a carga da casca (11/12 01:24): uma 2ª tentativa 3 s depois
@@ -140,7 +142,7 @@ async function carregar() {
   const meta = {};   // a meta vigente de cada unidade (a última com vale_desde até hoje)
   metaVenda.filter((r) => r.vale_desde <= hoje).forEach((r) => { meta[r.unidade] = r; });
   const custoMes = metasMes.find((r) => r.chave === 'CUSTO'), custoGeral = metasDre.find((r) => r.chave === 'CUSTO');
-  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, meta, parcial, x, fila, filaDono, filaSit,
+  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, listaAnt, meta, parcial, x, fila, filaDono, filaSit,
         saiposEm: (imp[0] || {}).importado_em ? new Date(imp[0].importado_em) : null, lidoEm: new Date(),
         metaCusto: n((custoMes || custoGeral || {}).pct_meta), metaResGeral: n((metasDre.find((r) => r.chave === 'RESULTADO') || {}).pct_meta),
         kpi: Object.fromEntries(kpi.map((k) => [k.chave, k])), mesNome: MESES[m - 1], antNome: MESES[pm - 1] };
@@ -152,7 +154,7 @@ function numeros(L) {
   const doMes = D.fato.filter((r) => r.mes === D.mesIni && us.includes(r.unidade));
   const doAnt = D.fato.filter((r) => r.mes === D.antIni && us.includes(r.unidade));
   const venda = soma(doMes, (r) => n(r.rec_bruta)), metaV = soma(us, (u) => n((D.meta[u] || {}).receita_mes));
-  const resAnt = soma(doAnt, (r) => n(r.resultado)), baseAnt = soma(doAnt, (r) => n(r.base));
+  const resAnt = soma(doAnt, (r) => n(r.resultado)), baseAnt = soma(doAnt, (r) => n(r.base)) - (us.length > 1 ? soma(D.listaAnt, (r) => n(r.receita_lista_filiais)) : 0);
   const metaRes = us.length === 1 && D.meta[us[0]] ? n(D.meta[us[0]].resultado_meta_pct) : D.metaResGeral;
   const par = D.parcial.filter((r) => us.includes(r.unidade));
   const pv = soma(par, (r) => n(r.vendas)), pc = soma(par, (r) => n(r.compras)), ped = soma(par, (r) => n(r.pedidos));
