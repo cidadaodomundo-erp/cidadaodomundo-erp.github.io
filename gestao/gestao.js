@@ -8243,8 +8243,7 @@ function renderContasPagar() {
   ${cpCartoes3('PAGAR')}
   ${cpBarra()}
   ${cpPizza('PAGAR')}
-  <div class="section-label">Contas a pagar · ${trEscH(cpPeriodoRot('PAGAR'))}${rgSub(RG_CAIXA)}</div>
-  ${cpTabela('PAGAR')}`;
+  ${cpTabela('PAGAR')}`;   // 15/12/2026 (dono 16:35, "aprovado as 4"): saiu o 2º título do A pagar (repetia o do alto). Teste contaspagar_casos
 }
 
 // ---- COMISSÃO DO ATACADO por fora do motor (09/12/2026): as mesmas duas views do projCarregar; uma tentativa só
@@ -8641,6 +8640,7 @@ function renderContasReceber() {
     : '<div class="contexto" style="border-color:var(--farol-ok);">Ninguém atrasado. ✔</div>'}
   ${pagosAguardando.length ? `<div class="caption-label" style="text-align:left;">Já pago, não é atraso: ${pagosAguardando.map(r => `<b>${trEscH(r.fornecedor || r.descricao)}</b> ${fmt(r.valor)} — <span style="color:var(--amber-2);">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`).join(' · ')}</div>` : ''}`;
   const detAberto = !!alvo.querySelector('details.detalhes-extra[open]');   // redesenhar não fecha o que a pessoa abriu
+  const semTituloCr = (h) => h.replace(/<div class="section-label"[^>]*>[\s\S]*?<\/div>/, '');   // o título vai no "abrir"
   alvo.innerHTML = `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
   ${cpEstadoHtml('CONTAS')}
@@ -8648,7 +8648,10 @@ function renderContasReceber() {
   ${cpBarra()}
   <div class="section-label">Títulos a receber · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
   ${cpTabela('RECEBER')}
-  <details class="detalhes-extra"${detAberto ? ' open' : ''}><summary>O que vai entrar por origem e quem está atrasado</summary>${topo}${tabela}${blocoAtraso}</details>`;
+  <details class="detalhes-extra"${detAberto ? ' open' : ''}><summary>Quem está atrasado</summary>${semTituloCr(blocoAtraso)}</details>`;
+  // 15/12/2026 (dono 16:35 pelo Organizador, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): saiu "O que vai entrar por
+  // origem" (cartões + tabela por origem): era o mesmo número do Fluxo de caixa, ao centavo. Fica quem está atrasado e onde cobrar.
+  // O cálculo de topo/tabela acima segue (não se apaga código); só não aparece. Teste contaspagar_casos.
   // 12/11/2026 (lote 3 dinheiro-16): saiu a legenda "Aqui só o que tem título…" — a coluna "Como sabemos" da tabela de
   // cima já diz de onde vem cada linha (e o iFood não entra mais "pela média" com o Fluxo limpo)
 }
