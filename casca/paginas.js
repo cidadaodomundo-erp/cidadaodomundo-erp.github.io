@@ -131,7 +131,7 @@ window.CASCA_PAGINAS = {
   temperaturas: 'temperaturas/index.html',   // 19/11/2026 (Organizador 00:03): tela do Fabio, em Produção, para quem vê a Produção
   manutencao: 'manutencao/index.html?v=20261124a#chamados',      // Pedidos de manutenção (abrir, acompanhar, marcar arrumado)
   prestadores: 'manutencao/index.html?v=20261124a#prestadores',  // Quem conserta (diretório de prestador, só consulta)
-  msemana: 'delivery/semana-motoboys.html?v=20261215a',   // 15/12/2026: aba Semana do Pagar motoboys (dono 15:33); soma do Quanto pagar dia a dia
+  msemana: 'delivery/semana-motoboys.html?v=20261215b',   // 15/12/2026: aba Semana do Pagar motoboys (dono 15:33); soma do Quanto pagar dia a dia
   pagarmoto: 'delivery/pagar-motoboys.html?v=20261126b',   // 26/11: desenho do painel do Fabio e segue a loja do topo;  // 16/11/2026: Pagar motoboys (pagar_motoboys_dia, só leitura); só quem vê pessoal
   chegada: 'delivery/chegada.html',  // 12/11/2026: Chegada dos motoboys (fabio-delivery-chegada, só leitura); permissão = a do Delivery
   salao: 'salao/index.html',         // 17/11/2026: Central do Salão (eventos da cidade, reservas, tablet, Google, equipe)

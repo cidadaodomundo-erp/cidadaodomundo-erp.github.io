@@ -204,7 +204,7 @@ function exigirLogin(recado) {
     let h = '<div class="sm-tot"><div class="grande"><div class="k">Pago na semana</div><div class="v">' + brl(tot) + '</div><div class="p">' + SEM.dias.length + ' dia(s), soma do Quanto pagar</div></div>' +
       '<div><div class="k">Entregas</div><div class="v">' + ent.toLocaleString('pt-BR') + '</div><div class="p">' + ls.length + ' motoboy(s)</div></div>' +
       '<div><div class="k">Custo por entrega</div><div class="v">' + brl(ent ? tot / ent : 0) + '</div></div>' +
-      '<div><div class="k">Acertos da semana</div><div class="v">' + (vivos.length ? vivos.length : '0') + '</div><div class="p">descontado ' + brl(Math.abs(desc)) + ' · pago a mais ' + brl(amais) + '</div></div></div>';
+      '<div><div class="k">Acertos e descontos</div><div class="v">' + (Math.abs(aj) > 0.004 ? sinal(aj) : 'R$ 0,00') + '</div><div class="p">já dentro do pago · ' + vivos.length + ' acerto(s) à mão' + (vivos.length ? ' (− ' + brl(Math.abs(desc)) + ' / + ' + brl(amais) + ')' : '') + '; o resto é falta do caixa</div></div></div>';
     h += '<div class="sm-wrap"><table class="sm-tab" id="tabelaSemanaMotoboys"><thead><tr><th>Motoboy</th>' + (LOJA === 'todas' ? '<th>Loja</th>' : '') + '<th>Dias</th><th>Entregas</th><th>Acertos e descontos</th><th>Pago na semana</th></tr></thead><tbody>';
     ls.forEach((l) => {
       h += '<tr><td>' + esc(l.nome) + '</td>' + (LOJA === 'todas' ? '<td data-rot="Loja">' + esc(l.loja) + '</td>' : '') + '<td data-rot="Dias">' + l.dias + '</td><td data-rot="Entregas">' + l.entregas.toLocaleString('pt-BR') +
