@@ -58,8 +58,34 @@
   .cx-ln-v { flex:0 0 auto; text-align:right; }
   .cx-ln-x { flex:0 0 320px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; }
   @media (max-width:760px) { .cx-ln { flex-wrap:wrap; } .cx-ln-x { flex-basis:100%; } }
-  table.cx-pend-grade { table-layout:fixed; min-width:1424px; }
-  table.cx-pend-grade th { white-space:nowrap; }
+  /* 15/12 (dono 15:57: "deixa tudo na tela inicial, sem a rolagem horizontal ... um botão no fim que abre a linha com os botões de ações"): 5 colunas, cabe na tela; caso c179 */
+  table.cx-pend-grade { table-layout:fixed; }
+  table.cx-pend-grade th { white-space:normal; font-size:12px; }
+  table.cx-pend-grade td { overflow-wrap:anywhere; }
+  table.cx-pend-grade td.cx-c1 > div + div { margin-top:4px; }
+  table.cx-pend-grade .cx-g3 { overflow:hidden; text-overflow:ellipsis; }
+  table.cx-pend-grade td.cx-vals > div { display:flex; justify-content:space-between; gap:6px; align-items:baseline; }
+  table.cx-pend-grade td.cx-vals > div > :not(.cx-rot) { text-align:right; }
+  table.cx-pend-grade td.cx-vals > div + div { margin-top:4px; }
+  table.cx-pend-grade .cx-rot { font-size:11px; color:var(--tx-4); white-space:nowrap; }
+  table.cx-pend-grade .cx-onde .cx-rot { display:block; }
+  table.cx-pend-grade .cx-it-mais { font-size:12px; color:var(--info); }
+  table.cx-pend-grade td.cx-fim { text-align:right; }
+  table.cx-pend-grade .cx-resolver { white-space:nowrap; }
+  .cx-acoes-bts { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .cx-acoes-bts > div { flex-direction:row !important; flex-wrap:wrap; }
+  .cx-acoes-itens { margin-top:6px; }
+  @media (max-width:760px) {
+    table.cx-pend-grade, table.cx-pend-grade tbody, table.cx-pend-grade tr, table.cx-pend-grade td { display:block; width:auto; }
+    table.cx-pend-grade thead, table.cx-pend-grade colgroup { display:none; }
+    table.cx-pend-grade tbody.cx-pend { border:1px solid var(--line-2); border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+    table.cx-pend-grade tbody.cx-pend + tbody.cx-pend > tr:first-child > td { border-top:0; }
+    table.cx-pend-grade td { padding:3px 0 !important; border:0 !important; }
+    table.cx-pend-grade td.cx-c1 { display:flex; flex-wrap:wrap; gap:4px 10px; }
+    table.cx-pend-grade td.cx-c1 > div + div { margin-top:0; }
+    table.cx-pend-grade td.cx-fim { text-align:left; }
+    table.cx-pend-grade .cx-resolver { width:100%; }
+  }
   .cx-ln-pt { flex:1 1 auto; min-width:16px; border-bottom:2px dotted var(--line-2); transform:translateY(-4px); }
 </style>
 </head>
@@ -77,7 +103,7 @@
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
 <script src="../nucleo/loja.js?v=20261028a"></script>
-<script src="caixa.js?v=20261215umdesenho"></script>
+<script src="caixa.js?v=20261215resolver"></script>
 <script>
 // O que é desta página: qual das cinco telas abrir, o atalho entre elas e a porta quando a sessão vence.
 const TELAS = { caixa: entrarCaixa };

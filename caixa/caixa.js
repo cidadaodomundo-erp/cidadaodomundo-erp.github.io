@@ -3595,18 +3595,22 @@ function caixaPendOqueOnde(p, X) {
   if (mb) return [`Venda de ${R(p.valor)} registrada${f ? ' como ' + f : ''} — o motoboy ${mb} não cobrou (não passou na maquininha nem na Maquininha do dia)`, venda + ' · Pagar motoboys › Maquininha do dia'];
   return [`Venda de ${R(p.valor)}${f ? ' em ' + f : ''} no Saipos, sem registro na maquininha.`, venda + ' · ' + maq];
 }
-const CX_PEND_COLS = '<colgroup>' + [76, 130, 120, 238, 120, 120, 105, 230, 190, 95].map(w => `<col style="width:${w}px;">`).join('') + '</colgroup>';
+// 15/12/2026 [dono] (15:57: "corrige essa tabulação do fechamento de caixas, deixa tudo na tela inicial, sem a rolagem horizontal, ajusta os
+// botões também ... um botão no fim que abre a linha com os botões de ações"): 5 colunas em % (cabem em 1366 px), sem min-width; caso c179
+const CX_PEND_COLS = '<colgroup>' + [19, 21, 19, 30, 11].map(w => `<col style="width:${w}%;">`).join('') + '</colgroup>';
 // ⛔ GRADE ÚNICA (rodada 12, dono 03/12 03:18: "as grades de pendencias tem que ser iguais em todos os caixas e linhas, garante a
 // padronização" — 3ª vez que pede): TODO bloco de pendência (Sobrou, Faltou, formas do fechamento — Pix CNPJ, Pix QR, vale, Pendente,
 // Pagamento não cadastrado —, troca de forma, Fiado, Descontos, Cancelamentos, salão e delivery, 3 lojas) usa caixaGrade + caixaGradeLinha:
 // as mesmas 10 colunas, na mesma ordem e largura; coluna que não se aplica = "—", no lugar. O teste c59 barra qualquer outro cabeçalho.
-const CX_PEND_TH = ['Hora', 'Mesa / comanda', 'Garçom', 'Itens', 'Registrado no Saipos', 'Passou na maquininha', 'Diferença', 'O que é', 'Onde conferir', 'Ação'];
+// 15/12 (dono 15:57): os mesmos 10 campos em 5 colunas — hora · mesa · garçom juntos; Saipos · maquininha · diferença juntos; o que é com onde conferir
+const CX_PEND_TH = ['Hora · Mesa · Garçom', 'Itens', 'Saipos · Maquininha · Diferença', 'O que é · Onde conferir', ''];
+const CX_PEND_NCOL = 5;
 const CX_TRACO = '<span style="color:var(--tx-4);">—</span>';
 // r17 (dono 03/12 17:33): a 3ª coluna se chama MOTOBOY na grade do delivery (as linhas marcam o setor; grade com os dois = "Garçom / Motoboy")
 const caixaGradeTh3 = corpo => { const d = /data-setor="DELIVERY"/.test(corpo), sl = /data-setor="SALAO"/.test(corpo); return d && !sl ? 'Motoboy' : d ? 'Garçom / Motoboy' : 'Garçom'; };
 function caixaGrade(corpo) {
-  const th = CX_PEND_TH.map(t => t === 'Garçom' ? caixaGradeTh3(corpo) : t);
-  return `<div style="overflow-x:auto;"><table class="cx-pend-grade">${CX_PEND_COLS}<thead><tr>${th.map((t, i) => `<th${i >= 4 && i <= 6 ? ' style="text-align:right;"' : ''}>${t}</th>`).join('')}</tr></thead>${corpo}</table></div>`;
+  const th = CX_PEND_TH.map(t => t.replace('Garçom', caixaGradeTh3(corpo)));
+  return `<div class="cx-pend-wrap"><table class="cx-pend-grade">${CX_PEND_COLS}<thead><tr>${th.map(t => `<th>${t}</th>`).join('')}</tr></thead>${corpo}</table></div>`;
 }
 // r16 (dono 03/12 16:40: "tem que padronizar as informações que vem nas grades, mesmo padrão para todas as linhas"): toda linha de toda
 // grade passa por aqui — GARÇOM sem dado = "—" (nunca "…"); ITENS idem; REGISTRADO e PASSOU com o nome da forma do mesmo jeito
@@ -3629,15 +3633,35 @@ function caixaGradeLinha(c, extra, attrs) {
   }
   c = caixaGradeNorm(c);
   const v = x => x == null || x === '' ? CX_TRACO : x;
-  return `<tbody class="cx-pend"${attrs || ''}><tr${c.trAttrs || ''}><td style="white-space:normal;overflow-wrap:anywhere;">${v(c.hora)}</td><td>${v(c.mesa)}</td><td style="white-space:nowrap;">${v(c.garcom)}</td>
-    <td style="white-space:normal;">${v(c.itens)}</td><td style="text-align:right;">${v(c.reg)}</td><td style="text-align:right;">${v(c.pas)}</td>
-    <td style="text-align:right;white-space:nowrap;">${v(c.dif)}</td><td class="cx-oque" style="white-space:normal;font-size:12.5px;">${v(c.oque)}</td>
-    <td class="cx-onde" style="white-space:normal;font-size:12.5px;color:var(--tx-3);">${v(c.onde)}</td><td style="white-space:normal;">${v(c.acao)}</td></tr>${extra || ''}</tbody>`;
+  // 15/12 (dono 15:57): itens curtos na linha (2), o resto na linha que o "Resolver ›" abre
+  const its = String(c.itens || '').match(/<div[^>]*>.*?<\/div>/g) || [], corta = its.length > 2 && its.join('') === String(c.itens);
+  const itensCel = corta ? its.slice(0, 2).join('') + `<a href="#" class="cx-it-mais" onclick="caixaGradeResolver(this, true); return false;">+ ${its.length - 2} ${its.length - 2 > 1 ? 'itens' : 'item'}</a>` : v(c.itens);
+  // os botões da linha vão para a linha de ações; o botão que só abria o detalhe (Decidir, O que aconteceu?) vira o próprio "Resolver ›"
+  const acao = String(c.acao || ''), abreExp = acao.search(CX_TG) >= 0, acaoSem = acao.replace(CX_TG, '').trim();
+  const temBt = /<button|<select|<input/.test(acaoSem), resolver = temBt || abreExp;
+  const fim = resolver ? (temBt ? '' : acaoSem) + `<button class="preset-btn cx-resolver" onclick="caixaGradeResolver(this)">Resolver ›</button>` : v(acaoSem);
+  const acoes = temBt || corta ? `<tr class="cx-acoes" style="display:none;"><td colspan="${CX_PEND_NCOL}" class="det-aberto" style="white-space:normal;"><div class="det-painel">`
+    + (temBt ? `<div class="cx-acoes-bts">${acaoSem}</div>` : '') + (corta ? `<div class="cx-acoes-itens"><span style="font-size:12px;color:var(--tx-3);">Todos os itens</span>${c.itens}</div>` : '') + '</div></td></tr>' : '';
+  const rot = t => `<span class="cx-rot">${t}</span>`;
+  return `<tbody class="cx-pend"${attrs || ''}${abreExp ? ' data-exp="1"' : ''}><tr${c.trAttrs || ''}><td class="cx-c1" style="white-space:normal;overflow-wrap:anywhere;"><div class="cx-hora">${v(c.hora)}</div><div class="cx-mesa">${v(c.mesa)}</div><div class="cx-g3" style="white-space:nowrap;">${v(c.garcom)}</div></td>
+    <td class="cx-itens" style="white-space:normal;">${itensCel}</td><td class="cx-vals"><div>${rot('Saipos')}${v(c.reg)}</div><div>${rot('Maquininha')}${v(c.pas)}</div><div class="cx-dif">${rot('Diferença')}${v(c.dif)}</div></td>
+    <td class="cx-oque" style="white-space:normal;font-size:12.5px;">${v(c.oque)}<div class="cx-onde" style="font-size:12px;color:var(--tx-3);margin-top:4px;">${rot('Onde conferir')}${v(c.onde)}</div></td><td class="cx-fim" style="white-space:normal;">${fim}</td></tr>${acoes}${extra || ''}</tbody>`;
+}
+// o botão que só abria o detalhe da linha (o mesmo onclick em toda grade)
+const CX_TG = /<button class="preset-btn" onclick="const d=this\.closest\('\.cx-pend'\)\.querySelector\('\.cx-exp'\); d\.style\.display = d\.style\.display === 'none' \? '' : 'none';">[^<]*<\/button>/g;
+// "Resolver ›": abre (ou fecha) embaixo da própria linha os botões de ação e, quando houver, o detalhe que decide
+function caixaGradeResolver(b, soItens) {
+  const tb = b.closest('.cx-pend'); if (!tb) return;
+  const ac = tb.querySelector('.cx-acoes'), ex = tb.dataset.exp === '1' && !soItens ? tb.querySelector('.cx-exp') : null, bt = tb.querySelector('.cx-resolver');
+  const abrir = !((ac && ac.style.display !== 'none') || (ex && ex.style.display !== 'none'));
+  if (ac) ac.style.display = abrir ? '' : 'none';
+  if (ex) ex.style.display = abrir ? '' : 'none';
+  if (bt) { bt.textContent = abrir ? 'Fechar ‹' : 'Resolver ›'; bt.classList.toggle('active', abrir); }
 }
 const caixaGradeSub = s => s ? `<div style="font-size:12px;color:var(--tx-3);">${s}</div>` : '';
 const caixaGradeDif = (v, sobra) => `<b style="color:${sobra ? 'var(--farol-ok)' : 'var(--farol-fora)'};font-size:15px;">${sobra ? '+' : '−'} R$ ${fmt(Math.abs(Number(v || 0)))}</b>`;
 const caixaGradeBtDecidir = (rot) => `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">${rot || 'Decidir'}</button>`;
-const caixaGradeExp = (html, id) => `<tr${id ? ' id="' + id + '"' : ''} class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${html}</div></td></tr>`;
+const caixaGradeExp = (html, id) => `<tr${id ? ' id="' + id + '"' : ''} class="cx-exp" style="display:none;"><td colspan="5" class="det-aberto" style="white-space:normal;"><div class="det-painel">${html}</div></td></tr>`;
 // mesa · comanda, garçom e itens de uma venda (vw_caixa_venda_campos), os mesmos das pendências
 function caixaGradeVenda(id, ref0) {
   const C = caixaVendaCampos(id), ref = CAIXA_VREF[String(id)] || {}, c = C || {};
@@ -3681,7 +3705,7 @@ function caixaPendGrade(L) {
       acao: (caixaDlvNaoCobrou(p) ? `<div style="display:flex;flex-direction:column;gap:4px;">${caixaPend3Bts(idx, rd && rd.cobre)}</div>`
         : `<button class="preset-btn" onclick="const d=this.closest('.cx-pend').querySelector('.cx-exp'); d.style.display = d.style.display === 'none' ? '' : 'none';">${sobra ? 'O que aconteceu?' : 'Decidir'}</button>`)
         + (rd && !rd.cobre ? `<div style="margin-top:4px;">${caixaRecDinBt(idx)}</div>` : '') },
-      caixaRecDinLinha(idx, rd) + `<tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="10" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr>`, ` data-idx="${idx}"`); };
+      caixaRecDinLinha(idx, rd) + `<tr id="cxExp_${idx}" class="cx-exp" style="display:none;"><td colspan="${CX_PEND_NCOL}" class="det-aberto" style="white-space:normal;"><div class="det-painel">${caixaPendExpHtml(p, idx, false)}</div></td></tr>`, ` data-idx="${idx}"`); };
   // rodada 6 (dono 03/12 00:01): Sobrou e Faltou com a mesma grade e as mesmas larguras (colgroup + table-layout fixo)
   return caixaGrade(L.map(lin).join(''));
 }
@@ -4122,7 +4146,7 @@ const caixaRecDinBt = (idx, forte) => `<button class="preset-btn${forte ? ' acti
 // a linha embaixo da venda: a sugestão quando a sobra cobre; a confirmação quando o banco pede
 function caixaRecDinLinha(idx, rd) {
   if (!rd) return '';
-  return `<tr class="cx-recdin"${rd.cobre ? '' : ' style="display:none;"'}><td colspan="10" style="white-space:normal;"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${rd.cobre
+  return `<tr class="cx-recdin"${rd.cobre ? '' : ' style="display:none;"'}><td colspan="${CX_PEND_NCOL}" style="white-space:normal;"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${rd.cobre
     ? `<b style="color:var(--farol-perto);">Sobrou R$ ${fmt(rd.sobra)} no dinheiro. Esta venda foi paga em dinheiro?</b>${caixaRecDinBt(idx, true)}` : ''}</div></td></tr>`;
 }
 async function caixaRecDin(idx, bt, ciente) {
