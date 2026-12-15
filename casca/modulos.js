@@ -67,11 +67,14 @@ window.CASCA_MODULOS_CFG = {
 window.CASCA_MODULOS = [
   { id: 'agora', nome: 'Agora', icone: '📍',
     lancar: [], acompanhar: ['hoje', 'agenda', 'biblioteca', 'estudos', 'regras', 'compliance', 'vendasagora', 'reuniao'] },   // 16/11: Regras em vigor (só o dono)   // 12/11 16:55: o Controle das atividades virou o bloco Equipe da agenda   // 12/11 16:39: o Plano (Em desenvolvimento) entrou na agenda   // 07/11: Esta semana virou a "Semana em curso" da Hoje
-  { id: 'dinheiro', nome: 'Dinheiro', icone: '💰',
-    lancar: ['contaspagar', 'concbanco', 'caixa', 'cartao', 'contabfech', 'pagarmoto', 'motoboys'],   // 08/12: Fechamento da contabilidade (dono 13:08); 23:41 Contas a receber virou aba de Contas a pagar e receber (juncoes)
-    acompanhar: ['projecao'] },   // 11/12: Taxas da maquininha (rede) virou aba do Fechamento de caixas (juncoes)   // 05/12: o Fluxo realizado virou aba do Fluxo projetado (juncoes); 03:55 dono: a tela passa a se chamar "Fluxo de caixa" (menu.js)
+  // 15/12/2026: módulo Financeiro com o nome e a ordem do Word do dono "Telas financeiro" (10/12 16:43 "pode aplicar as mudanças do
+  // word"; nome e Acertos da folha: 16:34). O id segue 'dinheiro' (menu aberto guardado no navegador e testes). A DRE veio do
+  // Resultado e a Listas · Financeiro veio de Listas; chave, acesso e endereço de cada tela não mudam. Teste: telas_padrao_casos p15.
+  { id: 'dinheiro', nome: 'Financeiro', icone: '💰',
+    lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'pagarmoto', 'motoboys'],   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
+    acompanhar: ['projecao', 'dre', 'contabfech', 'listasfin'] },   // Fluxo realizado = aba do Fluxo de caixa; Despesas e Lucro por unidade = abas da DRE
   { id: 'resultado', nome: 'Resultado', icone: '📊',
-    lancar: [], acompanhar: ['placar', 'dre',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 05/12: Semana e Indicadores = abas do Placar; Despesas e Lucro por unidade = abas da DRE; Resumo do iFood = aba da Evolução
+    lancar: [], acompanhar: ['placar',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 15/12: a DRE foi para o Financeiro   // 05/12: Semana e Indicadores = abas do Placar; Resumo do iFood = aba da Evolução
   { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',
     lancar: [], acompanhar: ['promocoes', 'link:promos.html', 'cancelamentos', 'cardapio', 'site', 'frete'] },
   { id: 'entrega', nome: 'Entrega', icone: '🏍️',   // 18/11: as telas do delivery do Fabio + as nossas que a junção propõe juntar nelas
@@ -86,11 +89,11 @@ window.CASCA_MODULOS = [
   // 24/11/2026: Manutenção virou módulo próprio (saiu da Produção): pedidos de manutenção, técnicos e temperaturas das câmaras.
   { id: 'manutencao', nome: 'Manutenção', icone: '🔧',
     lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },
-  { id: 'listas', nome: 'Listas', icone: '🧺', lancar: ['listas'], acompanhar: ['listasfin'] },
+  { id: 'listas', nome: 'Listas', icone: '🧺', lancar: ['listas'], acompanhar: [] },   // 15/12: Listas · Financeiro foi para o Financeiro
   { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard', 'rateio'] },
   { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'pedidosgrupo', 'lojaempresas'], acompanhar: [] },
   { id: 'pessoas', nome: 'Pessoas', icone: '👥',
-    lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro', 'pacertos'], acompanhar: ['pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
+    lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro'], acompanhar: ['pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
   // 22/11/2026 (Fábio): saiu o cartão 'Portal da operação' que abria o portal antigo. Nenhum atalho para o portal antigo.
   { id: 'sistema', nome: 'Sistema', icone: '⚙️',
     lancar: ['usuarios'], acompanhar: ['rotinas', 'conciliacao'] },
