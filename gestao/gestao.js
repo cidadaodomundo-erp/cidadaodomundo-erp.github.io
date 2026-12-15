@@ -982,7 +982,8 @@ async function concbFormEnsinar(d) {
   const campo = (id, rotulo, dica) =>
     '<div style="margin-bottom:10px"><label style="display:block;font-size:11px;'
     + 'opacity:.8;margin-bottom:3px">' + rotulo + '</label>'
-    + '<input id="' + id + '" placeholder="' + dica + '" style="width:100%;padding:6px 8px;'
+    // autocomplete off (15/12/2026, André Victor): o navegador sugeria a descrição do motoboy ensinado antes
+    + '<input id="' + id + '" autocomplete="off" placeholder="' + dica + '" style="width:100%;padding:6px 8px;'
     + 'font-size:13px;border:1px solid var(--line-2);border-radius:4px;background:transparent;'
     + 'color:inherit;box-sizing:border-box"></div>';
   // Lista fechada de proposito: digitar a categoria na mao foi o que trouxe esta
@@ -1157,6 +1158,10 @@ async function concbFormEnsinar(d) {
     // A descricao e o unico campo obrigatorio: e ela que vira o par de de-para e
     // faz a linha casar sozinha da proxima vez. Os outros dois enriquecem.
     if (!desc) { avisoAcao('atencao', 'Falta a descrição no Saipos: é ela que faz a linha casar.'); return; }
+    // 15/12/2026 [dono] 15:03 (André Victor): a Hellen escolheu Taxas Cozinha e a descrição foi "TAXAS ENTREGAS ... MOTOBOY".
+    // O nome gravado nunca contradiz a categoria escolhida (c63; a mesma trava no aplicar_licoes.nome_contradiz_categoria).
+    const contra = concbNomeContraCategoria(desc, cat);
+    if (contra) { avisoAcao('atencao', contra); return; }
     // Sem resposta nao se chuta: SIM lancaria em dobro uma conta que so devia casar.
     if (!robo) { avisoAcao('atencao', 'Falta escolher "Robô lança?": sim, não ou já tem provisão.'); return; }
     const nomeBanco = document.getElementById('ensNome').value.trim().toUpperCase();
@@ -1181,6 +1186,22 @@ async function concbFormEnsinar(d) {
       agrupa: agrupa, palavra_chave: palavra || null, robo_lanca: robo === 'SIM',
       acao: robo === 'PROVISAO' ? 'CONCILIAR_PROVISAO' : null }, true, d.valor);
   });
+}
+
+// O NOME NÃO CONTRADIZ A CATEGORIA (dono, 15/12/2026 15:03: "o correto é TAXAS COZINHA ANDRE VICTOR, na categoria TAXAS COZINHA").
+// Famílias que aparecem no nome e na categoria; se as duas têm família e não se encontram, a tela barra. Mesma lista que
+// script/aplicar_licoes.py (FAMILIAS_NOME_CATEGORIA) — mudou uma, muda a outra (c63 confere).
+const CONCB_FAMILIAS_NOME = [['MOTOBOY', /\bMOTOBOYS?\b|\bENTREGAS?\b|\bMOTOS?\b/], ['COZINHA', /\bCOZINHA\b/],
+  ['SALAO', /\bSALAO\b/], ['PRODUCAO', /\bPRODUCAO\b/], ['DELIVERY', /\bDELIVERY\b/]];
+function concbFamiliasDoTexto(s) {
+  const t = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+  return CONCB_FAMILIAS_NOME.filter(([, re]) => re.test(t)).map(([f]) => f);
+}
+function concbNomeContraCategoria(desc, cat) {
+  const fn = concbFamiliasDoTexto(desc), fc = concbFamiliasDoTexto(cat);
+  if (!fn.length || !fc.length || fn.some(f => fc.includes(f))) return '';
+  return 'A descrição diz ' + fn.join('/') + ' e a categoria é ' + cat + ': ajuste a descrição (ex.: '
+    + String(cat).toUpperCase() + ' ' + String(desc).toUpperCase().replace(/\b(TAXAS?|ENTREGAS?|MOTOBOYS?|COZINHA|SAL[AÃ]O|PRODU[CÇ][AÃ]O|DELIVERY)\b/g, ' ').replace(/\s+/g, ' ').trim() + ').';
 }
 
 async function concbEnsinar(d) { await concbFormEnsinar(d); }
