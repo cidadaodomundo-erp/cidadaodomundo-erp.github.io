@@ -84,14 +84,20 @@ function cab() {
   let s = null; try { s = JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) {}
   return { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((s && s.access_token) || SUPABASE_ANON_KEY) };
 }
+// 15/12/2026: login vencido se renova pela casca (uma renovação só) antes de pedir a senha de novo
+async function comSessao(pedir) {
+  let r = await pedir();
+  if (r.status === 401) { let ok = false; try { ok = await parent.renovarNaAbertura(); } catch (e) {} if (ok) r = await pedir(); }
+  return r;
+}
 async function ler(q) {
-  const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() });
+  const r = await comSessao(() => fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cab() }));
   if (r.status === 401) { try { parent.postMessage({ tipo: 'casca-login' }, location.origin); } catch (e) {} }
   if (!r.ok) throw new Error(q.split('?')[0] + ' (' + r.status + ')');
   return r.json();
 }
 async function rpc(f) {
-  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + f, { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: '{}' });
+  const r = await comSessao(() => fetch(SUPABASE_URL + '/rest/v1/rpc/' + f, { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: '{}' }));
   if (!r.ok) throw new Error(f + ' (' + r.status + ')');
   return r.json();
 }
@@ -332,8 +338,10 @@ document.addEventListener('click', (e) => {
 // a loja do topo da casca: se for uma das 3, o Agora acompanha
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || !e.data || e.data.tipo !== 'casca-loja') return;
-  const u = String(e.data.loja || '').toUpperCase(); LOJA = UNS.includes(u) ? u : 'REDE'; if (D) desenhar();
+  lojaDoTopo(e.data.loja); if (D) desenhar();
 });
+function lojaDoTopo(l) { if (l == null) { try { l = parent.lojaAtual(); } catch (e) {} } const u = String(l || '').toUpperCase(); LOJA = UNS.includes(u) ? u : 'REDE'; }
+lojaDoTopo();
 window.reentrarTela = () => { carregar().then(desenhar).catch(() => {}); };
 carregar().then(desenhar).catch((e) => {
   $('sub').textContent = '';

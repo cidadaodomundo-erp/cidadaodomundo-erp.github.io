@@ -341,11 +341,11 @@
 </div>
 
 <script src="casca/menu.js?v=20261208t"></script>
-<script src="casca/paginas.js?v=20261126pm"></script>
-<script src="casca/modulos.js?v=20261209abas"></script>
+<script src="casca/paginas.js?v=20261215previa"></script>
+<script src="casca/modulos.js?v=20261215previa"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
 <script src="casca/busca.js?v=20261124a"></script>
-<script src="casca/previa-menu-novo.js?v=20261210c"></script>
+<script src="casca/previa-menu-novo.js?v=20261215a"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
 const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
@@ -579,7 +579,7 @@ let VE_GESTAO = null;
 function visivel(chave) {
   const it = ITENS[chave];
   if (!it) return false;
-  if (chave === 'agoratela') return VE_PLANO === true;   // PRÉVIA: a tela Agora (a função do banco confere de novo)
+  if ((window.PREVIA_TELAS || []).includes(chave)) return VE_PLANO === true;   // PRÉVIA: Agora e Lucro real (o banco confere de novo)
   // 12/11/2026: a Chegada dos motoboys usa a MESMA permissão do Delivery do dia (sem chave nova no painel_acesso)
   if (chave === 'chegada') return visivel('delivery');
   // 16/11/2026: Pagar motoboys só para quem vê pessoal (dono, Fábio, Hellen) e vê o Delivery; o banco confere de novo (pode_ver_pessoal)
@@ -598,6 +598,8 @@ function visivel(chave) {
   // 04/12/2026 (Fábio): Mapa de Pedidos direto do iFood (backup do TrackEat) — só quem vê pessoal; o banco confere de novo (pode_ver_pessoal)
   // 04/12/2026 (Fábio): equipe do delivery vê o mapa (login com 'mapaped' ou 'chegada'); mexer só com modo emergência — o banco confere (mapa_entrega_pode)
   if (chave === 'mapaped') return VE_PESSOAL === true || (Array.isArray(PODE) && (PODE.includes('mapaped') || PODE.includes('chegada')));
+  // 13/12/2026 (Fábio): Ranking de saída dos motoboys — por enquanto só quem vê pessoal (Fábio olha primeiro); o banco confere (motoboy_saida_pode)
+  if (chave === 'rankingsaida') return VE_PESSOAL === true;
   // 17/11/2026: Escala e Clima usa a permissão do Delivery do dia; o banco filtra as lojas (painel_minhas_lojas)
   if (chave === 'escalaclima') return visivel('delivery');
   // 17/11/2026: Ponto dos taxas (QR) abre para quem vê Taxas e Freelas; o banco confere o papel (DONO, FINANCEIRO, FILIAL ou pessoal)
@@ -1164,7 +1166,8 @@ async function carregarSinalAgenda() {
       opc('rh_folha_validada?select=competencia'),
       opc('vw_avisos_painel_dono_le?select=grupo,estado&estado=eq.ESPERA'),
       opc('vw_fin_conciliado_ate?select=conta,conciliado_ate')]);
-    const nPend = pend.filter((p) => !(p.resposta || p.feito_em) && (!p.prazo || p.prazo <= hoje)).length;
+    // igual ao painel (dono 11/12/2026 13:44): conta TODA pendência aberta, com qualquer prazo
+    const nPend = pend.filter((p) => !(p.resposta || p.feito_em)).length;
     const nVenc = new Set(venc.map((c, i) => c.id_titulo ? `${c.origem}|${c.id_titulo}|${c.vencimento}|${c.conta_exibida || ''}` : `l${i}`)).size;
     const ultMin = ext.map((x) => String(x.conciliado_ate || '').slice(0, 10)).filter(Boolean).sort()[0] || null;
     const nFer = fer.filter((x) => !(x.pagamento ? x.pagamento === 'AGUARDANDO_CONCILIACAO' : !(ultMin && String(x.pagar_ate) <= ultMin))).length;
