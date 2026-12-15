@@ -654,7 +654,7 @@ async function entrarConcbanco(quieto) {
     if (typeof carregarEmailDono === 'function') await carregarEmailDono().catch(() => null);
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
            diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco,
-           fresco, corrigindo, licoesNovas] = await Promise.all([
+           fresco, corrigindo, licoesNovas, naFilaRobo] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -695,11 +695,15 @@ async function entrarConcbanco(quieto) {
       // 15/12/2026 [dono] 13:44: o que já foi respondido e o robô ainda não aplicou (c61)
       consultarTudo('fin_licao?select=conta,fitid,tipo,texto,criado_em&fitid=not.is.null&aplicada_em=is.null&criado_em=gte.'
         + new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10) + '&order=id').catch(() => []),
+      // ter 15/12/2026 14:15 [dono] (Luiz 649 e FF AV 100): linha do banco que já está com o robô — pedido de excluir, alterar
+      // ou baixar, regra ensinada, recado ou lançamento com regra — e a travada (o robô não consegue lançar) (c62)
+      consultarTudo('vw_fin_conciliacao_na_fila_robo?select=conta,fitid,data,valor,nome,o_que,travada').catch(() => null),
     ]);
     if (quieto && concbOcupada()) return;   // começou a marcar ou escrever enquanto lia: fica como está
     CONCB_ENVIADAS.clear();   // 15/12/2026: leitura nova manda; o que segue sem aplicar volta por licoesNovas (c61)
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
-              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco, fresco, corrigindo, licoesNovas };
+              diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco, fresco, corrigindo, licoesNovas,
+              naFilaRobo };
   } catch (e) {
     console.error('conciliação: não leu', e);
     if (quieto) return;
@@ -2080,23 +2084,59 @@ function renderConcbanco() {
     if (!CONCB_ENVIADAS.has(k)) CONCB_ENVIADAS.set(k, { tipo: l.tipo, sem: l.texto === 'sem observação',
       hora: new Date(l.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) }); });
   const enviadaP = (p) => CONCB_ENVIADAS.has(p.conta + '|' + p.fitid);
+  // ter 15/12/2026 14:15 [dono] ("o do Luiz ainda aparece pedindo pra validar regra ou marcar conciliado"): a linha com pedido ao
+  // robô (excluir, alterar, baixar), com regra ensinada ou que o robô lança sai da lista de ação e vai para "Na fila do robô" —
+  // quem diz é o banco (vw_fin_conciliacao_na_fila_robo). Sem a view (falhou), vale o que a tela já sabia (c62).
+  const naFilaDia = soDoDia(cru.naFilaRobo || []);
+  const noRoboDe = {};
+  naFilaDia.forEach(r => { noRoboDe[r.conta + '|' + r.fitid] = r; });
+  const naFilaP = (p) => enviadaP(p) || !!noRoboDe[p.conta + '|' + p.fitid] || doRoboP(p);
   const blocoNaFila = (conta, lst) => {
     if (!lst.length) return '';
     const fez = (e) => e.tipo === 'NOME' ? 'regra ensinada' : e.tipo === 'DUVIDA' ? (e.sem ? 'dúvida enviada' : 'recado enviado') : 'respondida';
+    const oQue = (p) => { const e = CONCB_ENVIADAS.get(p.conta + '|' + p.fitid), r = noRoboDe[p.conta + '|' + p.fitid];
+      return e ? fez(e) + ' às ' + esc(e.hora) : r ? esc(r.o_que) : 'o robô lança na próxima rodada'; };
     return '<details class="concb-na-fila" data-conta="' + esc(conta) + '"' + (CONCB_NA_FILA_ABERTO.has(conta) ? ' open' : '') + ' style="margin:10px 0">'
       + '<summary style="cursor:pointer;font-size:13px;min-height:28px;color:var(--farol-ok)">✓ <b>Na fila do robô (' + lst.length + ')</b> · R$ '
-      + rs(lst.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '<span style="color:var(--tx-3)"> · você já respondeu; saem daqui quando o robô lançar</span></summary>'
+      + rs(lst.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '<span style="color:var(--tx-3)"> · não depende de você; saem daqui quando o robô lançar</span></summary>'
       + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
-      + lst.map(p => { const e = CONCB_ENVIADAS.get(p.conta + '|' + p.fitid);
-          return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
+      + lst.map(p => '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
             + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
             + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
-            + '<td style="text-align:left;font-size:12px">✓ ' + fez(e) + ' às ' + esc(e.hora) + '</td></tr>'; }).join('')
+            + '<td style="text-align:left;font-size:12px;white-space:normal">✓ ' + oQue(p) + '</td></tr>').join('')
       + '</tbody></table></div></details>';
   };
-  const blocosConferir = Object.entries(porConta).sort((a, b) => concbOrdem(a[0], b[0])).map(([conta, todasCru]) => {
-    const naFila = todasCru.filter(enviadaP);
-    const todas = todasCru.filter(p => !enviadaP(p));
+  // ter 15/12/2026 14:15 [dono] ("aparece uma diferença de 100 na FF AV que não mostra o que é"): toda diferença do quadro tem a
+  // linha que a explica (na lista, em conferência ou na fila do robô). (1) a linha que o robô NÃO consegue lançar (o lançamento já
+  // existe no Saipos, outra linha do banco ficou sem par) aparece em vermelho; (2) a diferença que nenhuma linha explica diz
+  // "diferença sem linha: avise o Organizador" — a tela nunca fica muda (c62).
+  const sresDia = soDoDia(cru.sresiduo);
+  const pendDia = soDoDia(pend);
+  const avisoSemLinha = (conta) => {
+    const c = contas[conta];
+    if (!c || !c.temOntem || c.ontemGap < CONCB_TOL_CENTAVOS) return '';
+    const chaves = new Set();
+    const banco = pendDia.filter(p => p.conta === conta).concat(naFilaDia.filter(r => r.conta === conta))
+      .filter(p => { const k = p.conta + '|' + p.fitid; if (chaves.has(k)) return false; chaves.add(k); return true; });
+    const sr = sresDia.filter(r => r.conta === conta);
+    const lado = (sinal) => banco.filter(p => n(p.valor) * sinal > 0).reduce((t, p) => t + n(p.valor), 0)
+      - sr.filter(r => n(r.valor) * sinal > 0).reduce((t, r) => t + n(r.valor), 0);
+    const semE = c.difEnt - lado(1), semS = c.difSai - lado(-1);
+    const travadas = banco.filter(p => (noRoboDe[p.conta + '|' + p.fitid] || {}).travada);
+    return travadas.map(p => '<div class="concb-travada" style="margin:10px 0;padding:8px 12px;border-left:4px solid var(--farol-perto);background:var(--surface-2);font-size:13px;white-space:normal">'
+        + '<b style="color:var(--farol-perto)">⚠ ' + ddmm(p.data) + ' · R$ ' + rs(p.valor) + '</b> · ' + esc(noRoboDe[p.conta + '|' + p.fitid].o_que)
+        + ' — <b>avise o Organizador</b>.</div>').join('')
+      // sem a view (falhou) não se acusa: a regra ensinada e a baixa feita somem da lista e o aviso seria falso
+      + (cru.naFilaRobo && (Math.abs(semE) >= CONCB_TOL_CENTAVOS || Math.abs(semS) >= CONCB_TOL_CENTAVOS)
+        ? '<div class="concb-sem-linha" style="margin:10px 0;padding:8px 12px;border-left:4px solid var(--farol-perto);background:var(--surface-2);font-size:13px;white-space:normal">'
+          + '<b style="color:var(--farol-perto)">⚠ Diferença sem linha: R$ ' + rs(Math.abs(Math.abs(semE) >= CONCB_TOL_CENTAVOS ? semE : semS))
+          + '</b> · nenhuma linha desta lista explica essa diferença — <b>avise o Organizador</b>.</div>' : '');
+  };
+  const contasConferir = [...new Set(Object.keys(porConta).concat(naFilaDia.map(r => r.conta), naoFecharam))];
+  const blocosConferir = contasConferir.sort(concbOrdem).map(conta => [conta, porConta[conta] || []]).map(([conta, todasCru]) => {
+    const jaNaLista = new Set(todasCru.map(p => p.conta + '|' + p.fitid));
+    const naFila = todasCru.filter(naFilaP).concat(naFilaDia.filter(r => r.conta === conta && !jaNaLista.has(r.conta + '|' + r.fitid)));
+    const todas = todasCru.filter(p => !naFilaP(p));
     const emConf = todas.filter(p => !doRoboP(p) && !validadaP(p));
     const lista = todas.filter(p => !doRoboP(p) && validadaP(p))
       .map(p => { const v = valDe[p.conta + '|' + p.fitid]; return v && v.o_que_fazer ? Object.assign({}, p, { pista: v.o_que_fazer }) : p; });
@@ -2110,7 +2150,7 @@ function renderConcbanco() {
     // se perdia no meio.
     const corpoConta = tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
       tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false)
-      + blocoConferencia(conta, emConf) + blocoNaFila(conta, naFila);
+      + blocoConferencia(conta, emConf) + avisoSemLinha(conta) + blocoNaFila(conta, naFila);
     if (!corpoConta) return '';   // 15/12/2026: conta só com o que é do robô some da lista (c60)
     return '<div id="concb-conta-' + encodeURIComponent(conta)
       + '" style="margin:22px 0 4px;font-size:16px;font-weight:700;'
