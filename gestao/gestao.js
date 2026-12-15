@@ -546,14 +546,13 @@ const CONCB_TOLERANCIA_DIAS = 1;
 let CONCB_DIA_ESCOLHIDO = null;
 // 12/11/2026: filas que a pessoa abriu inteiras ("ver todas as N"); sobrevive ao recarregar dos dados
 const CONCB_VER_TODAS = new Set();
-const CONCB_ROBO_ABERTO = new Set();   // 14/12/2026: contas com a linha "O robô está corrigindo" aberta
-
 const CONCB_TOL_CENTAVOS = 0.005;   // zero de verdade; so o arredondamento passa
 
-// 07/12/2026 [dono] (17:14): quem lança o que tem regra. O nosso robô de contas (Claude no CDM-02) parou em 07/12 14:33; quem
-// lança agora é o robô do Fabio, que AINDA NÃO CONFIRMOU que roda. Enquanto `confirmado` for false a tela não promete "não
-// precisa fazer nada": diz quem lança e desde quando a linha espera. O Fabio confirmou → `confirmado: true` (teste c23).
-const CONCB_ROBO_LANCA = { quem: 'robô do Fabio', desde: '2026-12-07', confirmado: false };
+// ter 15/12/2026 12:30 [dono] (REGRA DE TODAS AS TELAS, livro so-o-que-depende-do-usuario): "o robo lança tudo, quando ele
+// finalizar ele avisa a Hellen do que ficou pendente pra ela, ela preenche as pendencias e volta pro robo, até zerar ... o painel
+// tem que mostrar pro usuário o que depende dele e como fazer". O que está com o robô (lançar, baixar, corrigir) e o que ainda
+// está em conferência NÃO aparece para a Hellen; supera o bloco "Com o robô do Fabio" de 07/12 e a linha recolhida de 14/12 (c60).
+const CONCB_VOLTA_AO_ROBO = 'Depois que você preenche, a linha volta ao robô, que lança no Saipos.';
 // 07/12/2026 [dono]: de onde vem o extrato de cada conta, para a tela dizer quando faltar
 function concbOrigemExtrato(conta) {
   if (conta === 'SANTANDER') return 'o extrato do Santander depende do OFX que a Hellen sobe (Enviar extrato)';
@@ -1322,7 +1321,7 @@ async function concbResExcluir(bt) {
   bt.disabled = false; bt.textContent = 'excluir';
   if (!r.ok) { avisoAcao('erro', '✗ ' + r.msg, () => concbResExcluir(bt)); return; }
   avisoAcao('ok', '✓ Pedido ao robô às ' + concbHora() + '. A linha sai quando ele excluir no Saipos.');
-  await entrarConcbanco(true);   // a linha passa para "O robô está corrigindo"
+  await entrarConcbanco(true);   // a linha sai da tela: foi para o robô
 }
 async function concbResTrocarData(bt) {
   const d = bt.dataset;
@@ -1794,24 +1793,15 @@ function renderConcbanco() {
     // débito e entrada lançada sem crédito), a nota que um chat deixou na linha e o botão "já explicado", que grava a
     // marcação nao_vigiar com a chave da própria view (a mesma que o filtro dela usa) — a linha some de vez.
     const sres = soDoDia(cru.sresiduo).filter(r => r.conta === conta);
-    // 14/12/2026 [dono]: o que já está na fila do robô (mesmo id_titulo) sai da grade e vira UMA linha recolhida; o detalhe abre no toque
+    // 14/12/2026 [dono]: o que já está na fila do robô (mesmo id_titulo) sai da grade.
+    // 15/12/2026 12:30 [dono]: e não aparece mais em lugar nenhum (nem a linha recolhida de 14/12): a tela mostra só o que
+    // depende de quem usa. Linha ainda em conferência (não validada para a Hellen) só o dono vê (c60).
     const noRobo = (r) => r.id_titulo ? (cru.corrigindo || []).find(x => Number(x.id_titulo) === Number(r.id_titulo)) : null;
-    const sRobo = sres.filter(noRobo);
+    const souDonoSr = typeof souODono === 'function' && souODono();
+    const srDaHellen = (r) => ((cru.validacao || []).find(v => v.conta === r.conta && v.fitid === 'saipos:' + r.id_titulo) || {}).vai_para === 'HELLEN';
     const idConta = esc(conta).replace(/\W/g, '');
     const colunas = '<colgroup><col style="width:70px"><col><col style="width:210px"><col style="width:120px"><col style="width:310px"></colgroup>';
-    const linhaRobo = !sRobo.length ? '' :
-      '<details class="concb-robo-corrige" data-conta="' + esc(conta) + '"' + (CONCB_ROBO_ABERTO.has(conta) ? ' open' : '') + ' style="margin:10px 0">'
-      + '<summary style="cursor:pointer;font-size:13px;color:var(--tx-3);min-height:28px">🤖 <b>' + esc(nomeConta(conta)) + '</b> · O robô está corrigindo '
-      + sRobo.length + (sRobo.length === 1 ? ' lançamento' : ' lançamentos') + ' (R$ ' + rs(sRobo.reduce((s, r) => s + Math.abs(n(r.valor)), 0)) + ') — nada a fazer</summary>'
-      + '<div id="tabelaConcbRobo' + idConta + '" style="overflow-x:auto"><table style="width:100%">' + colunas
-      + '<thead><tr><th style="text-align:left">Data</th><th style="text-align:left">Lançado no Saipos</th><th style="text-align:left">Categoria</th>'
-      + '<th style="text-align:left">Valor</th><th style="text-align:left">O que o robô vai fazer</th></tr></thead><tbody>'
-      + sRobo.map(r => { const q = noRobo(r); return '<tr style="color:var(--tx-3)"><td style="text-align:left;white-space:nowrap;font-size:12px">' + ddmm(r.data) + '</td>'
-          + '<td style="text-align:left;white-space:normal">' + esc(r.descricao || '') + '</td><td style="text-align:left">' + esc(r.subtipo || '') + '</td>'
-          + '<td style="text-align:left;white-space:nowrap">' + (n(r.valor) > 0 ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>'
-          + '<td style="text-align:left">' + esc(q.acao) + (q.desde ? ' · pedido em ' + ddmm(String(q.desde).slice(0, 10)) : '') + '</td></tr>'; }).join('')
-      + '</tbody></table></div></details>';
-    const srSai = sres.filter(r => !noRobo(r)).sort((a, b) => (n(a.valor) > 0) - (n(b.valor) > 0) || (a.data < b.data ? -1 : 1));
+    const srSai = sres.filter(r => !noRobo(r) && (souDonoSr || srDaHellen(r))).sort((a, b) => (n(a.valor) > 0) - (n(b.valor) > 0) || (a.data < b.data ? -1 : 1));
     const srTot = srSai.reduce((s, r) => s + n(r.valor), 0);
     const notaDe = (r) => (cru.notaChat || []).filter(x => x.conta === conta
       && (!x.data || x.data === r.data) && Math.abs(Math.abs(n(x.valor)) - Math.abs(n(r.valor))) < 0.005).map(x => x.nota);
@@ -1827,7 +1817,7 @@ function renderConcbanco() {
     const linhaSr = srSai.map(r => {
       const ent = n(r.valor) > 0, notas = notaDe(r), sug = sugData(r);
       // 05/12/2026 (dono): resíduo do Saipos também só ganha botão depois que nós validamos ('saipos:<id_titulo>')
-      if (((cru.validacao || []).find(v => v.conta === r.conta && v.fitid === 'saipos:' + r.id_titulo) || {}).vai_para !== 'HELLEN') {
+      if (!srDaHellen(r)) {
         return '<tr style="color:var(--tx-3)"><td style="text-align:left;white-space:nowrap;font-size:12px">' + ddmm(r.data) + '</td>' +
           '<td style="text-align:left;white-space:normal">' + esc(r.descricao || '') + '</td><td style="text-align:left">' + esc(r.subtipo || '') + '</td>' +
           '<td style="text-align:left;white-space:nowrap">' + (ent ? '+ ' : '− ') + rs(Math.abs(n(r.valor))) + '</td>' +
@@ -1859,7 +1849,7 @@ function renderConcbanco() {
           (srTot < 0 ? '− ' : '+ ') + rs(Math.abs(srTot)) + '</b></td><td></td></tr></tbody></table></div>' +
           // 12/11/2026 (T4): legenda de uma linha
           '<div class="caption-label" style="text-align:left">Não lance de novo. Confira no Saipos. Se já souber o motivo, escolha <b>Já explicado</b>.</div>'
-        : '') + linhaRobo;
+        : '');
   }).join('');
 
   // A grade roda ANTES do resumo: e ela que descobre as contas com o saldo fora
@@ -2041,8 +2031,9 @@ function renderConcbanco() {
   // (souODono: Neto e Fabio) tem "ensinar" / "Não sei" / recado e a caixa de CONCILIADO em cada linha; a Hellen segue sem
   // botão até validarmos (regra de 05/12 continua). Teste: conciliacao_casos.py c33.
   const blocoConferencia = (conta, lista) => {
-    if (!lista.length) return '';
     const dono = typeof souODono === 'function' && souODono();
+    // 15/12/2026 12:30 [dono]: em conferência não depende da Hellen → ela não vê o bloco (c60)
+    if (!lista.length || !dono) return '';
     const idTabela = 'tabelaConcbFila' + conta.replace(/[^A-Za-z]/g, '') + 'conf';
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
     + '<b style="color:var(--tx-3);font-size:13px">🔎 Em conferência (' + lista.length + ') · R$ '
@@ -2065,42 +2056,8 @@ function renderConcbanco() {
         + '<input type="checkbox" class="concb-todos" data-alvo="' + idTabela + '" style="width:18px;height:18px;cursor:pointer">marcar todas</label>'
         + '<button class="preset-btn concb-conciliar" data-alvo="' + idTabela + '">conciliar as marcadas</button></div>' : '');
   };
-  // 07/12/2026 [dono]: desde quando a linha espera o robô (o primeiro dia em que o comparador a viu)
-  const concbEsperaDesde = (p) => p.vista_primeiro ? ' · esperando desde ' + ddmm(String(p.vista_primeiro).slice(0, 10)) : '';
-  const concbRoboAviso = () => CONCB_ROBO_LANCA.confirmado ? 'Não precisa fazer nada.'
-    : 'Quem lança é o ' + CONCB_ROBO_LANCA.quem + ' desde ' + ddmm(CONCB_ROBO_LANCA.desde)
-      + ', que ainda não confirmou que roda: confira no Saipos se entrou.';
-  const blocoRobo = (lista) => {
-    if (!lista.length) return '';
-    const total = lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0);
-    const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
-    return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
-      // 07/12/2026 [dono]: enquanto o robô do Fabio não confirmar que roda, nada de "não precisa fazer nada": quem lança e desde quando
-      + '<b style="color:var(--tx-3);font-size:13px">🤖 ' + (lista.some(p => !roboDe[p.conta + '|' + p.fitid]) ? 'Com o ' + CONCB_ROBO_LANCA.quem : 'O ' + CONCB_ROBO_LANCA.quem + ' dá a baixa')
-      + ' (' + lista.length + ') · R$ ' + rs(total)
-      + '</b><span style="font-size:12px;color:var(--tx-3)"> · ' + concbRoboAviso() + '</span></div>'
-      + '<div style="overflow-x:auto"><table style="width:100%"><tbody>'
-      + lista.map(p => {
-          const r = roboDe[p.conta + '|' + p.fitid];
-          if (!r) {
-            return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
-              + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
-              + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
-              + '<td style="text-align:left;font-size:12px;white-space:normal">o ' + CONCB_ROBO_LANCA.quem + ' lança: ' + esc(p.descricao_lancar)
-              + (p.categoria ? ' · ' + esc(p.categoria) : '') + concbEsperaDesde(p) + '</td></tr>';
-          }
-          const feito = r.estado === 'BAIXADO_AGUARDA_CARGA';
-          return '<tr style="color:var(--tx-3)"><td style="font-size:12px;text-align:left;white-space:nowrap">' + ddmm(p.data) + '</td>'
-            + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
-            + '<td style="text-align:left;white-space:nowrap">' + rs(p.valor) + '</td>'
-            + '<td style="text-align:left;font-size:12px;white-space:normal">'
-            + (feito ? '✓ Baixa feita pelo robô' + (r.feito_em ? ' às ' + hhmm(r.feito_em) : '') + ' · Aguardando atualização do Saipos.'
-                     : 'Aguardando o ' + CONCB_ROBO_LANCA.quem + concbEsperaDesde(p)) + '</td></tr>';
-        }).join('')
-      + '</tbody></table></div>';
-  };
+  // 15/12/2026 12:30 [dono]: o bloco "Com o robô do Fabio" (07/12) saiu: o que o robô lança ou baixa não depende da Hellen (c60).
   const blocosConferir = Object.entries(porConta).sort((a, b) => concbOrdem(a[0], b[0])).map(([conta, todas]) => {
-    const doRobo = todas.filter(doRoboP);
     const emConf = todas.filter(p => !doRoboP(p) && !validadaP(p));
     const lista = todas.filter(p => !doRoboP(p) && validadaP(p))
       .map(p => { const v = valDe[p.conta + '|' + p.fitid]; return v && v.o_que_fazer ? Object.assign({}, p, { pista: v.o_que_fazer }) : p; });
@@ -2112,13 +2069,14 @@ function renderConcbanco() {
     // O nome da conta e o titulo do bloco inteiro: tudo abaixo dele e daquela
     // conta ate o proximo. Antes era um rotulo do mesmo tamanho dos subtitulos e
     // se perdia no meio.
+    const corpoConta = tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
+      tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false)
+      + blocoConferencia(conta, emConf);
+    if (!corpoConta) return '';   // 15/12/2026: conta só com o que é do robô some da lista (c60)
     return '<div id="concb-conta-' + encodeURIComponent(conta)
       + '" style="margin:22px 0 4px;font-size:16px;font-weight:700;'
       + 'letter-spacing:.3px;border-bottom:2px solid currentColor;padding-bottom:3px">'
-      + esc(nomeConta(conta)) + '</div>' +
-      tabela(conta, 'ent', ent, true) + tabela(conta, 'ent', ent, false) +
-      tabela(conta, 'sai', sai, true) + lotes.map(concbSispagHtml).join('') + tabela(conta, 'sai', sai, false) + blocoRobo(doRobo)
-      + blocoConferencia(conta, emConf);
+      + esc(nomeConta(conta)) + '</div>' + corpoConta;
   }).join('');
 
   // DUVIDA REGISTRADA E DUVIDA QUE APARECE. Quem concilia clicou "nao sei" e
@@ -2157,7 +2115,7 @@ function renderConcbanco() {
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
     // "desfazer" como botão de verdade numa coluna com título
     ? '<div class="section-label">Marcado como lançado · Aguardando aparecer no Saipos</div>' +
-      '<div class="contexto">Confira o valor e a data no Saipos. Se marcou por engano, desfaça a marcação. Recado, regra e baixa do robô já foram respondidos: saem sozinhos quando o comparador confirmar.</div>' +
+      '<div class="contexto">Confira o valor e a data no Saipos. Se marcou por engano, desfaça a marcação. Recado e regra já foram respondidos: saem sozinhos quando o robô lançar.</div>' +
       '<div id="tabelaConcbTrava"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th>' +
       '<th>O que o banco diz</th><th>Quem marcou</th><th>Ação</th></tr></thead><tbody>' +
       naoConfDia.map(x => '<tr><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>' +
@@ -2246,7 +2204,7 @@ function renderConcbanco() {
     (blocosConferir
       ? '<div class="section-label">O que conferir no Saipos</div>' +
         // 12/11/2026 (lote 3 dinheiro-21 e T4): uma linha; a ordem entradas → saídas já é a dos blocos
-        '<div class="contexto">Marque o que já está no Saipos e toque em <b>Conciliar as marcadas</b>.</div>' +
+        '<div class="contexto">Marque o que já está no Saipos e toque em <b>Conciliar as marcadas</b>. Falta no Saipos? Toque em <b>ensinar</b> e diga o que é. ' + CONCB_VOLTA_AO_ROBO + '</div>' +
         blocosConferir
       : '') +
     detalhe;
@@ -2296,9 +2254,6 @@ function renderConcbanco() {
     const k = b.dataset.alvo;
     if (CONCB_VER_TODAS.has(k)) CONCB_VER_TODAS.delete(k); else CONCB_VER_TODAS.add(k);
     renderConcbanco();
-  }));
-  alvo.querySelectorAll('.concb-robo-corrige').forEach(x => x.addEventListener('toggle', () => {
-    if (x.open) CONCB_ROBO_ABERTO.add(x.dataset.conta); else CONCB_ROBO_ABERTO.delete(x.dataset.conta);
   }));
   alvo.querySelectorAll('.concb-explica').forEach(b => b.addEventListener('click', () => concbJaExplicado(b)));
   alvo.querySelectorAll('.concb-res-excluir').forEach(b => b.addEventListener('click', () => concbResExcluir(b)));
@@ -7568,7 +7523,9 @@ function cpTitulos(linhas, saiu, aguarda) {
       t = { vencimento: r.vencimento, situacao: r.situacao === 'AGUARDANDO CONCILIACAO' ? 'AGUARDANDO EXTRATO' : r.situacao, dias_vencida: r.dias_vencida, origem: r.origem,
             unidade: r.unidade, conta_exibida: r.conta_exibida || '', descricao: String(r.titulo || r.descricao || '').replace(/\s*\(parc\.[^)]*\)\s*$/i, ''),
             fornecedor: r.fornecedor || '', liquido: 0, partes: [], saiuTodas: true, saiuBanco: undefined, aguardaTodas: true,
-            vencTitulo: r.vencimento, diaPag: r.dia_pagamento || r.vencimento, idTitulo: r.id_titulo };
+            vencTitulo: r.vencimento, diaPag: r.dia_pagamento || r.vencimento, idTitulo: r.id_titulo,
+            // 15/12/2026 (dono 14/12 17:06, R5): vencida rola a data, mas a original continua visível (vw_fin_vencimento_rolado)
+            venceuEm: r.venceu_em || null, vezesRolada: Number(r.vezes_rolada || 0) };
       mapa.set(k, t);
     }
     if (!t.fornecedor && r.fornecedor) t.fornecedor = r.fornecedor;
@@ -7978,7 +7935,7 @@ function cpTabela(sentido) {
   const linha = (r, comData) => {
     const og = CP_ORIGEM[r.origem] || { rot: r.origem || '—', baixa: '—' };
     const cor = r.situacao === 'VENCIDA' ? 'var(--farol-fora)' : r.situacao === 'VENCE HOJE' ? 'var(--amber-2)' : 'inherit';
-    const venc = `${r.vencTitulo && r.vencTitulo !== r.vencimento ? `vence ${ffDdmm(r.vencTitulo)} · paga em ` : ''}${ffDdmm(r.vencimento)}${r.situacao === 'VENCIDA' ? ` · ${r.dias_vencida}d` : ''}`;
+    const venc = `${r.venceuEm ? `<span style="color:var(--farol-fora);" title="a data andou ${r.vezesRolada || 1}x porque a conta não ${sentido === 'PAGAR' ? 'saiu' : 'entrou'} no banco (regra do dono, 14/12)">venceu em ${ffDdmm(r.venceuEm)}</span> · ` : ''}${r.vencTitulo && r.vencTitulo !== r.vencimento ? `vence ${ffDdmm(r.vencTitulo)} · paga em ` : ''}${ffDdmm(r.vencimento)}${r.situacao === 'VENCIDA' ? ` · ${r.dias_vencida}d` : ''}`;
     const nota = r.robo ? `<span style="color:var(--tx-3);" title="o banco já pagou no centavo; a baixa no Saipos é do robô (regra do dono, 09/11)">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : `🤖 robô baixando${r.robo.data_banco ? ` (pago no banco em ${ffDdmm(r.robo.data_banco)})` : ''}`}</span>`
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);" title="a conciliação do banco deste dia ainda não terminou (regra de 09/11)">aguardando a conciliação</span>' : '';
     // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
@@ -10015,6 +9972,7 @@ function renderModuloProjecao() {
   alvo.innerHTML = plcCabecalhoQuebra('projecao') + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de caixa</div>
   <div class="caption-label" style="text-align:center;">Pelo caixa: o que entra e sai do banco · quanto tem, o que sai e o que entra, por loja e na Rede.</div>
+  ${cpEstadoHtml('FLUXO')}
   ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `<div class="contexto" id="fxlErro" style="text-align:left;">Lendo o Fluxo… <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>`}
   <div class="section-label">${FXL ? `Saldo final de cada dia — próximos ${FXL.dias.length - 1} dias` : 'Os próximos dias'}${rgSub(RG_CAIXA)}</div>
   <div style="height:260px; margin:6px 0 14px;"><canvas id="chartProjecao"></canvas></div>
