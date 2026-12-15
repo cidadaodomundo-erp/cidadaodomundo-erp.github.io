@@ -28,6 +28,12 @@
   .eq-btn.pri { background:var(--brand); border-color:var(--brand); color:#fff; }
   .eq-abas { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
   .eq-abas button { font:inherit; font-size:13px; padding:6px 12px; border-radius:999px; border:1px solid var(--line-2); background:var(--surface); color:inherit; cursor:pointer; }
+  .p52-sec { border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:0 0 12px; background:var(--surface); }
+  .p52-sec h3 { font-size:15px; margin:2px 0 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .p52-item { display:flex; gap:8px; align-items:flex-start; padding:5px 0; font-size:14px; line-height:1.45; cursor:pointer; }
+  .p52-item input { margin-top:3px; }
+  .p52-item.feito span { text-decoration:line-through; color:var(--tx-3); }
+  .p52-info { font-size:13px; color:var(--tx-2); margin:4px 0 8px; line-height:1.5; }
   .eq-abas button.on { background:var(--brand); border-color:var(--brand); color:#fff; }
   .eq-nav { display:flex; gap:8px; align-items:center; margin:0 0 12px; flex-wrap:wrap; }
   .eq-nav b { font-size:15px; }
@@ -179,6 +185,7 @@
       <button type="button" data-v="sem">🗓 Semana</button>
       <button type="button" data-v="bur">🕳 Buracos e pedidos de taxa</button>
       <button type="button" data-v="fol">🛌 Folgas</button>
+      <button type="button" data-v="p52">✅ Plano 5x2</button>
     </div>
     <div class="eq-nav">
       <button class="eq-btn" id="btnAntes" type="button" aria-label="Anterior">◀</button>
@@ -224,6 +231,8 @@ function aberto(x) { return x.buraco && (!x.pedido || x.pedido.status === 'abert
 
 async function carregar() {
   document.getElementById('erro').style.display = 'none';
+  document.querySelector('.eq-nav').style.display = VISTA === 'p52' ? 'none' : '';
+  if (VISTA === 'p52') { await carregarP52(); return; }
   const ini = VISTA === 'dia' ? DIA : VISTA === 'fol' ? DIA.slice(0, 8) + '01' : segunda(DIA);
   const r = await trRpcSeguro('equipe_escala_ler', { p_ini: ini, p_dias: VISTA === 'dia' ? 1 : VISTA === 'fol' ? diasNoMes(DIA) : 7 });
   if (r.status === 401) { exigirLogin('Entre de novo para ver a escala.'); return; }
@@ -232,6 +241,38 @@ async function carregar() {
   HOJE = D.hoje || HOJE;
   desenhar();
 }
+// 15/12/2026 (Fábio: "quero que vc coloque no portal"): plano da 5x2 da Água Verde para a Hellen (lei nova de 16/12).
+// Lido de equipe_plano_5x2_ler() e marcado em equipe_plano_5x2_marcar(), só para quem vê pessoal.
+let P52 = null;
+async function carregarP52() {
+  document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === VISTA));
+  const r = await trRpcSeguro('equipe_plano_5x2_ler', {});
+  if (r.status === 401) { exigirLogin('Entre de novo para ver o plano.'); return; }
+  if (!r.ok) { mostrarErro(r.status === 0 ? 'Sem conexão com o servidor.' : (r.status === 403 || r.status === 400) ? 'Você ainda não tem acesso ao plano 5x2.' : 'Não foi possível consultar agora.'); return; }
+  try { P52 = await r.json(); } catch (e) { mostrarErro('Resposta inesperada do servidor.'); return; }
+  document.getElementById('sub').innerHTML = 'Plano da escala 5x2 da Água Verde (lei nova a partir de 16/12/2026). Marque cada tarefa quando estiver feita.';
+  let h = '', sec = null;
+  for (const x of (P52.itens || [])) {
+    if (x.secao !== sec) {
+      if (sec !== null) h += '</div>';
+      sec = x.secao;
+      h += '<div class="p52-sec"><h3>' + esc(x.secao_titulo) + (x.prazo ? ' <span class="eq-pill">' + esc(x.prazo) + '</span>' : '') + '</h3>';
+    }
+    h += x.e_tarefa
+      ? '<label class="p52-item' + (x.feito ? ' feito' : '') + '"><input type="checkbox" data-p52="' + Number(x.id) + '"' + (x.feito ? ' checked' : '') + '> <span>' + esc(x.texto) +
+        (x.feito && x.feito_em ? ' <small>(feito ' + esc(quando(x.feito_em)) + ')</small>' : '') + '</span></label>'
+      : '<p class="p52-info">' + esc(x.texto) + '</p>';
+  }
+  if (sec !== null) h += '</div>';
+  document.getElementById('conteudo').innerHTML = h || '<div class="eq-vazio">Plano vazio.</div>';
+}
+document.addEventListener('change', async (e) => {
+  const c = e.target.closest('input[data-p52]'); if (!c) return;
+  c.disabled = true;
+  const r = await trRpcSeguro('equipe_plano_5x2_marcar', { p_id: Number(c.dataset.p52), p_feito: c.checked });
+  if (!r.ok) { mostrarErro('Não consegui salvar a marcação. Tente de novo.'); }
+  await carregarP52();
+});
 function mostrarErro(t) { const e = document.getElementById('erro'); e.textContent = t; e.style.display = 'block'; document.getElementById('conteudo').innerHTML = ''; }
 
 // 04/12/2026 (Fábio: "tem que ficar igual ao excel"): cada dia é desenhado como a aba da planilha — título, faixas DIA/NOITE,
