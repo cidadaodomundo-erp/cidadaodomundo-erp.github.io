@@ -19,7 +19,8 @@
     lucroreal: ['lucro real', 'quanto sobrou', 'sobra', 'dinheiro que sobrou', 'cada 100 reais', 'alavancas'] });
   window.PREVIA_TELAS = ['agoratela', 'lucroreal'];          // só Neto e Fabio (pode_ver_plano)
   // fora do menu: Acertos da folha no Saipos (o robô resolve; Organizador 10/12 16:40) e Pedir reembolso (arquivada pelo dono em 09/12)
-  window.PREVIA_FORA_DO_MENU = ['pacertos', 'reembolsos'];
+  // 15/12/2026 (dono 16:35, "aprovado as 4"): Hoje na rede e Vendas agora juntam no Agora (cartão "Hoje até agora"); só na prévia
+  window.PREVIA_FORA_DO_MENU = ['pacertos', 'reembolsos', 'hoje', 'vendasagora', 'fechaturno', 'conciliacao', 'logfin', 'macertos'];   // as 4 últimas saíram do menu oficial (15/12)
   // quem tem até 8 telas abre direto em "Minhas telas", sem grupos
   window.PREVIA_MINHAS_TELAS_ATE = 8;
   // exemplo de login da equipe, só para mostrar como fica "Minhas telas" (botão "Ver como equipe" na faixa da prévia)
@@ -47,7 +48,7 @@
   const DO_PONTO = ['pcartao', 'pao', 'taxaponto', 'escalaequipe', 'freelas'];
   const M = (id, nome, icone, chaves) => G(id, nome, icone, [S(nome, icone, chaves)]);
   const grupos = [
-    G('agora', 'Agora', '📍', [S('Agora', '🎯', ['agoratela', 'lucroreal', 'hoje', 'vendasagora', ...of('resultado'), ...agora])]),
+    G('agora', 'Agora', '📍', [S('Agora', '🎯', ['agoratela', 'lucroreal', ...of('resultado'), ...agora])]),
     M('financeiro', 'Financeiro', '💰', of('dinheiro')),
     M('producao', 'Produção e listas', '🍳', [...of('listas'), 'plprod', 'separacao', 'ordens', ...of('producao')]),
     M('estoque', 'Estoque e compras', '📦', ['reqpedir', 'reqseparar', 'contagem', 'conferencias', 'posicao', ...of('estoque'), ...of('compras')]),

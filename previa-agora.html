@@ -68,7 +68,7 @@
   <div class="ag-grade" id="grade"></div>
   <div class="ag-fugiu" id="fugiu" hidden></div>
   <div class="ag-nota">A barra é quanto da meta do mês já foi feito; o traço é onde deveria estar hoje, no ritmo do mês. Cada cartão abre a tela que já
-    calcula o número. Pendências por loja: <button class="ag-link" type="button" data-ir="hoje">Hoje na rede ›</button>.
+    calcula o número.
     Lojas: Água Verde, Ahú e São Braz (o Boqueirão é outra instância e não tem meta no banco).</div>
 </div>
 <script>
@@ -132,17 +132,20 @@ async function carregar() {
   const ler2 = (q) => ler(q).catch(() => new Promise((ok) => setTimeout(ok, 3000)).then(() => ler(q))).catch(() => []);
   // 11/12: a situação com prova de cada fila (Aberta / Na fila / Enviada / Voltou) vem pronta do banco, pela atividade da agenda e
   // do WhatsApp do robô ligada à fila (vw_painel_fila_situacao, acesso do Placar). A tela não deduz situação: sem linha, diz só "aberta desde".
-  const [imp, fila, filaDono, filaSit] = await Promise.all([
+  // 15/12/2026 (dono 16:35, "aprovado as 4"): Vendas agora junta no Agora (cartão "Hoje até agora"), a mesma leitura da tela Vendas agora
+  const [imp, fila, filaDono, filaSit, vaHoje, vaBase] = await Promise.all([
     ler2('vw_fin_ultima_importacao?select=fonte,importado_em&fonte=eq.SAIPOS'),
     ler2('vw_painel_fila_hoje?select=fila,unidade,qtd,valor,desde,detalhe'),
     ler2('painel_fila_dono?select=fila,unidade,pessoa,rotulo,tela'),
     ler2('vw_painel_fila_situacao?select=fila,unidade,desde,situacao,situacao_texto,pessoa,tarefa'),
+    ler2(`vendas_agora?select=unidade,cancelada,pedidos,valor,atualizado_em&dia=eq.${hoje}`),
+    ler2('vw_vendas_agora_semana_passada?select=unidade,pedidos,valor'),
   ]);
   const dias = new Date(a, m, 0).getDate(), dia = Number(hoje.slice(8, 10));
   const meta = {};   // a meta vigente de cada unidade (a última com vale_desde até hoje)
   metaVenda.filter((r) => r.vale_desde <= hoje).forEach((r) => { meta[r.unidade] = r; });
   const custoMes = metasMes.find((r) => r.chave === 'CUSTO'), custoGeral = metasDre.find((r) => r.chave === 'CUSTO');
-  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, listaAnt, meta, parcial, x, fila, filaDono, filaSit,
+  D = { hoje, mesIni, antIni, dia, dias, ritmo: dia / dias, fato, listaAnt, meta, parcial, x, fila, filaDono, filaSit, vaHoje, vaBase,
         saiposEm: (imp[0] || {}).importado_em ? new Date(imp[0].importado_em) : null, lidoEm: new Date(),
         metaCusto: n((custoMes || custoGeral || {}).pct_meta), metaResGeral: n((metasDre.find((r) => r.chave === 'RESULTADO') || {}).pct_meta),
         kpi: Object.fromEntries(kpi.map((k) => [k.chave, k])), mesNome: MESES[m - 1], antNome: MESES[pm - 1] };
@@ -272,6 +275,18 @@ function desenhar() {
   cards.push({ t: 'Vendas do mês', quando: `até ${dm(D.hoje)}`, ir: 'evolucao', v: mil(N.venda),
     m: N.metaV ? `<b>${pct(fV * 100, 0)}</b> da meta de ${mil(N.metaV)} · no ritmo seria ${pct(D.ritmo * 100, 0)}` : 'sem meta no banco',
     frac: fV, selo: fV != null ? seloSoma(fV) : ['cinza', 'meta a definir'], f: 'venda cheia (com a promoção paga pela loja) · a mesma da DRE e do Placar' });
+  // 1b hoje até agora (15/12/2026: a tela Vendas agora juntou aqui). Venda de R$ 0 não é pedido (a mesma regra da Vendas agora).
+  const lojasH = LOJA === 'REDE' ? UNS : [LOJA];
+  const somaVa = (ls, c) => (ls || []).filter((l) => !l.cancelada && lojasH.includes(l.unidade))
+    .reduce((t, l) => t + (c === 'pedidos' && !(Number(l.valor) > 0) ? 0 : n(l[c])), 0);
+  const vH = somaVa(D.vaHoje, 'valor'), pH = somaVa(D.vaHoje, 'pedidos');
+  const vB = (D.vaBase || []).filter((l) => lojasH.includes(l.unidade)).reduce((t, l) => t + n(l.valor), 0);
+  const atH = (D.vaHoje || []).map((l) => l.atualizado_em).filter(Boolean).sort().pop();
+  const hmH = atH ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(atH)) : '';
+  cards.push({ t: 'Hoje até agora', quando: hmH ? `às ${hmH}` : '', ir: 'vendasagora', v: (D.vaHoje || []).length ? brl(vH) : '—',
+    m: (D.vaHoje || []).length ? `${int(pH)} pedidos${vB ? ` · na semana passada, a esta hora, ${brl(vB)}` : ''}` : 'sem venda lida hoje',
+    selo: !vB ? ['cinza', 'informa'] : vH >= vB ? ['ok', 'acima da semana passada'] : ['perto', 'abaixo da semana passada'],
+    f: 'venda do dia, de 10 em 10 min (Saipos) · a mesma da Vendas agora ›' });
   // 2 resultado
   const rA = N.baseAnt ? N.resAnt / N.baseAnt * 100 : null;
   cards.push({ t: 'Resultado', quando: `${D.antNome} fechado`, ir: 'placar', v: rA != null ? pct(rA) : '—',
@@ -282,7 +297,8 @@ function desenhar() {
   // delas (e o da rede somado) sairia baixo demais. Na Rede o cartão mostra o da Água Verde, escrito.
   const AV = numeros('AGUA VERDE'), soAV = LOJA === 'REDE' || LOJA === 'AGUA VERDE';
   const cmv = soAV && AV.pc > 0 && AV.pv > 0 ? AV.pc / AV.pv * 100 : null;
-  cards.push({ t: 'CMV do mês' + (LOJA === 'REDE' ? ' · Água Verde' : ''), quando: soAV && AV.notasAte ? `notas até ${dm(AV.notasAte)}` : '', ir: 'semana', v: cmv != null ? pct(cmv) : '—',
+  // 15/12/2026 (dono 16:35): o nome diz "pela nota, só AV" (a Hoje na rede mostrava outro CMV, pela ficha, com nome parecido)
+  cards.push({ t: 'CMV do mês · pela nota, só AV', quando: soAV && AV.notasAte ? `notas até ${dm(AV.notasAte)}` : '', ir: 'semana', v: cmv != null ? pct(cmv) : '—',
     m: cmv != null ? `meta ${pct(D.metaCusto)} · compras ${mil(AV.pc)} ÷ vendas ${mil(AV.pv)}` : `meta ${pct(D.metaCusto)} · o custo de ${NOME[LOJA]} vem pelas listas da Água Verde`,
     selo: cmv == null ? ['cinza', 'na A semana'] : cmv <= D.metaCusto ? ['ok', 'dentro da meta'] : cmv <= D.metaCusto + 1 ? ['perto', 'perto da meta'] : ['fora', 'acima da meta'],
     f: soAV ? 'notas de compra ÷ vendas · sobe conforme as notas entram · o mesmo da A semana' + (LOJA === 'REDE' ? ' · Ahú e São Braz compram pelas listas' : '') : 'listas recebidas por semana: A semana ›' });
