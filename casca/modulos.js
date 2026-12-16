@@ -12,6 +12,7 @@ window.CASCA_MODULOS_CFG = {
   rotulos: {
     resumo: 'Resumo do iFood',
     cardapio: 'Desempenho do cardápio',
+    engcard: 'Preço e cardápio',   // 15/12/2026 (dono 16:35): tela-mãe de Engenharia · Preço alvo · Desempenho (juncoes), só Neto e Fabio
     logfin: 'Motoboys · Financeiro da logística',
     macertos: 'Motoboys · Acertos',
     contestacoes: 'Cancelamentos · Contestações',
@@ -64,6 +65,9 @@ window.CASCA_MODULOS_CFG = {
     // 15/12/2026 (dono 16:35, "aprovado as 4"): Notas que chegaram + Notas sem conta / sem entrada + Teto de compra = "Notas de compra".
     // A nota repetida aparece uma vez, na lista do passo que falta (notas/index.html). Teste telas_padrao p23.
     notaschegou: { abas: [['notaschegou', 'Chegou'], ['notasfaltam', 'Sem conta / sem entrada'], ['comprateto', 'Teto']] },
+    // 15/12/2026 (dono 16:35, "aprovado as 4"): Engenharia de cardápio + Preço alvo + Desempenho do cardápio = "Preço e cardápio", só Neto e
+    // Fabio (sistema.html visivel: pode_ver_plano). O ranking de mais vendidos fica só na Engenharia. Teste telas_padrao p24.
+    engcard: { abas: [['engcard', 'Engenharia'], ['rateio', 'Preço alvo'], ['cardapio', 'Desempenho']] },
     // 08/12/2026 (dono 23:41: "vamos juntar o a pagar e receber, só ficou essa pendente das junções de tela"; nome do Organizador):
     // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
     contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
@@ -92,7 +96,7 @@ window.CASCA_MODULOS = [
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 15/12: a DRE foi para o Financeiro   // 05/12: Semana e Indicadores = abas do Placar; Resumo do iFood = aba da Evolução
   { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',
-    lancar: [], acompanhar: ['promocoes', 'cancelamentos', 'cardapio', 'site', 'frete'] },
+    lancar: [], acompanhar: ['promocoes', 'cancelamentos', 'site', 'frete'] },   // 15/12: Desempenho do cardápio = aba de Preço e cardápio
   { id: 'entrega', nome: 'Entrega', icone: '🏍️',   // 18/11: as telas do delivery do Fabio + as nossas que a junção propõe juntar nelas
     lancar: [], acompanhar: ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'rankingsaida', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds'] },
   { id: 'salao', nome: 'Salão', icone: '🍽️',
@@ -106,7 +110,7 @@ window.CASCA_MODULOS = [
   { id: 'manutencao', nome: 'Manutenção', icone: '🔧',
     lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },
   { id: 'listas', nome: 'Listas', icone: '🧺', lancar: ['listas'], acompanhar: [] },   // 15/12: Listas · Financeiro foi para o Financeiro
-  { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard', 'rateio'] },
+  { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard'] },   // 15/12: Preço e cardápio = Engenharia · Preço alvo · Desempenho (juncoes)
   { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'pedidosgrupo', 'lojaempresas'], acompanhar: [] },
   { id: 'pessoas', nome: 'Pessoas', icone: '👥',
     lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro'], acompanhar: ['pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)

@@ -3202,6 +3202,15 @@ function renderModuloCardapio(periodoSel, lojaSel) {
   </div>
   ${blocoMuitoVisto}
 
+  ${''/* 15/12/2026 (dono 16:35, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): Desempenho virou aba de "Preço e cardápio";
+     o ranking de mais vendidos (itens e complementos) aparece UMA vez, na aba Engenharia (unidades por item e Venda de adicional).
+     O bloco antigo fica em canalRankingVendidosHtml (não se apaga código). Teste telas_padrao p24. */}
+  <div class="caption-label" style="text-align:left;">O ranking de venda por item e por adicional está na aba <a href="javascript:void(0)" style="color:var(--brand);" onclick="mostrarModulo('engcard')">Engenharia de cardápio ›</a></div>`;
+
+// 15/12/2026: o ranking de mais vendidos saiu do Desempenho (está na Engenharia); guardado aqui, sem uso.
+// eslint-disable-next-line no-unused-vars
+function canalRankingVendidosHtml() { return ''; /* bloco antigo, em texto: */ }
+/* BLOCO ANTIGO (15/12/2026):
   <div class="section-label">Itens mais vendidos · ${escopo === 'REDE' ? 'rede inteira' : escopo}</div>
   ${chipEscopo}
   <div id="tabelaItens">
@@ -3226,7 +3235,8 @@ function renderModuloCardapio(periodoSel, lojaSel) {
         <td>${(r.qtd_vendida || 0).toLocaleString('pt-BR')}</td><td>R$ ${fmt(Number(r.valor_total || 0))}</td></tr>`).join('')}
     </tbody></table>
   </div>
-  ${verTodos('compl', complEscopo.length, 8)}`;
+  ${verTodos('compl', complEscopo.length, 8)}
+*/
 }
 
 const CARDAPIO_VER_TODOS = { itens: false, compl: false };

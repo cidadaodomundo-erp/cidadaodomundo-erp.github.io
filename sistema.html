@@ -307,7 +307,7 @@
 
 <script src="casca/menu.js?v=20261208t"></script>
 <script src="casca/paginas.js?v=20261215moto"></script>
-<script src="casca/modulos.js?v=20261215telas3"></script>
+<script src="casca/modulos.js?v=20261215telas4"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
 <script src="casca/busca.js?v=20261215moto"></script>
 <script src="casca/modulos-proposta.js?v=20261107f"></script>
@@ -590,6 +590,8 @@ function visivel(chave) {
   if (chave === 'biblioteca') return true;
   // 19/11/2026 (dono pelo Organizador 15:51): Estudos do Neto só para quem vê o plano (Neto e Fabio); a RLS de artefato_copia confere de novo
   if (chave === 'estudos') return VE_PLANO === true;
+  // 15/12/2026 (dono 16:35, "aprovado as 4"): Preço e cardápio (Engenharia · Preço alvo · Desempenho) só para Neto e Fabio (pode_ver_plano)
+  if (chave === 'engcard' || chave === 'rateio' || chave === 'cardapio') return VE_PLANO === true;
   // 16/11/2026: Código que falhou no Saipos usa a MESMA permissão das Fichas técnicas (sem chave nova no painel_acesso); o banco filtra a filial
   if (chave === 'saiposcod') return visivel('fichas');
   // 17/11/2026: Notas que chegaram — quem vê a contagem do estoque ou o teto de compras; o banco confere o papel ao gravar
