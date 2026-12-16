@@ -3690,7 +3690,9 @@ function caixaPendGrade(L) {
     // Rede manda; 00:00 é meia-noite de verdade, nunca hora vazia), mesa · comanda impressa, garçom e itens da venda
     const F = caixaLinhaCampos(p0, X);
     const hora = F.hora ? h(F.hora) + (F.horaDaPassada ? '<div style="font-size:12px;color:var(--tx-3);white-space:normal;">na maqui&shy;ninha</div>' : caixaHorasSub(F.id)) : nada('—');
-    const deOutro = p.origem ? `<div style="font-size:12px;color:var(--tx-3);white-space:normal;">${ch.startsWith('rede:') ? 'Pagamento' : 'Venda'} de ${caixaDdm(p.origem)} que chegou depois</div>` : '';
+    // 16/12/2026 [conserto] (dono 13:16: "porque tá trazendo uma venda do dia 09/12 no caixa do dia 15/12, me explica melhor"; caso c180):
+    // diz em palavras por que a linha de outro dia está aqui — vale que esperou 5 dias e não passou, ou o que só apareceu depois
+    const deOutro = p.origem ? `<div style="font-size:12px;color:var(--tx-3);white-space:normal;">${caixaDeOutroDiaTxt(p, ch)}</div>` : '';
     const setor = (X.terminal_setor || p.caixa) === 'SALÃO' ? 'salão' : 'delivery';
     const mesa = F.mesaComanda;
     let reg, pas;
@@ -3815,6 +3817,16 @@ function caixaQuadro(tit, info, n, corpo, id) {
 // 14/12/2026 [conserto]: a linha que chegou depois do fechamento ('|depois:AAAA-MM-DD') mostra o dia da VENDA, não o da chegada
 const caixaOrigemDe = ch => (/\|depois:(\d{4}-\d{2}-\d{2})/.exec(String(ch || '')) || [])[1] || '';
 const caixaDetLimpo = d => String(d || '').replace(/^chegou depois do fechamento de \d{2}\/\d{2} · /, '');
+// 16/12/2026 [conserto] (dono 13:16, caso c180): "Venda de 09/12 que chegou depois" não explicava nada. Venda em vale espera 5 dias o vale
+// passar; no 6º vira Faltou e, com o dia de origem já fechado, entra no dia em que venceu. O resto só apareceu (Saipos ou maquininha) depois.
+function caixaDeOutroDiaTxt(p, ch) {
+  const de = caixaDdm(p.origem), aqui = caixaDdm(String(p.dia || '').slice(0, 10)), rede = String(ch || '').startsWith('rede:');
+  const vale = !rede && p.tipo === 'venda_sem_maquininha' && /vouchers?|vale|\bvr\b|alelo|pluxee|sodexo|ticket/i.test(String(p.forma || p.det || ''));
+  if (vale) return `Venda de ${de} em vale: esperamos 5 dias o vale passar na maquininha e não passou; aparece em ${aqui} porque o ${de} já estava fechado`;
+  if (String(ch || '').startsWith('pix:')) return `Venda de ${de} em Pix que não achamos no banco até ${aqui}; aparece aqui porque o ${de} já estava fechado`;
+  return rede ? `Pagamento de ${de} que só chegou da maquininha em ${aqui}; aparece aqui porque o ${de} já estava fechado`
+              : `Venda de ${de} que só ficou pendente em ${aqui}; aparece aqui porque o ${de} já estava fechado`;
+}
 // 14/12/2026 [dono] (11/12 16:26: "consultar todas as vendas ... trava e testa"): o dia que ainda espera um dos lados diz isso, em cinza
 function caixaEsperaTxt(u, dia) {
   const e = CAIXA_ESPERA[u + '|' + dia];
@@ -4078,7 +4090,7 @@ async function caixaCobDecidir(u, dia, chave, op, bt) {
 function caixaCasadoRegraHtml(u, dia) {
   const L = (CAIXA_CASREGRA || []).filter(c => c.unidade === u && String(c.dia).slice(0, 10) === dia && c.regra !== 'CANCELADO_COBRADO');   // r20: o 4h é pergunta à Hellen (caixaCobQuadroHtml)
   if (!L.length) return '';
-  const tit = { CANCELADO_COBRADO: 'cancelado e cobrado na entrega', PAGO_PELO_IFOOD: 'cobrado pelo iFood' };
+  const tit = { CANCELADO_COBRADO: 'cancelado e cobrado na entrega', PAGO_PELO_IFOOD: 'cobrado pelo iFood', CANCELADO_IFOOD_SEM_COBRANCA: 'cancelado pelo iFood, nada a cobrar' };   // 16/12 (c180)
   return '<div class="cx-sub" style="margin-top:8px;">Resolvido pelo banco</div>'
     + L.map(c => `<div style="padding:4px 0;border-top:1px dashed var(--line);font-size:13px;">${trEscH(caixaRefTxt(c.id_sale) || (c.id_sale ? 'venda ' + c.id_sale : 'venda'))} · R$ ${fmt(Number(c.valor))} · <b style="color:var(--farol-ok);">✓ ${tit[c.regra] || trEscH(c.regra)}</b>${caixaGradeSub(trEscH(c.texto || ''))}</div>`).join('');
 }
