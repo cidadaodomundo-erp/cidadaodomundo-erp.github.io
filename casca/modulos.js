@@ -23,7 +23,7 @@ window.CASCA_MODULOS_CFG = {
   // 09/12/2026 (dono): "Pode tirar essa do menu ... arquiva ela e leva a ideia pro Fabio" — Pedir reembolso saiu do grupo lancar (arquivada)
   extras: { reembolsos: { rotulo: 'Pedir reembolso', icone: '💸' },   // dono 07/11: fica, para pedir daqui pra frente (com o Histórico)
     notasfaltam: { rotulo: 'Notas sem conta / sem entrada', icone: '🧾' },
-    notaschegou: { rotulo: 'Notas que chegaram', icone: '📬' },   // 17/11: conferir a chegada da nota de compra e ensinar o item novo (Estoque)
+    notaschegou: { rotulo: 'Notas de compra', icone: '📬' },   // 15/12: era "Notas que chegaram"; virou a tela-mãe das 3 abas (juncoes)   // 17/11: conferir a chegada da nota de compra e ensinar o item novo (Estoque)
     cartao: { rotulo: 'Cartões de crédito', icone: '💳' },   // 11/12 (dono 10/12 16:43, Word "Telas financeiro"): era "Compra no cartão"; só as compras no cartão (11/12 14:37: a aba Taxas foi para o Fechamento de caixas)
     compliance: { rotulo: 'Documentos e renovações', icone: '📑' },   // 13/11: alvarás, licenças, limpezas, extintores (Compliance)   // 13/11: compra no cartão + anexar a fatura (Hellen)   // 12/11: onde a Rita resolve as tarefas 30 e 82
     // 05/12: saiposcod (Código que falhou no Saipos) em quarentena — o aviso do vigia_diversos.py já avisa (ver menu.js)
@@ -61,6 +61,9 @@ window.CASCA_MODULOS_CFG = {
     // 15/12/2026 (dono 16:35, "aprovado as 4"; livro posicao-vira-aba-do-controle, SUPERA posicao-de-estoque-separada de 22/10): a Posição
     // de estoque é a aba "Valor" do Controle (mesmo saldo item a item); valor, histórico e filtros dela ficam. Teste telas_padrao p22.
     controle: { abas: [['controle', 'Quantidade'], ['posicao', 'Valor']] },
+    // 15/12/2026 (dono 16:35, "aprovado as 4"): Notas que chegaram + Notas sem conta / sem entrada + Teto de compra = "Notas de compra".
+    // A nota repetida aparece uma vez, na lista do passo que falta (notas/index.html). Teste telas_padrao p23.
+    notaschegou: { abas: [['notaschegou', 'Chegou'], ['notasfaltam', 'Sem conta / sem entrada'], ['comprateto', 'Teto']] },
     // 08/12/2026 (dono 23:41: "vamos juntar o a pagar e receber, só ficou essa pendente das junções de tela"; nome do Organizador):
     // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
     contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
@@ -96,7 +99,7 @@ window.CASCA_MODULOS = [
     lancar: [], acompanhar: ['reservas', 'pausados', 'avalsalao', 'salao'] },   // 12/11: Contestações é aba de Cancelamentos; Motoboys junta logfin + macertos (juncoes)
   { id: 'estoque', nome: 'Estoque', icone: '📦',
     lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle'] },   // 15/12: Posição = aba Valor do Controle (juncoes)
-  { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou', 'notasfaltam'], acompanhar: ['comprateto', 'mercadolivre'] },
+  { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou'], acompanhar: ['mercadolivre'] },   // 15/12: Notas de compra = Chegou · Sem conta · Teto (juncoes)
   { id: 'producao', nome: 'Produção', icone: '🍳',
     lancar: ['plprod', 'separacao', 'ordens'], acompanhar: [] },   // 15/12: Fechar o turno saiu; Processos = aba do Planejar produção (juncoes)   // 07/12: Apontar = botão dentro de cada ordem   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
   // 24/11/2026: Manutenção virou módulo próprio (saiu da Produção): pedidos de manutenção, técnicos e temperaturas das câmaras.

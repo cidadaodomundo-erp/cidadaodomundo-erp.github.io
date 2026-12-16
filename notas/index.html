@@ -68,7 +68,11 @@ function nfDesenhar() {
   const alvo = document.getElementById('view-notasfaltam');
   if (NF.erro) { alvo.innerHTML = `<h2>Notas sem conta / sem entrada</h2><div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler as notas: ${nfE(NF.erro)} <button type="button" class="preset-btn" onclick="entrarNotas()">Tentar de novo</button></div>`; return; }
   const T = NF.semTit, E = NF.semEnt;
-  const recentes = E.filter((x) => Number(x.dias) <= 60), visE = NF.todas ? E : recentes;
+  // 15/12/2026 (dono 16:35, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): a nota aparece UMA vez, na lista do passo
+  // que falta. Paga e sem entrada que também "chegou e não foi lançada" fica só lá, marcada "já paga" (6 de 9 em 15/12). Teste telas_padrao p23.
+  const naLanc = nfChavesLanc();
+  const recentes = E.filter((x) => Number(x.dias) <= 60 && !naLanc.has(nfChaveNota(x.unidade, x.nf))),
+    visE = NF.todas ? E.filter((x) => !naLanc.has(nfChaveNota(x.unidade, x.nf))) : recentes;
   let h = '<h2>Notas sem conta / sem entrada</h2>';
   h += `<div class="cards cards-3">
     <div class="card ${T.length ? 'neg' : 'pos'}"><div class="card-lbl">Sem conta a pagar</div><div class="card-val">${T.length}</div><div class="card-pct">${nfR(T.reduce((s, x) => s + Number(x.valor || 0), 0))}</div></div>
@@ -97,6 +101,9 @@ function nfDesenhar() {
   if (typeof barrasTopoTabelas === 'function') try { barrasTopoTabelas(); } catch (e) {}
 }
 
+function nfChaveNota(u, n) { return String(u || '') + '|' + String(n || '').replace(/\D/g, '').replace(/^0+/, ''); }
+function nfChavesLanc() { return new Set((Array.isArray(NF.semLanc) ? NF.semLanc : []).map((x) => nfChaveNota(x.unidade, x.numero))); }
+function nfPagaDe(x) { return (Array.isArray(NF.semEnt) ? NF.semEnt : []).find((e) => nfChaveNota(e.unidade, e.nf) === nfChaveNota(x.unidade, x.numero)); }
 function nfSemLancHtml() {
   const L = NF.semLanc;
   let h = `<div class="section-label" style="text-align:left;margin-top:18px;">Chegou e não foi lançada${Array.isArray(L) && L.length ? ` · ${L.length} ${L.length === 1 ? 'nota' : 'notas'} · ${nfR(L.reduce((s, x) => s + Number(x.total || 0), 0))}` : ''}</div>
@@ -106,7 +113,7 @@ function nfSemLancHtml() {
   return h + `<div id="tabelaNfSemLancamento" style="overflow-x:auto;"><table><thead><tr><th>Nota</th><th>Fornecedor</th><th>Loja</th><th>Valor</th><th>Chegou</th><th>Não é de estoque?</th></tr></thead><tbody>
     ${L.map((x) => { const k = nfE(JSON.stringify(x.chave)); return `<tr><td>NF ${nfE(x.numero)}<div style="font-size:11px;color:var(--tx-4);">emitida ${nfD(x.data_emissao)}</div></td>
       <td style="white-space:normal;">${nfE(nfNome(x.fornecedor))}${x.aviso ? `<div style="margin-top:4px;padding:4px 8px;border:1px solid var(--farol-perto);border-radius:6px;color:var(--farol-perto);font-weight:700;font-size:12.5px;">⚠ ${nfE(x.aviso)}</div>` : ''}</td><td>${nfE(nfLoja(x.unidade))}</td><td>${nfR(x.total)}</td>
-      <td>${x.recebimento ? nfD(x.recebimento) + '<div style="font-size:11px;color:var(--tx-4);">' : '<div style="font-size:11px;color:var(--tx-4);">'}há ${Number(x.dias || 0)} dias</div></td>
+      <td>${x.recebimento ? nfD(x.recebimento) + '<div style="font-size:11px;color:var(--tx-4);">' : '<div style="font-size:11px;color:var(--tx-4);">'}há ${Number(x.dias || 0)} dias</div>${nfPagaDe(x) ? `<div style="font-size:11px;color:var(--farol-perto);font-weight:700;">já paga em ${nfD(nfPagaDe(x).competencia)}</div>` : ''}</td>
       <td style="white-space:nowrap;"><button type="button" class="preset-btn" onclick='nfResponder(${k}, "NAO_E_ESTOQUE", this)'>Não é de estoque</button>
         <button type="button" class="preset-btn" onclick='nfResponder(${k}, "ANTIGA", this)'>Antiga, o Saipos não aceita mais</button></td></tr>`; }).join('')}</tbody></table></div>`;
 }
