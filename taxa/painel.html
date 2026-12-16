@@ -239,7 +239,7 @@ function diasDaPessoa(p, s, vh) {
     const dois = j.turnos.length > 1;
     const linhas = j.turnos.map((t, n) => '<div class="bt">' + (dois ? '<span class="tn">' + (n + 1) + 'º turno</span>' : '') +
       t.b.map((x) => '<span>' + esc(TIPO[x.tipo] || x.tipo) + ' <b>' + hhmm(x.quando) + '</b></span>').join('') +
-      (dois ? '<span class="th">' + (t.minutos != null ? horasTxt(t.minutos) : '<span class="tp-at">incompleto</span>') + '</span>' : '') + '</div>').join('');
+      (dois ? '<span class="th">' + (t.minutos != null ? horasTxt(t.minutos) + (vh ? ' · <b>' + brl(t.minutos / 60 * vh) + '</b>' : '') : '<span class="tp-at">incompleto</span>') + '</span>' : '') + '</div>').join('');
     h += '<div class="tp-dia' + (dois ? ' dois' : '') + '"><span class="d">' + ds + ' ' + br(dia) + (dois ? '<br><span class="tag">2 turnos</span>' : '') + '</span><span>' + linhas + '</span><span class="h">' +
       (j.minutos != null ? horasTxt(j.minutos) : '') + (j.incompleto ? (j.minutos != null ? '<br>' : '') + '<span class="tp-at">incompleto</span>' : '') + '</span><span class="v">' +
       (j.minutos != null && vh ? brl(j.minutos / 60 * vh) : '—') + '</span></div>';
