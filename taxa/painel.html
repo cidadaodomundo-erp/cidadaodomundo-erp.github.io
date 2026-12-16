@@ -53,6 +53,14 @@
   .tp-nota { font-size:12px; color:var(--tx-3); margin:12px 0 0; line-height:1.5; }
   .tp-erro { color:var(--farol-fora, #e5534b); font-size:13px; margin:0 0 10px; }
   .tp-vazio { padding:14px; opacity:.75; }
+  .tp-nome { font:inherit; font-weight:700; background:none; border:0; padding:0; color:var(--brand); cursor:pointer; text-align:left; text-decoration:underline dotted; }
+  .tp-det td { background:var(--surface-2, rgba(127,127,127,.06)); text-align:left; white-space:normal; padding:8px 10px; }
+  .tp-dia { display:grid; grid-template-columns:78px 1fr auto; gap:4px 10px; padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; align-items:baseline; }
+  .tp-dia:last-child { border-bottom:0; }
+  .tp-dia .d { font-weight:700; }
+  .tp-dia .bt { display:flex; flex-wrap:wrap; gap:4px 12px; }
+  .tp-dia .h { font-weight:700; font-variant-numeric:tabular-nums; }
+  .tp-dia.falta { opacity:.55; }
 </style>
 </head>
 <body>
@@ -83,6 +91,8 @@ const CHAVE_URL = { 'AGUA VERDE': 'aguaverde', 'SÃO BRAZ': 'saobraz', 'AHU': 'a
 const TIPO = { chegada: '👋 Chegada', inicio_intervalo: '☕ Início do intervalo', fim_intervalo: '↩️ Fim do intervalo', saida: '🏁 Saída' };
 const PAGINA_PONTO = new URL('index.html', location.href).href.split('?')[0];
 let VISTA = 'vivo', D = null, QR = null, SEMANA_OFF = 0;
+const ABERTOS = new Set(); // pessoas com as batidas da semana abertas (16/12/2026, pedido do Fábio)
+const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 function exigirLogin(r) { localStorage.removeItem('rmbSessao'); if (NA_CASCA) { avisarCasca({ tipo: 'casca-login', recado: r || '' }); return; } location.href = '../sistema.html'; }
 function hojeBR() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()); }
@@ -169,19 +179,35 @@ function vistaSemana() {
     (SEMANA_OFF < 0 ? '<button class="tp-btn" data-sem="1" type="button">próxima →</button>' : '') + '</div>';
   if (!js.length) return h + '<div class="tp-caixa"><div class="tp-vazio">Nenhuma batida pelo QR nesta semana no portal novo.</div></div>';
   const pess = {};
-  js.forEach((j) => { const k = j.chave + '|' + j.loja; const p = pess[k] || (pess[k] = { nome: j.nome, loja: j.loja, dias: [], min: 0, inc: 0 }); p.dias.push(j); if (j.minutos != null) p.min += j.minutos; else p.inc++; });
+  js.forEach((j) => { const k = j.chave + '|' + j.loja; const p = pess[k] || (pess[k] = { nome: j.nome, chave: j.chave, loja: j.loja, dias: [], min: 0, inc: 0 }); p.dias.push(j); if (j.minutos != null) p.min += j.minutos; else p.inc++; });
   const lista = Object.values(pess).sort((a, b) => a.loja.localeCompare(b.loja) || a.nome.localeCompare(b.nome));
   let tot = 0;
   h += '<div class="tp-caixa"><div class="tp-wrap"><table class="tp-tab"><thead><tr><th>Taxa</th><th>Loja</th><th>Dias</th><th>Horas</th><th>Valor/hora</th><th>Valor das horas</th><th>Atenção</th></tr></thead><tbody>';
   lista.forEach((p) => {
     const vh = Number((D.valor_hora || {})[p.loja]) || 0;
     const v = p.min / 60 * vh; tot += v;
-    h += '<tr><td>' + esc(p.nome) + '</td><td class="e">' + esc(NOME_UN[p.loja] || p.loja) + '</td><td>' + p.dias.length + '</td><td>' + horasTxt(p.min) + '</td><td>' +
+    const k = p.chave + '|' + p.loja, aberto = ABERTOS.has(k);
+    h += '<tr><td><button type="button" class="tp-nome" data-abre="' + esc(k) + '" title="Ver as batidas de cada dia">' + (aberto ? '▾ ' : '▸ ') + esc(p.nome) + '</button></td><td class="e">' + esc(NOME_UN[p.loja] || p.loja) + '</td><td>' + p.dias.length + '</td><td>' + horasTxt(p.min) + '</td><td>' +
       (vh ? brl(vh) : '—') + '</td><td><b>' + (vh ? brl(v) : '—') + '</b></td><td class="e">' + (p.inc ? '<span class="tp-at">' + p.inc + ' dia(s) sem chegada ou saída</span>' : '') + '</td></tr>';
+    if (aberto) h += '<tr class="tp-det"><td colspan="7">' + diasDaPessoa(p, s) + '</td></tr>';
   });
   h += '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>' + brl(tot) + '</b></td><td></td></tr></tbody></table></div>' +
     '<p class="tp-nota">Valor das horas = horas batidas (chegada até a saída, menos o intervalo) × valor por hora da loja (cadastro do ERP, ' +
     'Água Verde e Ahú R$ 16,66, São Braz R$ 14,66). Ainda não entram aqui: VT, refeições e o "pago". Dia sem chegada ou sem saída não soma horas.</p></div>';
+  return h;
+}
+
+// as 7 batidas da semana de uma pessoa, dia por dia (quarta a terça); dia sem batida aparece apagado
+function diasDaPessoa(p, s) {
+  let h = '';
+  for (let i = 0; i < 7; i++) {
+    const dia = somaDia(s.ini, i), j = p.dias.find((x) => x.dia === dia);
+    const [a, m, d] = dia.split('-').map(Number), ds = DSEM[new Date(Date.UTC(a, m - 1, d, 12)).getUTCDay()];
+    if (!j) { h += '<div class="tp-dia falta"><span class="d">' + ds + ' ' + br(dia) + '</span><span>não bateu ponto</span><span></span></div>'; continue; }
+    const bt = j.b.slice().sort((x, y) => x.quando < y.quando ? -1 : 1).map((x) => '<span>' + esc(TIPO[x.tipo] || x.tipo) + ' <b>' + hhmm(x.quando) + '</b></span>').join('');
+    h += '<div class="tp-dia"><span class="d">' + ds + ' ' + br(dia) + '</span><span class="bt">' + bt + '</span><span class="h">' +
+      (j.minutos != null ? horasTxt(j.minutos) : '<span class="tp-at">incompleto</span>') + '</span></div>';
+  }
   return h;
 }
 
@@ -220,6 +246,7 @@ function desenhar() {
 }
 document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; VISTA = b.dataset.v; SEMANA_OFF = 0; VISTA === 'qr' ? desenhar() : carregar(); });
 document.getElementById('conteudo').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-abre]'); if (a) { const k = a.dataset.abre; ABERTOS.has(k) ? ABERTOS.delete(k) : ABERTOS.add(k); desenhar(); return; }
   const s = e.target.closest('[data-sem]'); if (s) { SEMANA_OFF = Math.min(0, SEMANA_OFF + Number(s.dataset.sem)); carregar(); return; }
   const c = e.target.closest('[data-copiar]'); if (c) { try { await navigator.clipboard.writeText(c.dataset.copiar); c.textContent = '✓ Copiado'; } catch (er) { window.prompt('Copie:', c.dataset.copiar); } return; }
   if (e.target.closest('#btnImprimir')) imprimir();
