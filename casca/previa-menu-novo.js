@@ -12,6 +12,12 @@
   // o Financeiro é onde se trabalha (caixa, conciliação, contas) e guarda a DRE, que explica o número
   cfg.extras = Object.assign({}, cfg.extras, { agoratela: { rotulo: 'Agora', icone: '🎯' }, lucroreal: { rotulo: 'Lucro real', icone: '💰' } });
   cfg.rotulos = Object.assign({}, cfg.rotulos, { placar: 'Placar', 'link:promos.html': 'Calendário de promoções', mapaped: 'Mapa de pedidos do iFood' });
+  // 15/12/2026 (dono 16:35, "aprovado as 4"): o Lucro por unidade junta no Lucro real (aba). SÓ NA PRÉVIA: no menu oficial ele segue como aba
+  // da DRE até o Lucro real ir para o menu de verdade (depois do OK do Fabio). Teste telas_padrao p27.
+  const jOf = cfg.juncoes || {};
+  cfg.juncoes = Object.assign({}, jOf, {
+    lucroreal: { abas: [['lucroreal', 'Lucro real'], ['lucrouni', 'Lucro por unidade']] },
+    dre: { abas: ((jOf.dre || {}).abas || []).filter((a) => a[0] !== 'lucrouni') } });
   window.CASCA_PAGINAS = Object.assign({}, window.CASCA_PAGINAS, { agoratela: 'previa-agora.html', lucroreal: 'previa-lucro-real.html' });
   window.CASCA_TELAS_POR_LOJA = [...(window.CASCA_TELAS_POR_LOJA || []), 'agoratela', 'lucroreal'];
   window.CASCA_BUSCA = Object.assign({}, window.CASCA_BUSCA, {
