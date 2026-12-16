@@ -47,8 +47,8 @@ window.CASCA_BUSCA = {
   cicloquarta: ['ciclo da quarta', 'sobra das filiais', 'quanto mandar ao av', 'lista entre lojas', 'lucro das filiais', 'aplicar na xp', 'part', 'movimentacao entre empresas', 'entre empresas', 'historico entre empresas', 'quanto a filial manda', 'bonus listas e lucros', 'pix das filiais', 'repasse para o av', 'repasse de quarta'],
   contaspagar: ['quanto devo', 'contas', 'boletos', 'vencidas', 'pagar', 'fornecedor', 'vencimento', 'a pagar'],
   contasreceber: ['a receber', 'quanto vou receber', 'recebiveis', 'receber'],
-  // 16/12/2026 (dono não achava): a movimentação entre empresas e o histórico moram no Fluxo projetado
-  projecao: ['fluxo de caixa', 'fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco', 'movimentacao entre empresas', 'entre empresas', 'historico entre empresas', 'sobra das filiais', 'quanto a filial manda', 'bonus listas e lucros', 'lucro das filiais', 'pix das filiais', 'lista entre lojas', 'repasse para o av', 'ciclo da quarta', 'aplicar na xp'],
+  // 16/12/2026 13:00 (dono: tela própria): a movimentação entre empresas e o histórico moram no Ciclo da quarta (cicloquarta, acima)
+  projecao: ['fluxo de caixa', 'fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco'],
   rede: ['taxa da maquininha', 'cartao', 'adquirente', 'stone', 'cielo', 'taxas'],
   pacertos: ['saipos folha', 'acerto da folha'],
   phoje: ['o que fazer hoje', 'rh hoje', 'pendencias do rh', 'tarefas do rh'],
