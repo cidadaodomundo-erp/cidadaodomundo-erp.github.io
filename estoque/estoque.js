@@ -2117,7 +2117,9 @@ async function entrarFechaTurno() {
     const temTurno = new Set(P.map(chave));
     const avisos = minhas.size ? [] : (await consultarTudo('vw_est_turno_aviso?select=data,unidade,setor,turno,nome,apelido,aviso&data=gte.2026-11-02&order=data.desc,unidade').catch(() => []))
       .filter((a) => /SEM FECHAR|ORDEM|DEPOIS DE SAIR|NAO FECHADO/.test(a.aviso || '') && temTurno.has(chave(a)) && (!u || u === LOJA_REDE_EST || a.unidade === u));
-    TURNO = { grupos: [...grupos.values()].sort((a, b) => Number(a[0].turno_fechado) - Number(b[0].turno_fechado)), avisos };
+    // 16/12/2026 (dono 16:25): nenhuma ordem passa a noite correndo — no fim do turno, encerrar ou pausar com motivo
+    const correndo = await consultarTudo('vw_est_ordem_relogio?select=id,numero,unidade,data_para,situacao&situacao=eq.EM_PRODUCAO&order=numero').catch(() => []);
+    TURNO = { grupos: [...grupos.values()].sort((a, b) => Number(a[0].turno_fechado) - Number(b[0].turno_fechado)), avisos, correndo };
     turnoDesenhar(alvo);
   } catch (e) {
     alvo.innerHTML = `<div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui abrir a tela: ${trEscH(e.message)} <button class="preset-btn" onclick="entrarFechaTurno()">Tentar de novo</button></div>`;
@@ -2133,6 +2135,11 @@ function turnoDesenhar(alvo) {
       ${ls.map((t, k) => t.como_confere === 'CONFIRMA' && !c.turno_fechado
         ? `<label style="display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer;"><input type="checkbox" id="tnoC_${g}_${k}" ${t.feita ? 'checked' : ''} style="width:22px; height:22px; flex:none;"><span>${trEscH(t.descricao)}</span></label>`
         : `<div style="display:flex; align-items:center; gap:10px; min-height:36px;"><b style="width:22px; flex:none; text-align:center; color:${t.feita ? 'var(--farol-ok)' : 'var(--farol-fora)'};">${t.feita ? '✓' : '✗'}</b><span>${trEscH(t.descricao)}</span></div>`).join('')}
+      ${!c.turno_fechado && turnoCorrendo(c).length ? `<div style="margin-top:8px; padding:8px 10px; border:1px solid var(--farol-fora); border-radius:8px;">
+        <b style="color:var(--farol-fora);">Ordem ainda correndo: encerre ou pause com o motivo antes de fechar o turno</b>
+        ${turnoCorrendo(c).map((o) => `<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px;"><b>${trEscH(o.numero)}</b> <span style="color:var(--tx-3);">para ${trEscH(plpDm(o.data_para).slice(0, 5))}</span>
+          <button class="preset-btn active est-ciclo" style="min-height:40px;" onclick="turnoPausar(${o.id})">Pausar com motivo</button>
+          <a class="preset-btn" style="min-height:40px; display:inline-flex; align-items:center;" href="#ordens">Encerrar em Ordens</a></div>`).join('')}</div>` : ''}
       ${c.turno_fechado
         ? `<div style="margin-top:8px; font-weight:700; color:var(--farol-ok);">✓ Turno fechado às ${turnoHora(c.fechado_em)} por ${trEscH(estNome(c.fechado_por) || c.fechado_por || '')}</div>`
         : turnoPend(ls).length
@@ -2154,8 +2161,27 @@ function turnoDesenhar(alvo) {
 }
 // o que o sistema confere sozinho (ordem encerrada, produção apontada, separação fechada, requisição entregue…) e ainda não está feito
 function turnoPend(ls) { return ls.filter((t) => t.como_confere !== 'CONFIRMA' && !t.feita); }
+// 16/12/2026 (dono 16:25): as ordens da loja do turno que ainda estão correndo (EM_PRODUCAO) travam o fechamento do turno
+function turnoCorrendo(c) { return (TURNO.correndo || []).filter((o) => o.unidade === c.unidade); }
+async function turnoPausar(id) {
+  const o = (TURNO.correndo || []).find((x) => x.id === id) || {};
+  let m = prompt(`Por que pausar a ${o.numero || 'ordem'}? (obrigatório, fica registrado)`);
+  if (m === null) return;
+  m = m.trim();
+  if (m.replace(/\s/g, '').length < 5) return avisoAcao('atencao', `! ${o.numero || 'A ordem'} não foi pausada: escreva o motivo (mínimo 5 letras).`);
+  if (!estTravar(true)) return;
+  avisoAcao('enviando', `Pausando ${o.numero || 'a ordem'}…`);
+  let r;
+  try { r = await trRpcSeguro('est_ordem_andar', { p_id: id, p_passo: 'PAUSAR', p_quem: ((rmbSessao() || {}).email || ''), p_motivo: m }); }
+  catch (e) { estTravar(false); return avisoAcao('erro', `✗ NÃO pausou: ${e.message}.`, () => turnoPausar(id)); }
+  estTravar(false);
+  if (!r.ok) return avisoAcao('erro', `✗ ${o.numero || 'A ordem'} NÃO foi pausada: ${await trErroDe(r)}.`, () => turnoPausar(id));
+  avisoAcao('ok', `✓ ${o.numero || 'Ordem'} pausada — às ${avisoHora()}.`);
+  await entrarFechaTurno();
+}
 async function turnoFechar(g) {
   const ls = TURNO.grupos[g], c = ls[0];
+  if (turnoCorrendo(c).length) return avisoAcao('atencao', `! Ainda correndo: ${turnoCorrendo(c).map((o) => o.numero).join(', ')}. Encerre ou pause com o motivo antes de fechar o turno.`);
   const confirmou = ls.filter((t, k) => { const e = document.getElementById(`tnoC_${g}_${k}`); return e && e.checked; }).map((t) => t.codigo);
   const obs = ((document.getElementById(`tnoO_${g}`) || {}).value || '').trim();
   if (turnoPend(ls).length && obs.replace(/\s+/g, ' ').length < 20) return avisoAcao('atencao', '! Ficou coisa aberta: escreva por que (mínimo 20 letras) para fechar com justificativa.');
@@ -4015,6 +4041,8 @@ async function prdOrdensCarregar() {
     ]) : [[], []];
     // 26/10/2026: a família de cada ordem (uma por família de proteína; sem família = individual)
     const fam = ids.length ? await consultarTudo(`vw_est_ordem_familia?select=id,familia,e_individual,itens_finais,itens_com_fator,precisa_cortar&id=in.(${ids.join(',')})`).catch(() => []) : [];
+    // 16/12/2026 (dono 16:25): tempo esperado pelo histórico e o problema da ordem (atrasada, virou o dia, parada); leitura que nunca derruba a tela
+    const prz = ids.length ? await consultarTudo(`vw_est_ordem_prazo?select=id,esperado_h,esperado_fonte,limite_h,ultimo_dia,problema,o_que_fazer&id=in.(${ids.join(',')})`).catch(() => []) : [];
     // o motivo de cada item final que o apontamento não confere (a ação é diferente para cada motivo)
     if (!PRD.semFator) PRD.semFator = await consultarTudo("vw_est_item_final_sem_fator?select=familia,item_final,situacao&situacao=neq.TEM FATOR&order=familia,item_final").catch(() => []);
     // 13/11/2026 (Estoque, proposta 2026-11-12-etapas-em-dias): as etapas de cada ordem e o tempo medido; leitura que nunca derruba a tela
@@ -4030,7 +4058,7 @@ async function prdOrdensCarregar() {
     await prdCozinhaCarregar();
     if (PRD_COZ.rec) { const comCoz = new Set(itens.filter((i) => PRD_COZ.rec.has(i.nome_base)).map((i) => i.id_ordem));
       for (let j = rel.length - 1; j >= 0; j--) if (!comCoz.has(rel[j].id)) rel.splice(j, 1); }
-    PRD.ordens = { rel, itens, contas: new Map(contas.map((c) => [c.id, c])), fam: new Map(fam.map((f) => [f.id, f])), sep: (PRD.ordens && PRD.ordens.sep) || {},
+    PRD.ordens = { rel, itens, contas: new Map(contas.map((c) => [c.id, c])), fam: new Map(fam.map((f) => [f.id, f])), prazo: new Map(prz.map((p) => [p.id, p])), sep: (PRD.ordens && PRD.ordens.sep) || {},
       etapas, etPadrao, etTempo, procs: procs == null ? null : new Map(procs.map((p) => [p.nome_base, p.dias || []])) };
   } catch (e) { PRD.ordens = { erro: e.message, rel: [], itens: [], contas: new Map(), sep: {} }; }
 }
@@ -4077,8 +4105,12 @@ function prdOrdensHtml() {
     const fechadaNaTela = !PRD.ordVer.has(o.id) && PRD.apontando !== o.id && PRD.ordAberta !== o.id;
     const fam0 = O.fam && O.fam.get(o.id);
     const semFator0 = fam0 ? (PRD.semFator || []).filter((x) => x.familia === fam0.familia).length : 0;
-    const turno0 = /MAIS DE UM TURNO/.test(o.leitura || '');
-    const alerta = [turno0 ? 'aberta há mais de um turno' : '', semFator0 ? 'o apontamento não confere' : ''].filter(Boolean).join(' · ');
+    const pz = (O.prazo && O.prazo.get(o.id)) || {};
+    const PROB = { 'ATRASADA': 'atrasada', 'VIROU O DIA': 'passou do dia', 'PARADA': 'parada' };
+    // 16/12/2026: o problema do prazo (vw_est_ordem_prazo) substitui o "mais de um turno" — a ordem de vários dias tem o processo dela
+    const turno0 = !!pz.problema || (!O.prazo && /MAIS DE UM TURNO/.test(o.leitura || ''));
+    const alerta = [pz.problema ? `${PROB[pz.problema] || pz.problema.toLowerCase()}: ${pz.o_que_fazer || ''}` : (turno0 ? 'aberta há mais de um turno' : ''), semFator0 ? 'o apontamento não confere' : ''].filter(Boolean).join(' · ');
+    const espTxt = pz.esperado_h != null ? `esperado ${prdHoras(pz.esperado_h)}` : '';
     const hAbriu = o.horas_desde_que_abriu != null ? Number(o.horas_desde_que_abriu) : (o.segundos_desde_que_abriu != null ? Number(o.segundos_desde_que_abriu) / 3600 : null);
     if (fechadaNaTela) {
       h += `<div class="contexto prd-ord-linha" role="button" tabindex="0" onclick="prdOrdemVer(${o.id})" onkeydown="if(event.key==='Enter')prdOrdemVer(${o.id})" style="text-align:left; margin:6px 0; padding:8px 12px; cursor:pointer; ${alerta ? 'border-color:var(--farol-fora);' : ''}">
@@ -4086,14 +4118,14 @@ function prdOrdensHtml() {
           <span style="color:var(--tx-4);">▶</span><b style="font-size:15px;">${trEscH(o.numero)}</b> ${prdOrdemFamiliaTag(o.id)}
           <span style="color:var(--tx-3);">para ${dm(o.data_para)}</span>
           <span style="color:${o.situacao === 'EM_PRODUCAO' ? 'var(--farol-ok)' : o.situacao === 'PAUSADA' ? 'var(--farol-perto)' : 'var(--tx-3)'};">${SIT[o.situacao] || trEscH(String(o.situacao || '').toLowerCase())}</span>
-          <span style="color:var(--tx-4); font-variant-numeric:tabular-nums;">${o.situacao === 'ABERTA' ? '' : 'produção ' + prdRelSpan(o.segundos_producao, o.horas_de_producao, o.correndo, o._t0) + ' · '}aberta há ${hAbriu == null ? '—' : prdHoras(hAbriu)}</span>
+          <span style="color:var(--tx-4); font-variant-numeric:tabular-nums;">${o.situacao === 'ABERTA' ? '' : 'produção ' + prdRelSpan(o.segundos_producao, o.horas_de_producao, o.correndo, o._t0) + ' · '}aberta há ${hAbriu == null ? '—' : prdHoras(hAbriu)}${espTxt ? ' · ' + espTxt : ''}</span>
           ${alerta ? `<span style="color:var(--farol-fora); font-weight:700;">! ${alerta}</span>` : ''}
         </div></div>`;
       return;
     }
     const c = O.contas.get(o.id) || {};
-    const turno = /MAIS DE UM TURNO/.test(o.leitura || '');
-    const leit = String(o.leitura || '').replace('ABERTA HA MAIS DE UM TURNO: fechar', 'aberta há mais de um turno: feche a ordem')
+    const turno = turno0;
+    const leit = (pz.problema ? `${PROB[pz.problema] || ''}: ${pz.o_que_fazer || ''}${espTxt ? ' · ' + espTxt + ' (pela ' + (pz.esperado_fonte || 'geral') + ')' : ''} · ` : (espTxt ? espTxt + ' · ' : '')) + String(o.leitura || '').replace('ABERTA HA MAIS DE UM TURNO: fechar', pz.problema || !O.prazo ? 'aberta há mais de um turno: feche a ordem' : 'aberta há mais de um turno')
       .replace('AINDA NAO COMECOU', 'ainda não começou').replace('EM PRODUCAO', 'em produção')
       .replace('PAUSADA', 'pausada').replace('FECHADA', 'fechada').replace('CANCELADA', 'cancelada');
     const its = O.itens.filter((i) => i.id_ordem === o.id);
@@ -4368,9 +4400,11 @@ async function prdOrdemAndar(id, passo) {
   const o = (PRD.ordens.rel || []).find((x) => x.id === id) || {};
   let motivo = null;
   if (passo === 'PAUSAR') {
-    motivo = prompt(`Por que pausar a ${o.numero || 'ordem'}? (fica registrado)`);
+    // 16/12/2026 (dono 16:25): pausa só com motivo; é o que deixa a ordem passar a noite
+    motivo = prompt(`Por que pausar a ${o.numero || 'ordem'}? (obrigatório, fica registrado)`);
     if (motivo === null) return;
     motivo = motivo.trim() || null;
+    if (!motivo || motivo.replace(/\s/g, '').length < 5) return avisoAcao('atencao', `! ${o.numero || 'A ordem'} não foi pausada: escreva o motivo (mínimo 5 letras).`);
   }
   // 27/10/2026 (dono): o Encerrar leva ao apontamento final — grava o que estiver preenchido e só então encerra
   if (passo === 'FECHAR') {
