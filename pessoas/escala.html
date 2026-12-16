@@ -206,7 +206,7 @@
       <b id="navTxt"></b>
       <button class="eq-btn" id="btnDepois" type="button" aria-label="Próximo">▶</button>
       <button class="eq-btn" id="btnHoje" type="button">Hoje</button>
-      <button class="eq-btn" id="btnZap" type="button" title="Abre o WhatsApp com a escala pronta; você escolhe para quem mandar">📲 Enviar no WhatsApp</button>
+      <button class="eq-btn" id="btnZap" type="button" title="Monta a imagem colorida da escala e abre o compartilhar; você escolhe o WhatsApp e o contato">📲 Enviar no WhatsApp</button>
     </div>
     <div id="erro" class="eq-erro" style="display:none;"></div>
     <div id="conteudo"><div class="eq-vazio">Carregando…</div></div>
@@ -710,39 +710,92 @@ document.getElementById('btnAntes').addEventListener('click', () => { DIA = VIST
 document.getElementById('btnDepois').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, 1) : somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
-// 16/12/2026 (Fábio): "um botão que eu consiga enviar a escala pelo WhatsApp quando alguém me pedir". Monta o texto do que está na
-// tela (o dia, ou a semana) e abre o WhatsApp do próprio aparelho; a pessoa escolhe o contato e aperta enviar. Nada é enviado sozinho.
-// Vai só nome, função e horário (sem observação).
-function textoZap() {
-  const dias = [...new Set(D.linhas.map((x) => x.dia))].sort();
-  const out = ['*ESCALA ' + (VISTA === 'dia' ? DOW[dow(DIA)].toUpperCase() + ' ' + br(DIA) : 'SEMANA ' + br(D.ini) + ' A ' + br(D.fim)) + '* · Água Verde'];
-  dias.forEach((d) => {
-    const ls = D.linhas.filter((x) => x.dia === d && x.tipo === 'linha');
-    if (!ls.length) return;
-    if (VISTA !== 'dia') out.push('', '*' + DOW[dow(d)].toUpperCase() + ' ' + br(d) + '*');
-    ['DIA', 'NOITE'].forEach((t) => {
-      const lt = porSetor(ls.filter((x) => (x.turno || 'DIA') === t)); if (!lt.length) return;
-      out.push('', (t === 'NOITE' ? '🌙' : '☀️') + ' *' + t + '*'); let set = null;
-      lt.forEach((x) => {
-        const st = setorBonito(x.setor); if (st !== set) { set = st; out.push('_' + st + '_'); }
+// 16/12/2026 (Fábio: "mandar igual tá no painel, coloridinho, com a tabelinha"): o botão desenha a escala como IMAGEM, com as mesmas
+// cores e colunas do painel (DIA ao lado da NOITE), e abre o compartilhar do celular para escolher o WhatsApp. No computador a imagem
+// é baixada (e copiada, quando o navegador deixa) para colar ou arrastar no WhatsApp. Sem observações. Nada é enviado sozinho.
+function corTxt(c) { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return '#111'; const n = parseInt(m[1], 16); const l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); return l < 140 ? '#fff' : '#111'; }
+function imagemDia(dia) {
+  const linhas = D.linhas.filter((x) => x.dia === dia); if (!linhas.some((x) => x.tipo === 'linha')) return null;
+  const tit = linhas.find((x) => x.tipo === 'titulo');
+  const turnos = []; let t = null;
+  cltPrimeiro(linhas).forEach((x) => {
+    if (x.tipo === 'titulo') return;
+    if (x.tipo === 'barra' || !t) {
+      const nome = x.tipo === 'barra' ? (x.funcao || '') : (x.turno || '');
+      t = turnos.find((o) => o.nome.toUpperCase() === nome.toUpperCase());
+      if (!t) { t = { nome, cor: x.tipo === 'barra' ? x.cf : null, rows: [] }; turnos.push(t); }
+      if (x.tipo === 'barra') return;
+    }
+    t.rows.push(x);
+  });
+  const K = 2, W = 640, RH = 28, GAP = 16, PAD = 12, CAB = 46, BAR = 32;
+  const cw = [0.24, 0.22, 0.108, 0.108, 0.108, 0.108, 0.108].map((f) => f * W);
+  const alt = Math.max(...turnos.map((o) => BAR + o.rows.length * RH));
+  const LW = PAD * 2 + turnos.length * W + (turnos.length - 1) * GAP, LH = PAD * 2 + CAB + 10 + alt;
+  const cv = document.createElement('canvas'); cv.width = LW * K; cv.height = LH * K;
+  const g = cv.getContext('2d'); g.scale(K, K); g.fillStyle = '#fff'; g.fillRect(0, 0, LW, LH);
+  const FONTE = 'Calibri, Carlito, "Segoe UI", Arial, sans-serif';
+  const cel = (x, y, w, h, fundo, txt, o) => {
+    o = o || {}; g.fillStyle = fundo || '#fff'; g.fillRect(x, y, w, h);
+    g.strokeStyle = o.borda || '#b9b9b9'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    if (!txt) return;
+    g.fillStyle = o.cor || corTxt(fundo); g.font = (o.peso || 400) + ' ' + (o.tam || 14) + 'px ' + FONTE; g.textBaseline = 'middle';
+    let s = String(txt); while (s.length > 1 && g.measureText(s).width > w - 12) s = s.slice(0, -1);
+    if (s !== String(txt)) s = s.slice(0, -1) + '…';
+    g.textAlign = o.centro ? 'center' : 'left'; g.fillText(s, o.centro ? x + w / 2 : x + 8, y + h / 2 + 1);
+  };
+  const tc = (tit && tit.cf) || '#D8D8D8';
+  g.fillStyle = tc; g.fillRect(PAD, PAD, LW - PAD * 2, CAB);
+  g.fillStyle = corTxt(tc); g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.font = '800 22px ' + FONTE; const tt = tit ? tit.funcao : DOW[dow(dia)].toUpperCase(); g.fillText(tt, PAD + 12, PAD + CAB / 2);
+  const tw = g.measureText(tt).width; g.font = '600 14px ' + FONTE; g.fillText(br(dia) + ' · Água Verde', PAD + 24 + tw, PAD + CAB / 2 + 1);
+  turnos.forEach((o, k) => {
+    const x0 = PAD + k * (W + GAP); let y = PAD + CAB + 10;
+    cel(x0, y, W, BAR, o.cor || '#D8D8D8', (/noite/i.test(o.nome) ? '🌙 ' : '☀️ ') + o.nome, { peso: 800, tam: 16 }); y += BAR;
+    o.rows.forEach((x) => {
+      let cx = x0;
+      if (x.tipo === 'setor') {
+        ['' + (x.funcao || ''), 'Funcionário', 'Início', 'Intervalo', '', 'Fim', 'Carga'].forEach((s, i) => {
+          if (i === 4) return;
+          const w = i === 3 ? cw[3] + cw[4] : cw[i];
+          cel(cx, y, w, RH, x.cf || '#888', s, { cor: '#fff', peso: 700, tam: 12.5, centro: i > 1, borda: 'rgba(255,255,255,.35)' }); cx += w;
+        });
+      } else {
         const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
-        const nome = cob ? (p.quem || 'coberto') : x.buraco ? 'EM ABERTO' : (x.nome || '');
-        out.push('• ' + nome + ' (' + (x.funcao || '') + ') ' + hm(x.inicio) + '–' + hm(x.fim));
-      });
+        const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
+        const cn = x.pt || x.pf || (cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn));
+        const cf = x.pf || x.cf, ch = x.pf || x.ch;
+        const vals = [x.funcao || '', nome || (x.buraco ? 'em aberto' : ''), hm(x.inicio), hm(x.int_ini), hm(x.int_fim), hm(x.fim), hm(x.carga)];
+        vals.forEach((s, i) => { const f = i === 0 ? cf : i === 1 ? cn : ch; cel(cx, y, cw[i], RH, f || '#fff', s, { peso: i === 0 ? 700 : i === 1 ? 600 : 400, centro: i > 1 }); cx += cw[i]; });
+      }
+      y += RH;
     });
   });
-  return out.join('\n');
+  return cv;
 }
-document.getElementById('btnZap').addEventListener('click', async () => {
+function baixar(blob, nome) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+document.getElementById('btnZap').addEventListener('click', async (e) => {
   if (!D || !D.linhas || !['dia', 'sem'].includes(VISTA)) { mostrarAviso('Abra a aba Dia ou Semana para enviar a escala.'); return; }
-  const t = textoZap();
-  if (t.length > 5000) {
-    if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (x) { if (x && x.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(t); } catch (x) {}
-    mostrarAviso('A semana é grande demais para abrir direto. Copiei a escala: no WhatsApp, segure o dedo na caixa de mensagem e escolha Colar.');
-    window.open('https://wa.me/', '_blank'); return;
-  }
-  window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
+  const b = e.currentTarget, txt0 = b.textContent; b.disabled = true; b.textContent = 'Montando a imagem…';
+  try {
+    const dias = VISTA === 'dia' ? [DIA] : [...new Set(D.linhas.map((x) => x.dia))].sort();
+    const arqs = [];
+    for (const d of dias) {
+      const cv = imagemDia(d); if (!cv) continue;
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+      arqs.push(new File([blob], 'escala-' + d.slice(8, 10) + '-' + d.slice(5, 7) + '.png', { type: 'image/png' }));
+    }
+    if (!arqs.length) { mostrarAviso('Não tem escala para enviar neste dia.'); return; }
+    if (navigator.canShare && navigator.canShare({ files: arqs })) {
+      try { await navigator.share({ files: arqs }); } catch (x) { if (!x || x.name !== 'AbortError') mostrarAviso('Não consegui abrir o compartilhar. Tente de novo.'); }
+      return;
+    }
+    let copiou = false;
+    if (arqs.length === 1 && navigator.clipboard && window.ClipboardItem) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': arqs[0] })]); copiou = true; } catch (x) {} }
+    arqs.forEach((f) => baixar(f, f.name));
+    mostrarAviso((arqs.length === 1 ? 'A imagem da escala foi baixada' : 'As ' + arqs.length + ' imagens da escala foram baixadas') +
+      (copiou ? ' e copiada. No WhatsApp, abra a conversa e aperte Ctrl+V.' : '. No WhatsApp, abra a conversa e arraste a imagem da pasta Downloads.'));
+  } finally { b.disabled = false; b.textContent = txt0; }
 });
 document.getElementById('conteudo').addEventListener('click', async (e) => {
   if (e.target.closest('.tx-btn')) {
