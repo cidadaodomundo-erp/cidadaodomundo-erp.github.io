@@ -58,6 +58,9 @@ window.CASCA_MODULOS_CFG = {
     // (abre promos.html em outra aba do navegador, como antes). Teste telas_padrao_casos p19 e p20.
     plprod: { abas: [['plprod', 'Planejar'], ['processos', 'Processos']] },
     promocoes: { abas: [['promocoes', 'Promoções'], ['link:promos.html', 'Calendário ↗']] },
+    // 15/12/2026 (dono 16:35, "aprovado as 4"; livro posicao-vira-aba-do-controle, SUPERA posicao-de-estoque-separada de 22/10): a Posição
+    // de estoque é a aba "Valor" do Controle (mesmo saldo item a item); valor, histórico e filtros dela ficam. Teste telas_padrao p22.
+    controle: { abas: [['controle', 'Quantidade'], ['posicao', 'Valor']] },
     // 08/12/2026 (dono 23:41: "vamos juntar o a pagar e receber, só ficou essa pendente das junções de tela"; nome do Organizador):
     // "Contas a pagar e receber" — as duas já usam a mesma carga (cpCarregar); #contasreceber abre a aba A receber.
     contaspagar: { abas: [['contaspagar', 'A pagar'], ['contasreceber', 'A receber']] },
@@ -92,7 +95,7 @@ window.CASCA_MODULOS = [
   { id: 'salao', nome: 'Salão', icone: '🍽️',
     lancar: [], acompanhar: ['reservas', 'pausados', 'avalsalao', 'salao'] },   // 12/11: Contestações é aba de Cancelamentos; Motoboys junta logfin + macertos (juncoes)
   { id: 'estoque', nome: 'Estoque', icone: '📦',
-    lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle', 'posicao'] },
+    lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle'] },   // 15/12: Posição = aba Valor do Controle (juncoes)
   { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou', 'notasfaltam'], acompanhar: ['comprateto', 'mercadolivre'] },
   { id: 'producao', nome: 'Produção', icone: '🍳',
     lancar: ['plprod', 'separacao', 'ordens'], acompanhar: [] },   // 15/12: Fechar o turno saiu; Processos = aba do Planejar produção (juncoes)   // 07/12: Apontar = botão dentro de cada ordem   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)

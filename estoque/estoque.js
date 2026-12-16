@@ -3450,15 +3450,12 @@ function ctlRender() {
   const negativos = daBase.filter((i) => Number(i.saldo_hoje) < 0).length;
 
   // 13/11/2026 (usabilidade, controle): h2, um cartão só (o que pede ação) e ele filtra a grade; a loja vem do seletor da casca
-  void comMov;
+  void comMov; void negativos;
   let h = `<h2>Controle de estoque</h2>
     <div class="caption-label" style="text-align:left;">Clique no item para ver o kardex.</div>
     ${ctlIdadeHtml()}
     ${ctgSeloHtml(CTL.selo, CTL.seloItens)}
-    <div class="cards" style="max-width:340px;">
-      <div class="card ${negativos ? 'highlight' : 'pos'}" style="cursor:pointer;${CTL.soNeg ? ' outline:2px solid var(--brand);' : ''}" onclick="CTL.soNeg=!CTL.soNeg; CTL.ord='dinheiro'; CTL.desc=true; ctlRender();" title="${CTL.soNeg ? 'voltar a todos' : 'ver só os negativos'}">
-        <div class="card-lbl">Saldo negativo</div><div class="card-val">${negativos}</div><div class="card-pct">de ${daBase.length} itens · saiu mais do que tinha: conferir · ${CTL.soNeg ? 'mostrando só eles ✕' : 'ver a lista ›'}</div></div>
-    </div>
+    ${''/* 15/12/2026 (dono 16:35, "aprovado as 4"; livro posicao-vira-aba-do-controle): saiu o cartão Saldo negativo — repetia o da aba Valor (Posição); teste estoque_telas_casos */}
     <div class="contexto" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <datalist id="ctlItensLista">${(CTL.itens || []).filter((x) => !x.fora_da_base).map((x) => `<option value="${trEscH(x.nome_base)}">`).join('')}</datalist>
       <input id="ctlBusca" list="ctlItensLista" placeholder="Procurar item…" value="${trEscH(CTL.busca || '')}" oninput="ctlBuscar(this.value)"
