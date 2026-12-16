@@ -5205,7 +5205,7 @@ function renderPlacar() {
       <tr class="liq"><td>${lojaNome('REDE')}</td>${PLC_TILES.map((t) => `<td>${fmtDe(t, valorDe(t, A))}</td>`).join('')}</tr></table></div>` : ''}
     ${quebra}
     <div class="caption-label" title="Sem comparação com 2025: a venda começa em 02/01/2026.">
-      Só meses fechados — o último é ${fxMesLongo(plcMesesFechados()[plcMesesFechados().length - 1])}, na mesma conta da aba "O mês em uma página".
+      Só meses fechados — o último é ${fxMesLongo(plcMesesFechados()[plcMesesFechados().length - 1])}, na mesma conta da DRE.
     </div>`;
   const plcPerAtivo = alvo.querySelector('.plc-per .active');   // no celular a fila de meses rola de lado: abre no escolhido
   if (plcPerAtivo) plcPerAtivo.parentElement.scrollLeft = plcPerAtivo.offsetLeft - plcPerAtivo.parentElement.offsetLeft - 40;
