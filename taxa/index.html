@@ -57,7 +57,7 @@ input[type=text] { width: 100%; padding: 14px; font-size: 17px; border-radius: 1
     </div>
     <button class="registrar-btn" id="btnRegistrar" type="button" disabled>Registrar</button>
   </div>
-  <div class="rodape">Use sempre o mesmo nome. O QR troca toda quarta-feira.</div>
+  <div class="rodape">Use sempre o mesmo nome. O QR é fixo, não muda mais.</div>
 </div>
 <script>
 const URL_ERP = 'https://rtmgzsikwglsvpopbfbw.supabase.co/rest/v1/rpc/erp_taxa_bater';
@@ -79,7 +79,7 @@ function confirmar(d) {
 function erro(t) { $('mensagem').innerHTML = "<div class='mensagem erro'>" + esc(t) + '</div>'; }
 
 if (!LOJAS[loja]) { $('nomeLoja').textContent = 'Link inválido'; $('formulario').style.display = 'none'; erro('Este link não tem uma loja válida. Peça o QR code correto da sua loja.'); }
-else if (!/^[0-9a-f]{8}$/.test(codigo)) { $('nomeLoja').textContent = LOJAS[loja]; $('formulario').style.display = 'none'; erro('Este QR code está incompleto. Peça o QR code desta semana.'); }
+else if (!/^[0-9a-f]{8}$/.test(codigo)) { $('nomeLoja').textContent = LOJAS[loja]; $('formulario').style.display = 'none'; erro('Este QR code está incompleto. Peça o QR code da loja.'); }
 else { $('nomeLoja').textContent = LOJAS[loja]; const r = recente(); if (r) confirmar(r); }
 
 let tipo = null;
@@ -101,7 +101,7 @@ $('btnRegistrar').addEventListener('click', async () => {
   } catch (e) { erro('Sem internet agora. Tente de novo.'); $('btnRegistrar').disabled = false; return; }
   if (!r.ok) {
     const m = String((j && j.message) || '');
-    if (/vencido/.test(m)) { $('formulario').style.display = 'none'; erro('Este QR code está desatualizado (o código muda toda quarta-feira, por segurança). Peça o QR code novo desta semana.'); return; }
+    if (/vencido/.test(m)) { $('formulario').style.display = 'none'; erro('Este QR code não vale mais. Peça o QR code da loja.'); return; }
     erro(/nome/.test(m) ? 'Confira o seu nome.' : 'Não foi possível registrar. Tente de novo.'); $('btnRegistrar').disabled = false; return;
   }
   const d = { agora: Date.now(), quando: (j && j.quando) || new Date().toISOString(), tipo };
