@@ -39,6 +39,7 @@
   .ed-cor .pc { width:28px; height:28px; border-radius:6px; border:2px solid var(--line-2); cursor:pointer; padding:0; font:inherit; font-size:13px; background:var(--surface); color:inherit; position:relative; overflow:hidden; }
   .ed-cor .pc.on { outline:3px solid var(--brand); outline-offset:1px; }
   .ed-cor .pc.livre { background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red); }
+  .ed-cor .ed-lin { display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; flex-basis:100%; }
   .ed-cor .pc.livre input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
   .sm-l.pt { background:var(--pt) !important; color:#111 !important; }
   .sm-l.pt * { color:#111 !important; }
@@ -313,11 +314,13 @@ function linhaPessoa(x, rotulo, topo) {
   const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
   const cn = x.pt || (cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn));
+  const lin = x.pt && x.ptl; // 16/12/2026 (Fábio): "pintar a linha inteira" — a cor escolhida vai em todas as células da linha
+  const cf = lin ? x.pt : x.cf, ch = lin ? x.pt : x.ch;
   const fol = null; // 15/12: na aba Escala 5x2 a folga aparece como "em aberto", igual à escala oficial
   const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
-  return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '"' + (x.editado_em ? ' title="Mexido na tela por ' + esc(x.editado_por || '?') + ' em ' + esc(quando(x.editado_em)) + '"' : '') + '><td class="f"' + bg(x.cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + (fol ? '🕳 folga ' + esc(fol[1]) : esc(nome || (x.buraco ? 'em aberto' : ''))) +
+  return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '"' + (x.editado_em ? ' title="Mexido na tela por ' + esc(x.editado_por || '?') + ' em ' + esc(quando(x.editado_em)) + '"' : '') + '><td class="f"' + bg(cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + (fol ? '🕳 folga ' + esc(fol[1]) : esc(nome || (x.buraco ? 'em aberto' : ''))) +
     (x.buraco && p && p.status === 'pedido' ? ' <small>(pedido' + (p.quem ? ': ' + esc(p.quem) : '') + ')</small>' : '') + (x.obs && !fol ? ' <small>' + esc(x.obs) + '</small>' : '') + '</td>' +
-    [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(x.ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
+    [x.inicio, x.int_ini, x.int_fim, x.fim, x.carga].map((t) => '<td class="h"' + bg(ch) + '>' + esc(hm(t)) + '</td>').join('') + '</tr>';
 }
 // 04/12/2026 (Fábio): "na escala colocar sempre no topo o CLT do dia e embaixo os taxas". Dentro de cada setor, primeiro as linhas
 // brancas (funcionário fixo), depois as amarelas e as vagas; entre si mantêm a ordem da planilha. Faixas e setores não mudam de lugar.
@@ -602,7 +605,7 @@ async function abrirEditor(id, incluir) {
     ((x.buraco || nova) ? '<div class="sug" id="edSug"><small>Carregando quem chamar…</small></div>' : '') +
     '<div class="ed-g">' + campo('nome', 'Nome (vazio ou TAXA = vaga em aberto)', nomeIni, ' class="l2"') + campo('funcao', 'Função', base.funcao) + campo('obs', 'Observação', nova ? '' : x.obs) +
     '<div class="ed-hs">' + campo('inicio', 'Início', base.inicio) + campo('int_ini', 'Intervalo de', base.int_ini) + campo('int_fim', 'Intervalo até', base.int_fim) + campo('fim', 'Fim', base.fim) + '</div></div>' +
-    (nova ? '' : paletaHtml(x.pt)) +
+    (nova ? '' : paletaHtml(x.pt, x.ptl)) +
     '<div class="ed-msg" id="edMsg"></div>' +
     '<div class="ed-ac"><button type="button" class="eq-btn pri" id="edSalvar">Salvar</button>' +
     (nova ? '' : '<button type="button" class="eq-btn" id="edIncluir">➕ Incluir outra pessoa abaixo</button><button type="button" class="eq-btn del" id="edApagar">🗑 Apagar linha</button>') +
@@ -616,12 +619,14 @@ async function abrirEditor(id, incluir) {
 // Não apaga as cores da planilha: só fica por cima. "Sem cor" volta para a cor original.
 // 16/12/2026 (Fábio): branco entrou na paleta para poder pintar a linha de branco.
 const PALETA = ['#FFFFFF', '#FFFF00', '#FFC000', '#FF0000', '#FF99CC', '#00B050', '#92D050', '#00B0F0', '#0070C0', '#7030A0', '#BFBFBF'];
-function paletaHtml(atual) {
+function paletaHtml(atual, linha) {
   const a = String(atual || '').toUpperCase();
   return '<div class="ed-cor"><span>🎨 Pintar</span><input type="hidden" name="cor_tela" value="' + esc(a) + '">' +
+    '<input type="hidden" name="cor_tela_linha" value="' + (linha ? '1' : '') + '">' +
     '<button type="button" class="pc nada' + (a ? '' : ' on') + '" data-cor="" title="Sem cor (volta a cor da planilha)">✕</button>' +
     PALETA.map((c) => '<button type="button" class="pc' + (a === c ? ' on' : '') + '" data-cor="' + c + '" style="background:' + c + '" title="' + c + '"></button>').join('') +
-    '<label class="pc livre" title="Outra cor"><input type="color" value="' + (a || '#FFFF00').toLowerCase() + '"></label></div>';
+    '<label class="pc livre" title="Outra cor"><input type="color" value="' + (a || '#FFFF00').toLowerCase() + '"></label>' +
+    '<label class="ed-lin"><input type="checkbox" class="lin-toda"' + (linha ? ' checked' : '') + '> Pintar a linha inteira</label></div>';
 }
 function escolherCor(c) {
   const f = document.getElementById('edForm'); const i = f && f.querySelector('input[name=cor_tela]'); if (!i) return;
@@ -629,6 +634,7 @@ function escolherCor(c) {
   f.querySelectorAll('.ed-cor .pc').forEach((b) => b.classList.toggle('on', (b.dataset.cor || '') === i.value && !b.classList.contains('livre')));
 }
 document.getElementById('ed').addEventListener('input', (e) => { if (e.target.matches('.ed-cor input[type=color]')) escolherCor(e.target.value); });
+document.getElementById('ed').addEventListener('change', (e) => { if (e.target.matches('.ed-cor input.lin-toda')) { const i = document.querySelector('#edForm input[name=cor_tela_linha]'); if (i) i.value = e.target.checked ? '1' : ''; } });
 function fecharEditor() { const d = document.getElementById('ed'); if (d.close) d.close(); else d.removeAttribute('open'); ED = null; }
 function dadosEditor() {
   const o = {}; document.querySelectorAll('#edForm input[name]').forEach((i) => { o[i.name] = i.value.trim(); });
