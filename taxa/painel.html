@@ -55,12 +55,18 @@
   .tp-vazio { padding:14px; opacity:.75; }
   .tp-nome { font:inherit; font-weight:700; background:none; border:0; padding:0; color:var(--brand); cursor:pointer; text-align:left; text-decoration:underline dotted; }
   .tp-det td { background:var(--surface-2, rgba(127,127,127,.06)); text-align:left; white-space:normal; padding:8px 10px; }
-  .tp-dia { display:grid; grid-template-columns:78px 1fr auto; gap:4px 10px; padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; align-items:baseline; }
+  .tp-dia { display:grid; grid-template-columns:78px 1fr auto 92px; gap:4px 10px; padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; align-items:baseline; }
   .tp-dia:last-child { border-bottom:0; }
   .tp-dia .d { font-weight:700; }
   .tp-dia .bt { display:flex; flex-wrap:wrap; gap:4px 12px; }
   .tp-dia .h { font-weight:700; font-variant-numeric:tabular-nums; }
   .tp-dia.falta { opacity:.55; }
+  .tp-dia .v { font-weight:800; text-align:right; font-variant-numeric:tabular-nums; }
+  .tp-dia .bt + .bt { margin-top:4px; padding-top:4px; border-top:1px dotted var(--line); }
+  .tp-dia .tn { font-weight:800; color:var(--farol-atencao, #d29922); }
+  .tp-dia .th { margin-left:auto; opacity:.8; font-variant-numeric:tabular-nums; }
+  .tp-dia .tag { font-size:11px; font-weight:700; color:var(--farol-atencao, #d29922); }
+  .tp-dia.dois { background:rgba(210,153,34,.07); border-radius:6px; padding-left:4px; }
 </style>
 </head>
 <body>
@@ -150,11 +156,33 @@ function jornadas(batidas) {
     const ms = (a, b) => (a && b) ? (new Date(b) - new Date(a)) / 60000 : null;
     const bruto = ms(j.chegada, j.saida), intervalo = ms(j.ii, j.fi);
     j.intervalo = intervalo != null && intervalo > 0 ? intervalo : null;
-    j.minutos = bruto != null && bruto > 0 ? bruto - (j.intervalo || 0) : null;
+    // 16/12/2026: cada chegada abre um turno; o vão entre dois turnos não conta como hora (pedido do Fábio)
+    j.turnos = turnosDoDia(j.b);
+    const ok = j.turnos.filter((t) => t.minutos != null);
+    j.minutos = ok.length ? ok.reduce((a, t) => a + t.minutos, 0) : null;
+    j.incompleto = j.turnos.some((t) => t.minutos == null);
     j.ultima = j.b.map((x) => x.quando).sort().slice(-1)[0];
     j.ultimoTipo = j.b.slice().sort((a, b) => a.quando < b.quando ? -1 : 1).slice(-1)[0].tipo;
     return j;
   });
+}
+
+// separa as batidas do dia em turnos: cada chegada começa um turno novo
+function turnosDoDia(b) {
+  const ts = []; let t = null;
+  b.slice().sort((x, y) => x.quando < y.quando ? -1 : 1).forEach((x) => {
+    if (!t || x.tipo === 'chegada' && (t.chegada || t.saida)) { t = { b: [] }; ts.push(t); }
+    if (x.tipo === 'chegada' && !t.chegada) t.chegada = x.quando;
+    if (x.tipo === 'saida') t.saida = x.quando;
+    t.b.push(x);
+  });
+  ts.forEach((t) => {
+    let iv = 0, ini = null;
+    t.b.forEach((x) => { if (x.tipo === 'inicio_intervalo') ini = x.quando; else if (x.tipo === 'fim_intervalo' && ini) { iv += (new Date(x.quando) - new Date(ini)) / 60000; ini = null; } });
+    const br = t.chegada && t.saida ? (new Date(t.saida) - new Date(t.chegada)) / 60000 : null;
+    t.minutos = br != null && br > 0 ? br - iv : null;
+  });
+  return ts;
 }
 
 function vistaVivo() {
@@ -179,7 +207,7 @@ function vistaSemana() {
     (SEMANA_OFF < 0 ? '<button class="tp-btn" data-sem="1" type="button">próxima →</button>' : '') + '</div>';
   if (!js.length) return h + '<div class="tp-caixa"><div class="tp-vazio">Nenhuma batida pelo QR nesta semana no portal novo.</div></div>';
   const pess = {};
-  js.forEach((j) => { const k = j.chave + '|' + j.loja; const p = pess[k] || (pess[k] = { nome: j.nome, chave: j.chave, loja: j.loja, dias: [], min: 0, inc: 0 }); p.dias.push(j); if (j.minutos != null) p.min += j.minutos; else p.inc++; });
+  js.forEach((j) => { const k = j.chave + '|' + j.loja; const p = pess[k] || (pess[k] = { nome: j.nome, chave: j.chave, loja: j.loja, dias: [], min: 0, inc: 0 }); p.dias.push(j); if (j.minutos != null) p.min += j.minutos; if (j.incompleto) p.inc++; });
   const lista = Object.values(pess).sort((a, b) => a.loja.localeCompare(b.loja) || a.nome.localeCompare(b.nome));
   let tot = 0;
   h += '<div class="tp-caixa"><div class="tp-wrap"><table class="tp-tab"><thead><tr><th>Taxa</th><th>Loja</th><th>Dias</th><th>Horas</th><th>Valor/hora</th><th>Valor das horas</th><th>Atenção</th></tr></thead><tbody>';
@@ -188,25 +216,29 @@ function vistaSemana() {
     const v = p.min / 60 * vh; tot += v;
     const k = p.chave + '|' + p.loja, aberto = ABERTOS.has(k);
     h += '<tr><td><button type="button" class="tp-nome" data-abre="' + esc(k) + '" title="Ver as batidas de cada dia">' + (aberto ? '▾ ' : '▸ ') + esc(p.nome) + '</button></td><td class="e">' + esc(NOME_UN[p.loja] || p.loja) + '</td><td>' + p.dias.length + '</td><td>' + horasTxt(p.min) + '</td><td>' +
-      (vh ? brl(vh) : '—') + '</td><td><b>' + (vh ? brl(v) : '—') + '</b></td><td class="e">' + (p.inc ? '<span class="tp-at">' + p.inc + ' dia(s) sem chegada ou saída</span>' : '') + '</td></tr>';
-    if (aberto) h += '<tr class="tp-det"><td colspan="7">' + diasDaPessoa(p, s) + '</td></tr>';
+      (vh ? brl(vh) : '—') + '</td><td><b>' + (vh ? brl(v) : '—') + '</b></td><td class="e">' + (p.inc ? '<span class="tp-at">' + p.inc + ' dia(s) com turno sem chegada ou saída</span>' : '') + '</td></tr>';
+    if (aberto) h += '<tr class="tp-det"><td colspan="7">' + diasDaPessoa(p, s, vh) + '</td></tr>';
   });
   h += '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>' + brl(tot) + '</b></td><td></td></tr></tbody></table></div>' +
-    '<p class="tp-nota">Valor das horas = horas batidas (chegada até a saída, menos o intervalo) × valor por hora da loja (cadastro do ERP, ' +
+    '<p class="tp-nota">Valor das horas = horas batidas (chegada até a saída de cada turno, menos o intervalo; o vão entre dois turnos não conta) × valor por hora da loja (cadastro do ERP, ' +
     'Água Verde e Ahú R$ 16,66, São Braz R$ 14,66). Ainda não entram aqui: VT, refeições e o "pago". Dia sem chegada ou sem saída não soma horas.</p></div>';
   return h;
 }
 
-// as 7 batidas da semana de uma pessoa, dia por dia (quarta a terça); dia sem batida aparece apagado
-function diasDaPessoa(p, s) {
+// as batidas da semana de uma pessoa, dia por dia (quarta a terça), turno por turno, com horas e valor do dia
+function diasDaPessoa(p, s, vh) {
   let h = '';
   for (let i = 0; i < 7; i++) {
     const dia = somaDia(s.ini, i), j = p.dias.find((x) => x.dia === dia);
     const [a, m, d] = dia.split('-').map(Number), ds = DSEM[new Date(Date.UTC(a, m - 1, d, 12)).getUTCDay()];
-    if (!j) { h += '<div class="tp-dia falta"><span class="d">' + ds + ' ' + br(dia) + '</span><span>não bateu ponto</span><span></span></div>'; continue; }
-    const bt = j.b.slice().sort((x, y) => x.quando < y.quando ? -1 : 1).map((x) => '<span>' + esc(TIPO[x.tipo] || x.tipo) + ' <b>' + hhmm(x.quando) + '</b></span>').join('');
-    h += '<div class="tp-dia"><span class="d">' + ds + ' ' + br(dia) + '</span><span class="bt">' + bt + '</span><span class="h">' +
-      (j.minutos != null ? horasTxt(j.minutos) : '<span class="tp-at">incompleto</span>') + '</span></div>';
+    if (!j) { h += '<div class="tp-dia falta"><span class="d">' + ds + ' ' + br(dia) + '</span><span>não bateu ponto</span><span></span><span></span></div>'; continue; }
+    const dois = j.turnos.length > 1;
+    const linhas = j.turnos.map((t, n) => '<div class="bt">' + (dois ? '<span class="tn">' + (n + 1) + 'º turno</span>' : '') +
+      t.b.map((x) => '<span>' + esc(TIPO[x.tipo] || x.tipo) + ' <b>' + hhmm(x.quando) + '</b></span>').join('') +
+      (dois ? '<span class="th">' + (t.minutos != null ? horasTxt(t.minutos) : '<span class="tp-at">incompleto</span>') + '</span>' : '') + '</div>').join('');
+    h += '<div class="tp-dia' + (dois ? ' dois' : '') + '"><span class="d">' + ds + ' ' + br(dia) + (dois ? '<br><span class="tag">2 turnos</span>' : '') + '</span><span>' + linhas + '</span><span class="h">' +
+      (j.minutos != null ? horasTxt(j.minutos) : '') + (j.incompleto ? (j.minutos != null ? '<br>' : '') + '<span class="tp-at">incompleto</span>' : '') + '</span><span class="v">' +
+      (j.minutos != null && vh ? brl(j.minutos / 60 * vh) : '—') + '</span></div>';
   }
   return h;
 }
