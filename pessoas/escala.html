@@ -206,6 +206,7 @@
       <b id="navTxt"></b>
       <button class="eq-btn" id="btnDepois" type="button" aria-label="Próximo">▶</button>
       <button class="eq-btn" id="btnHoje" type="button">Hoje</button>
+      <button class="eq-btn" id="btnZap" type="button" title="Abre o WhatsApp com a escala pronta; você escolhe para quem mandar">📲 Enviar no WhatsApp</button>
     </div>
     <div id="erro" class="eq-erro" style="display:none;"></div>
     <div id="conteudo"><div class="eq-vazio">Carregando…</div></div>
@@ -249,6 +250,7 @@ function aberto(x) { return x.buraco && (!x.pedido || x.pedido.status === 'abert
 async function carregar() {
   document.getElementById('erro').style.display = 'none';
   document.querySelector('.eq-nav').style.display = VISTA === 'p52' ? 'none' : '';
+  document.getElementById('btnZap').style.display = (VISTA === 'dia' || VISTA === 'sem') && !V52 ? '' : 'none';
   if (VISTA === 'p52') { await carregarP52(); return; }
   if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2;
   const ini = VISTA === 'dia' ? DIA : VISTA === 'fol' ? DIA.slice(0, 8) + '01' : segunda(DIA);
@@ -708,6 +710,40 @@ document.getElementById('btnAntes').addEventListener('click', () => { DIA = VIST
 document.getElementById('btnDepois').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, 1) : somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
+// 16/12/2026 (Fábio): "um botão que eu consiga enviar a escala pelo WhatsApp quando alguém me pedir". Monta o texto do que está na
+// tela (o dia, ou a semana) e abre o WhatsApp do próprio aparelho; a pessoa escolhe o contato e aperta enviar. Nada é enviado sozinho.
+// Vai só nome, função e horário (sem observação).
+function textoZap() {
+  const dias = [...new Set(D.linhas.map((x) => x.dia))].sort();
+  const out = ['*ESCALA ' + (VISTA === 'dia' ? DOW[dow(DIA)].toUpperCase() + ' ' + br(DIA) : 'SEMANA ' + br(D.ini) + ' A ' + br(D.fim)) + '* · Água Verde'];
+  dias.forEach((d) => {
+    const ls = D.linhas.filter((x) => x.dia === d && x.tipo === 'linha');
+    if (!ls.length) return;
+    if (VISTA !== 'dia') out.push('', '*' + DOW[dow(d)].toUpperCase() + ' ' + br(d) + '*');
+    ['DIA', 'NOITE'].forEach((t) => {
+      const lt = porSetor(ls.filter((x) => (x.turno || 'DIA') === t)); if (!lt.length) return;
+      out.push('', (t === 'NOITE' ? '🌙' : '☀️') + ' *' + t + '*'); let set = null;
+      lt.forEach((x) => {
+        const st = setorBonito(x.setor); if (st !== set) { set = st; out.push('_' + st + '_'); }
+        const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
+        const nome = cob ? (p.quem || 'coberto') : x.buraco ? 'EM ABERTO' : (x.nome || '');
+        out.push('• ' + nome + ' (' + (x.funcao || '') + ') ' + hm(x.inicio) + '–' + hm(x.fim));
+      });
+    });
+  });
+  return out.join('\n');
+}
+document.getElementById('btnZap').addEventListener('click', async () => {
+  if (!D || !D.linhas || !['dia', 'sem'].includes(VISTA)) { mostrarAviso('Abra a aba Dia ou Semana para enviar a escala.'); return; }
+  const t = textoZap();
+  if (t.length > 5000) {
+    if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (x) { if (x && x.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(t); } catch (x) {}
+    mostrarAviso('A semana é grande demais para abrir direto. Copiei a escala: no WhatsApp, segure o dedo na caixa de mensagem e escolha Colar.');
+    window.open('https://wa.me/', '_blank'); return;
+  }
+  window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
+});
 document.getElementById('conteudo').addEventListener('click', async (e) => {
   if (e.target.closest('.tx-btn')) {
     TX_FECHADO = !TX_FECHADO; try { localStorage.setItem('escalaTxFechado', TX_FECHADO ? '1' : '0'); } catch (x) {}
