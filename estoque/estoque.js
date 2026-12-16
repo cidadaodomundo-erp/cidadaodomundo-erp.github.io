@@ -4924,6 +4924,8 @@ async function ifEntrar() {
   const r = await trRpcSeguro('est_conf_item_fora_lista', {});
   if (!r.ok) { alvo.innerHTML = `<div class="contexto">Não deu para abrir os itens fora da base: ${trEscH(await trErroDe(r))}</div>`; return; }
   IFB.linhas = await r.json();
+  // 15/12/2026: os pedidos de requisição com nome fora da base (era o bloco do Separar requisições) moram aqui
+  IFB.reqFora = await consultarTudo('vw_est_requisicao_fora_da_base?select=*&order=ultima_vez.desc').catch(() => []);
   if (!IFB.grupos) {
     const g = await consultarTudo('ft_item_base?select=subgrupo&order=subgrupo').catch(() => []);
     IFB.grupos = [...new Set(g.map((x) => x.subgrupo).filter(Boolean))].sort();
@@ -4938,7 +4940,7 @@ function ifRespTexto(l) {
 function ifRender() {
   const alvo = document.getElementById('cfCorpo'); if (!alvo || CONF_ABA !== 'itemfora') return;
   const L = IFB.linhas || [], falta = L.filter((l) => !l.resposta).length;
-  if (!L.length) { alvo.innerHTML = `<div class="contexto" style="color:var(--farol-ok);">✓ Nenhum item fora da base.</div>`; return; }
+  if (!L.length) { alvo.innerHTML = `<div class="contexto" style="color:var(--farol-ok);">✓ Nenhum item fora da base.</div>` + ifReqForaHtml(); return; }
   const ab = IFB.aberto;
   alvo.innerHTML = `<div style="margin-bottom:8px; color:var(--tx-3); font-size:13px;">${falta ? falta + (falta === 1 ? ' item falta responder' : ' itens faltam responder') : '✓ todos respondidos'} · de ${L.length}</div>
   <div id="tabelaConfItemFora"><table><tr><th>Item (nome do Saipos)</th><th>Onde apareceu</th><th>Valor em 2026 (R$)</th><th>Resposta</th><th>Ação</th></tr>
@@ -4949,8 +4951,16 @@ function ifRender() {
         : '<span style="color:var(--farol-perto);">falta</span>'}</td>
       <td style="white-space:nowrap;">${['NOVO', 'IGUAL', 'NAO_USA'].map((m) => `<button class="preset-btn${ab && ab.i === i && ab.modo === m ? ' active' : ''}" onclick="ifAbrir(${i}, '${m}')">${m === 'IGUAL' ? 'Igual a…' : m === 'NOVO' ? 'Item novo' : 'Não usamos'}</button>`).join(' ')}</td></tr>
     ${ab && ab.i === i ? `<tr><td colspan="5" style="background:var(--surface-2);">${ifEditor(l, ab.modo)}</td></tr>` : ''}`).join('')}
-  </table></div>`;
+  </table></div>` + ifReqForaHtml();
   const foco = document.getElementById(ab && ab.modo === 'IGUAL' ? 'ifBusca' : 'ifNome'); if (foco) foco.focus();
+}
+// 15/12/2026 (dono 16:35): veio do Separar requisições — nome pedido na requisição que não está na base; a Rita valida
+function ifReqForaHtml() {
+  const R = IFB.reqFora || [];
+  if (!R.length) return '';
+  return `<div class="section-label" style="margin-top:18px;">Pedidos de requisição fora da base: a Rita valida</div><div id="tabelaReqFora" style="overflow-x:auto;"><table><thead><tr><th>Como pediram</th><th style="text-align:right;">Vezes</th><th>Desde</th><th>Quem pediu</th></tr></thead><tbody>
+      ${R.map((x) => `<tr><td style="white-space:normal;">${trEscH(x.nome_pedido)}</td><td style="text-align:right;">${x.vezes_pedido}</td><td>${trEscH(reqQuando(x.primeira_vez))}</td><td style="white-space:normal;">${trEscH(String(x.quem_pediu || '').replace(/@[^,\s]+/g, ''))}</td></tr>`).join('')}
+    </tbody></table></div>`;
 }
 function ifEditor(l, modo) {
   if (modo === 'NAO_USA') return `<b>${trEscH(l.nome_saipos)}</b> não é item nosso: sai da lista. <button class="preset-btn" onclick="ifGravar()">Gravar: não usamos</button>
@@ -5721,9 +5731,8 @@ function reqSepararDesenhar() {
           <button class="preset-btn" onclick="reqImprimir(${r.id})">🖨️ Imprimir</button>
           ${reqCancelarHtml(r)}</div></div>`;
     }).join('') || '<div class="contexto">Nenhuma requisição esperando nesta loja.</div>'}
-    ${REQS.fora.length ? `<div class="section-label" style="margin-top:18px;">Pedidos fora da base: a Rita valida</div><div id="tabelaReqFora" style="overflow-x:auto;"><table><thead><tr><th>Como pediram</th><th style="text-align:right;">Vezes</th><th>Desde</th><th>Quem pediu</th></tr></thead><tbody>
-      ${REQS.fora.map((x) => `<tr><td style="white-space:normal;">${trEscH(x.nome_pedido)}</td><td style="text-align:right;">${x.vezes_pedido}</td><td>${trEscH(reqQuando(x.primeira_vez))}</td><td style="white-space:normal;">${trEscH(String(x.quem_pediu || '').replace(/@[^,\s]+/g, ''))}</td></tr>`).join('')}
-    </tbody></table></div>` : ''}`;
+    ${''/* 15/12/2026 (dono 16:35, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): "Pedidos fora da base: a Rita valida" saiu do
+       Separar requisições e foi para Conferências › Itens fora da base (ifReqForaHtml). Teste telas_padrao p28. */}`;
   alvo.insertAdjacentHTML('beforeend', reqOleoHtml());
   alvo.insertAdjacentHTML('beforeend', reqHistBotao('reqseparar'));
 }
