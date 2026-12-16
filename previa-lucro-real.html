@@ -299,10 +299,11 @@ function desenhar() {
   const metaR = metaRes / 100 * N.base, frac = metaR ? N.sobra / metaR : 0, sH = N.sobra >= metaR ? 'ok' : N.sobra >= metaR * 0.8 ? 'perto' : 'fora';
   // 11/12/2026 (dono 15:16/15:32, #3830): o número grande = dinheiro que sobrou pelo CAIXA (recebido − pago no banco no mês, sem
   // contas próprias, aplicação, empréstimo e aporte); retirada à parte; conferido pelo saldo do banco; competência vira o 2º número
+  // 15/12/2026 (dono, livro nomes-lucro-e-sobrou-no-caixa): o grande se chama "Lucro"; o da DRE, "Lucro pela competência (DRE)"
   const S = (D.sobra || []).find((r) => r.unidade === (rede ? 'REDE' : LOJA));
   const cxH = S ? (n(S.sobra_caixa) >= 0 ? 'ok' : 'fora') : 'cinza', dif = S ? n(S.diferenca_competencia) : 0;
   const hero = `<div class="lrh"><div class="cx">
-      <div class="hero-t"><span>Quanto sobrou de dinheiro em ${mesN}</span>${ate}</div>
+      <div class="hero-t"><span>Lucro de ${mesN}</span>${ate}</div>
       ${S ? `<div class="hero-v ${cxH}">${brl(n(S.sobra_caixa))}</div>
       <div class="hero-s">o que <b>entrou menos o que saiu</b> do banco no mês (a operação ${mil(n(S.operacional))}${n(S.investimentos) ? `, menos ${mil(-n(S.investimentos))} investidos` : ''}). Fora da conta: transferência entre as nossas contas, aplicação, empréstimo e aporte.</div>
       <p class="frase">${n(S.retirada_lucro) ? `Desse dinheiro, <b>${mil(n(S.retirada_lucro))} foi retirado</b> (retirada de lucro).` : 'Nada foi retirado como lucro no mês.'}
@@ -312,7 +313,7 @@ function desenhar() {
       : D.sobra == null ? '<div class="hero-v cinza">—</div><div class="hero-s">O banco está ocupado e não consegui ler este número agora. <a href="" onclick="location.reload();return false">Tentar de novo</a></div>'
       : '<div class="hero-v cinza">—</div><div class="hero-s">ainda sem a leitura do caixa deste mês</div>'}</div>
     <div class="hero-lado">
-      <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Lucro do mês (competência)</span>${ate}</div><b class="${sH}">${mil(N.sobra)}</b>
+      <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Lucro pela competência (DRE)</span>${ate}</div><b class="${sH}">${mil(N.sobra)}</b>
         <span>o que vendeu menos o que gastou, pela data da venda e da compra: ${brl2(N.pSobra)} de cada R$ 100 · ${pct(frac * 100, 0)} da meta (${pct(metaRes, 0)} da venda).${S && Math.abs(dif) >= 1 ? ` ${mil(Math.abs(dif))} ${dif > 0 ? 'a mais' : 'a menos'} que o caixa: venda ainda a receber do iFood, contas lançadas e ainda não pagas e o que foi investido.` : ''}${N.bonus ? ` Inclui ${mil(N.bonus)} do bônus do iFood.` : ''} DRE ›</span></a>
       <a class="cx mini" href="${TELA('dre')}" style="text-decoration:none;"><div class="hero-t"><span>Em ${antN}</span></div><b>${mil(A.sobra)}</b>
         <span>lucro do mês por competência (${brl2(A.pSobra)} de cada R$ 100). DRE ›</span></a>

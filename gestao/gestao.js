@@ -3474,7 +3474,7 @@ function renderLucroUni() {
         && (!ctxLoja || r.unidade === ctxLoja)).map(linhaTab).join('')}</tbody>
     </table></div>
 
-    <div class="section-label">O que sobrou em caixa, e por quê${rgSub(RG_CAIXA + ' · o cartão Lucro do período, ' + RG_COMP)}</div>
+    <div class="section-label">Sobrou no caixa, e por quê${rgSub(RG_CAIXA + ' · o cartão Lucro do período, ' + RG_COMP)}</div>
     <div class="cards cards-3">
       <div class="card blue">
         <div class="card-lbl">XP · reserva${ctxLoja ? ' (da rede)' : ''}</div>
@@ -3482,7 +3482,7 @@ function renderLucroUni() {
         <div class="card-pct">${rs(xpIni)} → ${rs(xpFim)}${ctxLoja ? ' · a XP não tem dono por loja' : ''}</div>
       </div>
       <div class="card ${sobrouCaixa >= 0 ? 'pos' : 'neg'}">
-        <div class="card-lbl">Caixa ${ctxLoja ? 'de ' + un(ctxLoja) : 'da rede inteira'}${xpDentro ? ' + XP' : ''}</div>
+        <div class="card-lbl">Sobrou no caixa ${ctxLoja ? 'de ' + un(ctxLoja) : 'da rede inteira'}${xpDentro ? ' + XP' : ''}</div>
         <div class="card-val">${rs(sobrouCaixa)}</div>
         <div class="card-pct">${rs(caixaIni)} → ${rs(caixaFim)}${xpDentro ? ` · sem a XP (como no Placar): ${rs(caixaSemXp)}` : ''}</div>
       </div>
@@ -4752,8 +4752,9 @@ const PLC_TILES = [
     telas: [['dre', 'DRE'], ['rateio', 'Preço alvo por produto']] },
   { id: 'res',   rot: 'Resultado',              un: 'R$', meta: 'RESULTADO',   v: a => a.resultado,
     telas: [['fechamento', 'O mês em uma página'], ['dre', 'DRE'], ['lucrouni', 'Lucro por unidade']] },
-  { id: 'caixa', rot: 'Caixa',                  un: 'R$', meta: null,          v: a => a.caixa,
-    def: 'Caixa = quanto subiu ou caiu na conta, pela ponte que fecha contra o banco. ',
+  { id: 'caixa', rot: 'Sobrou no caixa',        un: 'R$', meta: null,          v: a => a.caixa,
+    // 15/12/2026 (dono, livro nomes-lucro-e-sobrou-no-caixa): no Placar e no Lucro por unidade o número se chama "Sobrou no caixa"
+    def: 'Sobrou no caixa = quanto subiu ou caiu na conta, pela ponte que fecha contra o banco. ',
     // lucrouni entra aqui tambem porque ele e' o caixa POR LOJA — a revisao pediu a
     // quebra por loja de Resultado E de Caixa, e e' a unica tela que mostra as duas juntas.
     telas: [['fluxo', 'Fluxo de caixa realizado'], ['lucrouni', 'Caixa por loja'], ['projecao', 'Fluxo de caixa'], ['concbanco', 'Conciliação bancária']] },
@@ -5196,10 +5197,10 @@ function renderPlacar() {
     ${A.temFato ? '' : `<div class="contexto" style="border-color:var(--amber-2);">Custo dos canais neste período é vendido − recebido, não cobrança a cobrança.</div>`}
     <div class="fx-tiles">${cartoes}</div>
     ${plcCel ? plcAvisos : ''}
-    ${lojaFin() === 'REDE' && plcCel ? `<div class="section-label">Lado a lado · ${atual.rot}${rgSub(RG_COMP + ' · a coluna Caixa, ' + RG_CAIXA)}</div>
+    ${lojaFin() === 'REDE' && plcCel ? `<div class="section-label">Lado a lado · ${atual.rot}${rgSub(RG_COMP + ' · a coluna Sobrou no caixa, ' + RG_CAIXA)}</div>
     <div id="tabelaPlacarLado" class="plc-lado-cel"><table><tr><th>Em R$</th>${[...FX_TODAS, 'REDE'].map((u) => `<th>${u === 'REDE' ? 'Rede' : lojaNome(u)}</th>`).join('')}</tr>
       ${PLC_TILES.map((t) => `<tr><td>${t.rot}</td>${[...FX_TODAS, 'REDE'].map((u) => { const ag = u === 'REDE' ? A : plcComLoja(u, () => plcAgrega(atual.meses)); return `<td>${String(fmtDe(t, valorDe(t, ag))).replace('R$ ', '')}</td>`; }).join('')}</tr>`).join('')}</table></div>` : ''}
-    ${lojaFin() === 'REDE' && !plcCel ? `<div class="section-label">Lado a lado · ${atual.rot}${rgSub(RG_COMP + ' · a coluna Caixa, ' + RG_CAIXA)}</div>
+    ${lojaFin() === 'REDE' && !plcCel ? `<div class="section-label">Lado a lado · ${atual.rot}${rgSub(RG_COMP + ' · a coluna Sobrou no caixa, ' + RG_CAIXA)}</div>
     <div id="tabelaPlacarLado" style="overflow-x:auto;"><table><tr><th>Loja</th>${PLC_TILES.map((t) => `<th>${t.rot}</th>`).join('')}</tr>
       ${FX_TODAS.map((u) => { const ag = plcComLoja(u, () => plcAgrega(atual.meses)); return `<tr><td>${lojaNome(u)}</td>${PLC_TILES.map((t) => `<td>${fmtDe(t, valorDe(t, ag))}</td>`).join('')}</tr>`; }).join('')}
       <tr class="liq"><td>${lojaNome('REDE')}</td>${PLC_TILES.map((t) => `<td>${fmtDe(t, valorDe(t, A))}</td>`).join('')}</tr></table></div>` : ''}
