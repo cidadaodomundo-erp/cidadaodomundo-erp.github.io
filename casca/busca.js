@@ -44,6 +44,7 @@ window.CASCA_BUSCA = {
   contabfech: ['contabilidade', 'contador', 'carol', 'fechamento do mes', 'extrato pdf', 'ofx do mes', 'nf do ifood'],
   concbanco: ['conciliar', 'conciliacao', 'extrato', 'banco', 'ofx', 'bateu o saldo'],
   caixa: ['fechamento de caixa', 'quebra de caixa', 'sangria', 'diferenca de caixa', 'maquininha', 'caixa do dia'],
+  cicloquarta: ['ciclo da quarta', 'sobra das filiais', 'quanto mandar ao av', 'lista entre lojas', 'lucro das filiais', 'aplicar na xp', 'part', 'movimentacao entre empresas', 'entre empresas', 'historico entre empresas', 'quanto a filial manda', 'bonus listas e lucros', 'pix das filiais', 'repasse para o av', 'repasse de quarta'],
   contaspagar: ['quanto devo', 'contas', 'boletos', 'vencidas', 'pagar', 'fornecedor', 'vencimento', 'a pagar'],
   contasreceber: ['a receber', 'quanto vou receber', 'recebiveis', 'receber'],
   // 16/12/2026 (dono não achava): a movimentação entre empresas e o histórico moram no Fluxo projetado

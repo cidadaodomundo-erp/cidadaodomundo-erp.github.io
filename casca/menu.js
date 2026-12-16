@@ -320,6 +320,11 @@ window.CASCA_MENU = [
     "icone": "📑"
    },
    {
+    "chave": "cicloquarta",
+    "rotulo": "Ciclo da quarta",
+    "icone": "🔄"
+   },
+   {
     "chave": "contasreceber",
     "rotulo": "Contas a receber",
     "icone": "📥"

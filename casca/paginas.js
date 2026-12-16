@@ -108,6 +108,7 @@ window.CASCA_PAGINAS = {
   conciliacao: 'gestao/index.html#conciliacao',
   contaspagar: 'gestao/index.html#contaspagar',
   contasreceber: 'gestao/index.html#contasreceber',
+  cicloquarta: 'gestao/index.html#cicloquarta',   // 16/12/2026 (dono 13:00): Ciclo da quarta, tela própria (filiais → AV → PART → XP)
   projecao: 'gestao/index.html#projecao',
   rede: 'gestao/index.html#rede',
   // 05/11/2026 (último bloco): Sistema
@@ -154,7 +155,8 @@ window.CASCA_PAGINAS = {
 // 07/11/2026 (auditoria lote 1, resultado-33): 'atividades' é por pessoa, não por loja — sai de POR_LOJA e vem para cá.
 window.CASCA_TELAS_SEM_LOJA = ['contabfech', 'plano', 'telas', 'rotinas', 'atividades', 'pseguro', 'cartao', 'compliance', 'regras', 'biblioteca', 'estudos', 'usuarios',
   'prestadores',    // Quem conserta é um diretório geral (o cadastro de prestadores não tem loja)
-  'mercadolivre'];  // 17/11/2026: cada pedido de compra escolhe a loja de entrega na própria tela (o banco filtra pelas lojas do login)
+  'mercadolivre',   // 17/11/2026: cada pedido de compra escolhe a loja de entrega na própria tela (o banco filtra pelas lojas do login)
+  'cicloquarta'];   // 16/12/2026: o Ciclo da quarta mostra as 3 empresas juntas (Ahú, São Braz, Água Verde)
 
 // 28/10/2026 (seletor de loja único): telas que já seguem a loja escolhida no topo da casca. As outras mostram a faixa
 // "esta tela ainda não separa pela loja". Entra uma chave por tela migrada (proposta 2026-10-28-seletor-loja-unico.md).

@@ -6118,7 +6118,7 @@ function renderModuloDFC() {
   alvo.innerHTML = plcCabecalhoQuebra('fluxo') + seletorLojaFin() + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de Caixa — ${nomeLojaFin()}</div>
   ${cpEstadoHtml('FLUXO')}
-  <div class="caption-label" style="text-align:left;">Movimentação entre empresas (sobra das filiais → Água Verde e o histórico de bônus, listas e lucros): <a href="#projecao">abrir no Fluxo de caixa projetado →</a></div>
+  <div class="caption-label" style="text-align:left;">Movimentação entre empresas (sobra das filiais → Água Verde e o histórico de bônus, listas e lucros): ${cicloQuartaLink()}</div>
   <div class="caption-label" style="text-align:center;" title="Clique nas linhas com ▶ para abrir o detalhe.">
     Pelo caixa: o que entra e sai do banco · realizado mês a mês, todos os canais da loja escolhida no topo.
   </div>
@@ -7894,6 +7894,9 @@ function cpPagosHoje(sentido) {
 // a etiqueta de situação de cada linha (16/12/2026): pago · a pagar · vencida · aguardando conciliação
 const CP_ETQ = { PAGO: ['pago', 'var(--farol-ok)'], VENCIDA: ['vencida', 'var(--farol-fora)'], 'AGUARDANDO EXTRATO': ['aguardando conciliação', 'var(--tx-3)'] };
 const cpEtq = (r, sentido) => CP_ETQ[r.situacao] || [sentido === 'RECEBER' ? 'a receber' : 'a pagar', r.situacao === 'VENCE HOJE' ? 'var(--amber-2)' : 'var(--tx-3)'];
+// a ordem das situações dentro do dia (dono, 16/12/2026 13:22): vencidas, a pagar, aguardando conciliação, pagas
+const CP_ETQ_ORDEM = { 'vencida': 0, 'a pagar': 1, 'a receber': 1, 'aguardando conciliação': 2, 'pago': 3 };
+const cpEtqOrdem = (r, sentido) => CP_ETQ_ORDEM[cpEtq(r, sentido)[0]] ?? 1;
 
 const cpMil = (v) => Math.abs(v) < 50 ? '—' : (v / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 // 12/11/2026: R$ sem centavos (tabelaCpDias) — sai o "R$ mil" ao lado do R$ da lista
@@ -8116,7 +8119,11 @@ function cpTabela(sentido) {
   // colocar as colunas com ordenação quando clica"): o titulo da coluna ordena; o empate cai no banco e no menor valor.
   const o = CP.ordem || { col: 'conta', dir: 1 };
   const VAL = { conta: r => r.conta_exibida || '', valor: r => r.valor, descricao: r => limpa(r.descricao), vencimento: r => r.vencimento };
+  // 16/12/2026 13:22 (dono: "ordena a grade por a pagar e depois pagos"): no dia, vencidas → a pagar → aguardando conciliação → pagas;
+  // dentro de cada situação, a ordem de sempre (coluna clicada, banco, menor valor)
   const ordena = (l) => l.slice().sort((a, b) => {
+    const se = agr === 'dia' ? cpEtqOrdem(a, sentido) - cpEtqOrdem(b, sentido) : 0;
+    if (se) return se;
     const fv = VAL[o.col] || VAL.conta, va = fv(a), vb = fv(b);
     const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'pt-BR');
     return c * o.dir || (a.conta_exibida || '').localeCompare(b.conta_exibida || '', 'pt-BR') || a.valor - b.valor;
@@ -8142,7 +8149,7 @@ function cpTabela(sentido) {
       const atraso = agr === 'dia' && k === '0000-00-00';
       // 16/12/2026 (dono): o cabeçalho do dia diz quantas de cada situação (a pagar · pagas · vencidas · aguardando conciliação)
       const porEtq = {}; l.forEach(r => { const [e] = cpEtq(r, sentido); (porEtq[e] = porEtq[e] || { n: 0, v: 0 }); porEtq[e].n++; porEtq[e].v += r.valor; });
-      const etqs = Object.keys(porEtq);
+      const etqs = Object.keys(porEtq).sort((a, b) => (CP_ETQ_ORDEM[a] ?? 1) - (CP_ETQ_ORDEM[b] ?? 1));
       const nTxt = agr === 'dia' && (etqs.length > 1 || etqs[0] !== (sentido === 'RECEBER' ? 'a receber' : 'a pagar'))
         ? etqs.map(e => `${porEtq[e].n} ${e === 'pago' ? (porEtq[e].n === 1 ? 'paga' : 'pagas') : e === 'vencida' ? (porEtq[e].n === 1 ? 'vencida' : 'vencidas') : e} · R$ ${fmt(porEtq[e].v)}`).join(' · ')
         : `${l.length} título${l.length === 1 ? '' : 's'}`;
@@ -8365,6 +8372,98 @@ function cpAvisoHtml() {
     ${bloco('VENCIDA_NAO_PAGA', 'Contas vencidas e não pagas')}${bloco('PROVISAO_SEM_BOLETO', 'Provisão sem boleto')}</div>`;
 }
 
+// ---- CICLO DA QUARTA (qua 16/12/2026, pedido do dono 12:07 pelo Organizador: "fechar o fluxo semanal com base nesse dia
+// [o repasse do iFood de quarta] e vermos quanto cada filial vai conseguir mandar pro AV de sobra de caixa (incluindo
+// pagamento das listas), e quanto vai sobrar no AV pra aplicar (depois da entrada das filiais)").
+// 16/12 13:00 (dono): "o ciclo de quarta poderia ser uma tela própria abaixo do contas, é uma info bem importante e tem que ser
+// fácil de achar e ler" — tela cicloquarta (livro chat-frente-financeiro/respostas/ciclo-quarta-tela-validada); o Fluxo só tem o link.
+// Fonte: vw_fin_ciclo_quarta (cache do pg_cron fin-sobra-aquecer; mesmo plano da "Sobra das filiais"). Regras: livros
+// sobra-pos-repasse-de-quarta-vai-ao-av, sobra-av-part-xp-fecha, tesouraria-e-da-hellen; ficha tesouraria regras 4 e 13. Filial não vê (RLS).
+const CICLO = { linhas: null, erro: null, carregando: false };
+function cicloQuartaAbrir() {
+  if (typeof NA_CASCA !== 'undefined' && NA_CASCA && typeof avisarCasca === 'function') { avisarCasca({ tipo: 'casca-modulo', nome: 'cicloquarta' }); return; }
+  mostrarModulo('cicloquarta');
+}
+function cicloQuartaLink() { return '<a href="javascript:void(0)" onclick="cicloQuartaAbrir()">abrir o Ciclo da quarta →</a>'; }
+async function cicloQuartaCarregar(forcar) {
+  if (CICLO.carregando || (CICLO.linhas && !forcar)) return;
+  CICLO.carregando = true; CICLO.erro = null;
+  try { CICLO.linhas = await consultarTudo('vw_fin_ciclo_quarta?select=*'); } catch (e) { CICLO.erro = e.message; }
+  CICLO.carregando = false;
+  const w = document.getElementById('cicloQuartaWrap');
+  if (w) w.outerHTML = cicloQuartaHtml();
+}
+function cicloQuartaHtml() {
+  if (CICLO.erro) return `<div id="cicloQuartaWrap" class="caption-label" style="text-align:left;">✗ O ciclo da quarta não carregou. <button type="button" class="preset-btn" onclick="cicloQuartaCarregar(true)">Tentar de novo</button></div>`;
+  if (CICLO.linhas === null) return '<div id="cicloQuartaWrap" class="caption-label" style="text-align:left;">Carregando o ciclo da quarta…</div>';
+  const L = Array.isArray(CICLO.linhas) ? CICLO.linhas : [];
+  if (!L.length) return '<div id="cicloQuartaWrap" class="contexto" style="text-align:left;">Esta tela é do dono e do financeiro.</div>';
+  const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0)));
+  const dm = agDmSobra, ehHoje = (d) => String(d) === sobraHoje();
+  const av = L.find((x) => x.sigla === 'AV'), fil = L.filter((x) => x.sigla !== 'AV');
+  const q = (av || L[0]).quarta, vesp = new Date(new Date((av || L[0]).proxima_quarta + 'T12:00:00').getTime() - 864e5).toLocaleDateString('en-CA');
+  const nome = { AHU: 'Ahú', SB: 'São Braz', AV: 'Água Verde' };
+  const mesL = (d) => ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(String(d).slice(5, 7)) - 1] || '';
+  const li = (rot, v, sinal, sub) => `<li><span>${rot}${sub ? `<small>${sub}</small>` : ''}</span><b>${sinal}${R(v)}</b></li>`;
+  const sn = (v) => Number(v) < 0 ? '− ' : '+ ';
+  const contas = (x) => (x.contas || []).map((c) => `${trEscH(c.conta)} ${Number(c.saldo) < 0 ? '−' : ''}${R(c.saldo)}`).join(' · ');
+  const base = (x) => li(`Banco no fim de ${dm(x.contas && x.contas[0] ? x.contas[0].fim_de : '')}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
+    + li('Contas de hoje e vencidas', x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje')
+    + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
+    + li(`Outras entradas até ${dm(vesp)}`, x.outras_entradas, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
+    + li(`Sai até ${dm(vesp)}`, x.saidas_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
+  const cartaoFil = (x) => {
+    const pode = Number(x.pode_mandar || 0), manda = Number(x.manda_av || 0);
+    const usaLimite = manda > pode + 0.01;
+    return `<div class="fx-caixa"><h4>${nome[x.sigla] || trEscH(x.sigla)}</h4><ul>${base(x)}
+      ${li(`Ponto mais baixo do ciclo (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ')}
+      ${li('Folga que fica na loja', x.folga, '− ')}
+      <li class="res ${pode > 0 ? 'pos' : 'neg'}"><span>Pode mandar ao AV</span><b>${R(pode)}</b></li></ul>
+      <div class="fx-mandar">${manda <= 0.005 ? 'Não manda nada nesta quarta.'
+          : Number(x.vira_lucro) <= 0.005 ? `Tudo para a lista de ${mesL(x.lista_mes)}.`
+          : Number(x.vai_lista) <= 0.005 ? 'Tudo é lucro (a lista do mês anterior está quitada).'
+          : `<b>${R(x.vai_lista)}</b> para a lista de ${mesL(x.lista_mes)} + <b>${R(x.vira_lucro)}</b> de lucro.`}
+        ${Number(x.lista_fica) > 0.005 ? `<br>Falta da lista: <b>${R(x.lista_fica)}</b> (prazo ${dm(x.lista_vence)}; sai nas próximas quartas).` : (x.lista_mes ? '<br>Lista do mês anterior quitada.' : '')}
+        ${usaLimite ? `<br><span style="color:var(--farol-perto);">Última quarta antes do prazo: usa ${R(manda - pode)} do limite.</span>` : ''}</div></div>`;
+  };
+  const cartaoAv = (x) => {
+    const apl = Number(x.aplicar || 0), fal = Number(x.falta || 0);
+    return `<div class="fx-caixa"><h4>Água Verde → PART → XP</h4><ul>${base(x)}
+      ${li(`Ponto mais baixo sem as filiais (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ')}
+      ${li('Entra das filiais nesta quarta', x.entra_filiais, '+ ', fil.map((f) => `${nome[f.sigla]} ${R(f.manda_av)}`).join(' · '))}
+      ${li('Folga que fica no AV', x.folga, '− ')}
+      <li class="res ${fal > 0.005 ? 'neg' : 'pos'}"><span>${fal > 0.005 ? 'Falta para fechar o ciclo' : 'Dá para aplicar'}</span><b>${R(fal > 0.005 ? fal : apl)}</b></li></ul>
+      <div class="fx-mandar">${fal > 0.005 ? `Nada vai à PART nem à XP nesta quarta: mesmo com as filiais, o AV fica <b>${R(fal)}</b> abaixo da folga em ${dm(x.dia_min_ciclo)}.`
+        : apl > 0.005 ? `Depois que entrar o dinheiro das filiais: <b>${R(apl)}</b> do Itaú AV para a PART e, no mesmo dia, da PART para a XP.` : 'Nada a aplicar nesta quarta.'}</div></div>`;
+  };
+  // o que a Hellen faz (livro tesouraria-e-da-hellen): texto curto, na ordem, com o botão de copiar
+  const caiu = fil.every((x) => /caiu/.test(x.situacao_repasse || '') && !/não caiu/.test(x.situacao_repasse || ''));
+  const passos = fil.filter((x) => Number(x.manda_av) > 0.005).map((x) => `PIX ${nome[x.sigla]} → Itaú AV: ${R(x.manda_av)}${Number(x.vai_lista) > 0.005 ? ` (lista de ${mesL(x.lista_mes)})` : ' (lucro)'}`);
+  if (av && Number(av.aplicar) > 0.005) passos.push(`Itaú AV → PART → XP: ${R(av.aplicar)} (no mesmo dia)`);
+  const txt = passos.map((p, i) => `${i + 1}. ${p}`).join('\n');
+  const hellen = `<div class="contexto" style="text-align:left;margin-top:10px;"><b>Hellen — ${ehHoje(q) ? 'hoje' : 'quarta ' + dm(q)}${caiu ? '' : ', depois que o repasse do iFood cair'}:</b>
+    ${passos.length ? `<ol style="margin:6px 0 6px 18px;padding:0;">${passos.map((p) => `<li>${trEscH(p)}</li>`).join('')}</ol>` : '<div style="margin:6px 0;">Nenhum movimento nesta quarta.</div>'}
+    ${av && Number(av.falta) > 0.005 ? `<div style="color:var(--farol-perto);margin-bottom:6px;">O AV não fecha o ciclo sozinho: faltam ${R(av.falta)} até ${dm(av.dia_min_ciclo)}.</div>` : ''}
+    ${passos.length ? `<button type="button" class="preset-btn" onclick="navigator.clipboard.writeText(${trEscH(JSON.stringify(txt))}).then(() => { this.textContent = '✓ Copiado'; })">Copiar o passo a passo</button>` : ''}
+    <span style="font-size:12px;color:var(--tx-3);margin-left:8px;">O robô lança os títulos no Saipos e dá a baixa quando o PIX aparece no extrato.</span></div>`;
+  return `<div id="cicloQuartaWrap"><div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} a ${dm(vesp)}${rgSub('o repasse do iFood de quarta paga o ciclo até a véspera da próxima quarta; o que sobra vai ao AV, e o que sobra no AV vai à XP')}</div>
+    <div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}</div>`;
+}
+function renderModuloCicloQuarta() {
+  const alvo = document.getElementById('view-cicloquarta');
+  if (!alvo) return;
+  alvo.innerHTML = `<div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Ciclo da quarta</div>
+  <div class="caption-label" style="text-align:center;">Toda quarta o repasse do iFood paga a semana de cada loja. O que sobra nas filiais vai ao Água Verde (primeiro a lista, depois o lucro); o que sobra no Água Verde vai à PART e, no mesmo dia, à XP.</div>
+  ${cicloQuartaHtml()}
+  <div class="section-label" style="text-align:left;margin-top:18px;">Movimentação entre empresas · próximas quartas e histórico${rgSub(RG_CAIXA)}</div>
+  ${sobraFilialHtml()}`;
+}
+async function entrarCicloQuarta() {
+  renderModuloCicloQuarta();
+  cicloQuartaCarregar();
+  if (!SOBRA.plano && !SOBRA.carregando) sobraFilialCarregar(SOBRA.erro ? true : undefined);
+}
+
 // ---- SOBRA DAS FILIAIS → ÁGUA VERDE (dono 18/11/2026 15:38, pelo Organizador: "esses valores de lista (o que foi feito e quanto
 // falta) e de lucro, aparecem em algum lugar do contas a pagar? percebi hoje que é ruim de conferir eles no portal").
 // Fonte: vw_fin_sobra_filial_plano (a conta de cada quarta) + vw_fin_sobra_filial_a_lancar (o título de cada lado no Saipos).
@@ -8453,7 +8552,9 @@ function sobraFilialHtml() {
     <div class="cards">${daQuarta.map((p) => `<div class="card"><div class="card-lbl">${nome[p.sigla] || trEscH(p.sigla)} → Água Verde</div>
       <div class="card-val">${sobraR(p.sai_da_filial)}</div><div class="card-pct">${p.travado ? 'um PIX só, desta filial' : 'previsão: o valor fecha na quarta'}</div></div>`).join('')}</div>` : '';
   // 16/12/2026 [conserto] (dono não achava o histórico): o seletor do histórico fica FORA do quadro fechado, com nome claro
-  return `<div id="sobraFilialWrap">${pix}${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
+  // 16/12/2026: na tela Ciclo da quarta os PIX de hoje já estão nos cartões e no passo a passo da Hellen: os cartões do PIX saem
+  void pix;
+  return `<div id="sobraFilialWrap">${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
     <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
     <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Bônus do iFood</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
     <tbody>${linhas}</tbody></table></div>
@@ -10141,15 +10242,13 @@ function blocoFluxoLimpo() {
 
 function renderModuloProjecao() {
   const alvo = document.getElementById('view-projecao');
-  // 16/12/2026 [conserto] (dono 12:19, não achava): a movimentação entre empresas (sobra das filiais → AV, com o histórico
-  // por quarta) mora aqui, no Fluxo que o menu abre; antes só existia no Realizado
-  setTimeout(() => { if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.erro) sobraFilialCarregar(); }, 0);
+  // 16/12/2026 (dono 13:00: "o ciclo de quarta poderia ser uma tela própria abaixo do contas"): a movimentação entre empresas
+  // (ciclo da quarta, sobra das filiais → AV e o histórico por quarta) mora na tela Ciclo da quarta; aqui fica só o link
   alvo.innerHTML = plcCabecalhoQuebra('projecao') + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de caixa</div>
   <div class="caption-label" style="text-align:center;">Pelo caixa: o que entra e sai do banco · quanto tem, o que sai e o que entra, por loja e na Rede.</div>
   ${cpEstadoHtml('FLUXO')}
-  <div class="section-label" style="text-align:left;">Movimentação entre empresas · quanto sobra esta semana</div>
-  ${sobraFilialHtml()}
+  <div class="contexto" style="text-align:left;">Quanto cada filial manda ao AV nesta quarta, o que vai para a XP e o histórico por quarta: ${cicloQuartaLink()}</div>
   ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `<div class="contexto" id="fxlErro" style="text-align:left;">Lendo o Fluxo… <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>`}
   <div class="section-label">${FXL ? `Saldo final de cada dia — próximos ${FXL.dias.length - 1} dias` : 'Os próximos dias'}${rgSub(RG_CAIXA)}</div>
   <div style="height:260px; margin:6px 0 14px;"><canvas id="chartProjecao"></canvas></div>
@@ -10810,6 +10909,7 @@ function prepararTela(nome) {
     projecao: ['modulo-projecao', 'navBtnProjecao'],
     contaspagar: ['modulo-contaspagar', 'navBtnContaspagar'],
     contasreceber: ['modulo-contasreceber', 'navBtnContasreceber'],
+    cicloquarta: ['modulo-cicloquarta', 'navBtnCicloquarta'],   // 16/12/2026: Ciclo da quarta (tela própria, dono 13:00)
     despesas: ['modulo-despesas', 'navBtnDespesas'],
     conciliacao: ['modulo-conciliacao', 'navBtnConciliacao'],
     indicadores: ['modulo-indicadores', 'navBtnIndicadores'],
@@ -10937,6 +11037,7 @@ function entrarTelaGestao(nome) {
   if (nome === 'projecao') finAbrir(nome, entrarProjecao);
   if (nome === 'contaspagar') finAbrir(nome, entrarContasPagar);
   if (nome === 'contasreceber') finAbrir(nome, entrarContasReceber);
+  if (nome === 'cicloquarta') finAbrir(nome, entrarCicloQuarta);
   if (nome === 'despesas') entrarDespesas();
   if (nome === 'conciliacao') entrarConciliacao();
   if (nome === 'indicadores') entrarIndicadores();

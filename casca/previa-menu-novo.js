@@ -55,7 +55,7 @@
   const M = (id, nome, icone, chaves) => G(id, nome, icone, [S(nome, icone, chaves)]);
   const grupos = [
     G('agora', 'Agora', '📍', [S('Agora', '🎯', ['agoratela', 'lucroreal', ...of('resultado'), ...agora])]),
-    M('financeiro', 'Financeiro', '💰', of('dinheiro')),
+    M('financeiro', 'Financeiro', '💰', of('dinheiro')),   // 16/12/2026: o Ciclo da quarta vem do oficial, logo depois de Contas
     M('producao', 'Produção e listas', '🍳', [...of('listas'), 'plprod', 'separacao', 'ordens', ...of('producao')]),
     M('estoque', 'Estoque e compras', '📦', ['reqpedir', 'reqseparar', 'contagem', 'conferencias', 'posicao', ...of('estoque'), ...of('compras')]),
     M('vendas', 'Vendas e clientes', '🛵', [...of('vendas'), ...DO_CLIENTE]),

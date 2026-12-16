@@ -305,11 +305,11 @@
   </div>
 </div>
 
-<script src="casca/menu.js?v=20261208t"></script>
-<script src="casca/paginas.js?v=20261215moto"></script>
-<script src="casca/modulos.js?v=20261215telas4"></script>
+<script src="casca/menu.js?v=20261216ciclo"></script>
+<script src="casca/paginas.js?v=20261216ciclo"></script>
+<script src="casca/modulos.js?v=20261216ciclo"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
-<script src="casca/busca.js?v=20261215moto"></script>
+<script src="casca/busca.js?v=20261216ciclo"></script>
 <script src="casca/modulos-proposta.js?v=20261107f"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
@@ -584,6 +584,8 @@ function visivel(chave) {
   if (chave === 'cartao') return true;
   // 08/12/2026 (dono 13:08): Fechamento da contabilidade abre para quem vê a Conciliação bancária; o banco confere (fin_contab_pode: DONO ou FINANCEIRO)
   if (chave === 'contabfech') return visivel('concbanco');
+  // 16/12/2026 (dono 13:00): Ciclo da quarta só para dono e financeiro (filial não); a RLS de vw_fin_ciclo_quarta confere de novo
+  if (chave === 'cicloquarta') return ehDono() || VE_GESTAO === true;
   // 13/11/2026: Documentos e renovações — cada responsável vê a sua lista; a view já filtra a filial
   if (chave === 'compliance') return true;
   // 18/11/2026: Biblioteca abre para todo login; a RLS de painel_biblioteca mostra a cada um só o que é dele

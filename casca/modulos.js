@@ -91,7 +91,8 @@ window.CASCA_MODULOS = [
   // word"; nome e Acertos da folha: 16:34). O id segue 'dinheiro' (menu aberto guardado no navegador e testes). A DRE veio do
   // Resultado e a Listas · Financeiro veio de Listas; chave, acesso e endereço de cada tela não mudam. Teste: telas_padrao_casos p15.
   { id: 'dinheiro', nome: 'Financeiro', icone: '💰',
-    lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'pagarmoto'],   // 15/12: Motoboys saiu (aba Semana do Pagar motoboys)   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
+    // 16/12/2026 (dono 13:00: "o ciclo de quarta poderia ser uma tela própria abaixo do contas"): Ciclo da quarta logo depois de Contas
+    lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'cicloquarta', 'pagarmoto'],   // 15/12: Motoboys saiu (aba Semana do Pagar motoboys)   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
     acompanhar: ['projecao', 'dre', 'contabfech', 'listasfin'] },   // Fluxo realizado = aba do Fluxo de caixa; Despesas e Lucro por unidade = abas da DRE
   { id: 'resultado', nome: 'Resultado', icone: '📊',
     lancar: [], acompanhar: ['placar',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 15/12: a DRE foi para o Financeiro   // 05/12: Semana e Indicadores = abas do Placar; Resumo do iFood = aba da Evolução
