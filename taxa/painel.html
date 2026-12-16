@@ -350,7 +350,11 @@ document.getElementById('conteudo').addEventListener('click', async (e) => {
   const c = e.target.closest('[data-copiar]'); if (c) { try { await navigator.clipboard.writeText(c.dataset.copiar); c.textContent = '✓ Copiado'; } catch (er) { window.prompt('Copie:', c.dataset.copiar); } return; }
   if (e.target.closest('#btnImprimir')) imprimir();
 });
-document.getElementById('btnAtualizar').addEventListener('click', carregar);
+// 16/12/2026: o Atualizar mostra que buscou de novo (antes não mudava nada na tela e parecia quebrado)
+document.getElementById('btnAtualizar').addEventListener('click', async (e) => {
+  const b = e.currentTarget; b.disabled = true; b.textContent = 'Atualizando…';
+  try { await carregar(); } finally { b.disabled = false; b.textContent = '✓ Atualizado ' + new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }); setTimeout(() => { b.textContent = 'Atualizar'; }, 4000); }
+});
 if (typeof aoMudarLoja === 'function') aoMudarLoja(() => desenhar());
 
 if (!rmbSessao()) exigirLogin('Entre para ver o ponto dos taxas.');
