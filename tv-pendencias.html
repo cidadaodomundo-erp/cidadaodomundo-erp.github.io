@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Não pode acumular · TV</title>
+<!--
+  16/12/2026 (dono 15:03, pelo Organizador: "o Fabio pediu pra separar por blocos o que é de cada um, a ideia dele na sequencia
+  é colocar isso nas TVs para acompanhamento"). Modo TV do quadro "Não pode acumular": tela cheia, letra grande, um bloco
+  por pessoa lado a lado, relê sozinho a cada 5 minutos, sem botão, só leitura.
+  - Login: o mesmo do painel (sessão 'rmbSessao' do sistema.html). Só Neto e Fabio leem a view (pode_ver_plano no banco).
+  - Fonte: vw_pendencias_quadro (a mesma do quadro do dono no sistema.html). O item some quando o dado mostra que foi feito.
+  - Sem dado pessoal sensível: número com cara de CPF sai, e item de RH (VT, salário, folha, rescisão, férias, vale) vai sem valor.
+-->
+<style>
+  :root {
+    --bg:#111110; --surface:#1e1e1c; --surface-2:#2a2a27; --line:#34332f;
+    --tx-1:#fff; --tx-2:#c3c2b7; --tx-3:#a5a49a; --tx-5:#82817a;
+    --farol-fora:#ff6b6b; --farol-ok:#5fd38d; --marca-amarelo:#f6c63e; --marca-laranja:#ee8a3c; --marca-laranja-q:#e2622b;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--tx-1);
+               font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif; }
+  body::before { content:''; position:fixed; top:0; left:0; right:0; height:5px;
+    background:linear-gradient(90deg,var(--marca-amarelo),var(--marca-laranja),var(--marca-laranja-q)); }
+  .topo { display:flex; align-items:baseline; gap:24px; padding:22px 28px 10px; flex-wrap:wrap; }
+  .topo h1 { margin:0; font-size:clamp(26px,2.6vw,44px); font-weight:800; color:var(--farol-fora); }
+  .topo .resumo { font-size:clamp(18px,1.6vw,28px); color:var(--tx-2); font-weight:700; }
+  .topo .hora { margin-left:auto; font-size:clamp(16px,1.3vw,22px); color:var(--tx-5); }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr)); gap:16px; padding:8px 28px 28px; align-items:start; }
+  .bloco { background:var(--surface); border:1px solid var(--line); border-top:6px solid var(--line); border-radius:14px; padding:14px 18px 12px; }
+  .bloco.tem { border-top-color:var(--farol-fora); }
+  .bloco.ok { border-top-color:var(--farol-ok); }
+  .bloco h2 { margin:0 0 6px; display:flex; align-items:baseline; gap:12px; font-size:clamp(22px,1.9vw,34px); font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
+  .bloco h2 .n { font-size:.8em; color:var(--farol-fora); }
+  .bloco h2 .t { margin-left:auto; font-size:.55em; color:var(--tx-3); text-transform:none; letter-spacing:0; font-weight:700; }
+  .it { padding:9px 0; border-top:1px solid var(--line); }
+  .it .ti { font-size:clamp(17px,1.35vw,24px); font-weight:700; line-height:1.25; }
+  .it .me { font-size:clamp(14px,1.05vw,19px); color:var(--tx-3); margin-top:3px; }
+  .it .me .ve { color:var(--farol-fora); font-weight:800; }
+  .it .me .cf { color:var(--marca-amarelo); font-weight:800; }
+  .mais { padding:8px 0 2px; border-top:1px solid var(--line); font-size:clamp(15px,1.1vw,20px); color:var(--tx-3); font-weight:700; }
+  .aviso { margin:40px auto; max-width:640px; padding:24px; text-align:center; font-size:22px; color:var(--tx-2);
+           background:var(--surface); border:1px solid var(--line); border-radius:14px; }
+  .aviso[hidden], form[hidden] { display:none; }
+  form.porta { margin:60px auto; max-width:380px; padding:28px; border-radius:16px; text-align:center;
+               background:linear-gradient(135deg,var(--marca-amarelo),var(--marca-laranja) 70%,var(--marca-laranja-q)); }
+  form.porta h2 { margin:0 0 14px; color:var(--bg); }
+  form.porta input { width:100%; padding:12px; margin-bottom:10px; font-size:18px; border-radius:10px; border:1px solid var(--bg); text-align:center; }
+  form.porta button { width:100%; padding:12px; font-size:18px; font-weight:800; border:0; border-radius:10px; background:var(--bg); color:var(--marca-amarelo); cursor:pointer; }
+  form.porta .erro { color:var(--bg); margin-top:8px; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="topo">
+  <h1>Não pode acumular</h1>
+  <div class="resumo" id="resumo"></div>
+  <div class="hora" id="hora"></div>
+</div>
+<div class="aviso" id="aviso" hidden></div>
+<form class="porta" id="porta" hidden autocomplete="on">
+  <h2>TV · login do dono</h2>
+  <input type="text" id="email" placeholder="seu nome (ex.: fabio)" autocapitalize="none" autocomplete="username" required>
+  <input type="password" id="senha" placeholder="Senha" autocomplete="current-password" required>
+  <button type="submit">Entrar</button>
+  <div class="erro" id="erro"></div>
+</form>
+<div class="grade" id="grade"></div>
+<script>
+const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const TV_LOGINS = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
+const TV_ITENS_POR_BLOCO = 8;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
+function gravarSessao(d, email) {
+  try { localStorage.setItem('rmbSessao', JSON.stringify({ access_token: d.access_token, refresh_token: d.refresh_token,
+    email: (d.user && d.user.email) || email, expira_em: Date.now() + ((d.expires_in || 3600) * 1000) })); } catch (e) {}
+}
+// renova só quando falta pouco (a TV fica sozinha); relê a sessão antes, porque outra aba do painel pode ter renovado
+async function renovarSeprecisar() {
+  const s = sessao();
+  if (!s || !s.refresh_token) return false;
+  if (s.expira_em && s.expira_em - Date.now() > 10 * 60 * 1000) return true;
+  const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (r.ok && d.access_token) { gravarSessao(d, s.email); return true; }
+  const s2 = sessao();   // a outra aba pode ter renovado no meio
+  return !!(s2 && s2.refresh_token !== s.refresh_token && s2.expira_em > Date.now());
+}
+
+// sem dado pessoal sensível na TV
+const SENSIVEL = /(\bVT\b|sal[aá]ri|folha|rescis|f[eé]rias|\bvale\b|\bCPF\b|pensão|atestado)/i;
+function limpa(t) { return String(t || '').replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '•••'); }
+function semValor(t) { return limpa(t).replace(/\s*\(?R\$\s*[0-9.]+,\d{2}\)?/g, ''); }
+const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
+const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+
+function desenhar(L) {
+  const grupos = [];
+  L.forEach((x) => { let g = grupos.find((y) => y.p === x.pessoa); if (!g) { g = { p: x.pessoa, L: [] }; grupos.push(g); } g.L.push(x); });
+  grupos.forEach((g) => { g.verm = g.L.filter((x) => x.urgencia === 'VERMELHO' && !x.em_conferencia); g.conf = g.L.filter((x) => x.em_conferencia); });
+  grupos.sort((a, b) => b.verm.length - a.verm.length || b.L.length - a.L.length);
+  const nVerm = grupos.reduce((s, g) => s + g.verm.length, 0);
+  $('resumo').textContent = `${nVerm} vencido${nVerm === 1 ? '' : 's'} · ${L.length} abertos · ${grupos.length} pessoas`;
+  $('grade').innerHTML = grupos.map((g) => {
+    const vis = g.verm.concat(g.conf).slice(0, TV_ITENS_POR_BLOCO);
+    const resto = g.L.length - vis.length;
+    const itens = vis.map((x) => {
+      const sens = SENSIVEL.test(x.tarefa);
+      const meta = [x.em_conferencia ? '<span class="cf">em conferência</span>' : '<span class="ve">vencido</span>',
+        x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje',
+        x.prazo ? 'prazo ' + dm(x.prazo) : '', !sens && x.valor != null ? brl(x.valor) : ''].filter(Boolean).join(' · ');
+      return `<div class="it"><div class="ti">${esc(sens ? semValor(x.tarefa) : limpa(x.tarefa))}</div><div class="me">${meta}</div></div>`;
+    }).join('');
+    const maisTx = resto > 0 ? `<div class="mais">+ ${resto} ${g.verm.length + g.conf.length > vis.length ? 'outros' : 'no prazo'}</div>` : '';
+    return `<section class="bloco ${g.verm.length ? 'tem' : 'ok'}"><h2>${esc(g.p)}${g.verm.length ? `<span class="n">${g.verm.length}</span>` : ''}<span class="t">${g.L.length} no total</span></h2>${itens}${maisTx}</section>`;
+  }).join('');
+  $('hora').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) + ' · relê a cada 5 min';
+}
+
+async function ler() {
+  const s = sessao();
+  if (!s || !s.access_token) { $('porta').hidden = false; return; }
+  if (!TV_LOGINS.includes(String(s.email || '').toLowerCase())) {
+    $('aviso').hidden = false; $('aviso').textContent = 'Este endereço é só para o login do Neto ou do Fabio.'; $('porta').hidden = false; return;
+  }
+  try {
+    if (!(await renovarSeprecisar())) { $('porta').hidden = false; return; }
+    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_pendencias_quadro?select=pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia&order=pessoa,dias.desc,chave',
+      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + sessao().access_token } });
+    if (r.status === 401) { $('porta').hidden = false; return; }
+    if (!r.ok) throw new Error('o banco respondeu ' + r.status);
+    $('aviso').hidden = true; $('porta').hidden = true;
+    desenhar(await r.json());
+  } catch (e) {
+    // mantém o que está na tela e diz que não releu
+    $('hora').textContent = 'não consegui reler agora (' + e.message + ') · tento de novo em 5 min';
+  }
+}
+$('porta').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const t = $('email').value.trim(), email = t.includes('@') ? t : t.toLowerCase() + '@cidadaodomundo.com.br';
+  const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', { method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: $('senha').value }) });
+  const d = await r.json().catch(() => ({}));
+  $('senha').value = '';
+  if (!r.ok || !d.access_token) { $('erro').textContent = 'E-mail ou senha errados.'; return; }
+  gravarSessao(d, email); $('erro').textContent = '';
+  ler();
+});
+ler();
+setInterval(ler, 5 * 60 * 1000);
+</script>
+</body>
+</html>
