@@ -128,10 +128,12 @@ async function ctgCarregar() {
   CTG.foraBase = CTG.folha ? await consultarTudo(`vw_est_contagem_fora_da_base?select=nome_saipos,nome_base,problema,quem,o_que_fazer&id_inventario=eq.${CTG.folha.id}`).catch(() => []) : [];
   CTG.fotos = [];
   CTG.fotoLinhas = [];
-  if (CTG.leituraRapida === undefined) {
-    // prova = a própria rotina rápida já registrou execução (foto lida à mão em poucos minutos não conta)
-    const L = await consultarTudo('rotinas_execucao?select=id&rotina=eq.transcricao-contagem-rapida&limit=1').catch(() => []);
-    CTG.leituraRapida = L.length > 0;
+  // 16/12/2026 (Organizador, caso foto 206): a leitura voltou no robô do Fabio (CDM-02, rotinas api:transcricao-contagem
+  // de hora em hora e api:transcricao-contagem-rapida de 5 em 5 min). A tela diz a HORA REAL da última leitura, lida aqui.
+  {
+    const L = await consultarTudo('rotinas_execucao?select=rotina,inicio&rotina=in.(api:transcricao-contagem,api:transcricao-contagem-rapida,transcricao-contagem,transcricao-contagem-rapida)&order=inicio.desc&limit=1').catch(() => []);
+    CTG.ultimaLeitura = L[0] || null;
+    CTG.leituraRapida = !!(L[0] && /rapida/.test(L[0].rotina) && Date.now() - new Date(L[0].inicio).getTime() < 15 * 60000);
   }
   if (CTG.folha && CTG.folha.status === 'ABERTA') {
     CTG.fotos = await consultarTudo(
@@ -333,23 +335,31 @@ function ctgEnvioPintar(estado, texto, chave) {
 // (CTG.leituraRapida, em ctgCarregar: a rotina transcricao-contagem-rapida já tem registro em rotinas_execucao).
 // 11/12/2026 (Estoque 4, T3): a rotina que lia as fotos (transcricao-contagem) está parada desde 01/12 — nada de prometer hora.
 // Volta a prometer quando a leitura automática voltar (CTG_LEITURA_AUTOMATICA = true).
-const CTG_LEITURA_AUTOMATICA = false;
+// 16/12/2026 (Organizador): a leitura voltou (robô do Fabio no CDM-02) — trava desligada. A promessa sai do registro real
+// (CTG.ultimaLeitura): última leitura há menos de 15 min pela rápida → "em até 5 minutos"; há menos de 70 min → "em até 1 hora";
+// mais antiga → só a hora da última, sem prometer.
+const CTG_LEITURA_AUTOMATICA = true;
 const CTG_DIGITE = 'Para fechar hoje, digite os números na própria folha (passo 3) — a foto fica de comprovante.';
+const CTG_SEM_NUMERO = 'o número não aparece na foto, digite na folha';
+function ctgUltimaLeituraTxt() {
+  const u = CTG && CTG.ultimaLeitura;
+  if (!u) return '';
+  const d = new Date(u.inicio);
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) === d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  return (hoje ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ')
+    + d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+}
 function ctgProximaLeitura() {
   if (!CTG_LEITURA_AUTOMATICA) return 'sem hora marcada (a leitura automática está parada)';
-  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
-  if (CTG && CTG.leituraRapida && agora.getDay() === 3 && agora.getHours() >= 14 && agora.getHours() <= 21) return 'em até 5 minutos';
-  const amanha = new Date(agora.getTime() + 86400000).toDateString();
-  for (let i = 1; i <= 96; i++) {
-    const d = new Date(agora.getTime() + i * 3600000), h = d.getHours(), dw = d.getDay();
-    if (((dw === 3 || dw === 4) && h >= 8) || h === 13 || h === 18) {
-      const dia = d.toDateString() === agora.toDateString() ? '' : d.toDateString() === amanha ? 'amanhã, '
-        : d.toLocaleDateString('pt-BR', { weekday: 'long' }) + ', ';
-      return `${dia}por volta das ${String(h).padStart(2, '0')}:00`;
-    }
-  }
-  return 'em breve';
+  const u = CTG && CTG.ultimaLeitura;
+  if (!u) return 'sem hora marcada (a leitura ainda não registrou nenhuma rodada)';
+  const ha = Date.now() - new Date(u.inicio).getTime(), ult = ctgUltimaLeituraTxt();
+  if (CTG.leituraRapida) return `em até 5 minutos (última leitura às ${ult})`;
+  if (ha < 70 * 60000) return `em até 1 hora (última leitura às ${ult})`;
+  return `sem hora marcada (última leitura às ${ult})`;
 }
+// foto já lida em que a linha veio sem número (ex.: foto 206, caixa cortada na borda): a tela diz o que fazer, sem a nota técnica
+function ctgSemNumero(l) { return l && l.qtd_lida == null; }
 
 // a foto guardada no aparelho até chegar
 function ctgIdb() {
@@ -646,7 +656,11 @@ function ctgHtmlFotos() {
       <td style="white-space:nowrap;">${quando}<span class="caption-label"> · ${estNome(f.quem)}</span></td>
       <td>${f.grupo ? f.grupo : `<span style="color:var(--tx-5);">a identificar</span>`}</td>
       <td style="color:${cor};">${f.status === 'AGUARDANDO' ? `✓ chegou · sendo lida — ${f.grupo ? 'resultado' : 'a página aparece'} ${ctgProximaLeitura()}`
-            : f.status === 'TRANSCRITA' ? `<b>lida · ${lidas} ${lidas === 1 ? 'item' : 'itens'} — confira abaixo</b>` : 'gravada na contagem'}</td>
+            : f.status === 'TRANSCRITA' ? (() => {
+                const ls = (CTG.fotoLinhas || []).filter((l) => l.id_foto === f.id), sem = ls.filter(ctgSemNumero).length;
+                return sem && sem === ls.length ? `<b style="color:var(--farol-perto);">lida · ${CTG_SEM_NUMERO}</b>`
+                  : `<b>lida · ${lidas} ${lidas === 1 ? 'item' : 'itens'} — confira abaixo</b>${sem ? ` <span style="color:var(--farol-perto);">(${sem} sem número na foto)</span>` : ''}`; })()
+            : 'gravada na contagem'}</td>
       <td>${f.status === 'AGUARDANDO' ? `<button class="preset-btn" onclick="ctgDescartarFoto(${f.id})">descartar</button>`
             : f.status === 'TRANSCRITA' && repetida(f) ? `<button class="preset-btn" onclick="ctgDescartarFoto(${f.id})" title="outra foto já trouxe esta mesma página">descartar a repetida</button>` : ''}</td></tr>`;
   });
@@ -663,7 +677,7 @@ function ctgHtmlFotos() {
     linhas.forEach((l) => {
       h += `<tr${l.duvida ? ' style="background:var(--surface-2);"' : ''}>
         <td style="color:var(--tx-5);">${l.linha == null ? '' : l.linha}</td>
-        <td>${ctgNomeHtml(l.nome_saipos)}${ctgOndeTag(CTG.folha, ctgBaseDe(l.nome_saipos))}${ctgDicaProdHtml(ctgBaseDe(l.nome_saipos))}${l.nota ? `<div class="caption-label" style="color:var(--farol-perto);">${l.nota}</div>` : ''}</td>
+        <td>${ctgNomeHtml(l.nome_saipos)}${ctgOndeTag(CTG.folha, ctgBaseDe(l.nome_saipos))}${ctgDicaProdHtml(ctgBaseDe(l.nome_saipos))}${ctgSemNumero(l) ? `<div class="caption-label" style="color:var(--farol-perto);">${CTG_SEM_NUMERO}</div>` : l.nota ? `<div class="caption-label" style="color:var(--farol-perto);">${l.nota}</div>` : ''}</td>
         <td>${ctgEmProducao(ctgBaseDe(l.nome_saipos)) ? '<span style="color:var(--farol-fora); font-weight:700;">não contar</span>' : `<input type="number" step="0.001" id="fl_${l.id}" value="${l.qtd_lida == null ? '' : l.qtd_lida}"
              style="width:110px; background:var(--surface-2); border:1px solid ${l.duvida ? 'var(--farol-perto)' : 'var(--line)'}; border-radius:8px; color:var(--tx-1); padding:6px 8px;">`}</td>
         ${ctgUnidadeCelulas(l.nome_saipos)}
@@ -1094,8 +1108,32 @@ function ctgProximoPassoHtml(f) {
 // tela"): tudo vai pelo papel e volta pela foto. O que sobrou do caminho antigo — ctgSalvar e
 // ctgHtmlConferir — continua servindo a CORRECAO no quadro 3, que e onde se digita hoje.
 
+// 16/12/2026 (Organizador; caso folha 51 AV: PAO BRIOCHE, linha 2627 da 'consolidacao', aparecia como 2ª "PAO TRADICIONAL" 0,00
+// sem unidade): o dono decidiu em 18/09 que o nome da base do PAO BRIOCHE é PAO TRADICIONAL (livro base-itens/itens/pao-brioche-ba553e),
+// então a tela mostra UMA linha por nome da base — as etiquetas do mesmo nome somam na linha de maior diferença em R$.
+function ctgConfPorBase(conf) {
+  const grupos = new Map();
+  (conf || []).forEach((x) => {
+    const k = ctgBaseDe(x.nome_saipos) || x.nome_saipos;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(x);
+  });
+  const soma = (a, campo) => a.some((x) => x[campo] != null) ? a.reduce((s, x) => s + Number(x[campo] || 0), 0) : null;
+  return [...grupos.values()].map((a) => {
+    if (a.length === 1) return a[0];
+    const prin = a.slice().sort((p, q) => Math.abs(Number(q.diferenca_reais || 0)) - Math.abs(Number(p.diferenca_reais || 0)))[0];
+    return Object.assign({}, prin, {
+      un: prin.un || (a.find((x) => x.un) || {}).un || null,
+      qtd_contada: soma(a, 'qtd_contada'), esperado: soma(a, 'esperado'),
+      diferenca: soma(a, 'diferenca'), diferenca_reais: soma(a, 'diferenca_reais'),
+      explicado_reais: soma(a, 'explicado_reais'),
+      precisa_explicar: a.some((x) => x.precisa_explicar),
+    });
+  });
+}
+
 function ctgHtmlConferencia(f) {
-  const c = CTG.conf;
+  const c = ctgConfPorBase(CTG.conf);
   const falta = c.filter((x) => x.situacao === 'FALTA');
   const sobra = c.filter((x) => x.situacao === 'SOBRA');
   const partida = c.filter((x) => x.situacao === 'PONTO DE PARTIDA');
