@@ -6113,12 +6113,12 @@ function renderModuloDFC() {
   const nSemClass = Math.abs(total(semClass));
   // 10/12/2026 (Word do dono, OK 16:43; proposta 2026-12-10-financeiro-word-contas-fluxo, Fluxo itens 1 e 2): linha de estado
   // no topo e o bloco 1 "Quanto sobra esta semana" (a Sobra das filiais que saiu do Contas a pagar: filial → lista → lucro → AV)
-  setTimeout(() => { if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.erro) sobraFilialCarregar(); }, 0);
+  // 16/12/2026 [conserto] (dono 12:19: "procurei aqui e não consegui achar"): o menu "Fluxo de caixa" abre o PROJETADO
+  // (#projecao); o bloco da sobra só existia aqui no Realizado. Mudou para o Projetado; aqui fica o atalho.
   alvo.innerHTML = plcCabecalhoQuebra('fluxo') + seletorLojaFin() + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de Caixa — ${nomeLojaFin()}</div>
   ${cpEstadoHtml('FLUXO')}
-  <div class="section-label" style="text-align:left;">Quanto sobra esta semana</div>
-  ${sobraFilialHtml()}
+  <div class="caption-label" style="text-align:left;">Movimentação entre empresas (sobra das filiais → Água Verde e o histórico de bônus, listas e lucros): <a href="#projecao">abrir no Fluxo de caixa projetado →</a></div>
   <div class="caption-label" style="text-align:center;" title="Clique nas linhas com ▶ para abrir o detalhe.">
     Pelo caixa: o que entra e sai do banco · realizado mês a mês, todos os canais da loja escolhida no topo.
   </div>
@@ -7866,6 +7866,35 @@ function cpPizza(sentido) {
 
 const cpSoma = (l) => l.reduce((s, r) => s + r.valor, 0);
 
+// 16/12/2026 (dono 12:49: "podia aparecer tudo na grade, com o status pago ou a pagar"): o que vence hoje e JÁ FOI PAGO sai das
+// linhas do cartão "Vence hoje" (fin_contas_cartoes, situacao <> 'EM ABERTO'), um título por id_titulo (as partes do rateio somam).
+// A lista de títulos (vw_fin_contas_pagar) só tem o que está em aberto; o pago entra só no grupo de hoje, sem somar no "a pagar".
+function cpPagosHoje(sentido) {
+  if (sentido !== 'PAGAR' || !Array.isArray(CPCART.linhas)) return [];
+  const f = CP.filtros[sentido], hoje = trHoje();
+  const x = cpPerFaixa(f);
+  if (x && (hoje < x.de || hoje > x.ate)) return [];
+  if (f.origem || f.grupo || (f.situacao && f.situacao !== 'VENCE HOJE') || (f.faixa && (hoje < f.faixa.de || hoje > f.faixa.ate))) return [];
+  const m = new Map();
+  CPCART.linhas.filter(r => r.sentido === 'PAGAR' && r.cartao === 'VENCE_HOJE' && r.situacao && r.situacao !== 'EM ABERTO' && cpDaLoja(r)).forEach(r => {
+    const k = r.id_titulo != null ? String(r.id_titulo) : `${r.conta}|${r.descricao}`;
+    const d = String(r.descricao || '').replace(/\s*\(parc\.[^)]*\)/i, '').replace(/\s*·\s*venceu.*$/i, '');
+    const forn = d.includes(' — ') ? d.split(' — ').pop() : '';
+    let t = m.get(k);
+    if (!t) { t = { pago: true, situacao: 'PAGO', vencimento: hoje, valor: 0, unidade: r.unidade, conta_exibida: nomeConta(r.conta), origem: 'SAIPOS',
+                    descricao: d, fornecedor: forn, partes: [], categoria: '', idTitulo: r.id_titulo }; m.set(k, t); }
+    t.valor = Math.round((t.valor + Number(r.valor || 0)) * 100) / 100;
+    t.partes.push(d.split(' — ')[0].replace(/^Itens\s+/i, ''));
+  });
+  return [...m.values()].map(t => {
+    if (t.partes.length > 1 && t.fornecedor) { t.descricao = t.fornecedor; t.categoria = [...new Set(t.partes)].join(' + '); }
+    t.partes = []; return t;
+  });
+}
+// a etiqueta de situação de cada linha (16/12/2026): pago · a pagar · vencida · aguardando conciliação
+const CP_ETQ = { PAGO: ['pago', 'var(--farol-ok)'], VENCIDA: ['vencida', 'var(--farol-fora)'], 'AGUARDANDO EXTRATO': ['aguardando conciliação', 'var(--tx-3)'] };
+const cpEtq = (r, sentido) => CP_ETQ[r.situacao] || [sentido === 'RECEBER' ? 'a receber' : 'a pagar', r.situacao === 'VENCE HOJE' ? 'var(--amber-2)' : 'var(--tx-3)'];
+
 const cpMil = (v) => Math.abs(v) < 50 ? '—' : (v / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 // 12/11/2026: R$ sem centavos (tabelaCpDias) — sai o "R$ mil" ao lado do R$ da lista
 const cpR0 = (v) => Math.abs(v) < 0.5 ? '—' : Math.round(v).toLocaleString('pt-BR');
@@ -7960,7 +7989,7 @@ function cpCartoes3(sentido) {
     const ativo = f.situacao === sit;
     return `<div class="card ${cls}" style="cursor:pointer;${ativo ? 'outline:2px solid var(--brand);' : ''}" onclick="cpCartao3('${sit}')">
       <div class="card-lbl">${rot}</div><div class="card-val">${CPCART.linhas === null && !CPCART.erro ? '…' : 'R$ ' + fmt(v)}</div>
-      <div class="card-pct">${CPCART.linhas === null && !CPCART.erro ? 'carregando' : l.length + ' título(s)'}${(() => {
+      <div class="card-pct">${CPCART.linhas === null && !CPCART.erro ? 'carregando' : cpNTitulos(l) + ' título(s)'}${(() => {
         // 10/12 (Financeiro 4, regra b do dono: vence hoje = tudo que vence no dia, pago ou não): o cartão explica a lista de baixo
         const pago = l.filter(r => r.situacao && r.situacao !== 'EM ABERTO').reduce((s, r) => s + Number(r.valor || 0), 0);
         return pago > 0.005 ? `<div>R$ ${fmt(pago)} ${sentido === 'RECEBER' ? 'já entrou' : 'já pago'} · R$ ${fmt(v - pago)} em aberto</div>` : ''; })()}</div></div>`;
@@ -8015,6 +8044,7 @@ function cpTabela(sentido) {
     ${f.situacao ? `<button class="preset-btn active" onclick="cpFiltro('situacao','${f.situacao}')">${((CP_SIT[sentido].find(x => x[0] === f.situacao) || [])[1]) || 'Situação'} ✕</button>` : ''}
     ${f.grupo ? `<button class="preset-btn active" onclick="cpFiltro('grupo','${f.grupo.replace(/'/g, "\\'")}')">Grupo: ${trEscH(cpGrupoRot(f.grupo))} ✕</button>` : ''}</div>`;
   const lista = doSentido.filter(r => cpPassa(f, r));
+  const pagosHoje = cpPagosHoje(sentido);
   // LISTA EM GRUPOS (dono, 16/10/2026: "pra ficar menor, faz essa lista com listas agrupadas"). Cada grupo e' uma
   // linha com quantos titulos e quanto soma; clicar abre os titulos dele. Por padrao, por DIA de vencimento (o que ja
   // venceu num grupo so, no topo); tambem por fornecedor (ou de quem) e por grupo de conta (ou origem, no a receber).
@@ -8040,7 +8070,9 @@ function cpTabela(sentido) {
     : `${ffDdmm(k)} (${SEM[new Date(k + 'T12:00:00').getDay()]})${k === hoje ? ' · hoje' : ''}`;
   const grupos = new Map();
   lista.forEach(r => { const k = chaveDe(r); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
-  const ordem = [...grupos.entries()].map(([k, l]) => ({ k, l, tot: cpSoma(l) }))
+  // 16/12/2026 (dono): o dia de hoje traz também o que já foi pago hoje (etiqueta "pago"); o total do grupo segue só o a pagar
+  if (agr === 'dia' && pagosHoje.length) { if (!grupos.has(hoje)) grupos.set(hoje, []); grupos.get(hoje).push(...pagosHoje); }
+  const ordem = [...grupos.entries()].map(([k, l]) => ({ k, l, tot: cpSoma(l.filter(r => !r.pago)) }))
     .sort((a, b) => agr === 'dia' ? a.k.localeCompare(b.k) : b.tot - a.tot);
   const limpa = (t) => String(t || '').replace(/\s*\(parc\. 100000\/100000\)/, '');
   const cat = (c) => { const p = String(c || '').split(' + '); return p.length > 2 ? `${p.slice(0, 2).join(' + ')} +${p.length - 2}` : p.join(' + '); };
@@ -8051,7 +8083,7 @@ function cpTabela(sentido) {
     const nota = r.robo ? `<span style="color:var(--tx-3);" title="o banco já pagou no centavo; a baixa no Saipos é do robô (regra do dono, 09/11)">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : `🤖 robô baixando${r.robo.data_banco ? ` (pago no banco em ${ffDdmm(r.robo.data_banco)})` : ''}`}</span>`
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);" title="a conciliação do banco deste dia ainda não terminou (regra de 09/11)">aguardando a conciliação</span>' : '';
     // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
-    const baixa = r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
+    const baixa = r.pago ? '<span style="color:var(--farol-ok);" title="pago hoje: o Saipos já tem a data de pagamento">✓ pago hoje</span>' : r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
       : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
       : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
       ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
@@ -8063,8 +8095,11 @@ function cpTabela(sentido) {
     // 10/12/2026 (Word item 1): "provisão sem boleto" virou selo na linha (vw_fin_contas_aviso, tipo PROVISAO_SEM_BOLETO)
     const selo = sentido === 'PAGAR' && r.idTitulo != null && cpProvSemBoleto().has(String(r.idTitulo))
       ? ' <span style="font-size:11px;font-weight:700;color:var(--farol-perto);border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap;" title="provisão que vence em até 7 dias e ainda não tem boleto nem código para pagar">provisão sem boleto</span>' : '';
-    return `<tr>${comData ? `<td class="cp-venc" style="white-space:nowrap; color:${cor}; width:1%;">${venc}${nota ? '<br>' + nota : ''}</td>` : ''}
-      <td class="cp-desc" style="text-align:left; white-space:normal;"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}>${trEscH(limpa(r.descricao))}${selo}
+    // 16/12/2026 (dono): a situação de cada conta numa etiqueta — pago · a pagar · vencida · aguardando conciliação
+    const [etq, etqCor] = cpEtq(r, sentido);
+    const etqH = `<span class="cp-etq" style="font-size:11px;font-weight:700;color:${etqCor};border:1px solid currentColor;border-radius:999px;padding:0 7px;margin-right:6px;white-space:nowrap;">${etq}</span>`;
+    return `<tr${r.pago ? ' class="cp-pago" style="opacity:.72;"' : ''}>${comData ? `<td class="cp-venc" style="white-space:nowrap; color:${cor}; width:1%;">${venc}${nota ? '<br>' + nota : ''}</td>` : ''}
+      <td class="cp-desc" style="text-align:left; white-space:normal;"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}>${etqH}${trEscH(limpa(r.descricao))}${selo}
         <div style="font-size:11px; color:var(--tx-4);">${sub}${!comData && nota ? ' · ' + nota : ''}</div>${sentido === 'PAGAR' ? cpCodigoHtml(r.codigo) : ''}</td>
       <td class="cp-banco" style="width:1%; white-space:nowrap;">${trEscH(r.conta_exibida || '—')}</td>
       <td class="cp-val" style="width:1%; white-space:nowrap;"><b>${fmt(r.valor)}</b></td><td class="cp-baixa" style="text-align:left; font-size:12px; width:1%;">${baixa}</td></tr>`;
@@ -8084,14 +8119,28 @@ function cpTabela(sentido) {
   const so1 = ordem.length === 1;
   h += `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:4px 0 6px;"><span class="caption-label" style="margin:0 4px 0 0;">Agrupar por</span>
       ${AGR.map(([k, rot]) => `<button class="preset-btn ${agr === k ? 'active' : ''}" onclick="cpAgrupar('${k}')">${rot}</button>`).join(' ')}</div>
+    ${(() => {
+      // 16/12/2026 (dono 12:49: "fora isso não tem nenhuma conta pra pagar hoje?"): a resposta numa frase, o mesmo do cartão Vence hoje
+      if (sentido !== 'PAGAR') return '';
+      const ab = lista.filter(r => r.vencimento === hoje);
+      if (!ab.length && !pagosHoje.length) return '';
+      const n = (q, um, varios) => `${q} ${q === 1 ? um : varios}`;
+      return `<div class="cp-hoje-frase" style="text-align:left;margin:2px 0 6px;font-size:14px;"><b>Hoje: ${n(ab.length, 'conta a pagar', 'contas a pagar')} (R$ ${fmt(cpSoma(ab))}), ${n(pagosHoje.length, 'já paga', 'já pagas')} (R$ ${fmt(cpSoma(pagosHoje))}).</b></div>`;
+    })()}
     <div class="caption-label" style="text-align:left;"><b>R$ ${fmt(cpSoma(lista))} ${verbo}</b> em ${lista.length} título(s), ${ordem.length} grupo(s) · clique num grupo para ver os títulos.</div>
     <div id="tabelaContasPagar">${ordem.map(({ k, l, tot }) => {
       const id = `${sentido}|${agr}|${k}`;
       const aberto = so1 || CP.abertos.has(id);
       const atraso = agr === 'dia' && k === '0000-00-00';
+      // 16/12/2026 (dono): o cabeçalho do dia diz quantas de cada situação (a pagar · pagas · vencidas · aguardando conciliação)
+      const porEtq = {}; l.forEach(r => { const [e] = cpEtq(r, sentido); (porEtq[e] = porEtq[e] || { n: 0, v: 0 }); porEtq[e].n++; porEtq[e].v += r.valor; });
+      const etqs = Object.keys(porEtq);
+      const nTxt = agr === 'dia' && (etqs.length > 1 || etqs[0] !== (sentido === 'RECEBER' ? 'a receber' : 'a pagar'))
+        ? etqs.map(e => `${porEtq[e].n} ${e === 'pago' ? (porEtq[e].n === 1 ? 'paga' : 'pagas') : e === 'vencida' ? (porEtq[e].n === 1 ? 'vencida' : 'vencidas') : e} · R$ ${fmt(porEtq[e].v)}`).join(' · ')
+        : `${l.length} título${l.length === 1 ? '' : 's'}`;
       return `<details class="cp-grupo cel-cartao"${aberto ? ' open' : ''} data-k="${trEscH(id)}" ontoggle="cpAbre(this)">
         <summary><span class="cp-grupo-nome"${atraso ? ' style="color:var(--farol-fora);"' : ''}>${rotuloDe(k)}</span>
-          <span class="cp-grupo-n">${l.length} título${l.length === 1 ? '' : 's'}</span>
+          <span class="cp-grupo-n">${nTxt}</span>
           <b class="cp-grupo-v"${atraso ? ' style="color:var(--farol-fora);"' : ''}>R$ ${fmt(tot)}</b></summary>
         <table>${cab(agr !== 'dia' || atraso)}<tbody>${ordena(l).map(r => linha(r, agr !== 'dia' || atraso)).join('')}</tbody></table>
       </details>`; }).join('')}</div>`;
@@ -8395,8 +8444,9 @@ function sobraFilialHtml() {
   const pix = daQuarta.length ? `<div class="section-label" style="text-align:left;margin-top:18px;">PIX das filiais para a Água Verde · ${prox === hoje ? 'hoje' : 'quarta'} ${agDmSobra(prox)}${rgSub(RG_CAIXA)}</div>
     <div class="cards">${daQuarta.map((p) => `<div class="card"><div class="card-lbl">${nome[p.sigla] || trEscH(p.sigla)} → Água Verde</div>
       <div class="card-val">${sobraR(p.sai_da_filial)}</div><div class="card-pct">${p.travado ? 'um PIX só, desta filial' : 'previsão: o valor fecha na quarta'}</div></div>`).join('')}</div>` : '';
-  return `<div id="sobraFilialWrap">${pix}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
-    ${sobraSeletor()}<div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
+  // 16/12/2026 [conserto] (dono não achava o histórico): o seletor do histórico fica FORA do quadro fechado, com nome claro
+  return `<div id="sobraFilialWrap">${pix}${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
+    <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
     <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Bônus do iFood</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
     <tbody>${linhas}</tbody></table></div>
     <div class="caption-label" style="text-align:left;">Lucro = o que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE.</div></details></div>`;
@@ -8405,8 +8455,8 @@ function sobraFilialHtml() {
 function sobraSeletor() {
   const qs = [...new Set((SOBRA.hist || []).map((h) => String(h.quarta_ref)))].sort().reverse();
   if (!qs.length) return '';
-  return `<div style="text-align:left;margin:6px 0;"><label>Período: <select id="sobraPeriodo" onchange="sobraTrocarPeriodo(this.value)">
-    <option value="">Próximas quartas (atual)</option>${qs.map((q) => `<option value="${q}"${SOBRA.periodo === q ? ' selected' : ''}>Quarta ${agDmSobra(q)}/${q.slice(0, 4)}</option>`).join('')}</select></label></div>`;
+  return `<div style="text-align:left;margin:8px 0;"><label><b>Movimentação entre empresas · histórico</b> (bônus, listas e lucros de cada quarta): <select id="sobraPeriodo" onchange="sobraTrocarPeriodo(this.value)">
+    <option value="">Próximas quartas (o plano de hoje)</option>${qs.map((q) => `<option value="${q}"${SOBRA.periodo === q ? ' selected' : ''}>Quarta ${agDmSobra(q)}/${q.slice(0, 4)}</option>`).join('')}</select></label></div>`;
 }
 function sobraTrocarPeriodo(v) {
   SOBRA.periodo = v || '';
@@ -8421,8 +8471,7 @@ function sobraHistHtml() {
     return `<tr><td style="text-align:left;padding:6px 8px;"><b>${nomeU[h.unidade] || trEscH(h.unidade)}</b></td><td ${td}>${sobraR(h.lista)}</td><td ${td}>${sobraR(h.bonus)}</td>
       <td ${td}>${sobraR(h.lucro)}</td><td ${td}><b>${sobraR(h.total_plano)}</b></td><td ${td}>${h.pix_banco == null ? '—' : sobraR(h.pix_banco)}</td>
       <td ${td}><span style="color:${Math.abs(dif) < 0.01 ? 'var(--farol-ok)' : 'var(--farol-perto)'};font-weight:700;">${Math.abs(dif) < 0.01 ? '✓ igual' : sobraR(dif)}</span></td></tr>`; }).join('');
-  return `<div id="sobraFilialWrap"><details class="detalhes-extra" open><summary>Sobra das filiais → Água Verde — quarta ${agDmSobra(q)} (período anterior) <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span></summary>
-    ${sobraSeletor()}
+  return `<div id="sobraFilialWrap">${sobraSeletor()}<details class="detalhes-extra" open><summary>Movimentação entre empresas — quarta ${agDmSobra(q)} (histórico) <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span></summary>
     <div id="tabelaSobraHist" style="overflow-x:auto;"><table style="width:100%;font-variant-numeric:tabular-nums;">
       <thead><tr><th style="text-align:left;">Filial</th><th>Lista</th><th>Bônus</th><th>Lucro</th><th>Total do plano</th><th>Saiu no banco (PIX)</th><th>Diferença</th></tr></thead>
       <tbody>${linhas || '<tr><td colspan="7">Nada gravado nesta quarta.</td></tr>'}</tbody></table></div>
@@ -10084,10 +10133,15 @@ function blocoFluxoLimpo() {
 
 function renderModuloProjecao() {
   const alvo = document.getElementById('view-projecao');
+  // 16/12/2026 [conserto] (dono 12:19, não achava): a movimentação entre empresas (sobra das filiais → AV, com o histórico
+  // por quarta) mora aqui, no Fluxo que o menu abre; antes só existia no Realizado
+  setTimeout(() => { if (!SOBRA.plano && !SOBRA.carregando && !SOBRA.erro) sobraFilialCarregar(); }, 0);
   alvo.innerHTML = plcCabecalhoQuebra('projecao') + `
   <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Fluxo de caixa</div>
   <div class="caption-label" style="text-align:center;">Pelo caixa: o que entra e sai do banco · quanto tem, o que sai e o que entra, por loja e na Rede.</div>
   ${cpEstadoHtml('FLUXO')}
+  <div class="section-label" style="text-align:left;">Movimentação entre empresas · quanto sobra esta semana</div>
+  ${sobraFilialHtml()}
   ${FXL ? `<div id="fxlWrap">${blocoFluxoLimpo()}</div><div id="projDiaWrap" style="display:none;"></div>` : FXL_ERRO ? `<div class="contexto" id="fxlErro" style="text-align:left; border-color:var(--farol-fora);">✗ O Fluxo não carregou: ${FXL_ERRO}. <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>` : `<div class="contexto" id="fxlErro" style="text-align:left;">Lendo o Fluxo… <button class="preset-btn" onclick="fxlTentarDeNovo()">Tentar de novo</button></div><div id="projDiaWrap" style="display:none;"></div>`}
   <div class="section-label">${FXL ? `Saldo final de cada dia — próximos ${FXL.dias.length - 1} dias` : 'Os próximos dias'}${rgSub(RG_CAIXA)}</div>
   <div style="height:260px; margin:6px 0 14px;"><canvas id="chartProjecao"></canvas></div>

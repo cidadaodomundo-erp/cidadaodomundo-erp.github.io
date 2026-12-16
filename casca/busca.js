@@ -46,7 +46,8 @@ window.CASCA_BUSCA = {
   caixa: ['fechamento de caixa', 'quebra de caixa', 'sangria', 'diferenca de caixa', 'maquininha', 'caixa do dia'],
   contaspagar: ['quanto devo', 'contas', 'boletos', 'vencidas', 'pagar', 'fornecedor', 'vencimento', 'a pagar'],
   contasreceber: ['a receber', 'quanto vou receber', 'recebiveis', 'receber'],
-  projecao: ['fluxo de caixa', 'fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco'],
+  // 16/12/2026 (dono não achava): a movimentação entre empresas e o histórico moram no Fluxo projetado
+  projecao: ['fluxo de caixa', 'fluxo projetado', 'saldo futuro', 'vai faltar dinheiro', 'previsao de caixa', 'limite do banco', 'movimentacao entre empresas', 'entre empresas', 'historico entre empresas', 'sobra das filiais', 'quanto a filial manda', 'bonus listas e lucros', 'lucro das filiais', 'pix das filiais', 'lista entre lojas', 'repasse para o av', 'ciclo da quarta', 'aplicar na xp'],
   rede: ['taxa da maquininha', 'cartao', 'adquirente', 'stone', 'cielo', 'taxas'],
   pacertos: ['saipos folha', 'acerto da folha'],
   phoje: ['o que fazer hoje', 'rh hoje', 'pendencias do rh', 'tarefas do rh'],
