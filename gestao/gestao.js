@@ -7960,7 +7960,13 @@ async function cpCartoesCarregar() {
   CPCART.carregando = false;
   cpCartoesPintar(); cpCartoesVigiar();
 }
-function cpCartoesPintar() { if (CP) document.querySelectorAll('.cp-cartoes3').forEach(w => { w.outerHTML = cpCartoes3(w.dataset.sentido); }); }
+function cpCartoesPintar() {
+  if (!CP) return;
+  document.querySelectorAll('.cp-cartoes3').forEach(w => { w.outerHTML = cpCartoes3(w.dataset.sentido); });
+  // 16/12/2026: os pagos de hoje entram na lista pelas linhas do cartão; mudou o que foi pago, a lista se repinta
+  const sig = cpPagosHoje('PAGAR').map(t => `${t.idTitulo}|${t.valor}`).join(',');
+  if (MODULO_ATUAL === 'contaspagar' && sig !== CPCART.sigPagos) { CPCART.sigPagos = sig; renderContasPagar(); }
+}
 let CPCART_VIGIA = null;
 function cpCartoesVigiar() {
   clearTimeout(CPCART_VIGIA);
@@ -7995,6 +8001,8 @@ function cpCartoes3(sentido) {
         return pago > 0.005 ? `<div>R$ ${fmt(pago)} ${sentido === 'RECEBER' ? 'já entrou' : 'já pago'} · R$ ${fmt(v - pago)} em aberto</div>` : ''; })()}</div></div>`;
   }).join('')}</div>${CPCART.erro || CPCART.linhas === null ? '' : fotoHoraHtml(CPCART.em, CPCART.vale)}`);
 }
+// 16/12/2026: o cartão contava LINHAS de rateio (a NF da Dequech em 8 categorias contava 8); conta título, como a lista
+function cpNTitulos(l) { return new Set(l.map(r => r.id_titulo != null ? 't' + r.id_titulo : `${r.conta}|${r.vencimento}|${r.descricao}|${r.valor}`)).size; }
 function cpCartao3(sit) { const f = CP.filtros[cpSentidoAtual()]; if (f.situacao !== sit) { f.per = 'hoje'; CP.tudo = false; } cpFiltro('situacao', sit); }
 
 function cpBarra() {
