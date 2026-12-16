@@ -54,6 +54,11 @@
   .tp-erro { color:var(--farol-fora, #e5534b); font-size:13px; margin:0 0 10px; }
   .tp-vazio { padding:14px; opacity:.75; }
   .tp-pagar { padding:4px 10px; font-weight:700; }
+  .tp-form { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px; margin:4px 0; border:1px dashed var(--brand); border-radius:8px; }
+  .tp-form select, .tp-form input { font:inherit; font-size:13px; padding:4px 8px; border-radius:6px; border:1px solid var(--line-2); background:var(--surface); color:inherit; }
+  .tp-form .f-nota { width:100%; font-size:11px; opacity:.7; }
+  .tp-dia .man { color:#58a6ff; }
+  .tp-x { font:inherit; font-size:11px; border:0; background:none; color:var(--farol-fora, #e5534b); cursor:pointer; padding:0 2px; }
   .tp-tab td:first-child { min-width:230px; }
   .tp-tab td:last-child { white-space:normal; min-width:120px; }
   .tp-mini { padding:2px 8px; font-size:11px; opacity:.8; }
@@ -225,7 +230,7 @@ function vistaSemana() {
   });
   h += '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>' + brl(tot) + '</b></td><td></td><td></td></tr></tbody></table></div>' +
     '<p class="tp-nota">Valor das horas = horas batidas (chegada até a saída de cada turno, menos o intervalo; o vão entre dois turnos não conta) × valor por hora da loja (cadastro do ERP, ' +
-    'Água Verde e Ahú R$ 16,66, São Braz R$ 14,66). Ainda não entram aqui: VT e refeições. "Marcar pago" grava a semana como paga com o valor mostrado na hora (só dono e financeiro). Dia sem chegada ou sem saída não soma horas.</p></div>';
+    'Água Verde e Ahú R$ 16,66, São Braz R$ 14,66). Ainda não entram aqui: VT e refeições. "Marcar pago" grava a semana como paga com o valor mostrado na hora. "＋ batida esquecida" lança à mão o horário que faltou (fica com ✍️). As duas coisas só para dono e financeiro. Dia sem chegada ou sem saída não soma horas.</p></div>';
   return h;
 }
 
@@ -235,14 +240,14 @@ function diasDaPessoa(p, s, vh) {
   for (let i = 0; i < 7; i++) {
     const dia = somaDia(s.ini, i), j = p.dias.find((x) => x.dia === dia);
     const [a, m, d] = dia.split('-').map(Number), ds = DSEM[new Date(Date.UTC(a, m - 1, d, 12)).getUTCDay()];
-    if (!j) { h += '<div class="tp-dia falta"><span class="d">' + ds + ' ' + br(dia) + '</span><span>não bateu ponto</span><span></span><span></span></div>'; continue; }
+    if (!j) { h += '<div class="tp-dia falta"><span class="d">' + ds + ' ' + br(dia) + '</span><span>não bateu ponto' + botaoLancar(p, dia) + '</span><span></span><span></span>' + formLancar(p, dia) + '</div>'; continue; }
     const dois = j.turnos.length > 1;
     const linhas = j.turnos.map((t, n) => '<div class="bt">' + (dois ? '<span class="tn">' + (n + 1) + 'º turno</span>' : '') +
-      t.b.map((x) => '<span>' + esc(TIPO[x.tipo] || x.tipo) + ' <b>' + hhmm(x.quando) + '</b></span>').join('') +
+      t.b.map(rotuloBatida).join('') +
       (dois ? '<span class="th">' + (t.minutos != null ? horasTxt(t.minutos) + (vh ? ' · <b>' + brl(t.minutos / 60 * vh) + '</b>' : '') : '<span class="tp-at">incompleto</span>') + '</span>' : '') + '</div>').join('');
-    h += '<div class="tp-dia' + (dois ? ' dois' : '') + '"><span class="d">' + ds + ' ' + br(dia) + (dois ? '<br><span class="tag">2 turnos</span>' : '') + '</span><span>' + linhas + '</span><span class="h">' +
+    h += '<div class="tp-dia' + (dois ? ' dois' : '') + '"><span class="d">' + ds + ' ' + br(dia) + (dois ? '<br><span class="tag">2 turnos</span>' : '') + '</span><span>' + linhas + botaoLancar(p, dia) + '</span><span class="h">' +
       (j.minutos != null ? horasTxt(j.minutos) : '') + (j.incompleto ? (j.minutos != null ? '<br>' : '') + '<span class="tp-at">incompleto</span>' : '') + '</span><span class="v">' +
-      (j.minutos != null && vh ? brl(j.minutos / 60 * vh) : '—') + '</span></div>';
+      (j.minutos != null && vh ? brl(j.minutos / 60 * vh) : '—') + '</span>' + formLancar(p, dia) + '</div>';
   }
   return h;
 }
@@ -261,6 +266,43 @@ async function marcarPago(b) {
     p_minutos: Number(b.dataset.min), p_valor: Number(b.dataset.valor), p_pago: b.dataset.pago === '1' });
   if (r.status === 401) { exigirLogin('Entre de novo para marcar pago.'); return; }
   if (!r.ok) { b.disabled = false; b.textContent = 'não gravou — tentar de novo'; return; }
+  carregar();
+}
+
+// 16/12/2026: lançar à mão a batida que a taxa esqueceu (só dono e financeiro). Fica marcada ✍️ e só ela pode ser apagada.
+let FORM = null;
+function rotuloBatida(x) {
+  const man = x.origem === 'manual';
+  return '<span' + (man ? ' class="man" title="lançada à mão"' : '') + '>' + (man ? '✍️ ' : '') + esc(TIPO[x.tipo] || x.tipo) + ' <b>' + hhmm(x.quando) + '</b>' +
+    (man && D.pode_pagar && x.id ? ' <button type="button" class="tp-x" data-apagar="' + x.id + '" title="Apagar esta batida lançada à mão">✕</button>' : '') + '</span>';
+}
+function botaoLancar(p, dia) {
+  if (!D.pode_pagar) return '';
+  return ' <button type="button" class="tp-btn tp-mini" data-lancar="' + esc(p.chave + '|' + p.loja + '|' + dia) + '">＋ batida esquecida</button>';
+}
+function formLancar(p, dia) {
+  const k = p.chave + '|' + p.loja + '|' + dia;
+  if (FORM !== k) return '';
+  return '<div class="tp-form" data-k="' + esc(k) + '" data-nome="' + esc(p.nome) + '" data-loja="' + esc(p.loja) + '" data-dia="' + dia + '">' +
+    '<select class="f-tipo">' + Object.keys(TIPO).map((t) => '<option value="' + t + '">' + TIPO[t] + '</option>').join('') + '</select>' +
+    '<input class="f-hora" type="time" required> <button type="button" class="tp-btn tp-pagar" data-gravar="1">Gravar</button>' +
+    ' <button type="button" class="tp-btn tp-mini" data-lancar="">cancelar</button><span class="f-msg"></span>' +
+    '<div class="f-nota">Horário antes das 6h conta como madrugada do dia seguinte (mesmo dia de trabalho).</div></div>';
+}
+async function gravarBatida(f) {
+  const hora = f.querySelector('.f-hora').value, msg = f.querySelector('.f-msg');
+  if (!/^\d{2}:\d{2}$/.test(hora)) { msg.textContent = ' escolha o horário'; return; }
+  const data = Number(hora.slice(0, 2)) < 6 ? somaDia(f.dataset.dia, 1) : f.dataset.dia;
+  msg.textContent = ' gravando…';
+  const r = await trRpcSeguro('erp_taxa_batida_manual', { p_loja: f.dataset.loja, p_nome: f.dataset.nome, p_tipo: f.querySelector('.f-tipo').value, p_quando: data + 'T' + hora + ':00-03:00' });
+  if (r.status === 401) { exigirLogin('Entre de novo para lançar a batida.'); return; }
+  if (!r.ok) { msg.textContent = ' não gravou — tente de novo'; return; }
+  FORM = null; carregar();
+}
+async function apagarBatida(b) {
+  b.disabled = true;
+  const r = await trRpcSeguro('erp_taxa_batida_apagar', { p_id: Number(b.dataset.apagar) });
+  if (r.status === 401) { exigirLogin('Entre de novo.'); return; }
   carregar();
 }
 
@@ -299,6 +341,9 @@ function desenhar() {
 }
 document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; VISTA = b.dataset.v; SEMANA_OFF = 0; VISTA === 'qr' ? desenhar() : carregar(); });
 document.getElementById('conteudo').addEventListener('click', async (e) => {
+  const la = e.target.closest('[data-lancar]'); if (la) { FORM = la.dataset.lancar || null; desenhar(); return; }
+  const gv = e.target.closest('[data-gravar]'); if (gv) { gravarBatida(gv.closest('.tp-form')); return; }
+  const ap = e.target.closest('[data-apagar]'); if (ap) { apagarBatida(ap); return; }
   const pg = e.target.closest('[data-pago]'); if (pg) { marcarPago(pg); return; }
   const a = e.target.closest('[data-abre]'); if (a) { const k = a.dataset.abre; ABERTOS.has(k) ? ABERTOS.delete(k) : ABERTOS.add(k); desenhar(); return; }
   const s = e.target.closest('[data-sem]'); if (s) { SEMANA_OFF = Math.min(0, SEMANA_OFF + Number(s.dataset.sem)); carregar(); return; }
