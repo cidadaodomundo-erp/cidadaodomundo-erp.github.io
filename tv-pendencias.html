@@ -117,7 +117,7 @@ function desenhar(L) {
         x.prazo ? 'prazo ' + dm(x.prazo) : '', !sens && x.valor != null ? brl(x.valor) : ''].filter(Boolean).join(' · ');
       return `<div class="it"><div class="ti">${esc(sens ? semValor(x.tarefa) : limpa(x.tarefa))}</div><div class="me">${meta}</div></div>`;
     }).join('');
-    const maisTx = resto > 0 ? `<div class="mais">+ ${resto} ${g.verm.length + g.conf.length > vis.length ? 'outros' : 'no prazo'}</div>` : '';
+    const maisTx = resto > 0 ? `<div class="mais">+ ${resto} ${g.verm.length + g.conf.length > vis.length ? 'outros' : 'que ainda não venceram'}</div>` : '';
     return `<section class="bloco ${g.verm.length ? 'tem' : 'ok'}"><h2>${esc(g.p)}${g.verm.length ? `<span class="n">${g.verm.length}</span>` : ''}<span class="t">${g.L.length} no total</span></h2>${itens}${maisTx}</section>`;
   }).join('');
   $('hora').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) + ' · relê a cada 5 min';
