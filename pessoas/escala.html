@@ -35,11 +35,10 @@
   .p52-item.feito span { text-decoration:line-through; color:var(--tx-3); }
   .p52-info { font-size:13px; color:var(--tx-2); margin:4px 0 8px; line-height:1.5; }
   .ed-cor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:10px 0 4px; }
-  .ed-cor span { font-size:13px; margin-right:4px; }
+  .ed-cor span { font-size:13px; margin-right:4px; min-width:112px; }
   .ed-cor .pc { width:28px; height:28px; border-radius:6px; border:2px solid var(--line-2); cursor:pointer; padding:0; font:inherit; font-size:13px; background:var(--surface); color:inherit; position:relative; overflow:hidden; }
   .ed-cor .pc.on { outline:3px solid var(--brand); outline-offset:1px; }
   .ed-cor .pc.livre { background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red); }
-  .ed-cor .ed-lin { display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; flex-basis:100%; }
   .ed-cor .pc.livre input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
   .sm-l.pt { background:var(--pt) !important; color:#111 !important; }
   .sm-l.pt * { color:#111 !important; }
@@ -313,9 +312,9 @@ function blocoTaxas(linhas) {
 function linhaPessoa(x, rotulo, topo) {
   const p = x.pedido, cob = x.buraco && p && p.status === 'coberto';
   const nome = cob ? (p.quem || 'coberto') : (x.nome || '');
-  const cn = x.pt || (cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn));
-  const lin = x.pt && x.ptl; // 16/12/2026 (Fábio): "pintar a linha inteira" — a cor escolhida vai em todas as células da linha
-  const cf = lin ? x.pt : x.cf, ch = lin ? x.pt : x.ch;
+  // 16/12/2026 (Fábio): duas cores pintadas na tela — pf = linha inteira, pt = só o nome (o nome pintado fica por cima da linha).
+  const cn = x.pt || x.pf || (cob ? '#00B050' : (x.buraco && !nome ? '#FF0000' : x.cn));
+  const cf = x.pf || x.cf, ch = x.pf || x.ch;
   const fol = null; // 15/12: na aba Escala 5x2 a folga aparece como "em aberto", igual à escala oficial
   const tip = x.buraco ? ' title="' + esc(p && p.status !== 'aberto' ? (STATUS[p.status] || '') + (p.quem ? ': ' + p.quem : '') : 'Vaga em aberto') + '"' : '';
   return '<tr class="lin' + (topo ? ' tx txr' : '') + (x.buraco && aberto(x) ? ' bur' : '') + (x.editado_em ? ' ed' : '') + '" data-id="' + Number(x.id) + '"' + (x.editado_em ? ' title="Mexido na tela por ' + esc(x.editado_por || '?') + ' em ' + esc(quando(x.editado_em)) + '"' : '') + '><td class="f"' + bg(cf) + '>' + (topo ? esc(x.funcao || '') + '<small class="st">' + esc(rotulo) + '</small>' : esc(x.funcao || '')) + '</td><td class="n"' + bg(cn) + tip + '>' + (fol ? '🕳 folga ' + esc(fol[1]) : esc(nome || (x.buraco ? 'em aberto' : ''))) +
@@ -386,7 +385,7 @@ function linhaSem(x) {
   const ab = x.buraco && !cob;
   const fol = null; // 15/12 (Fábio: "igual a nossa escala"): na Escala 5x2 a folga vira "em aberto" no bloco das taxas, como os buracos de hoje
   const cor = eTaxa(x) ? (ab ? ' tx-ab' : (cob || eVerde(x.cn)) ? ' tx-ok' : ' tx-am') : '';
-  return '<div class="sm-l' + cor + (fol ? ' f52' : '') + (ab ? ' ab' : '') + (x.editado_em ? ' ed' : '') + (x.pt ? ' pt' : '') + '" data-id="' + Number(x.id) + '"' + (x.pt ? ' style="--pt:' + esc(x.pt) + '"' : '') + ' role="button" tabindex="0" title="' + esc((x.funcao || '') + ' · ' + horario(x) + (x.obs ? ' · ' + x.obs : '')) + '">' +
+  return '<div class="sm-l' + cor + (fol ? ' f52' : '') + (ab ? ' ab' : '') + (x.editado_em ? ' ed' : '') + ((x.pf || x.pt) ? ' pt' : '') + '" data-id="' + Number(x.id) + '"' + ((x.pf || x.pt) ? ' style="--pt:' + esc(x.pt || x.pf) + '"' : '') + ' role="button" tabindex="0" title="' + esc((x.funcao || '') + ' · ' + horario(x) + (x.obs ? ' · ' + x.obs : '')) + '">' +
     '<b>' + esc(ab ? (p && p.status === 'pedido' ? 'pedido' + (p.quem ? ': ' + p.quem : '') : fol ? '🕳 folga ' + fol[1] : 'em aberto') : nome) + '</b>' +
     '<span class="hr">' + esc(hCurta(x.inicio) + '–' + hCurta(x.fim)) + '</span><span class="fn">' + esc(x.funcao || '') + '</span></div>';
 }
@@ -605,7 +604,7 @@ async function abrirEditor(id, incluir) {
     ((x.buraco || nova) ? '<div class="sug" id="edSug"><small>Carregando quem chamar…</small></div>' : '') +
     '<div class="ed-g">' + campo('nome', 'Nome (vazio ou TAXA = vaga em aberto)', nomeIni, ' class="l2"') + campo('funcao', 'Função', base.funcao) + campo('obs', 'Observação', nova ? '' : x.obs) +
     '<div class="ed-hs">' + campo('inicio', 'Início', base.inicio) + campo('int_ini', 'Intervalo de', base.int_ini) + campo('int_fim', 'Intervalo até', base.int_fim) + campo('fim', 'Fim', base.fim) + '</div></div>' +
-    (nova ? '' : paletaHtml(x.pt, x.ptl)) +
+    (nova ? '' : paletaHtml('cor_tela_fundo', '🎨 Linha inteira', x.pf, 'Sem cor (volta a cor da planilha)') + paletaHtml('cor_tela', '🎨 Só o nome', x.pt, 'Sem cor (o nome fica com a cor da linha)')) +
     '<div class="ed-msg" id="edMsg"></div>' +
     '<div class="ed-ac"><button type="button" class="eq-btn pri" id="edSalvar">Salvar</button>' +
     (nova ? '' : '<button type="button" class="eq-btn" id="edIncluir">➕ Incluir outra pessoa abaixo</button><button type="button" class="eq-btn del" id="edApagar">🗑 Apagar linha</button>') +
@@ -619,22 +618,19 @@ async function abrirEditor(id, incluir) {
 // Não apaga as cores da planilha: só fica por cima. "Sem cor" volta para a cor original.
 // 16/12/2026 (Fábio): branco entrou na paleta para poder pintar a linha de branco.
 const PALETA = ['#FFFFFF', '#FFFF00', '#FFC000', '#FF0000', '#FF99CC', '#00B050', '#92D050', '#00B0F0', '#0070C0', '#7030A0', '#BFBFBF'];
-function paletaHtml(atual, linha) {
+function paletaHtml(campo, rotulo, atual, semCor) {
   const a = String(atual || '').toUpperCase();
-  return '<div class="ed-cor"><span>🎨 Pintar</span><input type="hidden" name="cor_tela" value="' + esc(a) + '">' +
-    '<input type="hidden" name="cor_tela_linha" value="' + (linha ? '1' : '') + '">' +
-    '<button type="button" class="pc nada' + (a ? '' : ' on') + '" data-cor="" title="Sem cor (volta a cor da planilha)">✕</button>' +
+  return '<div class="ed-cor" data-campo="' + campo + '"><span>' + rotulo + '</span><input type="hidden" name="' + campo + '" value="' + esc(a) + '">' +
+    '<button type="button" class="pc nada' + (a ? '' : ' on') + '" data-cor="" title="' + esc(semCor) + '">✕</button>' +
     PALETA.map((c) => '<button type="button" class="pc' + (a === c ? ' on' : '') + '" data-cor="' + c + '" style="background:' + c + '" title="' + c + '"></button>').join('') +
-    '<label class="pc livre" title="Outra cor"><input type="color" value="' + (a || '#FFFF00').toLowerCase() + '"></label>' +
-    '<label class="ed-lin"><input type="checkbox" class="lin-toda"' + (linha ? ' checked' : '') + '> Pintar a linha inteira</label></div>';
+    '<label class="pc livre" title="Outra cor"><input type="color" value="' + (a || '#FFFF00').toLowerCase() + '"></label></div>';
 }
-function escolherCor(c) {
-  const f = document.getElementById('edForm'); const i = f && f.querySelector('input[name=cor_tela]'); if (!i) return;
+function escolherCor(box, c) {
+  const i = box && box.querySelector('input[type=hidden]'); if (!i) return;
   i.value = String(c || '').toUpperCase();
-  f.querySelectorAll('.ed-cor .pc').forEach((b) => b.classList.toggle('on', (b.dataset.cor || '') === i.value && !b.classList.contains('livre')));
+  box.querySelectorAll('.pc').forEach((b) => b.classList.toggle('on', (b.dataset.cor || '') === i.value && !b.classList.contains('livre')));
 }
-document.getElementById('ed').addEventListener('input', (e) => { if (e.target.matches('.ed-cor input[type=color]')) escolherCor(e.target.value); });
-document.getElementById('ed').addEventListener('change', (e) => { if (e.target.matches('.ed-cor input.lin-toda')) { const i = document.querySelector('#edForm input[name=cor_tela_linha]'); if (i) i.value = e.target.checked ? '1' : ''; } });
+document.getElementById('ed').addEventListener('input', (e) => { if (e.target.matches('.ed-cor input[type=color]')) escolherCor(e.target.closest('.ed-cor'), e.target.value); });
 function fecharEditor() { const d = document.getElementById('ed'); if (d.close) d.close(); else d.removeAttribute('open'); ED = null; }
 function dadosEditor() {
   const o = {}; document.querySelectorAll('#edForm input[name]').forEach((i) => { o[i.name] = i.value.trim(); });
@@ -663,7 +659,7 @@ function mostrarAviso(t) { const e = document.getElementById('erro'); e.textCont
 document.getElementById('ed').addEventListener('click', (e) => {
   if (e.target.id === 'ed') { fecharEditor(); return; }
   if (e.target.closest('#edFechar')) { fecharEditor(); return; }
-  const pc = e.target.closest('.ed-cor button.pc'); if (pc) { escolherCor(pc.dataset.cor); return; }
+  const pc = e.target.closest('.ed-cor button.pc'); if (pc) { escolherCor(pc.closest('.ed-cor'), pc.dataset.cor); return; }
   if (e.target.closest('#edSalvar')) { gravarEditor(ED && ED.acao); return; }
   if (e.target.closest('#edApagar')) { gravarEditor('apagar'); return; }
   if (e.target.closest('#edIncluir')) { const id = ED.id; abrirEditor(id, true); return; }
