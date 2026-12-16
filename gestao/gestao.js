@@ -9923,10 +9923,24 @@ function fxlAplicar(j, em, vale) {
 async function fotoLer(fn, args) {
   try { const r = await trRpc(fn, args); return r.ok ? await r.json() : null; } catch (e) { return null; }
 }
+// 16/12/2026 [dono] (15:13: "os números do fluxo de caixa e contas não estão atualizando conforme o robô muda os registros"):
+// ao lado da hora do cálculo, a hora em que o Saipos foi lido pela última vez (fin_saipos_lido_em; o robô relê ao terminar)
+let FXL_SAIPOS = { em: null, lidoEm: 0 };
+function fxlSaiposLer() {
+  if (Date.now() - FXL_SAIPOS.lidoEm < 60000) return;
+  FXL_SAIPOS.lidoEm = Date.now();
+  fotoLer('fin_saipos_lido_em', {}).then((t) => { if (t && t !== FXL_SAIPOS.em) { FXL_SAIPOS.em = t; document.querySelectorAll('.foto-hora-saipos').forEach((e) => { e.textContent = fxlSaiposTxt(); }); } });
+}
+function fxlSaiposTxt() {
+  if (!FXL_SAIPOS.em) return '';
+  const t = new Date(FXL_SAIPOS.em), hoje = sobraHoje() === t.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  return ` · Saipos lido às ${t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}${hoje ? '' : ' de ' + t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })}`;
+}
 function fotoHoraHtml(em, vale) {
   if (!em) return '';
+  fxlSaiposLer();
   const h = new Date(em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
-  return `<div class="caption-label foto-hora" style="text-align:left; margin:2px 0 8px;${vale ? '' : ' color:var(--amber-2);'}">Calculado às ${h}${vale ? '' : ', atualizando…'}</div>`;
+  return `<div class="caption-label foto-hora" style="text-align:left; margin:2px 0 8px;${vale ? '' : ' color:var(--amber-2);'}" title="o robô do contas relê o Saipos quando termina de gravar; o Fluxo recalcula em até 2 minutos depois">Calculado às ${h}${vale ? '' : ', atualizando…'}<span class="foto-hora-saipos">${fxlSaiposTxt()}</span></div>`;
 }
 let FXL_VIGIA = null;
 function fxlVigiar() {
@@ -10159,6 +10173,41 @@ function fxlComposicao(itens, titulo, ir) {
   </div>`;
 }
 
+// 16/12/2026 [dono] (Fabio pediu, dono 15:13: "incluir mais uma coluna após o saldo final, com o valor que sobra pra aplicação
+// (na rede) e quanto vai pro AV (nas filiais)"): a MESMA conta da tela Ciclo da quarta (vw_fin_ciclo_quarta; ficha tesouraria
+// regra 13). Só a quarta tem movimento; nos outros dias "—". Rede e Água Verde: o que vai AV → PART → XP (falta = vermelho).
+// Filial: o que ela manda ao AV (lista + lucro) — a quarta de hoje pela vw_fin_ciclo_quarta, as próximas pelo plano da sobra
+// (vw_fin_sobra_filial_plano, o mesmo da tela Ciclo da quarta). Sem as linhas (filial não vê, RLS) a coluna não aparece.
+function fxlCicloCol(u) {
+  const L = Array.isArray(CICLO.linhas) ? CICLO.linhas : null;
+  if (!L || !L.length) {
+    if (CICLO.linhas === null && !CICLO.carregando) cicloQuartaCarregar().then(() => { if (CICLO.linhas && CICLO.linhas.length) fxlRedesenhar(); });
+    return null;
+  }
+  const fil = u === 'AHU' ? 'AHU' : u === 'SÃO BRAZ' ? 'SB' : null;
+  if (fil && SOBRA.plano === null && !SOBRA.carregando) sobraFilialCarregar().then(() => fxlRedesenhar());
+  const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0)));
+  const nada = '<span style="opacity:.4">—</span>';
+  const av = L.find((x) => x.sigla === 'AV');
+  return {
+    titulo: fil ? 'Vai para o AV' : 'Sobra para aplicar',
+    dica: fil ? 'o que a filial manda ao Água Verde na quarta (primeiro a lista do mês anterior, depois o lucro); a mesma conta da tela Ciclo da quarta'
+      : 'o que pode ir do Itaú AV à PART e à XP na quarta sem furar a folga, depois do que entra das filiais; a mesma conta da tela Ciclo da quarta',
+    celula: (dia) => {
+      if (new Date(dia + 'T12:00:00').getDay() !== 3) return nada;
+      if (!fil) {
+        if (!av || String(av.quarta) !== dia) return `<span style="opacity:.55" title="o ciclo desta quarta é calculado na própria quarta, com o banco da véspera">na quarta</span>`;
+        return Number(av.falta) > 0.005 ? `<span style="color:var(--farol-fora);" title="mesmo com o que entra das filiais, o AV fica abaixo da folga em ${agDmSobra(av.dia_min_ciclo)}">falta ${R(av.falta)}</span>` : R(av.aplicar);
+      }
+      const c = L.find((x) => x.sigla === fil && String(x.quarta) === dia);
+      if (c) return Number(c.manda_av) > 0.005 ? R(c.manda_av) : nada;
+      if (!Array.isArray(SOBRA.plano)) return '<span style="opacity:.55">…</span>';
+      const p = SOBRA.plano.find((x) => x.sigla === fil && String(x.quarta) === dia);
+      return p && Number(p.sai_da_filial) > 0.005 ? `<span title="plano: ${R(p.abate_lista || 0)} de lista + ${R(p.lucro || 0)} de lucro; fecha na própria quarta">${R(p.sai_da_filial)}</span>` : nada;
+    },
+  };
+}
+
 function blocoFluxoLimpo() {
   if (!FXL || !FXL.dias.length) return '';
   const reais = (v) => (v < -0.005 ? '−' : '') + 'R$ ' + fmt(Math.abs(v));
@@ -10220,8 +10269,9 @@ function blocoFluxoLimpo() {
   const u = lojaFin();
   const nomeU = lojaNome(u);
   const diasTab = FXL.dias.slice(0, Math.min(FXL.dias.length, fxlDiasAte() + 1));
+  const cq = fxlCicloCol(u), nCol = cq ? 6 : 5;
   h += `<div class="section-label">Dia a dia até ${dm(diasTab[diasTab.length - 1].dia)} — ${nomeU}${rgSub(RG_CAIXA)}</div>
-    <div id="tabelaFxlDias" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Saldo inicial</th><th>A receber</th><th>A pagar</th><th>Saldo final</th></tr></thead><tbody>`;
+    <div id="tabelaFxlDias" style="overflow-x:auto;"><table><thead><tr><th>Dia</th><th>Saldo inicial</th><th>A receber</th><th>A pagar</th><th>Saldo final</th>${cq ? `<th title="${cq.dica}">${cq.titulo}</th>` : ''}</tr></thead><tbody>`;
   diasTab.forEach((d, i) => {
     const x = d.unidades[u];
     const kR = `L|${u}|${i}|RECEBER`, kP = `L|${u}|${i}|PAGAR`;
@@ -10230,10 +10280,10 @@ function blocoFluxoLimpo() {
       <td><a href="javascript:void(0)" data-fxl="1" onclick="fxlAbrir('${kR}')" style="color:inherit; text-decoration:underline dotted;">${x.a_receber > 0.005 ? reais(x.a_receber) : '—'}</a></td>
       <td><a href="javascript:void(0)" data-fxl="1" onclick="fxlAbrir('${kP}')" style="color:inherit; text-decoration:underline dotted;">${x.a_pagar > 0.005 ? reais(x.a_pagar) : '—'}</a>${
         fxlBonus(x) > 0.005 ? `<div style="font-size:11px; color:var(--amber-2);">com ${reais(fxlBonus(x))} de bônus para a XP</div>` : ''}</td>
-      <td style="font-weight:700; color:${x.saldo_final < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${reais(x.saldo_final)}</td></tr>`;
+      <td style="font-weight:700; color:${x.saldo_final < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${reais(x.saldo_final)}</td>${cq ? `<td>${cq.celula(d.dia)}</td>` : ''}</tr>`;
     if (FXL.aberto === kR || FXL.aberto === kP) {
       const lado = FXL.aberto === kR ? 'RECEBER' : 'PAGAR';
-      h += `<tr><td colspan="5" style="white-space:normal;">${fxlComposicao(x.composicao.filter((c) => c.lado === lado), `${lado === 'PAGAR' ? 'A pagar' : 'A receber'} · ${nomeU} · ${rot(d.dia)}`, { lado, u, de: d.dia, ate: d.dia })}</td></tr>`;
+      h += `<tr><td colspan="${nCol}" style="white-space:normal;">${fxlComposicao(x.composicao.filter((c) => c.lado === lado), `${lado === 'PAGAR' ? 'A pagar' : 'A receber'} · ${nomeU} · ${rot(d.dia)}`, { lado, u, de: d.dia, ate: d.dia })}</td></tr>`;
     }
   });
   h += `</tbody></table></div>`;
