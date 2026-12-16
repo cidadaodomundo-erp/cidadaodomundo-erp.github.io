@@ -53,6 +53,10 @@
   .tp-nota { font-size:12px; color:var(--tx-3); margin:12px 0 0; line-height:1.5; }
   .tp-erro { color:var(--farol-fora, #e5534b); font-size:13px; margin:0 0 10px; }
   .tp-vazio { padding:14px; opacity:.75; }
+  .tp-pagar { padding:4px 10px; font-weight:700; }
+  .tp-tab td:first-child { min-width:230px; }
+  .tp-tab td:last-child { white-space:normal; min-width:120px; }
+  .tp-mini { padding:2px 8px; font-size:11px; opacity:.8; }
   .tp-nome { font:inherit; font-weight:700; background:none; border:0; padding:0; color:var(--brand); cursor:pointer; text-align:left; text-decoration:underline dotted; }
   .tp-det td { background:var(--surface-2, rgba(127,127,127,.06)); text-align:left; white-space:normal; padding:8px 10px; }
   .tp-dia { display:grid; grid-template-columns:78px 1fr auto 92px; gap:4px 10px; padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; align-items:baseline; }
@@ -79,7 +83,7 @@
     <div class="tp-abas" id="abas">
       <button type="button" data-v="vivo" class="on">🔴 Ponto de hoje</button>
       <button type="button" data-v="semana">📊 Semana (quarta a terça)</button>
-      <button type="button" data-v="qr">🔳 QR da semana</button>
+      <button type="button" data-v="qr">🔳 QR das lojas</button>
     </div>
     <div id="erro" class="tp-erro" style="display:none;"></div>
     <div id="conteudo"><div class="tp-vazio">Carregando…</div></div>
@@ -210,18 +214,18 @@ function vistaSemana() {
   js.forEach((j) => { const k = j.chave + '|' + j.loja; const p = pess[k] || (pess[k] = { nome: j.nome, chave: j.chave, loja: j.loja, dias: [], min: 0, inc: 0 }); p.dias.push(j); if (j.minutos != null) p.min += j.minutos; if (j.incompleto) p.inc++; });
   const lista = Object.values(pess).sort((a, b) => a.loja.localeCompare(b.loja) || a.nome.localeCompare(b.nome));
   let tot = 0;
-  h += '<div class="tp-caixa"><div class="tp-wrap"><table class="tp-tab"><thead><tr><th>Taxa</th><th>Loja</th><th>Dias</th><th>Horas</th><th>Valor/hora</th><th>Valor das horas</th><th>Atenção</th></tr></thead><tbody>';
+  h += '<div class="tp-caixa"><div class="tp-wrap"><table class="tp-tab"><thead><tr><th>Taxa</th><th>Loja</th><th>Dias</th><th>Horas</th><th>Valor/hora</th><th>Valor das horas</th><th>Pago</th><th>Atenção</th></tr></thead><tbody>';
   lista.forEach((p) => {
     const vh = Number((D.valor_hora || {})[p.loja]) || 0;
     const v = p.min / 60 * vh; tot += v;
     const k = p.chave + '|' + p.loja, aberto = ABERTOS.has(k);
     h += '<tr><td><button type="button" class="tp-nome" data-abre="' + esc(k) + '" title="Ver as batidas de cada dia">' + (aberto ? '▾ ' : '▸ ') + esc(p.nome) + '</button></td><td class="e">' + esc(NOME_UN[p.loja] || p.loja) + '</td><td>' + p.dias.length + '</td><td>' + horasTxt(p.min) + '</td><td>' +
-      (vh ? brl(vh) : '—') + '</td><td><b>' + (vh ? brl(v) : '—') + '</b></td><td class="e">' + (p.inc ? '<span class="tp-at">' + p.inc + ' dia(s) com turno sem chegada ou saída</span>' : '') + '</td></tr>';
-    if (aberto) h += '<tr class="tp-det"><td colspan="7">' + diasDaPessoa(p, s, vh) + '</td></tr>';
+      (vh ? brl(vh) : '—') + '</td><td><b>' + (vh ? brl(v) : '—') + '</b></td><td class="e">' + botaoPago(p, s, v) + '</td><td class="e">' + (p.inc ? '<span class="tp-at">' + p.inc + ' dia(s) com turno sem chegada ou saída</span>' : '') + '</td></tr>';
+    if (aberto) h += '<tr class="tp-det"><td colspan="8">' + diasDaPessoa(p, s, vh) + '</td></tr>';
   });
-  h += '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>' + brl(tot) + '</b></td><td></td></tr></tbody></table></div>' +
+  h += '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td><b>' + brl(tot) + '</b></td><td></td><td></td></tr></tbody></table></div>' +
     '<p class="tp-nota">Valor das horas = horas batidas (chegada até a saída de cada turno, menos o intervalo; o vão entre dois turnos não conta) × valor por hora da loja (cadastro do ERP, ' +
-    'Água Verde e Ahú R$ 16,66, São Braz R$ 14,66). Ainda não entram aqui: VT, refeições e o "pago". Dia sem chegada ou sem saída não soma horas.</p></div>';
+    'Água Verde e Ahú R$ 16,66, São Braz R$ 14,66). Ainda não entram aqui: VT e refeições. "Marcar pago" grava a semana como paga com o valor mostrado na hora (só dono e financeiro). Dia sem chegada ou sem saída não soma horas.</p></div>';
   return h;
 }
 
@@ -243,6 +247,23 @@ function diasDaPessoa(p, s, vh) {
   return h;
 }
 
+// botão "pago" por taxa e semana (16/12/2026, pedido do Fábio). Só dono e financeiro marcam; os outros só veem.
+function pagoDe(p, s) { return (D.pagos || []).find((x) => x.loja === p.loja && x.chave === p.chave && x.semana_ini === s.ini); }
+function botaoPago(p, s, v) {
+  const pg = pagoDe(p, s), dados = ' data-loja="' + esc(p.loja) + '" data-chave="' + esc(p.chave) + '" data-ini="' + s.ini + '" data-min="' + Math.round(p.min) + '" data-valor="' + v.toFixed(2) + '"';
+  if (pg) return '<span class="tp-na">✓ pago ' + esc(quando(pg.pago_em)) + (pg.valor != null ? ' · ' + brl(Number(pg.valor)) : '') + '</span>' +
+    (D.pode_pagar ? ' <button type="button" class="tp-btn tp-mini" data-pago="0"' + dados + ' title="Desfazer">desfazer</button>' : '');
+  return D.pode_pagar ? '<button type="button" class="tp-btn tp-pagar" data-pago="1"' + dados + '>💵 Marcar pago</button>' : '<span style="opacity:.6">em aberto</span>';
+}
+async function marcarPago(b) {
+  b.disabled = true; b.textContent = 'gravando…';
+  const r = await trRpcSeguro('erp_taxa_pago_marcar', { p_loja: b.dataset.loja, p_chave: b.dataset.chave, p_semana_ini: b.dataset.ini,
+    p_minutos: Number(b.dataset.min), p_valor: Number(b.dataset.valor), p_pago: b.dataset.pago === '1' });
+  if (r.status === 401) { exigirLogin('Entre de novo para marcar pago.'); return; }
+  if (!r.ok) { b.disabled = false; b.textContent = 'não gravou — tentar de novo'; return; }
+  carregar();
+}
+
 function desenhoQR(texto) {
   try { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 8, margin: 0, scalable: true }); }
   catch (e) { return '<div class="tp-vazio">não deu para desenhar o QR</div>'; }
@@ -253,13 +274,13 @@ function vistaQR() {
   const lojas = (D.lojas || []).filter((u) => !lojaSel() || u === lojaSel());
   let h = '<div class="tp-aviso"><b>Atenção:</b> hoje as lojas ainda usam o QR do portal antigo (o ponto vai para o banco da Hellen). ' +
     'Só troque o QR das lojas por estes quando o Fábio decidir a data da troca — senão a semana fica dividida em dois lugares.</div>';
-  h += '<div class="tp-caixa"><h2>QR da semana · vale de ' + br(QR.vale_de) + ' a ' + br(QR.vale_ate) + '</h2><div class="tp-sem"><button class="tp-btn" id="btnImprimir" type="button">🖨 Imprimir</button></div><div class="tp-qr-grade">';
+  h += '<div class="tp-caixa"><h2>QR das lojas · ' + (QR.vale_ate ? 'vale de ' + br(QR.vale_de) + ' a ' + br(QR.vale_ate) : 'fixo, não muda mais') + '</h2><div class="tp-sem"><button class="tp-btn" id="btnImprimir" type="button">🖨 Imprimir</button></div><div class="tp-qr-grade">';
   lojas.forEach((u) => {
     const l = linkLoja(u);
     h += '<div class="tp-qr"><div class="nm">' + esc(NOME_UN[u] || u) + '</div><div class="img">' + desenhoQR(l) + '</div>' +
       '<button class="tp-btn" type="button" data-copiar="' + esc(l) + '">Copiar link de bater ponto</button><div class="lk">' + esc(l) + '</div></div>';
   });
-  return h + '</div><p class="tp-nota">O código muda sozinho toda quarta-feira (o segredo fica só no servidor). Até 02:00 de quarta o QR da semana anterior ainda vale.</p></div>';
+  return h + '</div><p class="tp-nota">Desde 16/12/2026 o QR é fixo (pedido do Fábio): não vence mais. O QR da semana 09 a 15/12 que ainda estiver na parede também continua valendo. A semana de pagamento segue de quarta a terça.</p></div>';
 }
 function imprimir() {
   const lojas = (D.lojas || []).filter((u) => !lojaSel() || u === lojaSel());
@@ -278,6 +299,7 @@ function desenhar() {
 }
 document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; VISTA = b.dataset.v; SEMANA_OFF = 0; VISTA === 'qr' ? desenhar() : carregar(); });
 document.getElementById('conteudo').addEventListener('click', async (e) => {
+  const pg = e.target.closest('[data-pago]'); if (pg) { marcarPago(pg); return; }
   const a = e.target.closest('[data-abre]'); if (a) { const k = a.dataset.abre; ABERTOS.has(k) ? ABERTOS.delete(k) : ABERTOS.add(k); desenhar(); return; }
   const s = e.target.closest('[data-sem]'); if (s) { SEMANA_OFF = Math.min(0, SEMANA_OFF + Number(s.dataset.sem)); carregar(); return; }
   const c = e.target.closest('[data-copiar]'); if (c) { try { await navigator.clipboard.writeText(c.dataset.copiar); c.textContent = '✓ Copiado'; } catch (er) { window.prompt('Copie:', c.dataset.copiar); } return; }
