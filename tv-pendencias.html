@@ -126,17 +126,23 @@ function desenhar(L) {
 async function ler() {
   const s = sessao();
   if (!s || !s.access_token) { $('porta').hidden = false; return; }
-  if (!TV_LOGINS.includes(String(s.email || '').toLowerCase())) {
-    $('aviso').hidden = false; $('aviso').textContent = 'Este endereço é só para o login do Neto ou do Fabio.'; $('porta').hidden = false; return;
-  }
   try {
     if (!(await renovarSeprecisar())) { $('porta').hidden = false; return; }
-    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_pendencias_quadro?select=pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia&order=pessoa,dias.desc,chave',
+    // Neto e Fabio: vw_pendencias_quadro (todos). Auxiliar (equipe_auxiliar, ex.: Arissa → Rita e Habraham, 16/12):
+    // vw_pendencias_auxiliar. Quem decide é o banco; qualquer outro login lê zero e vê o aviso.
+    const dono = TV_LOGINS.includes(String(s.email || '').toLowerCase());
+    const q = dono ? 'vw_pendencias_quadro?select=pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia&order=pessoa,dias.desc,chave'
+                   : 'vw_pendencias_auxiliar?select=pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia&order=pessoa,dias.desc,chave';
+    const r = await fetch(SUPABASE_URL + '/rest/v1/' + q,
       { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + sessao().access_token } });
     if (r.status === 401) { $('porta').hidden = false; return; }
     if (!r.ok) throw new Error('o banco respondeu ' + r.status);
+    const L = await r.json();
+    if (!dono && !L.length) {
+      $('aviso').hidden = false; $('aviso').textContent = 'Este endereço é para o login do Neto, do Fabio ou de quem acompanha a equipe.'; $('porta').hidden = false; return;
+    }
     $('aviso').hidden = true; $('porta').hidden = true;
-    desenhar(await r.json());
+    desenhar(L);
   } catch (e) {
     // mantém o que está na tela e diz que não releu
     $('hora').textContent = 'não consegui reler agora (' + e.message + ') · tento de novo em 5 min';

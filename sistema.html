@@ -1199,18 +1199,24 @@ async function carregarSinalAgenda() {
 // antes ela era lida só na entrada, e o dono via às 15:03 a folha 51 que o banco tinha fechado às 14:48.
 const COB_QUADRO_TODOS = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
 let COB_LIDO = 0;
+// 16/12/2026 (dono, Organizador 15:06: "a Arissa está como auxiliar da Rita e do Habraham ... garantir e cobrar que as pendencias
+// estão sendo resolvidas"): quem é auxiliar (tabela equipe_auxiliar no banco) lê vw_pendencias_auxiliar = o bloco dela + o de quem
+// ela acompanha, os mesmos itens. No item que não é dela não há Resolver (ela cobra, não resolve no lugar); vem "de <pessoa>".
 async function carregarCobranca(primeiraDoDia) {
-  let L = [];
-  const todos = COB_QUADRO_TODOS.includes(String((sessao() || {}).email || '').toLowerCase());
+  let L = [], aux = false;
+  const dono = COB_QUADRO_TODOS.includes(String((sessao() || {}).email || '').toLowerCase());
+  const ler = async (q) => { const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cabecalho() }); if (!r.ok) throw new Error(r.status); return r.json(); };
   try {
-    const q = todos ? 'vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave'
-                    : 'vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id';
-    const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cabecalho() });
-    if (!r.ok) return;
-    L = await r.json();
+    if (dono) L = await ler('vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave');
+    else {
+      L = await ler('vw_pendencias_auxiliar?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,link&order=pessoa,dias.desc,chave').catch(() => []);
+      aux = Array.isArray(L) && L.length > 0;
+      if (!aux) L = await ler('vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id');
+    }
     COB_LIDO = Date.now();
   } catch (e) { return; }   // sem a lista, o painel abre normal
   if (!Array.isArray(L)) return;
+  const todos = dono || aux;
   if (todos) L.forEach((x) => { x.verm = x.urgencia === 'VERMELHO'; });
   else L.forEach((x) => { x.verm = true; });
   const nVerm = L.filter((x) => x.verm && !x.em_conferencia).length;
@@ -1225,8 +1231,9 @@ async function carregarCobranca(primeiraDoDia) {
     const meta = [x.prazo ? 'prazo ' + dm(x.prazo) : '', x.valor != null ? brl(x.valor) : '',
                   x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje', todos && x.status === 'TRAVADA' ? 'travada' : ''].filter(Boolean).join(' · ');
     const conf = x.em_conferencia ? ' · <span class="cob-conf">em conferência</span>' : '';
-    return `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}</div></div>`
-          + `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button></div>`;
+    const deOutro = aux && x.meu === false;
+    return `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}${deOutro ? ' · de ' + esc(x.pessoa) : ''}</div></div>`
+          + (deOutro ? '' : `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button>`) + '</div>';
   };
   const grupos = [];
   L.forEach((x) => { let g = grupos.find((y) => y.p === x.pessoa); if (!g) { g = { p: x.pessoa, L: [] }; grupos.push(g); } g.L.push(x); });
@@ -1244,7 +1251,8 @@ async function carregarCobranca(primeiraDoDia) {
   });
   $('cobLista').innerHTML = html;
   $('cobSub').innerHTML = esc((nVerm === 1 ? '1 item vencido' : nVerm + ' itens vencidos') + ' ou travando o painel'
-    + (todos ? `, ${L.length} abertos em ${grupos.length} pessoas` : '') + '. Fechar não resolve: some sozinho quando o dado mostrar que foi feito.')
+    + (todos ? `, ${L.length} abertos em ${grupos.length} pessoas` : '') + '. Fechar não resolve: some sozinho quando o dado mostrar que foi feito.'
+    + (aux ? ' Você acompanha e cobra: quem resolve é a pessoa do bloco.' : ''))
     + (todos ? ' <a href="tv-pendencias.html" target="_blank" rel="noopener" style="color:var(--marca-amarelo);font-weight:700;">📺 modo TV</a>' : '');
   if (primeiraDoDia) $('cobranca').hidden = false;
 }
