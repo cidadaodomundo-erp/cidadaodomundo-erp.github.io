@@ -700,7 +700,7 @@ function desenhar() {
   document.getElementById('conteudo').innerHTML = VISTA === 'dia' ? vistaDia() : VISTA === 'sem' ? vistaSem() : VISTA === 'g52' ? vistaG52() : VISTA === 'fol' ? vistaFol() : vistaBur();
 }
 
-document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; const v = b.dataset.v; V52 = v === 'd52' || v === 'g52'; VISTA = v === 'd52' ? 'dia' : v; // 15/12 (Fábio): a 5x2 segue o padrão da aba Dia oficial if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2; carregar(); });
+document.getElementById('abas').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; const v = b.dataset.v; V52 = v === 'd52' || v === 'g52'; VISTA = v === 'd52' ? 'dia' : v; /* 15/12 (Fábio): a 5x2 segue o padrão da aba Dia oficial */ if (V52 && DIA < INICIO_5X2) DIA = INICIO_5X2; carregar(); });
 document.getElementById('btnAntes').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, -1) : somaDia(DIA, VISTA === 'dia' ? -1 : -7); carregar(); });
 document.getElementById('btnDepois').addEventListener('click', () => { DIA = VISTA === 'fol' ? mesVizinho(DIA, 1) : somaDia(DIA, VISTA === 'dia' ? 1 : 7); carregar(); });
 document.getElementById('btnHoje').addEventListener('click', () => { DIA = HOJE || hojeSP(); carregar(); });
