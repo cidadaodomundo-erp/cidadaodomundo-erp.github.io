@@ -11,6 +11,7 @@ window.CASCA_MODULOS_CFG = {
   // nome de tela que muda só no menu novo
   rotulos: {
     resumo: 'Resumo do iFood',
+    placar: 'Placar', 'link:promos.html': 'Calendário de promoções', mapaped: 'Mapa de pedidos do iFood',   // 16/12: nomes do menu novo
     cardapio: 'Desempenho do cardápio',
     engcard: 'Preço e cardápio',   // 15/12/2026 (dono 16:35): tela-mãe de Engenharia · Preço alvo · Desempenho (juncoes), só Neto e Fabio
     logfin: 'Motoboys · Financeiro da logística',
@@ -35,7 +36,9 @@ window.CASCA_MODULOS_CFG = {
     // 15/12/2026 (dono pelo Organizador 15:33: "pode seguir com a sugestão dos motoboys"): a tela Motoboys (Financeiro da logística +
     // Acertos) saiu do menu; o que serve a quem paga virou a aba "Semana" do Pagar motoboys (junção abaixo). A simulação de diária
     // ficou em Estudos. #motoboys, #logfin e #macertos abrem a aba Semana (sistema.html). Proposta 2026-12-15-motoboys-aba-do-pagar.md.
-    msemana: { rotulo: 'Motoboys na semana', icone: '📆' } },
+    msemana: { rotulo: 'Motoboys na semana', icone: '📆' },
+    // 16/12/2026 (menu novo oficial): as duas telas novas, só Neto e Fabio (CASCA_TELAS_PLANO)
+    agoratela: { rotulo: 'Agora', icone: '🎯' }, lucroreal: { rotulo: 'Lucro real', icone: '💰' } },
   // JUNÇÕES (dono 12/11/2026 00:32: "Pode juntar as duas sugestões"; livro chat-frente-telas/respostas/juncoes-contestacoes-motoboys):
   // um item só no menu; ao abrir, a casca mostra as abas logo abaixo do título. Cada aba é a tela que já existia (mesma
   // chave, mesma página, mesmo cálculo). Quem vê o item: quem pode abrir qualquer uma das abas (painel_acesso das chaves
@@ -47,7 +50,10 @@ window.CASCA_MODULOS_CFG = {
     // 05/12/2026 (dono 03:31: "para o juntar a mesma coisa, o que for nosso pode fazer"; destinos do CHECKLIST-TELAS.md):
     // cada aba é a tela que já existia (mesma chave, mesma página, mesmo cálculo) — nada de função ou coluna sai.
     placar: { abas: [['placar', 'Placar'], ['semana', 'A semana'], ['indicadores', 'Indicadores e metas']] },
-    dre: { abas: [['dre', 'DRE'], ['despesas', 'Análise de despesas'], ['lucrouni', 'Lucro por unidade']] },
+    // 16/12/2026 (menu novo oficial; dono 15/12 16:35 "aprovado as 4"): o Lucro por unidade saiu da DRE e é aba do Lucro real. Quem não
+    // abre o Lucro real (só Neto e Fabio) e via o Lucro por unidade continua vendo: o item Lucro real abre direto a aba dele. Teste p27.
+    dre: { abas: [['dre', 'DRE'], ['despesas', 'Análise de despesas']] },
+    lucroreal: { abas: [['lucroreal', 'Lucro real'], ['lucrouni', 'Lucro por unidade']] },
     projecao: { abas: [['projecao', 'Projetado'], ['fluxo', 'Realizado']] },
     evolucao: { abas: [['evolucao', 'Evolução de vendas'], ['resumo', 'Resumo do iFood']] },
     // 09/12/2026 (dono, pelo Organizador, aprovado): Fechar o turno vira aba de Ordens e apontar; Regras em vigor vira aba de Rotinas
@@ -84,40 +90,39 @@ window.CASCA_MODULOS_CFG = {
 // e entram nos módulos propostos em juncao-telas.html (Entrega e Salão novos). TODAS continuam no menu: juntar e tirar só depois da
 // decisão do Fabio, tela a tela. As chaves não mudam (acessos e links seguem valendo).
 // 19/11/2026 15:20: Clientes do iFood, Resumos semanais e Telas do painel fora do menu (dono); o deploy anterior falhou no GitHub.
+// 16/12/2026 (dono qua 14:59: "pode aplicar a previa para o painel atual, falei com o Fabio agora e está aprovado"; livro
+// chat-frente-telas/respostas/menu-novo-oficial-aprovado-neto-e-fabio, SUPERA menu-novo-e-lucro-real-so-previa-ate-ok-fabio): o menu
+// da prévia (casca/previa-menu-novo.js, 15/12) virou o menu oficial. 13 módulos soltos, um aberto por vez (acordeão no sistema.html);
+// Agora e Lucro real são telas próprias, só Neto e Fabio (CASCA_TELAS_PLANO). Os ids antigos que os testes e o navegador guardam
+// ficam: 'dinheiro' = Financeiro. Hoje na rede e Vendas agora juntam no Agora: somem do menu só de quem abre o Agora
+// (CASCA_SO_SEM_AGORA); quem não abre o Agora segue com as duas. Nenhuma chave, acesso ou endereço mudou. Teste telas_padrao p16.
+window.CASCA_TELAS_PLANO = ['agoratela', 'lucroreal'];          // só Neto e Fabio (pode_ver_plano); a página confere de novo
+window.CASCA_SO_SEM_AGORA = ['hoje', 'vendasagora'];          // juntaram no Agora: no menu, só para quem não abre o Agora
+window.CASCA_MINHAS_TELAS_ATE = 8;                             // login com até 8 telas abre em "Minhas telas", sem módulos
 window.CASCA_MODULOS = [
+  // Agora: como estamos. A Minha agenda fica fixa no topo (fora dos módulos); está aqui só para a ordem das provas antigas.
   { id: 'agora', nome: 'Agora', icone: '📍',
-    lancar: [], acompanhar: ['hoje', 'agenda', 'biblioteca', 'estudos', 'regras', 'compliance', 'vendasagora', 'reuniao'] },   // 16/11: Regras em vigor (só o dono)   // 12/11 16:55: o Controle das atividades virou o bloco Equipe da agenda   // 12/11 16:39: o Plano (Em desenvolvimento) entrou na agenda   // 07/11: Esta semana virou a "Semana em curso" da Hoje
-  // 15/12/2026: módulo Financeiro com o nome e a ordem do Word do dono "Telas financeiro" (10/12 16:43 "pode aplicar as mudanças do
-  // word"; nome e Acertos da folha: 16:34). O id segue 'dinheiro' (menu aberto guardado no navegador e testes). A DRE veio do
-  // Resultado e a Listas · Financeiro veio de Listas; chave, acesso e endereço de cada tela não mudam. Teste: telas_padrao_casos p15.
+    lancar: [], acompanhar: ['agoratela', 'lucroreal', 'hoje', 'agenda', 'vendasagora', 'placar', 'evolucao', 'reuniao'] },
+  // Financeiro: nome e ordem do Word do dono "Telas financeiro" (10/12 16:43)
   { id: 'dinheiro', nome: 'Financeiro', icone: '💰',
     // 16/12/2026 (dono 13:00: "o ciclo de quarta poderia ser uma tela própria abaixo do contas"): Ciclo da quarta logo depois de Contas
     lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'cicloquarta', 'pagarmoto'],   // 15/12: Motoboys saiu (aba Semana do Pagar motoboys)   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
-    acompanhar: ['projecao', 'dre', 'contabfech', 'listasfin'] },   // Fluxo realizado = aba do Fluxo de caixa; Despesas e Lucro por unidade = abas da DRE
-  { id: 'resultado', nome: 'Resultado', icone: '📊',
-    lancar: [], acompanhar: ['placar',   /* 07/11: Fechamento virou aba do Placar */ 'evolucao'] },   // 15/12: a DRE foi para o Financeiro   // 05/12: Semana e Indicadores = abas do Placar; Resumo do iFood = aba da Evolução
-  { id: 'vendas', nome: 'Vendas e canais', icone: '🛵',
-    lancar: [], acompanhar: ['promocoes', 'cancelamentos', 'site', 'frete'] },   // 15/12: Desempenho do cardápio = aba de Preço e cardápio
-  { id: 'entrega', nome: 'Entrega', icone: '🏍️',   // 18/11: as telas do delivery do Fabio + as nossas que a junção propõe juntar nelas
-    lancar: [], acompanhar: ['delivery', 'atrasos', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'pausadosdel', 'avaldel', 'qualidel', 'mapaped', 'rankingsaida', 'atendimento', 'cozinha', 'tvs', 'tvcozinha', 'sacola', 'kds'] },
-  { id: 'salao', nome: 'Salão', icone: '🍽️',
-    lancar: [], acompanhar: ['reservas', 'pausados', 'avalsalao', 'salao'] },   // 12/11: Contestações é aba de Cancelamentos; Motoboys junta logfin + macertos (juncoes)
-  { id: 'estoque', nome: 'Estoque', icone: '📦',
-    lancar: ['contagem', 'conferencias', 'reqpedir', 'reqseparar'], acompanhar: ['controle'] },   // 15/12: Posição = aba Valor do Controle (juncoes)
-  { id: 'compras', nome: 'Compras', icone: '🛒', lancar: ['notaschegou'], acompanhar: ['mercadolivre'] },   // 15/12: Notas de compra = Chegou · Sem conta · Teto (juncoes)
-  { id: 'producao', nome: 'Produção', icone: '🍳',
-    lancar: ['plprod', 'separacao', 'ordens'], acompanhar: [] },   // 15/12: Fechar o turno saiu; Processos = aba do Planejar produção (juncoes)   // 07/12: Apontar = botão dentro de cada ordem   // 05/12: Históricos = aba de Ordens (juncoes)   // o ciclo, na ordem (dono, 27/10)
-  // 24/11/2026: Manutenção virou módulo próprio (saiu da Produção): pedidos de manutenção, técnicos e temperaturas das câmaras.
-  { id: 'manutencao', nome: 'Manutenção', icone: '🔧',
-    lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas'] },
-  { id: 'listas', nome: 'Listas', icone: '🧺', lancar: ['listas'], acompanhar: [] },   // 15/12: Listas · Financeiro foi para o Financeiro
-  { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard'] },   // 15/12: Preço e cardápio = Engenharia · Preço alvo · Desempenho (juncoes)
+    acompanhar: ['projecao', 'dre', 'contabfech', 'listasfin'] },
+  { id: 'producao', nome: 'Produção e listas', icone: '🍳', lancar: ['listas', 'plprod', 'separacao', 'ordens'], acompanhar: [] },
+  { id: 'estoque', nome: 'Estoque e compras', icone: '📦',
+    lancar: ['reqpedir', 'reqseparar', 'contagem', 'conferencias'], acompanhar: ['controle', 'notaschegou', 'mercadolivre'] },
+  { id: 'vendas', nome: 'Vendas e clientes', icone: '🛵',
+    lancar: [], acompanhar: ['promocoes', 'cancelamentos', 'site', 'frete', 'atendimento', 'avaldel', 'qualidel', 'pausadosdel'] },
+  { id: 'entrega', nome: 'Entrega e motoboys', icone: '🏍️',
+    lancar: [], acompanhar: ['delivery', 'atrasos', 'mapaped', 'sacola', 'chegada', 'escalaclima', 'garantido', 'motodocs', 'rankingsaida'] },
+  { id: 'salao', nome: 'Cozinha e salão', icone: '🍽️',
+    lancar: [], acompanhar: ['salao', 'reservas', 'pausados', 'avalsalao', 'cozinha', 'kds', 'tvcozinha', 'tvs'] },
+  { id: 'manutencao', nome: 'Manutenção e documentos', icone: '🔧',
+    lancar: ['manutencao'], acompanhar: ['prestadores', 'temperaturas', 'compliance'] },
+  { id: 'cardapiocusto', nome: 'Cardápio e custo', icone: '📋', lancar: ['fichas'], acompanhar: ['engcard'] },
   { id: 'atacado', nome: 'Atacado', icone: '🚚', lancar: ['orcamentos', 'pedidosgrupo', 'lojaempresas'], acompanhar: [] },
-  { id: 'pessoas', nome: 'Pessoas', icone: '👥',
-    lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro'], acompanhar: ['pcartao', 'pao', 'escalaequipe', 'freelas', 'taxaponto'] },   // ordem do dono (06/11)
-  // 22/11/2026 (Fábio): saiu o cartão 'Portal da operação' que abria o portal antigo. Nenhum atalho para o portal antigo.
-  { id: 'sistema', nome: 'Sistema', icone: '⚙️',
-    lancar: ['usuarios'], acompanhar: ['rotinas'] },   // 15/12 (dono 16:35): Conferência da base saiu do menu (só o dono usava); #conciliacao segue abrindo
+  { id: 'ponto', nome: 'Ponto e escala', icone: '⏱️', lancar: [], acompanhar: ['pcartao', 'pao', 'taxaponto', 'escalaequipe', 'freelas'] },
+  { id: 'pessoas', nome: 'Folha e RH', icone: '👥',
+    lancar: ['phoje', 'pcalc', 'rh', 'penvio', 'pconf', 'padm', 'pferias', 'presc', 'cargos', 'pseguro'], acompanhar: [] },   // ordem do dono (06/11)
+  { id: 'sistema', nome: 'Sistema', icone: '⚙️', lancar: ['usuarios'], acompanhar: ['rotinas', 'biblioteca', 'estudos'] },
 ];
-
-

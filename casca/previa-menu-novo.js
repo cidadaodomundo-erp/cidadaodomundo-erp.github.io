@@ -1,3 +1,5 @@
+// ENCERRADA em 16/12/2026 (dono 14:59: "pode aplicar a previa para o painel atual ... está aprovado"): este arranjo virou o menu oficial
+// em casca/modulos.js (lista escrita lá, módulo a módulo). previa-menu-novo.html só redireciona ao sistema.html; nada carrega este arquivo.
 // PRÉVIA DO MENU NOVO (qui 10/12/2026; refeita ter 15/12/2026, chat "Prévia do menu novo"). Só vale em docs/previa-menu-novo.html.
 // Dono, 15/12 11:52: "o novo menu proposto pelo GPT e o lucro real somente previas por enquanto, esse mudamos depois do ok final do
 // Fabio / o lucro real entraria no novo menu como uma nova tela". O menu de verdade (casca/modulos.js) NÃO muda nem aponta para cá

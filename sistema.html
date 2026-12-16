@@ -6,6 +6,23 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#111110">
 <title>Painel · Cidadão do Mundo</title>
+<!-- 16/12/2026 (dono 14:59: "pode aplicar a previa para o painel atual, falei com o Fabio agora e está aprovado"): o menu novo da prévia
+     (previa-menu-novo.html, 15/12) é o menu oficial: "Minhas telas" para quem tem até 8 telas, um módulo aberto por vez, atalhos no
+     celular e "Ver como equipe" para Neto e Fabio. A prévia virou redirecionamento para cá. -->
+<style>
+  .minhas-tit { color:var(--marca-amarelo); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.8px; padding:14px 12px 6px; border-top:1px solid var(--line); margin-top:6px; }
+  .btn-equipe.on { background:var(--marca-amarelo); color:var(--bg); border-color:var(--marca-amarelo); }
+  .cel-barra { display:none; }
+  @media (max-width:760px) {
+    .cel-barra { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:40; background:var(--surface); border-top:1px solid var(--line);
+                 padding:6px 4px calc(6px + env(safe-area-inset-bottom)); justify-content:space-around; }
+    .cel-barra button { flex:1; background:none; border:none; color:var(--tx-3); font:inherit; font-size:11.5px; font-weight:700; cursor:pointer;
+                        display:flex; flex-direction:column; align-items:center; gap:2px; min-height:44px; justify-content:center; }
+    .cel-barra button span { font-size:19px; line-height:1; }
+    .cel-barra button.on { color:var(--marca-amarelo); }
+    .main { padding-bottom:calc(60px + env(safe-area-inset-bottom)); }
+  }
+</style>
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <!-- 22/11/2026 (Fábio, app da Lanna no celular): ícone e tela cheia também no iPhone ao "Adicionar à tela inicial" -->
@@ -286,6 +303,7 @@
       <button class="ham" type="button" id="btnHam" aria-label="Abrir o menu">☰</button>
       <div class="ti" id="titulo">Início</div>
       <div class="vendo" id="vendo"></div>
+      <button class="btn btn-equipe" type="button" id="btnEquipe" hidden title="Mostra o menu de quem tem poucas telas">Ver como equipe</button>
       <button class="btn" type="button" id="btnTema" title="Mudar para o visual claro">☀️</button>
       <div class="acoes" id="acoes"></div>
       <button class="btn btn-destaque" type="button" id="btnGuia" hidden title="O passo a passo desta tela">Guia</button>
@@ -296,6 +314,12 @@
     <div class="vista" id="vista"></div>
   </div>
 </div>
+<nav class="cel-barra" id="celBarra" aria-label="Atalhos">
+  <button type="button" data-cel="agora"><span>🎯</span><b id="celAgoraTx">Agora</b></button>
+  <button type="button" data-cel="agenda"><span>🗓️</span>Agenda</button>
+  <button type="button" data-cel="buscar"><span>🔎</span>Buscar</button>
+  <button type="button" data-cel="modulos"><span>☰</span>Módulos</button>
+</nav>
 <div id="cobranca" hidden role="dialog" aria-modal="true" aria-labelledby="cobTitulo">
   <div class="cob-caixa">
     <h2 id="cobTitulo">Não pode acumular</h2>
@@ -306,11 +330,10 @@
 </div>
 
 <script src="casca/menu.js?v=20261216ciclo"></script>
-<script src="casca/paginas.js?v=20261216ciclo"></script>
-<script src="casca/modulos.js?v=20261216ciclo"></script>
+<script src="casca/paginas.js?v=20261216menu"></script>
+<script src="casca/modulos.js?v=20261216menu"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
-<script src="casca/busca.js?v=20261216ciclo2"></script>
-<script src="casca/modulos-proposta.js?v=20261107f"></script>
+<script src="casca/busca.js?v=20261216menu"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
 const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
@@ -339,6 +362,7 @@ SO_NA_CASCA.forEach((i) => { ITENS[i.chave] = Object.assign({ grupo: null }, i);
 const FORA_DO_MENU = new Set(['avaliacoes', 'qualidade', 'negociacoes', 'estasemana', 'fechamento', 'prh', 'encomendas', 'peventos', 'clientes', 'relatorios', 'telas',
   'pacertos',   // 15/12/2026: Acertos da folha no Saipos saiu do menu (dono 10/12 16:34: o robô acerta); #pacertos segue abrindo
   'logfin', 'macertos',
+  'reembolsos',   // 16/12/2026 (menu novo oficial): Pedir reembolso fora do menu (arquivada pelo dono em 09/12); #reembolsos segue abrindo
   'fechaturno', 'conciliacao']);   // 15/12/2026 (dono 16:35, "aprovado as 4"): Fechar o turno (#fechaturno abre Ordens) e Conferência da base (#conciliacao segue abrindo) saíram do menu   // 15/12/2026 (dono 15:33): a tela Motoboys saiu do menu; #motoboys, #logfin e #macertos abrem a aba Semana do Pagar motoboys (TELA_NOVA_DE)
 // 22/11/2026 (Fábio: "nao pode ter coisas que levem ao portal antigo"): sai o atalho 'Qualidade e avaliações → portal da
 // operação'. No lugar dele, a tela Qualidade e avaliações do Delivery (qualidel), deste portal.
@@ -389,7 +413,9 @@ function semPagina(k) {
   return !!(it && ((o && o.acompanhar.includes(k)) || it.origem === 'fabio') && !it.link && !JUNCOES[k] && !PAGINAS[k]);
 }
 let MODULO_ATUAL = null, ABA_ATUAL = 'lancar';
-function telasDo(m, aba) { return (m[aba] || []).filter((k) => ITENS[k] && alvoMenu(k)); }
+// 16/12/2026 (menu novo oficial): Hoje na rede e Vendas agora juntaram no Agora — saem do menu só de quem abre o Agora
+const SO_SEM_AGORA = new Set(window.CASCA_SO_SEM_AGORA || []);
+function telasDo(m, aba) { return (m[aba] || []).filter((k) => ITENS[k] && alvoMenu(k) && !(SO_SEM_AGORA.has(k) && visivel('agoratela'))); }
 let PODE = null;                        // null = vê tudo (regra do painel_acesso)
 let DESC = {};                          // chave -> painel_telas.responde
 let ATUAL = null;                       // chave aberta (null = Início)
@@ -545,6 +571,8 @@ let VE_GESTAO = null;
 function visivel(chave) {
   const it = ITENS[chave];
   if (!it) return false;
+  // 16/12/2026 (menu novo oficial): Agora e Lucro real só para Neto e Fabio (pode_ver_plano); as páginas conferem de novo
+  if ((window.CASCA_TELAS_PLANO || []).includes(chave)) return VE_PLANO === true;
   // 12/11/2026: a Chegada dos motoboys usa a MESMA permissão do Delivery do dia (sem chave nova no painel_acesso)
   if (chave === 'chegada') return visivel('delivery');
   // 16/11/2026: Pagar motoboys só para quem vê pessoal (dono, Fábio, Hellen) e vê o Delivery; o banco confere de novo (pode_ver_pessoal)
@@ -613,8 +641,29 @@ function visivel(chave) {
   if (it.link) return false;
   return PODE.includes(chave);
 }
-let GRUPOS_ABERTOS = {};
-try { GRUPOS_ABERTOS = JSON.parse(localStorage.getItem('cascaGrupos') || '{}') || {}; } catch (e) {}
+// 16/12/2026 (menu novo oficial; dono 15/12 15:43: "o submodulo dentro do modulo deixou a tela poluída"): acordeão — o módulo que a
+// pessoa abriu ('-' = fechou todos; null = fica aberto o da tela em uso). "Ver como equipe" (Neto e Fabio) mostra o menu de um login
+// com poucas telas, só na tela dele (nada muda no acesso).
+let GRUPO_ESCOLHIDO = null, VER_COMO_EQUIPE = false;
+const EXEMPLO_EQUIPE = ['caixa', 'listas', 'contagem', 'conferencias', 'cartao', 'manutencao', 'compliance'];   // gerente de loja (exemplo)
+function telasDoLogin() { return new Set(MODULOS.flatMap((m) => [...telasDo(m, 'lancar'), ...telasDo(m, 'acompanhar')]).filter((k) => k !== 'agenda')).size; }
+// as telas do login, na ordem do menu, quando são até 8 (Minhas telas, sem módulos); null = usa os módulos
+function minhasTelas() {
+  if (VER_COMO_EQUIPE) return EXEMPLO_EQUIPE.filter((k) => ITENS[k]);
+  if (!PODE) return null;
+  const ordem = MODULOS.flatMap((m) => [...telasDo(m, 'lancar'), ...telasDo(m, 'acompanhar')]);
+  const L = [...new Set(ordem)].filter((k) => k !== 'agenda' && !semPagina(k) && !FORA_DO_MENU.has(k));
+  return L.length <= (window.CASCA_MINHAS_TELAS_ATE || 8) ? L : null;
+}
+// atalhos do celular (Agora · Agenda · Buscar · Módulos); sem o Agora (equipe), "Minhas telas" no lugar
+function celMarcar() {
+  const semAgora = !!minhasTelas() || !visivel('agoratela');
+  $('celAgoraTx').textContent = semAgora ? 'Minhas telas' : 'Agora';
+  document.querySelectorAll('#celBarra [data-cel]').forEach((b) => {
+    const c = b.dataset.cel;
+    b.classList.toggle('on', (c === 'agora' && !semAgora && ATUAL === 'agoratela') || (c === 'agenda' && ATUAL === 'agenda') || (c === 'modulos' && ATUAL === null));
+  });
+}
 
 // 07/11/2026 (dono, pelo Organizador: "no menu aparecer um sinal quando a agenda tiver mensagem não resolvida"):
 // número ao lado da tela; some quando zera. Grupo fechado mostra a soma no próprio título.
@@ -630,12 +679,21 @@ function desenharMenu() {
   if (ITENS.agenda && visivel('agenda')) { const a = ITENS.agenda;
     h += `<button class="mi${ATUAL === 'agenda' ? ' on' : ''}" type="button" data-chave="agenda"><span class="ic">${esc(a.icone)}</span>${esc(a.rotulo)}${sinalHtml(SINAIS.agenda)}</button>`; }
   const marcaFab = (i) => VE_PLANO === true && i.origem === 'fabio' ? '<span class="fab-marca" title="tela da operação (Fabio)">●</span>' : '';
+  // 16/12/2026 (menu novo oficial): quem tem até 8 telas vê "Minhas telas", uma lista só, sem módulos
+  const minhas = minhasTelas();
+  if (minhas) {
+    h += '<div class="minhas-tit">⭐ Minhas telas</div>' + minhas.map((k) => { const i = ITENS[k];
+      return `<button class="mi${emItem(k) ? ' on' : ''}" type="button" data-chave="${esc(k)}"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${sinalHtml(SINAIS[k])}</button>`; }).join('');
+    $('menu').innerHTML = h; $('miInicio').classList.toggle('on', ATUAL === null); desenharAbasJuncao(); celMarcar(); return;
+  }
   // 22/10/2026: o menu segue os MÓDULOS do formato A (o mesmo agrupamento dos cartões do Início)
   MODULOS.forEach((g) => {
     const itens = [...telasDo(g, 'lancar'), ...telasDo(g, 'acompanhar')].filter((k) => (MOD_CFG.hojeNoModulo || k !== 'hoje') && k !== 'agenda').map((k) => Object.assign({ chave: k }, ITENS[k]));
     if (!itens.length) return;
     const tem = itens.some((i) => emItem(i.chave));
-    const aberto = tem || GRUPOS_ABERTOS[g.id] || PODE;   // acesso restrito: tudo aberto, são poucas telas
+    // 16/12/2026 (menu novo oficial): um módulo aberto por vez (abrir um fecha o outro); sem escolha, fica aberto o da tela em uso.
+    // Login restrito com até 15 telas continua com tudo aberto.
+    const aberto = (PODE && telasDoLogin() <= 15) || (GRUPO_ESCOLHIDO ? GRUPO_ESCOLHIDO === g.id : tem);
     h += `<button class="grp${aberto ? ' aberto' : ''}" type="button" data-grupo="${esc(g.id)}" aria-expanded="${aberto ? 'true' : 'false'}">${esc(g.nome)}${aberto ? '' : sinalHtml(itens.reduce((a, i) => a + (SINAIS[i.chave] || 0), 0))}<span class="seta">▶</span></button>`;
     const botao = (i) => semPagina(i.chave)
       ? `<button class="mi" type="button" disabled title="Integração pendente: acesso ainda não conectado nesta casca"><span class="ic">${esc(i.icone)}</span>${esc(i.rotulo)}${marcaFab(i)}<span class="obs">integração pendente</span></button>`
@@ -651,7 +709,23 @@ function desenharMenu() {
   $('menu').innerHTML = h;
   $('miInicio').classList.toggle('on', ATUAL === null);
   desenharAbasJuncao();
+  celMarcar();
 }
+$('celBarra').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cel]'); if (!b) return;
+  const c = b.dataset.cel;
+  if (c === 'agora') { if (minhasTelas() || !visivel('agoratela')) { $('side').classList.add('aberta'); } else abrir('agoratela'); }
+  else if (c === 'agenda') abrir('agenda');
+  else if (c === 'buscar') { $('side').classList.add('aberta'); setTimeout(() => { $('busca').focus(); }, 220); }
+  else inicio();
+});
+$('btnEquipe').addEventListener('click', () => {
+  VER_COMO_EQUIPE = !VER_COMO_EQUIPE;
+  $('btnEquipe').classList.toggle('on', VER_COMO_EQUIPE);
+  $('btnEquipe').textContent = VER_COMO_EQUIPE ? 'Voltar ao meu menu' : 'Ver como equipe';
+  desenharMenu();
+  if (VER_COMO_EQUIPE && window.matchMedia('(max-width:760px)').matches) $('side').classList.add('aberta');
+});
 // o item do menu fica aceso também quando a tela aberta é uma aba dele (junção)
 function emItem(k) { return k === ATUAL || (ATUAL !== null && abasJuncao(k).includes(ATUAL)); }
 // 12/11/2026: as abas da junção logo abaixo do título (só as que o login pode abrir; com uma só, não aparece)
@@ -668,14 +742,13 @@ function desenharAbasJuncao() {
 $('menu').addEventListener('click', (e) => {
   const g = e.target.closest('.grp');
   if (g) {
-    const aberto = !g.classList.contains('aberto');
-    g.classList.toggle('aberto', aberto); g.setAttribute('aria-expanded', aberto ? 'true' : 'false');
-    GRUPOS_ABERTOS[g.dataset.grupo] = aberto;
-    try { localStorage.setItem('cascaGrupos', JSON.stringify(GRUPOS_ABERTOS)); } catch (x) {}
+    GRUPO_ESCOLHIDO = g.classList.contains('aberto') ? '-' : g.dataset.grupo;
+    desenharMenu();
+    const n = document.querySelector(`#menu .grp[data-grupo="${g.dataset.grupo}"]`); if (n) n.focus();
     return;
   }
   const b = e.target.closest('.mi');
-  if (b) abrir(b.dataset.chave);
+  if (b) { GRUPO_ESCOLHIDO = null; abrir(b.dataset.chave); }
 });
 $('miInicio').addEventListener('click', () => inicio());
 $('abasJuncao').addEventListener('click', (e) => { const b = e.target.closest('[data-aba-juncao]'); if (b && b.dataset.abaJuncao !== ATUAL) abrir(b.dataset.abaJuncao); });
@@ -795,6 +868,8 @@ function mostrarSo(el) {
 const TELA_NOVA_DE = { motoboys: 'msemana', logfin: 'msemana', macertos: 'msemana', fechaturno: 'ordens' };   // 15/12: Fechar o turno saiu (0 fechamentos)
 function abrir(chave, deDentro) {
   if (TELA_NOVA_DE[chave]) chave = TELA_NOVA_DE[chave];
+  // 16/12/2026 (menu novo oficial): #hoje e #vendasagora abrem o Agora para quem abre o Agora (as duas juntaram nele); os outros, a tela de sempre
+  if (SO_SEM_AGORA.has(chave) && !deDentro && visivel('agoratela')) chave = 'agoratela';
   // 12/11/2026 (dono 16:39: "junção do em desenvolvimento com a agenda"): o Plano virou o bloco Desenvolvimentos da agenda
   if (chave === 'plano') { const f = MOLDURAS[PAGINAS.agenda]; ABA_PEDIDA = 'desenvolvimentos'; abrir('agenda', deDentro); ABA_PEDIDA = null;
     try { if (f && f.contentWindow.agIrDesenv) f.contentWindow.agIrDesenv(); } catch (e) {} return; }
@@ -1117,37 +1192,64 @@ async function carregarSinalAgenda() {
 // quando a prova do dado zera. Não tem botão "Feito": quem clicou Feito na agenda aparece "em conferência".
 // 09/12/2026 (dono 10:10): a faixa vermelha fica em toda tela enquanto houver item; o pop-up abre só na 1ª entrada do dia
 // (por login, guardado no navegador); o contador da Minha agenda no menu mostra os vencidos de quem não é o dono.
+// 16/12/2026 (dono 15:03: "pro acesso de dono, tem que aparecer tudo que envolve todas as pessoas ... separar por blocos o que
+// é de cada um ... colocar isso nas TVs"): Neto e Fabio leem vw_pendencias_quadro (tarefas + agenda do dono + o que trava o
+// painel + Flash, sem repetir), um bloco por pessoa: o vermelho e o "em conferência" à vista, o resto em "mais N que ainda não venceram".
+// Os outros logins seguem no vw_cobranca_tela (só o vermelho deles). A lista RELÊ ao abrir, a cada 5 min e ao voltar à aba:
+// antes ela era lida só na entrada, e o dono via às 15:03 a folha 51 que o banco tinha fechado às 14:48.
+const COB_QUADRO_TODOS = ['neto@cidadaodomundo.com.br', 'fabio@cidadaodomundo.com.br'];
+let COB_LIDO = 0;
 async function carregarCobranca(primeiraDoDia) {
   let L = [];
+  const todos = COB_QUADRO_TODOS.includes(String((sessao() || {}).email || '').toLowerCase());
   try {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id',
-                          { headers: cabecalho() });
+    const q = todos ? 'vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave'
+                    : 'vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id';
+    const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cabecalho() });
     if (!r.ok) return;
     L = await r.json();
+    COB_LIDO = Date.now();
   } catch (e) { return; }   // sem a lista, o painel abre normal
-  if (!Array.isArray(L) || !L.length) { $('cobFaixa').hidden = true; return; }
-  $('cobFaixa').innerHTML = `<span>⚠ ${L.length === 1 ? '1 pendência vencida' : L.length + ' pendências vencidas'}</span>`
-    + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">Resolver</button>`;
+  if (!Array.isArray(L)) return;
+  if (todos) L.forEach((x) => { x.verm = x.urgencia === 'VERMELHO'; });
+  else L.forEach((x) => { x.verm = true; });
+  const nVerm = L.filter((x) => x.verm && !x.em_conferencia).length;
+  if (!L.length || (!todos && !nVerm)) { $('cobFaixa').hidden = true; $('cobLista').innerHTML = ''; return; }
+  $('cobFaixa').innerHTML = `<span>⚠ ${nVerm === 1 ? '1 pendência vencida' : nVerm + ' pendências vencidas'}${todos ? ` · ${L.length} abertas na equipe` : ''}</span>`
+    + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">${todos ? 'Ver por pessoa' : 'Resolver'}</button>`;
   $('cobFaixa').hidden = false;
   if (!ehDonoDaAgenda() && !(SINAIS.agenda > 0)) { SINAIS.agenda = L.length; desenharMenu(); }
   const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
   const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const varios = new Set(L.map((x) => x.pessoa)).size > 1;
-  let html = '', quem = null;
-  L.forEach((x) => {
-    if (varios && x.pessoa !== quem) { quem = x.pessoa; html += `<div class="cob-pessoa">${esc(quem)}</div>`; }
+  const linha = (x) => {
     const meta = [x.prazo ? 'prazo ' + dm(x.prazo) : '', x.valor != null ? brl(x.valor) : '',
-                  x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje'].filter(Boolean).join(' · ');
+                  x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje', todos && x.status === 'TRAVADA' ? 'travada' : ''].filter(Boolean).join(' · ');
     const conf = x.em_conferencia ? ' · <span class="cob-conf">em conferência</span>' : '';
-    html += `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}</div></div>`
+    return `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}</div></div>`
           + `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button></div>`;
+  };
+  const grupos = [];
+  L.forEach((x) => { let g = grupos.find((y) => y.p === x.pessoa); if (!g) { g = { p: x.pessoa, L: [] }; grupos.push(g); } g.L.push(x); });
+  // a pessoa com mais vencido primeiro
+  if (todos) grupos.sort((a, b) => b.L.filter((x) => x.verm).length - a.L.filter((x) => x.verm).length || b.L.length - a.L.length);
+  const varios = grupos.length > 1;
+  let html = '';
+  grupos.forEach((g) => {
+    const vis = todos ? g.L.filter((x) => x.verm || x.em_conferencia) : g.L, resto = todos ? g.L.filter((x) => !(x.verm || x.em_conferencia)) : [];
+    const nv = g.L.filter((x) => x.verm && !x.em_conferencia).length;
+    if (varios) html += `<div class="cob-pessoa">${esc(g.p)}${todos ? ` · ${nv} vencido${nv === 1 ? '' : 's'} · ${g.L.length} no total` : ''}</div>`;
+    html += vis.map(linha).join('');
+    if (resto.length) html += `<details><summary class="cob-meta" style="cursor:pointer;padding:6px 0;">mais ${resto.length} que ainda não venceram</summary>${resto.map(linha).join('')}</details>`;
   });
   $('cobLista').innerHTML = html;
-  $('cobSub').textContent = (L.length === 1 ? '1 item vencido' : L.length + ' itens vencidos') + ' ou travando o painel. '
-    + 'Fechar não resolve: some sozinho quando o dado mostrar que foi feito.';
+  $('cobSub').innerHTML = esc((nVerm === 1 ? '1 item vencido' : nVerm + ' itens vencidos') + ' ou travando o painel'
+    + (todos ? `, ${L.length} abertos em ${grupos.length} pessoas` : '') + '. Fechar não resolve: some sozinho quando o dado mostrar que foi feito.')
+    + (todos ? ' <a href="tv-pendencias.html" target="_blank" rel="noopener" style="color:var(--marca-amarelo);font-weight:700;">📺 modo TV</a>' : '');
   if (primeiraDoDia) $('cobranca').hidden = false;
 }
-$('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') $('cobranca').hidden = false; });
+$('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') { $('cobranca').hidden = false; carregarCobranca(false); } });
+setInterval(() => { if (sessao()) carregarCobranca(false); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && COB_LIDO && Date.now() - COB_LIDO > 60000) carregarCobranca(false); });
 // a 1ª entrada do dia por login (o navegador guarda o dia; sem guarda, conta como 1ª)
 function primeiraEntradaDoDia() {
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -1202,6 +1304,7 @@ async function montar() {
   temaDoLogin();
   [PODE, DESC, , VE_PESSOAL, VE_GESTAO, VE_EQUIPE, VE_CADASTRA, VE_PLANO, EH_OPERACIONAL] = await Promise.all([carregarAcesso(), carregarDescricoes(), lojaCarregar(), carregarVePessoal(), carregarVeGestao(), carregarVeEquipe(), carregarPodeCadastrar(), carregarVePlano(), carregarEhOperacional()]);
   desenharLoja();
+  $('btnEquipe').hidden = VE_PLANO !== true;   // 16/12/2026: "Ver como equipe" só para Neto e Fabio
   // 02/11/2026 (dono): Pagamento fora da folha virou aba de Cálculos da folha; o link antigo cai nela
   const [pedido, abaPedida] = decodeURIComponent(location.hash.replace('#', '')).replace(/^forafolha$/, 'pcalc/fora').replace(/^producao$/, 'ordens').replace(/^plano$/, 'agenda/desenvolvimentos').replace(/^atividades$/, 'agenda/atividades').replace(/^(motoboys|logfin|macertos)$/, 'msemana').split('/');
   const minhas = Object.keys(ITENS).filter((k) => visivel(k) && !ITENS[k].link && !semPagina(k));

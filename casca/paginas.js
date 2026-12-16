@@ -108,6 +108,8 @@ window.CASCA_PAGINAS = {
   conciliacao: 'gestao/index.html#conciliacao',
   contaspagar: 'gestao/index.html#contaspagar',
   contasreceber: 'gestao/index.html#contasreceber',
+  agoratela: 'previa-agora.html',   // 16/12/2026 (menu novo oficial): Agora, só Neto e Fabio; o nome do arquivo ficou o da prévia
+  lucroreal: 'previa-lucro-real.html',   // 16/12/2026: Lucro real (abas Lucro real · Lucro por unidade), só Neto e Fabio
   cicloquarta: 'gestao/index.html#cicloquarta',   // 16/12/2026 (dono 13:00): Ciclo da quarta, tela própria (filiais → AV → PART → XP)
   projecao: 'gestao/index.html#projecao',
   rede: 'gestao/index.html#rede',
@@ -167,5 +169,5 @@ window.CASCA_TELAS_POR_LOJA = ['caixa',
   'estasemana', 'resumo', 'cancelamentos', 'promocoes', 'qualidade', 'site', 'evolucao',
   'negociacoes', 'avaliacoes', 'contestacoes', 'cardapio', 'clientes', 'frete', 'atrasos', 'logfin', 'macertos',
   'hoje', 'placar', 'indicadores', 'fechamento', 'semana', 'dre', 'fluxo', 'despesas', 'lucrouni', 'concbanco', 'contaspagar', 'contasreceber', 'projecao', 'vendasagora',
-  'delivery', 'chegada', 'pagarmoto', 'msemana', 'reservas', 'pausados', 'pausadosdel', 'avaldel', 'qualidel', 'avalsalao', 'motodocs', 'garantido', 'escalaclima', 'taxaponto', 'reuniao', 'manutencao', 'freelas'];   // 12/11/2026: o Delivery do dia segue a loja do topo (aoMudarLoja/lojaAtual) e só mostra as lojas autorizadas
+  'delivery', 'chegada', 'pagarmoto', 'msemana', 'reservas', 'pausados', 'pausadosdel', 'avaldel', 'qualidel', 'avalsalao', 'motodocs', 'garantido', 'escalaclima', 'taxaponto', 'reuniao', 'manutencao', 'freelas', 'agoratela', 'lucroreal'];   // 12/11/2026: o Delivery do dia segue a loja do topo (aoMudarLoja/lojaAtual) e só mostra as lojas autorizadas
 
