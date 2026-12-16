@@ -56,6 +56,14 @@ section { display: grid; gap: 14px; }
 .dc span { color: var(--muted); font-size: .92rem; }
 .last { background: var(--accent-soft); border-radius: 10px; padding: 18px; font-size: 1.1rem; font-weight: 600; }
 .foot { color: var(--muted); font-size: .8rem; }
+.bl { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.bl ol, .bl ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.bl .nt { color: var(--muted); font-size: .88rem; }
+.tw { overflow-x: auto; }
+.tb { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.tb th, .tb td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: right; white-space: nowrap; }
+.tb th:first-child, .tb td:first-child { text-align: left; }
+.tb th { color: var(--muted); font-weight: 600; } .tb td { font-family: var(--f-num); }
 .login { max-width: 360px; margin: 12vh auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 6px; }
 .login input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .login button, .sair { background: var(--accent); color: var(--card); border: 0; border-radius: 6px; padding: 10px 14px; font: inherit; cursor: pointer; }
@@ -130,6 +138,13 @@ function desenhar(p, s) {
   if ((c.custo || []).length) h += `<section><h2>Quanto custa</h2><div class="cards">${c.custo.map((x) => `<div class="c"><span class="q">${esc(x.nome)}</span><span class="d">${esc(x.valor)}</span><span class="s">${esc(x.texto)}</span></div>`).join('')}</div></section>`;
   h += grafico(c.grafico);
   if ((c.passos || []).length) h += `<section><h2>Os passos</h2><div class="cards">${c.passos.map((x) => `<div class="c${x.depois ? ' later' : ''}"><span class="d">${esc(x.quando)}</span><span class="q">${esc(x.o_que)}</span><span class="s">caixa ${esc(x.caixa)}</span></div>`).join('')}</div></section>`;
+  // blocos (16/12): seções livres — título, tabela opcional, linhas numeradas ou não e nota
+  (c.blocos || []).forEach((b) => {
+    const t = b.tabela ? `<div class="tw"><table class="tb"><thead><tr>${(b.tabela.cab || []).map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${(b.tabela.linhas || []).map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+    const tag = b.numerado ? 'ol' : 'ul';
+    const l = (b.linhas || []).length ? `<${tag}>${b.linhas.map((x) => `<li>${esc(x)}</li>`).join('')}</${tag}>` : '';
+    h += `<section><h2>${esc(b.titulo)}</h2><div class="bl">${t}${l}${b.nota ? `<span class="nt">${esc(b.nota)}</span>` : ''}</div></section>`;
+  });
   if ((c.decisoes || []).length) h += `<section class="dec"><h2>Falta decidir (Neto)</h2>${c.decisoes.map((d) => `<a class="dc" href="sistema.html?item=${Number(d.id)}#agenda"><b>#${Number(d.id)} · ${esc(d.titulo)}</b><span>${esc(d.texto)}</span></a>`).join('')}</section>`;
   if (c.ultima_linha) h += `<div class="last">${esc(c.ultima_linha)}</div>`;
   h += `<p class="foot">${c.fonte ? 'Fontes: ' + esc(c.fonte) + ' · ' : ''}Entrou como ${esc(s.email || '')} · <button class="sair" onclick="localStorage.removeItem('rmbSessao');carregar()">sair</button></p>`;
