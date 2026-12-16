@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Manual das telas</title>
+<!-- Manual das telas (qua 16/12/2026; dono 12:26: "um manual, de tela por tela, o que cada uma mostra, como ver os números,
+     algo intuitivo e de fácil leitura, pra deixar pronto pro Fabio consultar quando quiser").
+     Só abre com login: o conteúdo e os prints moram na tabela manual_telas (RLS pode_ver_plano = Neto e Fabio). Nesta página não
+     fica texto do manual. Fonte: contexto/manual-telas/*.json; grava script/manual_telas_gravar.py. Modelo: plano-saida.html. -->
+<style>
+  :root { --fundo:#FAF8F7; --papel:#FFFFFF; --alt:#F3EEEC; --tinta:#241C1B; --suave:#4E4442; --mudo:#756A67;
+          --linha:#E4DBD8; --forte:#CFC2BE; --acento:#C8102E; --acento-fundo:#FBE9EC;
+          --anda:#8A5A00; --anda-fundo:#FBF0DC; --ok:#2F6B4F; --ok-fundo:#E6F1EB; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --fundo:#161211; --papel:#1E1817; --alt:#262020; --tinta:#F2EBE9; --suave:#D6CBC8; --mudo:#A29793;
+          --linha:#332A29; --forte:#453A38; --acento:#FF5A70; --acento-fundo:#3A1B20;
+          --anda:#E8B55A; --anda-fundo:#2E2415; --ok:#7BC4A0; --ok-fundo:#1C2E25; } }
+  :root[data-theme="dark"] { --fundo:#161211; --papel:#1E1817; --alt:#262020; --tinta:#F2EBE9; --suave:#D6CBC8; --mudo:#A29793;
+          --linha:#332A29; --forte:#453A38; --acento:#FF5A70; --acento-fundo:#3A1B20;
+          --anda:#E8B55A; --anda-fundo:#2E2415; --ok:#7BC4A0; --ok-fundo:#1C2E25; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--tinta); font-family:"Segoe UI",system-ui,sans-serif; line-height:1.5; }
+  .wrap { max-width:860px; margin:0 auto; padding:24px 16px 64px; }
+  .eyebrow { font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--acento); font-weight:600; margin:0; }
+  h1 { font-size:1.8rem; line-height:1.15; margin:.3rem 0 .2rem; }
+  h2 { font-size:1rem; margin:1.8rem 0 .6rem; letter-spacing:.02em; }
+  .onde { color:var(--mudo); font-size:.88rem; margin:0 0 1rem; }
+  .selo { display:inline-block; font-size:.7rem; font-weight:600; padding:1px 8px; border-radius:999px; background:var(--anda-fundo); color:var(--anda); vertical-align:middle; margin-left:6px; }
+  .para { font-size:1.2rem; font-weight:600; margin:.2rem 0 .6rem; }
+  .quem { color:var(--suave); margin:0 0 .8rem; }
+  .exemplo { background:var(--ok-fundo); border-radius:6px; padding:10px 14px; font-size:.95rem; }
+  .exemplo b { color:var(--ok); font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; margin-right:6px; }
+  figure { margin:1rem 0; }
+  figure img { width:100%; border:1px solid var(--linha); border-radius:6px; cursor:zoom-in; display:block; }
+  figcaption { font-size:.78rem; color:var(--mudo); margin-top:4px; }
+  .num { background:var(--papel); border:1px solid var(--linha); border-radius:6px; padding:10px 14px; margin-bottom:8px; }
+  .num .n { font-weight:700; }
+  .num p { margin:.15rem 0 0; }
+  .num details { margin-top:.35rem; font-size:.88rem; color:var(--suave); }
+  .num summary { cursor:pointer; color:var(--acento); font-size:.8rem; font-weight:600; list-style:none; }
+  .num summary::-webkit-details-marker { display:none; }
+  .num details[open] summary { margin-bottom:.2rem; }
+  .fonte { background:var(--alt); border-radius:6px; padding:10px 14px; font-size:.92rem; color:var(--suave); }
+  ol.conf { padding-left:1.3rem; margin:0; } ol.conf li { margin-bottom:.35rem; }
+  .err { width:100%; border-collapse:collapse; font-size:.92rem; }
+  .err td { border-top:1px solid var(--linha); padding:8px 6px; vertical-align:top; }
+  .err td:first-child { width:38%; font-weight:600; color:var(--anda); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--papel); border:1px solid var(--linha); border-radius:6px; padding:8px 12px; font-size:.88rem; flex:1 1 240px; }
+  .chip b { display:block; }
+  .indice .mod { font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; color:var(--mudo); font-weight:600; margin:1.2rem 0 .4rem; }
+  .card { display:block; background:var(--papel); border:1px solid var(--linha); border-radius:6px; padding:12px 14px; margin-bottom:8px; color:var(--tinta); text-decoration:none; }
+  .card:hover { border-color:var(--acento); }
+  .card .t { font-weight:600; } .card .d { color:var(--suave); font-size:.9rem; }
+  .nav { display:flex; justify-content:space-between; gap:8px; margin-top:2rem; flex-wrap:wrap; }
+  .nav a, .voltar { color:var(--acento); text-decoration:none; font-weight:600; font-size:.9rem; }
+  .vazio { color:var(--mudo); }
+  .login { max-width:360px; margin:12vh auto; background:var(--papel); border:1px solid var(--forte); border-radius:8px; padding:20px; }
+  .login input { width:100%; padding:10px; margin:6px 0 10px; border:1px solid var(--forte); border-radius:4px; background:var(--fundo); color:var(--tinta); font:inherit; }
+  .login button, .sair { background:var(--acento); color:#fff; border:0; border-radius:4px; padding:10px 14px; font:inherit; cursor:pointer; }
+  .erro { color:var(--acento); font-size:.85rem; }
+  .zoom { position:fixed; inset:0; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; padding:16px; cursor:zoom-out; z-index:9; }
+  .zoom img { max-width:100%; max-height:100%; }
+  @media print { .nav, .voltar, details summary { display:none; } details { display:block; } .num details > *:not(summary) { display:block; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="vazio">Carregando…</p></div>
+<script>
+const SUPABASE_URL = "https://rtmgzsikwglsvpopbfbw.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4";
+const app = document.getElementById('app');
+let TELAS = [];
+// Mesma sessão do painel (localStorage 'rmbSessao'). Esta página NUNCA renova o token (o refresh_token é de uso único e dois
+// renovando derrubam o login do painel). Sessão vencida = pede o login de novo. Igual ao plano-saida.html.
+function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
+function sessaoValida() { const s = sessao(); return s && s.access_token && (!s.expira_em || s.expira_em > Date.now() + 60000) ? s : null; }
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function telaLogin(msg) {
+  app.innerHTML = `<div class="login"><p class="eyebrow">Cidadão do Mundo</p><h1 style="font-size:1.3rem">Manual das telas</h1>
+    <p class="quem">Entre com o mesmo nome e senha do painel.</p>
+    <label>Nome<input id="e" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="seu nome (ex.: fabio)"></label>
+    <label>Senha<input id="s" type="password" autocomplete="current-password"></label>
+    <button id="b">Entrar</button><p class="erro" id="m">${esc(msg || '')}</p></div>`;
+  const ir = async () => {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method:'POST',
+      headers:{ apikey:SUPABASE_ANON_KEY, 'Content-Type':'application/json' },
+      body: JSON.stringify({ email:((t) => { t = String(t || '').trim(); return !t || t.includes('@') ? t : t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').toLowerCase() + '@cidadaodomundo.com.br'; })(document.getElementById('e').value), password:document.getElementById('s').value }) });
+    const s = await r.json();
+    if (!r.ok || !s.access_token) { document.getElementById('m').textContent = 'Nome ou senha não conferem.'; return; }
+    localStorage.setItem('rmbSessao', JSON.stringify({ access_token:s.access_token, refresh_token:s.refresh_token,
+      email:(s.user && s.user.email) || '', expira_em: Date.now() + (s.expires_in || 3600) * 1000 }));
+    carregar();
+  };
+  document.getElementById('b').onclick = ir;
+  document.getElementById('s').onkeydown = e => { if (e.key === 'Enter') ir(); };
+}
+
+async function carregar() {
+  const s = sessaoValida();
+  if (!s) return telaLogin();
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/manual_telas?select=chave,ordem,modulo,titulo,icone,conteudo,prints,situacao,atualizado_em&order=ordem`,
+    { headers:{ apikey:SUPABASE_ANON_KEY, Authorization:`Bearer ${s.access_token}` } });
+  if (r.status === 401) return telaLogin('Sessão vencida, entre de novo.');
+  TELAS = r.ok ? await r.json() : [];
+  if (!TELAS.length) { app.innerHTML = `<p class="vazio">Este login não tem acesso ao manual (é só do Neto e do Fabio).</p>
+      <button class="sair" onclick="localStorage.removeItem('rmbSessao');carregar()">entrar com outro login</button>`; return; }
+  desenhar();
+}
+
+function indice() {
+  const mods = [];
+  TELAS.forEach(t => { if (!mods.includes(t.modulo)) mods.push(t.modulo); });
+  app.innerHTML = `<p class="eyebrow">Cidadão do Mundo</p><h1>Manual das telas</h1>
+    <p class="quem">Uma página por tela: para que serve, o que cada número quer dizer e de onde vem, como conferir e o que fazer quando algo está errado.</p>
+    <div class="indice">${mods.map(m => `<p class="mod">${esc(m)}</p>` + TELAS.filter(t => t.modulo === m).map(t =>
+      `<a class="card" href="#${esc(t.chave)}"><span class="t">${esc(t.icone)} ${esc(t.titulo)}${t.conteudo.previa ? '<span class="selo">prévia</span>' : ''}</span>
+       <div class="d">${esc(t.conteudo.para_que)}</div></a>`).join('')).join('')}</div>
+    <p class="onde" style="margin-top:1.5rem">${TELAS.length} telas · atualizado em ${esc(dataHora(TELAS.map(t => t.atualizado_em).sort().pop()))}</p>`;
+}
+const dataHora = d => d ? new Date(d).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+
+function pagina(t) {
+  const c = t.conteudo, i = TELAS.indexOf(t), ant = TELAS[i - 1], prox = TELAS[i + 1];
+  app.innerHTML = `<a class="voltar" href="#">‹ todas as telas</a>
+    <p class="eyebrow" style="margin-top:1rem">${esc(t.modulo)}</p>
+    <h1>${esc(t.icone)} ${esc(t.titulo)}${c.previa ? '<span class="selo">prévia</span>' : ''}</h1>
+    <p class="onde">${esc(c.onde)}</p>
+    <p class="para">${esc(c.para_que)}</p>
+    <p class="quem"><b>Quem usa:</b> ${esc(c.quem)}</p>
+    ${c.exemplo ? `<div class="exemplo"><b>Exemplo</b>${esc(c.exemplo)}</div>` : ''}
+    ${(t.prints || []).map(p => `<figure><img src="${p.img}" alt="${esc(p.legenda)}" loading="lazy"><figcaption>${esc(p.legenda)} · toque para ampliar</figcaption></figure>`).join('')}
+    <h2>O que cada número quer dizer</h2>
+    ${(c.numeros || []).map(n => `<div class="num"><div class="n">${esc(n.nome)}</div><p>${esc(n.quer_dizer)}</p>
+      ${n.de_onde ? `<details><summary>de onde vem ›</summary>${esc(n.de_onde)}</details>` : ''}</div>`).join('')}
+    ${c.fonte ? `<div class="fonte"><b>De onde vêm os números:</b> ${esc(c.fonte)}</div>` : ''}
+    <h2>Como conferir</h2>
+    <ol class="conf">${(c.conferir || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <h2>Algo parece errado?</h2>
+    <table class="err">${(c.errado || []).map(x => `<tr><td>${esc(x.se)}</td><td>${esc(x.faca)}</td></tr>`).join('')}</table>
+    <h2>Conversa com</h2>
+    <div class="chips">${(c.conversa || []).map(x => {
+      const alvo = TELAS.find(o => o.titulo === x.tela);
+      return `<div class="chip">${alvo ? `<a href="#${esc(alvo.chave)}" style="color:var(--acento);font-weight:700;text-decoration:none">${esc(x.tela)} ›</a>` : `<b>${esc(x.tela)}</b>`}${esc(x.porque)}</div>`; }).join('')}</div>
+    <div class="nav"><span>${ant ? `<a href="#${esc(ant.chave)}">‹ ${esc(ant.titulo)}</a>` : ''}</span><span>${prox ? `<a href="#${esc(prox.chave)}">${esc(prox.titulo)} ›</a>` : ''}</span></div>`;
+  app.querySelectorAll('figure img').forEach(img => img.onclick = () => {
+    const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = `<img src="${img.src}" alt="">`;
+    z.onclick = () => z.remove(); document.body.appendChild(z); });
+  window.scrollTo(0, 0);
+}
+
+function desenhar() {
+  const k = decodeURIComponent(location.hash.slice(1)), t = TELAS.find(x => x.chave === k);
+  t ? pagina(t) : indice();
+}
+window.addEventListener('hashchange', () => { if (TELAS.length) desenhar(); });
+carregar();
+</script>
+</body>
+</html>
