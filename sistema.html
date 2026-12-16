@@ -1231,7 +1231,8 @@ async function carregarCobranca(primeiraDoDia) {
   const grupos = [];
   L.forEach((x) => { let g = grupos.find((y) => y.p === x.pessoa); if (!g) { g = { p: x.pessoa, L: [] }; grupos.push(g); } g.L.push(x); });
   // a pessoa com mais vencido primeiro
-  if (todos) grupos.sort((a, b) => b.L.filter((x) => x.verm).length - a.L.filter((x) => x.verm).length || b.L.length - a.L.length);
+  const nVg = (g) => g.L.filter((x) => x.verm && !x.em_conferencia).length;   // a mesma conta do título do bloco
+  if (todos) grupos.sort((a, b) => nVg(b) - nVg(a) || b.L.length - a.L.length);
   const varios = grupos.length > 1;
   let html = '';
   grupos.forEach((g) => {
