@@ -5403,8 +5403,9 @@ function renderChartWaterfall(m, a, ant) {
 function renderAllCanal(m, a, ant, contexto, ativo) {
   let html = plcCabecalhoQuebra('resumo') + contexto;
   html += blocoAbertura(m, a, ant);
-  html += kpisRapidos(m, a);
-  html += tabelaLiquidoPorLoja(ant);
+  // 15/12/2026 (dono 16:35, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): saem os KPIs rápidos e o "Líquido por loja"
+  // (o Placar e a A semana §1 já mostram); fica o extrato bruto → líquido do iFood. As funções ficam. Teste telas_padrao p26.
+  void kpisRapidos; void tabelaLiquidoPorLoja;
   html += extratoFinanceiro(m, a);
   html += blocoSinais(m, a);
   // Fecho da pagina: a tendencia no tempo (o unico grafico que valia manter do antigo

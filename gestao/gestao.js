@@ -5022,6 +5022,10 @@ function plcAba(a) {
 }
 
 function plcAbasHtml() {
+  // 15/12/2026 (dono 16:35, "aprovado as 4"): a aba "O mês em uma página" SAI do Placar (repete o Fechamento da DRE). Os links "do
+  // resultado até o que sobrou nos bancos" (DRE, Lucro por unidade) e #fechamento ainda abrem a página, sem a barra de abas. Teste p26.
+  return '';
+  // eslint-disable-next-line no-unreachable
   return `<div class="abas" style="margin:0 0 10px;">
     <button class="aba ${PLC_ABA === 'oito' ? 'on' : ''}" onclick="plcAba('oito')">Os oito números</button>
     <button class="aba ${PLC_ABA === 'fech' ? 'on' : ''}" onclick="plcAba('fech')">O mês em uma página</button></div>`;
@@ -5652,6 +5656,7 @@ function renderSemana() {
     <div class="fx-tile"><div class="fx-rotulo">Sobra, semana a semana</div><div class="fx-valor" style="font-size:20px">${SEM.slice(-3).map(w => fxMil(S[w].margem).replace('R$ ', '')).join(' · ')}</div><div class="fx-extra">últimas três semanas</div>${fxSpark(serieM, rots, fxMil)}<div class="fx-extra" style="margin-top:8px">Melhor: ${fxSemRot(SEM[serieM.indexOf(Math.max(...serieM))])} (${fxMil(Math.max(...serieM))}). Pior: ${fxSemRot(SEM[serieM.indexOf(Math.min(...serieM))])} (${fxMil(Math.min(...serieM))}).</div></div></div>`;
   // 5 caixa
   const us = fxLojas(), cxs = us.map(fxCaixaLoja), fim = cxs[0].fim;
+  const h5ini = h.length;   // 15/12/2026: o §5 sai da tela (abaixo); o cálculo fica
   h += `<div class="fx-secao"><h3>5. O caixa desta semana</h3><span>pelo caixa: o que entra e sai do banco até domingo${cxs.every(c => c.fluxo) ? ', o mesmo número do Fluxo de caixa' : ' · estimativa (o Fluxo de caixa não carregou)'} · hoje ${fxDM(FX_S.hoje)} · semana de ${fxDM(FX_S.segAtual)} a ${fxDM(fim)} · saldo do banco = o do Fluxo de caixa</span></div><div class="fx-tiles">`;
   cxs.forEach(c => { const nome = lojaNome(c.u);
     h += `<div class="fx-caixa"><h4>${nome}</h4><ul>
@@ -5672,6 +5677,9 @@ function renderSemana() {
       + `<li><span>A receber até domingo (lançado + vendas)<small>sem o que uma loja recebe da outra</small></span><b>+ ${fxMil(fxRede.recTit + fxRede.vendas)}</b></li><li><span>A pagar até domingo</span><b>− ${fxMil(fxRede.pagar)}</b></li><li class="res ${sT >= 0 ? 'pos' : 'neg'}"><span>${sT >= 0 ? 'Vai sobrar' : 'Vai faltar'}</span><b>${fxMil(Math.abs(sT))}</b></li></ul><div class="fx-mandar">Filiais podem mandar para a AV: <b>${fxMil(cxs.filter(c => c.u !== 'AGUA VERDE' && c.sobra > 0).reduce((s, c) => s + c.sobra, 0))}</b> · próxima semana a pagar na rede: <b>${fxMil(cxs.reduce((s, c) => s + c.pagarProx, 0))}</b></div></div>`;
     else h += `<div class="fx-caixa"><h4>Rede</h4><ul><li><span>Banco + cofres<small>saldo inicial do Fluxo de caixa</small></span><b>${fxMil(cxs.reduce((s, c) => s + c.banco + c.cofre, 0))}</b></li><li><span>A receber até domingo (lançado + vendas esperadas)${entreL > 0.005 ? `<small>sem ${fxMil(entreL)} que a Água Verde recebe das filiais</small>` : ''}</span><b>+ ${fxMil(cxs.reduce((s, c) => s + c.recLanc + c.esperado, 0) - entreL)}</b></li><li><span>A pagar até domingo</span><b>− ${fxMil(cxs.reduce((s, c) => s + c.pagar, 0))}</b></li><li class="res ${sT >= 0 ? 'pos' : 'neg'}"><span>${sT >= 0 ? 'Vai sobrar' : 'Vai faltar'}</span><b>${fxMil(Math.abs(sT))}</b></li></ul><div class="fx-mandar">Filiais podem mandar para a AV: <b>${fxMil(cxs.filter(c => c.u !== 'AGUA VERDE' && c.sobra > 0).reduce((s, c) => s + c.sobra, 0))}</b> · próxima semana a pagar na rede: <b>${fxMil(cxs.reduce((s, c) => s + c.pagarProx, 0))}</b></div></div>`; }
   h += '</div><div class="fx-nota" title="&quot;Vendas que ainda devem cair&quot; soma a média de cada dia da semana (de hoje a domingo) do que caiu nas contas nas últimas 4 semanas: o repasse do iFood entra na quarta, não espalhado. Conta a pagar só aparece se está lançada no Saipos.">Caixa do dia a dia: sem XP, Participações e cartões de crédito.</div>';
+  // 15/12/2026 (dono 16:35, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): o §5 "O caixa desta semana" SAI da A semana —
+  // é o mesmo motor do Fluxo de caixa, que é a casa do caixa. Fica uma linha que leva lá. Teste telas_padrao p26.
+  h = h.slice(0, h5ini) + `<div class="fx-secao"><h3>5. O caixa desta semana</h3><span>mora no <a href="javascript:void(0)" onclick="mostrarModulo('projecao')" style="color:var(--info);">Fluxo de caixa ›</a> (saldo de hoje, a receber e a pagar até domingo, o que cada filial pode mandar à Água Verde)</span></div>`;
   // 6 despesas
   const L = fxLojas(), at = FX_S.despesas.filter(r => r.semana === W && L.includes(r.unidade));
   const ws4 = SEM.slice(Math.max(0, iW - 4), iW).length ? fechadas.slice(Math.max(0, iW - 4), iW) : [];
