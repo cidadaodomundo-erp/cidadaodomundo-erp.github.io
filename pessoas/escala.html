@@ -614,7 +614,8 @@ async function abrirEditor(id, incluir) {
 }
 // 15/12/2026 (Fábio: "deixar escolher a cor ... deixa a gente pintar"): cor pintada na tela, por linha (coluna cor_tela).
 // Não apaga as cores da planilha: só fica por cima. "Sem cor" volta para a cor original.
-const PALETA = ['#FFFF00', '#FFC000', '#FF0000', '#FF99CC', '#00B050', '#92D050', '#00B0F0', '#0070C0', '#7030A0', '#BFBFBF'];
+// 16/12/2026 (Fábio): branco entrou na paleta para poder pintar a linha de branco.
+const PALETA = ['#FFFFFF', '#FFFF00', '#FFC000', '#FF0000', '#FF99CC', '#00B050', '#92D050', '#00B0F0', '#0070C0', '#7030A0', '#BFBFBF'];
 function paletaHtml(atual) {
   const a = String(atual || '').toUpperCase();
   return '<div class="ed-cor"><span>🎨 Pintar</span><input type="hidden" name="cor_tela" value="' + esc(a) + '">' +
