@@ -8389,7 +8389,7 @@ function cpAvisoHtml() {
 // fácil de achar e ler" — tela cicloquarta (livro chat-frente-financeiro/respostas/ciclo-quarta-tela-validada); o Fluxo só tem o link.
 // Fonte: vw_fin_ciclo_quarta (cache do pg_cron fin-sobra-aquecer; mesmo plano da "Sobra das filiais"). Regras: livros
 // sobra-pos-repasse-de-quarta-vai-ao-av, sobra-av-part-xp-fecha, tesouraria-e-da-hellen; ficha tesouraria regras 4 e 13. Filial não vê (RLS).
-const CICLO = { linhas: null, erro: null, carregando: false, prev: null };
+const CICLO = { linhas: null, erro: null, carregando: false, prev: null, pernas: null };
 function cicloQuartaAbrir() {
   if (typeof NA_CASCA !== 'undefined' && NA_CASCA && typeof avisarCasca === 'function') { avisarCasca({ tipo: 'casca-modulo', nome: 'cicloquarta' }); return; }
   mostrarModulo('cicloquarta');
@@ -8399,68 +8399,70 @@ async function cicloQuartaCarregar(forcar) {
   if (CICLO.carregando || (CICLO.linhas && !forcar)) return;
   CICLO.carregando = true; CICLO.erro = null;
   // 16/12/2026 (corte das quartas, dono 17:44): a previsão das próximas quartas vem do MESMO cálculo (vw_fin_ciclo_quarta_previsao)
-  const [a, b] = await Promise.allSettled([consultarTudo('vw_fin_ciclo_quarta?select=*'),
-    consultarTudo('vw_fin_ciclo_quarta_previsao?select=*&order=quarta,sigla')]);
+  // 17/12/2026 (dono 14:11: "o ultimo bloco deve conversar com a conciliação"): o histórico lê as pernas do ciclo pelo extrato
+  // e pela conciliação (vw_fin_ciclo_quarta_pernas), não o lançamento
+  const [a, b, c] = await Promise.allSettled([consultarTudo('vw_fin_ciclo_quarta?select=*'),
+    consultarTudo('vw_fin_ciclo_quarta_previsao?select=*&order=quarta,sigla'),
+    consultarTudo('vw_fin_ciclo_quarta_pernas?select=quarta,perna,ordem,valor_plano,origem_plano,banco_valor,banco_dia,saipos_valor,prev_valor,situacao,o_que&order=quarta.desc,ordem,perna')]);
   if (a.status === 'fulfilled') CICLO.linhas = a.value; else CICLO.erro = a.reason && a.reason.message;
   CICLO.prev = b.status === 'fulfilled' && Array.isArray(b.value) ? b.value : [];
+  CICLO.pernas = c.status === 'fulfilled' && Array.isArray(c.value) ? c.value : null;
+  CICLO.lido = new Date();
   CICLO.carregando = false;
   const w = document.getElementById('cicloQuartaWrap');
   if (w) w.outerHTML = cicloQuartaHtml();
 }
+// 17/12/2026 14:09 (dono: "o ciclo deva ser de quinta até a próxima quarta, essa semana seria de 17/12 a 23/12, pois é no dia do
+// repasse que vamos saber exatamente o que sobrou na conta e pode ser aplicado") e 14:11 ("reveja toda a tela e deixa ela didatica,
+// limpa e com infos frescas e confiáveis"). Uma ordem só: o ciclo (sobra na quarta, o que fica até o próximo repasse, folga, pode
+// mandar) → o texto da Hellen → as próximas quartas → o histórico pelo extrato. Explicação longa vira "?" (title).
+// Fonte: vw_fin_ciclo_quarta (fin_ciclo_quarta_calcular_em: saldo_quarta, fica_ate_proximo, cofre, saipos_lido_em). Livro
+// chat-frente-financeiro/respostas/ciclo-quinta-a-quarta-fecha-no-repasse; tesouraria_casos t20.
 function cicloQuartaHtml() {
   if (CICLO.erro) return `<div id="cicloQuartaWrap" class="caption-label" style="text-align:left;">✗ O ciclo da quarta não carregou. <button type="button" class="preset-btn" onclick="cicloQuartaCarregar(true)">Tentar de novo</button></div>`;
   if (CICLO.linhas === null) return '<div id="cicloQuartaWrap" class="caption-label" style="text-align:left;">Carregando o ciclo da quarta…</div>';
   const L = Array.isArray(CICLO.linhas) ? CICLO.linhas : [];
   if (!L.length) return '<div id="cicloQuartaWrap" class="contexto" style="text-align:left;">Esta tela é do dono e do financeiro.</div>';
   const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0)));
-  const dm = agDmSobra, ehHoje = (d) => String(d) === sobraHoje();
+  const dm = agDmSobra, hojeS = sobraHoje(), ehHoje = (d) => String(d) === hojeS;
+  const mais = (d, n) => new Date(new Date(String(d) + 'T12:00:00').getTime() + n * 864e5).toLocaleDateString('en-CA');
   const av = L.find((x) => x.sigla === 'AV'), fil = L.filter((x) => x.sigla !== 'AV');
-  const q = (av || L[0]).quarta, vesp = new Date(new Date((av || L[0]).proxima_quarta + 'T12:00:00').getTime() - 864e5).toLocaleDateString('en-CA');
+  const x0 = av || L[0], q = String(x0.quarta);
+  const ini = mais(q, -6) > hojeS ? mais(q, -6) : hojeS;            // o ciclo começa na quinta (ou hoje, se já começou)
+  const dIni = mais(q, -6), dDep = mais(q, 1), dAte = mais(q, 6);   // 24/12 a 29/12: o repasse de 30/12 paga o dia 30
   const nome = { AHU: 'Ahú', SB: 'São Braz', AV: 'Água Verde' };
   const mesL = (d) => ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(String(d).slice(5, 7)) - 1] || '';
-  const li = (rot, v, sinal, sub) => `<li><span>${rot}${sub ? `<small>${sub}</small>` : ''}</span><b>${sinal}${R(v)}</b></li>`;
+  const aj = (t) => ` <span title="${trEscH(t)}" style="cursor:help;color:var(--tx-4);font-weight:normal;">ⓘ</span>`;
+  const li = (rot, v, sinal, sub, dica) => `<li><span>${rot}${dica ? aj(dica) : ''}${sub ? `<small>${sub}</small>` : ''}</span><b>${sinal}${R(v)}</b></li>`;
   const sn = (v) => Number(v) < 0 ? '− ' : '+ ';
-  const contas = (x) => (x.contas || []).map((c) => `${trEscH(c.conta)} ${Number(c.saldo) < 0 ? '−' : ''}${R(c.saldo)}`).join(' · ');
-  // 17/12/2026 (dono 14:05: "essa conta está correta? percebi que ela mistura infos da semana de 16 a 22 com infos da semana
-  // de 23 a 30"): a conta estava certa, mas entradas e saídas de hoje até o fim do ciclo vinham numa linha só. Agora são duas
-  // partes, cada linha com as datas que pega: (a) até a véspera da quarta → saldo previsto na véspera; (b) o ciclo, que parte
-  // desse saldo. Campos de fin_ciclo_quarta_calcular_em (entradas_semana, saidas_semana, saldo_vespera, outras_ciclo,
-  // saidas_so_ciclo). Caso tesouraria_casos "semana × ciclo não se misturam".
-  const hojeS = sobraHoje(), qAntes = (d) => new Date(new Date(d + 'T12:00:00').getTime() - 864e5).toLocaleDateString('en-CA');
-  const parte = (t) => `<li style="display:block;border-bottom:none;padding:10px 0 2px;"><small style="font-weight:600;font-size:12px;color:var(--tx-3);text-transform:uppercase;letter-spacing:.04em;">${t}</small></li>`;
   const sd = (v) => Number(v) < 0 ? '− ' : '= ';
+  const nomeCt = (c) => (typeof nomeConta === 'function' ? nomeConta(c) : c);
+  const contas = (x) => (x.contas || []).map((c) => `${trEscH(nomeCt(c.conta))} ${Number(c.saldo) < 0 ? '−' : ''}${R(c.saldo)}`).join(' · ');
   const fimBanco = (x) => dm(x.contas && x.contas[0] ? x.contas[0].fim_de : '');
-  const base = (x) => {
-    const temSemana = x.saldo_vespera != null && String(x.quarta) > hojeS;
-    if (x.saldo_vespera == null) {   // linha antiga (antes de 17/12), sem a separação
-      return li(`Banco no fim de ${fimBanco(x)}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
-        + li('Contas de hoje e vencidas', x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje')
-        + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
-        + li(`Outras entradas até ${dm(vesp)}`, x.outras_entradas, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
-        + li(`Sai até ${dm(vesp)}`, x.saidas_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
-    }
-    const ini = li(`Banco no fim de ${fimBanco(x)}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
-      + li(`Contas de hoje (${dm(hojeS)}) e vencidas`, x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje');
-    const vs = qAntes(String(x.quarta));
-    const a = temSemana ? parte(`Até a véspera · ${dm(hojeS)} a ${dm(vs)}`) + ini
-        + li(`Entra de ${dm(hojeS)} a ${dm(vs)}`, x.entradas_semana, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
-        + li(`Sai de ${dm(hojeS)} a ${dm(vs)}`, x.saidas_semana, '− ', 'contas a pagar abertas (fornecedor, folha, impostos)')
-        + (x.saldo_min_antes != null && Number(x.saldo_min_antes) < Number(x.saldo_vespera) - 0.5
-          ? li(`Ponto mais baixo até ${dm(vs)}`, x.saldo_min_antes, sd(x.saldo_min_antes), `o dia mais apertado entre ${dm(hojeS)} e ${dm(vs)}; não entra na conta do ciclo`) : '')
-        + `<li class="res"><span>Saldo previsto no fim de ${dm(vs)}</span><b>${sd(x.saldo_vespera)}${R(x.saldo_vespera)}</b></li>`
-      : '';
-    const b = parte(`Ciclo · ${dm(q)} a ${dm(vesp)}`)
-      + (temSemana ? li(`Saldo no fim de ${dm(vs)}`, x.saldo_vespera, Number(x.saldo_vespera) < 0 ? '− ' : '', 'o que sobra da parte de cima') : ini)
+  // o MESMO aviso do Fluxo (finConciliadoAteHtml): conta com extrato depois do último dia que bateu
+  const atrasadas = (x) => (x.contas || []).filter((c) => c.extrato_ate && (!c.conciliado_ate || c.conciliado_ate < c.extrato_ate));
+  const avisoConc = (x) => { const a = atrasadas(x); return a.length ? `<li style="display:block;border-bottom:none;"><small style="color:var(--amber-2);">Conciliação atrasada — partindo do último saldo bom: ${a.map((c) => `${trEscH(nomeCt(c.conta))} (${c.conciliado_ate ? 'bateu até ' + dm(c.conciliado_ate) : 'ainda não bateu em ' + dm(c.fim_de)}; extrato até ${dm(c.extrato_ate)})`).join(' · ')}</small></li>` : ''; };
+  const cofre = (x) => Number(x.cofre) > 0.005 ? `<li style="display:block;border-bottom:none;"><small>Fora desta conta: cofre (dinheiro) ${R(x.cofre)} — o Fluxo soma o cofre no saldo da loja; o dinheiro vai ao AV na mão, não por PIX.</small></li>` : '';
+  const negAntes = (x) => x.saldo_min_antes != null && Number(x.saldo_min_antes) < 0
+    ? `<li style="display:block;border-bottom:none;"><small style="color:var(--farol-fora);font-weight:600;">⚠ A conta fica negativa antes do repasse: − ${R(x.saldo_min_antes)} em ${dm(x.dia_min_antes)}.</small></li>` : '';
+  const conta = (x) => {
+    if (x.saldo_quarta == null) return '';   // linha antiga (corte antes de 17/12): sem a conta nova
+    return li(`Banco no fim de ${fimBanco(x)}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x), 'saldo do extrato do banco (API do Itaú/OFX), o mesmo de onde o Fluxo parte')
+      + avisoConc(x) + cofre(x)
+      + li(`Contas de hoje (${dm(hojeS)}) e vencidas`, x.titulos_hoje, sn(x.titulos_hoje), '', 'o que vence até hoje e ainda está em aberto, e o que já entrou ou foi pago hoje')
+      + (ehHoje(q) ? '' : li(`Entra de ${dm(ini)} a ${dm(q)}`, x.entradas_ate_quarta, '+ ', '', 'cartão, dinheiro, atacado e o que está lançado a receber, sem o repasse do iFood')
+        + li(`Sai de ${dm(ini)} a ${dm(q)}`, x.saidas_ate_quarta, '− ', '', 'contas a pagar abertas (fornecedor, folha, impostos) até a quarta'))
       + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
-      + li(`Outras entradas de ${dm(q)} a ${dm(vesp)}`, x.outras_ciclo, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
-      + li(`Sai de ${dm(q)} a ${dm(vesp)}`, x.saidas_so_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
-    return a + b;
+      + negAntes(x);
   };
+  const fica = (x) => li(`Fica para pagar até o próximo repasse`, x.fica_ate_proximo, '− ', Number(x.fica_ate_proximo) > 0.005 ? `${dm(dDep)} a ${dm(dAte)} · o dia mais apertado é ${dm(x.dia_min_ciclo)}` : `${dm(dDep)} a ${dm(dAte)} · as entradas cobrem as saídas`,
+    `o que sai depois da quarta e as entradas desses dias não cobrem; fica na conta até o repasse de ${dm(mais(q, 7))}, que paga o próprio dia`);
   const cartaoFil = (x) => {
     const pode = Number(x.pode_mandar || 0), manda = Number(x.manda_av || 0);
     const usaLimite = manda > pode + 0.01;
-    return `<div class="fx-caixa"><h4>${nome[x.sigla] || trEscH(x.sigla)}</h4><ul>${base(x)}
-      ${li(`Ponto mais baixo do ciclo (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ', `o dia mais apertado entre ${dm(q)} e ${dm(vesp)}`)}
+    return `<div class="fx-caixa"><h4>${nome[x.sigla] || trEscH(x.sigla)}</h4><ul>${conta(x)}
+      <li class="res"><span>Sobra na conta em ${dm(q)}</span><b>${sd(x.saldo_quarta)}${R(x.saldo_quarta)}</b></li>
+      ${fica(x)}
       ${li('Folga que fica na loja', x.folga, '− ')}
       <li class="res ${pode > 0 ? 'pos' : 'neg'}"><span>Pode mandar ao AV</span><b>${R(pode)}</b></li></ul>
       <div class="fx-mandar">${manda <= 0.005 ? 'Não manda nada nesta quarta.'
@@ -8472,9 +8474,11 @@ function cicloQuartaHtml() {
   };
   const cartaoAv = (x) => {
     const apl = Number(x.aplicar || 0), fal = Number(x.falta || 0);
-    return `<div class="fx-caixa"><h4>Água Verde → PART → XP</h4><ul>${base(x)}
-      ${li(`Ponto mais baixo sem as filiais (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ', `o dia mais apertado entre ${dm(q)} e ${dm(vesp)}`)}
-      ${li('Entra das filiais nesta quarta', x.entra_filiais, '+ ', fil.map((f) => `${nome[f.sigla]} ${R(f.manda_av)}`).join(' · '))}
+    const sobraAv = Number(x.saldo_quarta || 0) + Number(x.entra_filiais || 0);
+    return `<div class="fx-caixa"><h4>Água Verde → PART → XP</h4><ul>${conta(x)}
+      ${li(`Entra das filiais em ${dm(q)}`, x.entra_filiais, '+ ', fil.map((f) => `${nome[f.sigla]} ${R(f.manda_av)}`).join(' · '))}
+      <li class="res"><span>Sobra na conta em ${dm(q)}</span><b>${sd(sobraAv)}${R(sobraAv)}</b></li>
+      ${fica(x)}
       ${li('Folga que fica no AV', x.folga, '− ')}
       <li class="res ${fal > 0.005 ? 'neg' : 'pos'}"><span>${fal > 0.005 ? 'Falta para fechar o ciclo' : 'Dá para aplicar'}</span><b>${R(fal > 0.005 ? fal : apl)}</b></li></ul>
       <div class="fx-mandar">${fal > 0.005 ? `Nada vai à PART nem à XP nesta quarta: mesmo com as filiais, o AV fica <b>${R(fal)}</b> abaixo da folga em ${dm(x.dia_min_ciclo)}.`
@@ -8485,46 +8489,82 @@ function cicloQuartaHtml() {
   const passos = fil.filter((x) => Number(x.manda_av) > 0.005).map((x) => `PIX ${nome[x.sigla]} → Itaú AV: ${R(x.manda_av)}${Number(x.vai_lista) > 0.005 ? ` (lista de ${mesL(x.lista_mes)})` : ' (lucro)'}`);
   if (av && Number(av.aplicar) > 0.005) passos.push(`Itaú AV → PART → XP: ${R(av.aplicar)} (no mesmo dia)`);
   const txt = passos.map((p, i) => `${i + 1}. ${p}`).join('\n');
-  const hellen = `<div class="contexto" style="text-align:left;margin-top:10px;"><b>Hellen — ${ehHoje(q) ? 'hoje' : 'quarta ' + dm(q)}${caiu ? '' : ', depois que o repasse do iFood cair'}:</b>
+  const hellen = `<div class="section-label" style="text-align:left;margin-top:14px;">Hellen · ${ehHoje(q) ? 'hoje' : 'quarta ' + dm(q)}${caiu ? '' : ', depois que o repasse do iFood cair'}</div>
+    <div class="contexto" style="text-align:left;">
     ${passos.length ? `<ol style="margin:6px 0 6px 18px;padding:0;">${passos.map((p) => `<li>${trEscH(p)}</li>`).join('')}</ol>` : '<div style="margin:6px 0;">Nenhum movimento nesta quarta.</div>'}
     ${av && Number(av.falta) > 0.005 ? `<div style="color:var(--farol-perto);margin-bottom:6px;">O AV não fecha o ciclo sozinho: faltam ${R(av.falta)} até ${dm(av.dia_min_ciclo)}.</div>` : ''}
     ${passos.length ? `<button type="button" class="preset-btn" onclick="navigator.clipboard.writeText(${trEscH(JSON.stringify(txt))}).then(() => { this.textContent = '✓ Copiado'; })">Copiar o passo a passo</button>` : ''}
     <span style="font-size:12px;color:var(--tx-3);margin-left:8px;">O robô lança os títulos no Saipos e dá a baixa quando o PIX aparece no extrato.</span></div>`;
-  // 16/12/2026 (dono 17:44: "podemos fazer um corte nas quartas a tarde, pra que o número feche e não fique alterando pra ela
-  // durante o dia"): às 14:00 da quarta o ciclo congela (fin_ciclo_quarta_corte); antes disso é prévia; sem corte, diz por quê.
-  const x0 = av || L[0];
+  // 16/12/2026 (dono 17:44): às 14:00 da quarta o ciclo congela (fin_ciclo_quarta_corte); antes disso é prévia
   const hhmm = (t) => t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
   const selo = x0.fechado
-    ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-ok);"><b>🔒 Fechado às ${hhmm(x0.fechado_em)} — valores para a Hellen.</b> Daqui até a próxima quarta estes números não mudam; o que entrar ou sair depois vai para a quarta seguinte.</div>`
+    ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-ok);"><b>🔒 Fechado às ${hhmm(x0.fechado_em)} — valores para a Hellen.</b> Até a próxima quarta estes números não mudam; o que entrar ou sair depois vai para a quarta seguinte.</div>`
     : x0.corte_motivo
       ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-perto);"><b>Ainda sem corte:</b> ${trEscH(x0.corte_motivo)}. Os valores abaixo ainda podem mudar.</div>`
-      : `<div class="contexto" style="text-align:left;margin:6px 0;"><b>Prévia: fecha às ${trEscH(x0.corte_as || '14:00')}${ehHoje(q) ? '' : ' da quarta ' + dm(q)}.</b> Até lá os valores mudam com o banco e o Saipos; no corte eles congelam e o texto vai à Hellen.</div>`;
+      : `<div class="contexto" style="text-align:left;margin:6px 0;"><b>Prévia: fecha às ${trEscH(x0.corte_as || '14:00')}${ehHoje(q) ? '' : ' da quarta ' + dm(q)}.</b>${aj('até lá os valores mudam com o banco e o Saipos; no corte eles congelam e o texto vai à Hellen')}</div>`;
+  // 17/12/2026 (dono 14:11: "infos frescas e confiáveis"): de quando é o número e de onde vem; fonte velha é dita, não escondida
+  const extAte = L.flatMap((x) => (x.contas || []).map((c) => c.extrato_ate).filter(Boolean)).sort()[0] || null;
+  const velhoCalc = !x0.fechado && x0.calculado_em && (Date.now() - new Date(x0.calculado_em).getTime()) > 45 * 60e3;
+  const velhoExt = extAte && extAte < mais(hojeS, -3);
+  const velhoSai = x0.saipos_lido_em && (Date.now() - new Date(x0.saipos_lido_em).getTime()) > 6 * 3600e3;
+  const fresco = `<div class="caption-label" style="text-align:left;margin:4px 0;">${x0.fechado ? 'Fechado às ' + hhmm(x0.fechado_em) : 'Atualizado às ' + hhmm(x0.calculado_em)}`
+    + ` · extrato até ${extAte ? dm(extAte) : '—'}` + (x0.saipos_lido_em ? ` · Saipos lido às ${hhmm(x0.saipos_lido_em)}` : '')
+    + (velhoCalc || velhoExt || velhoSai ? ` · <b style="color:var(--farol-fora);">⚠ ${[velhoCalc && 'o cálculo está velho', velhoExt && 'o extrato está parado', velhoSai && 'o Saipos não é lido há mais de 6 h'].filter(Boolean).join(', ')}: confira antes de usar</b>` : '')
+    + '</div>';
   // as próximas quartas: previsão do mesmo cálculo (o número real só sai no corte de cada quarta)
-  const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) > String(q));
+  const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) > q);
   const qs = [...new Set(P.map((x) => String(x.quarta)))];
   const pv = (qq, sg, campo) => { const r = P.find((x) => String(x.quarta) === qq && x.sigla === sg); return r ? Number(r[campo] || 0) : 0; };
-  const prevHtml = qs.length ? `<div class="section-label" style="text-align:left;margin-top:14px;">Próximas quartas · previsão${rgSub('a mesma conta, partindo do que esta quarta deixa em cada loja; valores em reais inteiros (para baixo) a partir de 23/12; o número real sai no corte das 14:00 de cada quarta')}</div>
-    <div style="overflow-x:auto;"><table><thead><tr><th>Quarta</th><th>Ahú → AV</th><th>São Braz → AV</th><th>Entra no AV</th><th>AV → PART → XP</th></tr></thead><tbody>
+  const thR = 'style="text-align:right;"', tdR = 'style="text-align:right;font-variant-numeric:tabular-nums;"';
+  const prevHtml = qs.length ? `<div class="section-label" style="text-align:left;margin-top:14px;">Próximas quartas · previsão${aj('a mesma conta, partindo do que esta quarta deixa em cada loja; o número real sai no corte das 14:00 de cada quarta')}</div>
+    <div style="overflow-x:auto;"><table><thead><tr><th>Quarta</th><th ${thR}>Ahú → AV</th><th ${thR}>São Braz → AV</th><th ${thR}>Entra no AV</th><th ${thR}>AV → PART → XP</th></tr></thead><tbody>
     ${qs.map((qq) => { const fal = pv(qq, 'AV', 'falta');
-      return `<tr><td>${dm(qq)}</td><td>≈ ${R(pv(qq, 'AHU', 'manda_av'))}</td><td>≈ ${R(pv(qq, 'SB', 'manda_av'))}</td><td>≈ ${R(pv(qq, 'AV', 'entra_filiais'))}</td>
-        <td>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ≈ ${R(fal)}</span>` : '≈ ' + R(pv(qq, 'AV', 'aplicar'))}</td></tr>`; }).join('')}
+      return `<tr><td>${dm(qq)} · ciclo ${dm(mais(qq, -6))} a ${dm(qq)}</td><td ${tdR}>${R(pv(qq, 'AHU', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'SB', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'AV', 'entra_filiais'))}</td>
+        <td ${tdR}>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ${R(fal)}</span>` : R(pv(qq, 'AV', 'aplicar'))}</td></tr>`; }).join('')}
     </tbody></table></div>` : '';
-  return `<div id="cicloQuartaWrap"><div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} a ${dm(vesp)}${rgSub('o repasse do iFood de quarta paga o ciclo até a véspera da próxima quarta; o que sobra vai ao AV, e o que sobra no AV vai à XP')}</div>
-    ${selo}<div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}${prevHtml}</div>`;
+  return `<div id="cicloQuartaWrap">${fresco}
+    <div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} · ciclo de ${dm(dIni)} a ${dm(q)}${aj('o ciclo vai de quinta até a quarta do repasse do iFood: no dia do repasse se sabe o que sobrou na conta. O que sobra nas filiais vai ao AV (primeiro a lista, depois o lucro); o que sobra no AV vai à PART e, no mesmo dia, à XP. Valores em reais inteiros (para baixo)')}</div>
+    ${selo}<div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}${prevHtml}${cicloHistHtml()}</div>`;
+}
+// 17/12/2026 (dono 14:11: "o ultimo bloco deve conversar com a conciliação para se atualizar e mostrar as movimentações entre empresas
+// e o que foi pra XP"): uma linha por perna (Ahú → AV, SB → AV, AV → PART, PART → XP): plano · saiu no banco (extrato, com o dia) ·
+// lançado no Saipos · diferença (e para onde vai). Desde 16/12 pelas pernas (vw_fin_ciclo_quarta_pernas); antes, pela foto do plano.
+function cicloHistHtml() {
+  const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0))), dm = agDmSobra;
+  const mais = (d, n) => new Date(new Date(String(d) + 'T12:00:00').getTime() + n * 864e5).toLocaleDateString('en-CA');
+  const pe = Array.isArray(CICLO.pernas) ? CICLO.pernas : [];
+  const desde = pe.length ? pe.map((p) => String(p.quarta)).sort()[0] : '9999';
+  const nomeU = { AHU: 'Ahú', 'SÃO BRAZ': 'SB', 'SAO BRAZ': 'SB' };
+  const velhas = (SOBRA.hist || []).filter((h) => String(h.quarta_ref) < desde && String(h.quarta_ref) < sobraHoje());
+  const linhas = pe.map((p) => ({ q: String(p.quarta), perna: p.perna, plano: Number(p.valor_plano), banco: p.banco_valor == null ? null : Number(p.banco_valor),
+      dia: p.banco_dia, saipos: p.situacao === 'LANCADO' ? 'sim' : p.saipos_valor != null ? 'sim' : p.prev_valor != null ? 'previsto, o robô baixa' : 'não, o robô lança' }))
+    .concat(velhas.map((h) => ({ q: String(h.quarta_ref), perna: `${nomeU[h.unidade] || h.unidade} → AV`, plano: Number(h.total_plano), banco: h.pix_banco == null ? null : Number(h.pix_banco), dia: null, saipos: '—' })));
+  if (!linhas.length) return '';
+  const qsH = [...new Set(linhas.map((l) => l.q))].sort().reverse();
+  const tdR = 'style="text-align:right;font-variant-numeric:tabular-nums;"';
+  const corpo = qsH.map((qq) => linhas.filter((l) => l.q === qq).map((l, i) => {
+    const dif = l.banco == null ? null : Math.round((l.banco - l.plano) * 100) / 100;
+    const ok = dif != null && Math.abs(dif) < 0.01;
+    const difTxt = l.banco == null ? (qq >= sobraHoje() ? 'ainda não saiu' : '<span style="color:var(--farol-perto);">não achei no extrato</span>')
+      : ok ? '<span style="color:var(--farol-ok);">✓ bate</span>'
+      : `<span style="color:var(--farol-perto);">${dif > 0 ? '+' : '−'} ${R(dif)} · vai ao ciclo de ${dm(mais(qq, 7))}</span>`;
+    return `<tr><td>${i === 0 ? dm(qq) : ''}</td><td>${trEscH(l.perna)}</td><td ${tdR}>${R(l.plano)}</td><td ${tdR}>${l.banco == null ? '—' : R(l.banco) + (l.dia ? ` <small style="color:var(--tx-4);">${dm(l.dia)}</small>` : '')}</td><td>${l.saipos}</td><td>${difTxt}</td></tr>`;
+  }).join('')).join('');
+  return `<div class="section-label" style="text-align:left;margin-top:18px;">Histórico · o que saiu no banco em cada quarta${'<span title="plano = o valor do corte das 14:00 (ou o decidido); saiu no banco = o PIX achado no extrato pela conciliação; antes de 16/12 só as filiais → AV, pela foto do plano" style="cursor:help;color:var(--tx-4);font-weight:normal;"> ⓘ</span>'}</div>
+    <div style="overflow-x:auto;"><table><thead><tr><th>Quarta</th><th>Perna</th><th style="text-align:right;">Plano</th><th style="text-align:right;">Saiu no banco</th><th>Lançado no Saipos</th><th>Diferença</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
 }
 function renderModuloCicloQuarta() {
   const alvo = document.getElementById('view-cicloquarta');
   if (!alvo) return;
   alvo.innerHTML = `<div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Ciclo da quarta</div>
-  <div class="caption-label" style="text-align:center;">Toda quarta o repasse do iFood paga a semana de cada loja. O que sobra nas filiais vai ao Água Verde (primeiro a lista, depois o lucro); o que sobra no Água Verde vai à PART e, no mesmo dia, à XP.</div>
-  ${cicloQuartaHtml()}
-  <div class="section-label" style="text-align:left;margin-top:18px;">Movimentação entre empresas · próximas quartas e histórico${rgSub(RG_CAIXA)}</div>
-  ${sobraFilialHtml()}`;
+  <div class="caption-label" style="text-align:center;">De quinta a quarta: no dia do repasse do iFood se sabe o que sobrou em cada loja. As filiais mandam ao Água Verde (primeiro a lista, depois o lucro); o Água Verde manda à PART e, no mesmo dia, à XP.</div>
+  ${cicloQuartaHtml()}`;
 }
 async function entrarCicloQuarta() {
   renderModuloCicloQuarta();
   cicloQuartaCarregar();
-  if (!SOBRA.plano && !SOBRA.carregando) sobraFilialCarregar(SOBRA.erro ? true : undefined);
+  // 17/12/2026: as quartas antes de 16/12 do histórico vêm da foto do plano (SOBRA.hist); chegou, o ciclo redesenha
+  if (!SOBRA.plano && !SOBRA.carregando) sobraFilialCarregar(SOBRA.erro ? true : undefined).then(() => { const w = document.getElementById('cicloQuartaWrap'); if (w && CICLO.linhas) w.outerHTML = cicloQuartaHtml(); });
 }
 
 // ---- SOBRA DAS FILIAIS → ÁGUA VERDE (dono 18/11/2026 15:38, pelo Organizador: "esses valores de lista (o que foi feito e quanto
