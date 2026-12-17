@@ -78,7 +78,7 @@
     --bg:#111110; --surface:#1e1e1c; --surface-2:#2a2a27; --zebra:#171716;
     --line:#34332f; --line-2:#45443f;
     --tx-1:#fff; --tx-2:#c3c2b7; --tx-3:#a5a49a; --tx-5:#82817a; --tx-6:#6b6a61;
-    --brand:#c8102e; --farol-fora:#ff6b6b;
+    --brand:#c8102e; --farol-fora:#ff6b6b; --farol-ok:#5fd38d;
     --marca-amarelo:#f6c63e; --marca-laranja:#ee8a3c; --marca-laranja-q:#e2622b;
     --marca-fabio:#5fb3c9;   /* 18/11/2026: o ponto das telas da operação (Fabio) no menu, só para Neto e Fabio */
   }
@@ -245,6 +245,38 @@
   .cob-conf { color:var(--marca-amarelo); font-weight:700; }
   .cob-lin .btn { flex-shrink:0; }
   .cob-pe { display:flex; justify-content:flex-end; margin-top:12px; }
+  /* 17/12/2026 (dono 13:44: "os recados aparecessem pros usuários no popup igual a proposta que vc fez pra TV"): o popup em
+     blocos por pessoa, no desenho dos blocos da TV (docs/tv-pendencias.html); desenho em casca/recados.js */
+  .cob-caixa.larga { max-width:1040px; }
+  .rec-grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:12px; align-items:start; }
+  .rec-bloco { background:var(--surface-2); border:1px solid var(--line); border-top:5px solid var(--line); border-radius:12px; padding:10px 12px 8px; min-width:0; }
+  .rec-bloco.tem { border-top-color:var(--farol-fora); }
+  .rec-bloco.ok { border-top-color:var(--farol-ok); }
+  .rec-bloco h3 { margin:0 0 4px; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-size:15px; font-weight:800; text-transform:uppercase; letter-spacing:.4px; color:var(--tx-1); }
+  .rec-bloco h3 .n { font-size:12px; color:var(--farol-fora); text-transform:none; letter-spacing:0; }
+  .rec-bloco h3 .t { margin-left:auto; font-size:11.5px; color:var(--tx-3); text-transform:none; letter-spacing:0; font-weight:700; }
+  .rec-voce { font-size:10.5px; padding:1px 6px; border-radius:8px; border:1px solid var(--marca-amarelo); color:var(--marca-amarelo); text-transform:none; letter-spacing:0; }
+  .rec-it { display:flex; align-items:flex-start; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+  .rec-it .rec-tx { flex:1; min-width:0; }
+  .rec-it .btn { flex-shrink:0; padding:4px 10px; font-size:12.5px; }
+  .rec-ti { font-size:13.5px; font-weight:700; color:var(--tx-1); line-height:1.3; overflow-wrap:anywhere; }
+  .rec-me { font-size:12px; color:var(--tx-3); margin-top:2px; }
+  .rec-atr { color:var(--farol-fora); font-weight:800; }
+  .rec-de { color:var(--tx-5); }
+  .rec-onde { font-size:11.5px; color:var(--tx-5); margin-top:2px; }
+  .rec-passos { margin-top:3px; font-size:12px; color:var(--tx-2); }
+  .rec-passos summary, .rec-mais summary { cursor:pointer; color:var(--marca-amarelo); font-size:11.5px; font-weight:700; }
+  .rec-passos ol { margin:4px 0 0; padding-left:18px; }
+  .rec-passos li { margin:1px 0; }
+  .rec-mais { border-top:1px solid var(--line); padding:6px 0 2px; }
+  /* o botão fixo para reabrir (some quando não há recado) */
+  .rec-botao { position:fixed; right:16px; bottom:16px; z-index:41; display:flex; align-items:center; gap:6px; padding:8px 14px; border-radius:22px;
+               border:1px solid var(--farol-fora); background:var(--surface); color:var(--tx-1); font:inherit; font-size:13px; font-weight:800;
+               cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.4); }
+  .rec-botao[hidden] { display:none; }
+  .rec-botao .n { color:var(--farol-fora); }
+  .rec-botao .nv { font-size:11px; color:var(--marca-amarelo); }
+  @media (max-width:760px) { .rec-botao { bottom:calc(70px + env(safe-area-inset-bottom)); right:10px; } }
   .veu { display:none; position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.5); }
   @media (max-width:760px) {
     .side { position:fixed; inset:0 auto 0 0; z-index:50; transform:translateX(-100%); transition:transform .2s; box-shadow:0 0 40px rgba(0,0,0,.6); }
@@ -328,12 +360,14 @@
     <div class="cob-pe"><button class="btn" type="button" id="cobFechar">Fechar</button></div>
   </div>
 </div>
+<button class="rec-botao" type="button" id="recBotao" hidden title="Abrir os recados de novo"></button>
 
 <script src="casca/menu.js?v=20261216ciclo"></script>
 <script src="casca/paginas.js?v=20261216menu"></script>
 <script src="casca/modulos.js?v=20261216menu"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
 <script src="casca/busca.js?v=20261216menu"></script>
+<script src="casca/recados.js?v=20261217rec"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
 const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
@@ -1202,63 +1236,69 @@ let COB_LIDO = 0;
 // 16/12/2026 (dono, Organizador 15:06: "a Arissa está como auxiliar da Rita e do Habraham ... garantir e cobrar que as pendencias
 // estão sendo resolvidas"): quem é auxiliar (tabela equipe_auxiliar no banco) lê vw_pendencias_auxiliar = o bloco dela + o de quem
 // ela acompanha, os mesmos itens. No item que não é dela não há Resolver (ela cobra, não resolve no lugar); vem "de <pessoa>".
-async function carregarCobranca(primeiraDoDia) {
-  let L = [], aux = false;
-  const dono = COB_QUADRO_TODOS.includes(String((sessao() || {}).email || '').toLowerCase());
+// 17/12/2026 (dono 13:44: "os recados aparecessem pros usuários no popup igual a proposta que vc fez pra TV... pra dono de
+// todos... pra Rita os dela e dos subordinados... da Arissa os dela e os que ela vai ajudar a fiscalizar, para quem vê só as
+// suas"): o popup virou RECADOS em blocos por pessoa (desenho dos blocos da TV, casca/recados.js), atrasadas primeiro, com a
+// linha da tarefa, o Resolver (card da tarefa) e o passo a passo. QUEM VÊ O QUÊ é do banco: Neto e Fabio leem
+// vw_pendencias_quadro (todos) + os passos de vw_recados_popup; todo outro login lê vw_recados_popup (gestora: equipe_gestor;
+// auxiliar: equipe_auxiliar; os outros, só o dele). Sem Resolver no que não é da pessoa (pode_resolver do banco).
+// ABRE SOZINHO só se há recado: 1x por sessão do navegador, ou quando entrou tarefa nova DELE (RECADOS.deveAbrir).
+// O botão fixo "Recados" reabre. Fechar não resolve: o item some quando o dado mostra que foi feito.
+let COB_L = [];
+async function carregarCobranca(podeAbrir) {
+  let L = [];
+  const email = String((sessao() || {}).email || '').toLowerCase();
+  const dono = COB_QUADRO_TODOS.includes(email);
   const ler = async (q) => { const r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: cabecalho() }); if (!r.ok) throw new Error(r.status); return r.json(); };
   try {
-    if (dono) L = await ler('vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave');
-    else {
-      L = await ler('vw_pendencias_auxiliar?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,link&order=pessoa,dias.desc,chave').catch(() => []);
-      aux = Array.isArray(L) && L.length > 0;
-      if (!aux) L = await ler('vw_cobranca_tela?select=id,pessoa,tarefa,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,id');
+    if (dono) {
+      const [Q, P] = await Promise.all([
+        ler('vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave'),
+        ler('vw_recados_popup?select=chave,caminho,passos').catch(() => [])]);
+      const porChave = new Map((P || []).map((p) => [p.chave, p]));
+      const eu = email.startsWith('fabio@') ? 'Fabio' : 'Neto';
+      L = (Q || []).map((x) => Object.assign({}, x, porChave.get(x.chave) || {}, { meu: x.pessoa === eu, pode_resolver: true }));
+    } else {
+      L = await ler('vw_recados_popup?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,pode_resolver,link,caminho,passos&order=pessoa,dias.desc,chave');
     }
     COB_LIDO = Date.now();
   } catch (e) { return; }   // sem a lista, o painel abre normal
   if (!Array.isArray(L)) return;
-  const todos = dono || aux;
-  if (todos) L.forEach((x) => { x.verm = x.urgencia === 'VERMELHO'; });
-  else L.forEach((x) => { x.verm = true; });
-  const nVerm = L.filter((x) => x.verm && !x.em_conferencia).length;
-  if (!L.length || (!todos && !nVerm)) { $('cobFaixa').hidden = true; $('cobLista').innerHTML = ''; return; }
-  $('cobFaixa').innerHTML = `<span>⚠ ${nVerm === 1 ? '1 pendência vencida' : nVerm + ' pendências vencidas'}${todos ? ` · ${L.length} abertas na equipe` : ''}</span>`
-    + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">${todos ? 'Ver por pessoa' : 'Resolver'}</button>`;
-  $('cobFaixa').hidden = false;
-  if (!ehDonoDaAgenda() && !(SINAIS.agenda > 0)) { SINAIS.agenda = L.length; desenharMenu(); }
-  const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
-  const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const linha = (x) => {
-    const meta = [x.prazo ? 'prazo ' + dm(x.prazo) : '', x.valor != null ? brl(x.valor) : '',
-                  x.dias > 0 ? `há ${x.dias} dia${x.dias > 1 ? 's' : ''}` : 'desde hoje', todos && x.status === 'TRAVADA' ? 'travada' : ''].filter(Boolean).join(' · ');
-    const conf = x.em_conferencia ? ' · <span class="cob-conf">em conferência</span>' : '';
-    const deOutro = aux && x.meu === false;
-    return `<div class="cob-lin"><div class="cob-tx"><div class="cob-ti">${esc(x.tarefa)}</div><div class="cob-meta">${esc(meta)}${conf}${deOutro ? ' · de ' + esc(x.pessoa) : ''}</div></div>`
-          + (deOutro ? '' : `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button>`) + '</div>';
-  };
-  const grupos = [];
-  L.forEach((x) => { let g = grupos.find((y) => y.p === x.pessoa); if (!g) { g = { p: x.pessoa, L: [] }; grupos.push(g); } g.L.push(x); });
-  // a pessoa com mais vencido primeiro
-  const nVg = (g) => g.L.filter((x) => x.verm && !x.em_conferencia).length;   // a mesma conta do título do bloco
-  if (todos) grupos.sort((a, b) => nVg(b) - nVg(a) || b.L.length - a.L.length);
+  COB_L = L;
+  if (!L.length) { $('cobFaixa').hidden = true; $('recBotao').hidden = true; $('cobLista').innerHTML = ''; $('cobranca').hidden = true; return; }
+  const grupos = RECADOS.agrupar(L, null);
   const varios = grupos.length > 1;
-  let html = '';
-  grupos.forEach((g) => {
-    const vis = todos ? g.L.filter((x) => x.verm || x.em_conferencia) : g.L, resto = todos ? g.L.filter((x) => !(x.verm || x.em_conferencia)) : [];
-    const nv = g.L.filter((x) => x.verm && !x.em_conferencia).length;
-    if (varios) html += `<div class="cob-pessoa">${esc(g.p)}${todos ? ` · ${nv} vencido${nv === 1 ? '' : 's'} · ${g.L.length} no total` : ''}</div>`;
-    html += vis.map(linha).join('');
-    if (resto.length) html += `<details><summary class="cob-meta" style="cursor:pointer;padding:6px 0;">mais ${resto.length} que ainda não venceram</summary>${resto.map(linha).join('')}</details>`;
-  });
-  $('cobLista').innerHTML = html;
-  $('cobSub').innerHTML = esc((nVerm === 1 ? '1 item vencido' : nVerm + ' itens vencidos') + ' ou travando o painel'
-    + (todos ? `, ${L.length} abertos em ${grupos.length} pessoas` : '') + '. Fechar não resolve: some sozinho quando o dado mostrar que foi feito.'
-    + (aux ? ' Você acompanha e cobra: quem resolve é a pessoa do bloco.' : ''))
-    + (todos ? ' <a href="tv-pendencias.html" target="_blank" rel="noopener" style="color:var(--marca-amarelo);font-weight:700;">📺 modo TV</a>' : '');
-  if (primeiraDoDia) $('cobranca').hidden = false;
+  const acompanha = !dono && L.some((x) => x.meu === false);
+  const nAtr = L.filter(RECADOS.atrasada).length;
+  const nMinhas = L.filter((x) => x.meu === true && RECADOS.atrasada(x)).length;
+  // a faixa vermelha (09/12) segue só quando há atrasada
+  $('cobFaixa').innerHTML = `<span>⚠ ${nAtr === 1 ? '1 recado atrasado' : nAtr + ' recados atrasados'}${varios ? ` · ${L.length} abertos em ${grupos.length} pessoas` : ''}</span>`
+    + `<button class="btn btn-destaque" type="button" id="cobFaixaVer">${varios ? 'Ver por pessoa' : 'Resolver'}</button>`;
+  $('cobFaixa').hidden = !nAtr;
+  if (!ehDonoDaAgenda() && !(SINAIS.agenda > 0) && nMinhas) { SINAIS.agenda = nMinhas; desenharMenu(); }
+  $('cobTitulo').textContent = dono ? 'Recados da equipe' : varios ? 'Recados: você e quem você acompanha' : 'Seus recados';
+  document.querySelector('#cobranca .cob-caixa').classList.toggle('larga', varios);
+  $('cobLista').innerHTML = RECADOS.html(grupos, { marcarMeu: varios, passosAbertos: !dono });
+  $('cobSub').innerHTML = esc((nAtr === 1 ? '1 atrasado' : nAtr + ' atrasados') + (varios ? `, ${L.length} abertos em ${grupos.length} pessoas` : `, ${L.length} aberto${L.length === 1 ? '' : 's'}`)
+    + '. Fechar não resolve: o recado some sozinho quando o dado mostrar que foi feito.'
+    + (acompanha ? ' Nos blocos dos outros você acompanha e cobra: quem resolve é a pessoa do bloco.' : ''))
+    + (dono ? ' <a href="tv-pendencias.html" target="_blank" rel="noopener" style="color:var(--marca-amarelo);font-weight:700;">📺 modo TV</a>' : '');
+  const d = RECADOS.deveAbrir(L, email);
+  $('recBotao').innerHTML = `🔔 Recados ${nAtr ? `<span class="n">${nAtr} atrasado${nAtr === 1 ? '' : 's'}</span>` : `(${L.length})`}`
+    + (d.novas && $('cobranca').hidden ? ` <span class="nv">· ${d.novas} nova${d.novas === 1 ? '' : 's'}</span>` : '');
+  $('recBotao').hidden = false;
+  if (podeAbrir && d.abrir) abrirRecados();
 }
-$('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') { $('cobranca').hidden = false; carregarCobranca(false); } });
-setInterval(() => { if (sessao()) carregarCobranca(false); }, 5 * 60 * 1000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && COB_LIDO && Date.now() - COB_LIDO > 60000) carregarCobranca(false); });
+function abrirRecados() {
+  if (!COB_L.length) return;
+  $('cobranca').hidden = false;
+  RECADOS.marcarVisto(COB_L, String((sessao() || {}).email || '').toLowerCase());
+  const nv = $('recBotao').querySelector('.nv'); if (nv) nv.remove();
+}
+$('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') { abrirRecados(); carregarCobranca(false); } });
+$('recBotao').addEventListener('click', () => { abrirRecados(); carregarCobranca(false); });
+setInterval(() => { if (sessao()) carregarCobranca(true); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && COB_LIDO && Date.now() - COB_LIDO > 60000) carregarCobranca(true); });
 // a 1ª entrada do dia por login (o navegador guarda o dia; sem guarda, conta como 1ª)
 function primeiraEntradaDoDia() {
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -1329,7 +1369,7 @@ async function montar() {
   else if (visivel('agenda') && ehDonoDaAgenda()) abrir('agenda');
   else inicio();
   carregarSinalAgenda();
-  carregarCobranca(primeira);
+  carregarCobranca(true);   // 17/12: abre sozinho 1x por sessão ou com tarefa nova (RECADOS.deveAbrir), não mais "1ª do dia"
 }
 
 (async function abrirCasca() {
