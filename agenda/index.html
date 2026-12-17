@@ -898,6 +898,11 @@ async function agTarefaDoDono() {
   const n = agTarefaAlvo(), v = document.getElementById('view-agenda'); if (!n || !v) return;
   let L = [];
   try { L = await consultarTudo(`vw_cobranca_tela?select=email,pessoa&id=eq.${n}`); } catch (e) {}
+  // 17/12/2026: vw_cobranca_tela só tem a VENCIDA; tarefa aberta no prazo (ex.: #10316, o Resolver do popup de recados e o
+  // "Feito →" da faixa) vem de vw_recados_popup, que dá o e-mail da dona só ao dono
+  if (!(L[0] && L[0].email)) {
+    try { L = (await consultarTudo(`vw_recados_popup?select=email_dono_ve,pessoa&chave=eq.wa:${n}`)).map((x) => ({ email: x.email_dono_ve, pessoa: x.pessoa })); } catch (e) {}
+  }
   const email = L[0] && L[0].email;
   if (!email) { AG_TAREFA_FEITA = true; avisoAcao('atencao', `A atividade #${n} não está mais em cobrança: já foi feita ou conferida.`); return; }
   if (document.getElementById('agEquipeLista')) {   // com a Agenda da equipe na tela: abre a da pessoa
