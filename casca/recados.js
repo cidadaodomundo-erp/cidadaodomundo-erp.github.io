@@ -45,7 +45,8 @@
     const passosTx = ps.length ? `<details class="rec-passos"${o.passosAbertos && pode ? ' open' : ''}><summary>passo a passo</summary><ol>${ps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : '';
     return `<div class="rec-it${atrasada(x) ? ' atr' : ''}"><div class="rec-tx"><div class="rec-ti">${esc(x.tarefa)}</div>`
       + `<div class="rec-me">${meta}${!pode ? ' · <span class="rec-de">quem resolve: ' + esc(x.pessoa) + '</span>' : ''}</div>${ondeTx}${passosTx}</div>`
-      + (pode && x.link ? `<button class="btn btn-destaque" type="button" data-link="${esc(x.link)}">Resolver</button>` : '') + '</div>';
+      // 17/12 (Organizador 13:50): link_tela (do banco, wa_link_item) abre a tela já no item; sem ele, o card da agenda
+      + (pode && (x.link_tela || x.link) ? `<button class="btn btn-destaque" type="button" data-link="${esc(x.link_tela || x.link)}">Resolver</button>` : '') + '</div>';
   }
 
   // o HTML da grade de blocos (o mesmo desenho dos blocos da TV)

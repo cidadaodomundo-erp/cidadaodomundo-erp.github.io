@@ -233,6 +233,8 @@
                border:1px solid var(--farol-fora); color:var(--farol-fora); font-size:13px; font-weight:700; background:var(--surface); }
   .cob-faixa[hidden] { display:none; }
   .cob-faixa .btn { padding:3px 10px; font-size:12.5px; }
+  /* 17/12/2026 (Organizador 13:50): o link do recado abre o item na tela; a faixa diz qual atividade é e leva ao Feito */
+  .cob-faixa.tarefa-faixa { border-color:var(--marca-amarelo); color:var(--tx-1); }
   .cob-caixa { width:100%; max-width:520px; max-height:88vh; overflow-y:auto; background:var(--surface); border:1px solid var(--line);
                border-top:4px solid var(--farol-fora); border-radius:14px; padding:18px 16px 14px; }
   .cob-caixa h2 { margin:0 0 4px; font-size:17px; font-weight:800; color:var(--farol-fora); }
@@ -341,6 +343,7 @@
       <button class="btn btn-destaque" type="button" id="btnGuia" hidden title="O passo a passo desta tela">Guia</button>
     </div>
     <div class="cob-faixa" id="cobFaixa" hidden role="status"></div>
+    <div class="cob-faixa tarefa-faixa" id="tarefaFaixa" hidden role="status"></div>
     <div class="abas-juncao" id="abasJuncao" hidden></div>
     <div class="faixa-loja" id="faixaLoja" hidden></div>
     <div class="vista" id="vista"></div>
@@ -367,7 +370,7 @@
 <script src="casca/modulos.js?v=20261216menu"></script>
 <script src="casca/setores-fabio.js?v=20261122q"></script>
 <script src="casca/busca.js?v=20261216menu"></script>
-<script src="casca/recados.js?v=20261217rec"></script>
+<script src="casca/recados.js?v=20261217lnk"></script>
 <script src="nucleo/loja.js?v=20261207lojas"></script>
 <script>
 const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
@@ -923,6 +926,7 @@ function abrir(chave, deDentro) {
   if (it.origem === 'fabio' && !deDentro) registrarUsoCasca(chave);
   $('titulo').textContent = it.icone + ' ' + it.rotulo;
   atualizarFaixaLoja();
+  faixaTarefaVer();   // 17/12: link do recado aberto direto na tela → faixa "Atividade #N · Feito →"
   history.replaceState(null, '', '#' + chave);
   $('side').classList.remove('aberta');
   desenharMenu();
@@ -1254,12 +1258,12 @@ async function carregarCobranca(podeAbrir) {
     if (dono) {
       const [Q, P] = await Promise.all([
         ler('vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave'),
-        ler('vw_recados_popup?select=chave,caminho,passos').catch(() => [])]);
+        ler('vw_recados_popup?select=chave,caminho,passos,link_tela').catch(() => [])]);
       const porChave = new Map((P || []).map((p) => [p.chave, p]));
       const eu = email.startsWith('fabio@') ? 'Fabio' : 'Neto';
       L = (Q || []).map((x) => Object.assign({}, x, porChave.get(x.chave) || {}, { meu: x.pessoa === eu, pode_resolver: true }));
     } else {
-      L = await ler('vw_recados_popup?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,pode_resolver,link,caminho,passos&order=pessoa,dias.desc,chave');
+      L = await ler('vw_recados_popup?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,pode_resolver,link,caminho,passos,link_tela&order=pessoa,dias.desc,chave');
     }
     COB_LIDO = Date.now();
   } catch (e) { return; }   // sem a lista, o painel abre normal
@@ -1310,20 +1314,27 @@ $('cobFechar').addEventListener('click', () => { $('cobranca').hidden = true; })
 // 09/12/2026 (dono pelo Organizador): o Esc também fecha (fechar não resolve: volta na próxima entrada); clique fora da caixa idem
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('cobranca').hidden) { e.stopPropagation(); $('cobranca').hidden = true; } }, true);
 $('cobranca').addEventListener('click', (e) => { if (e.target === $('cobranca')) $('cobranca').hidden = true; });
-$('cobLista').addEventListener('click', (ev) => {
-  const b = ev.target.closest('button[data-link]');
-  if (!b) return;
-  let u; try { u = new URL(b.dataset.link, location.href); } catch (e) { return; }
+// 17/12/2026 (Organizador 13:50): o mesmo caminho para o Resolver do popup e o "Feito →" da faixa da atividade
+function irParaLink(href) {
+  let u; try { u = new URL(href, location.href); } catch (e) { return; }
   $('cobranca').hidden = true;
   if (u.pathname !== location.pathname) { location.href = u.href; return; }
-  // ?item=N (agenda rolada até o item): troca o endereço sem recarregar (recarregar abriria o pop-up de novo) e, se a agenda
-  // já estava aberta, recria a moldura para ela ler o item novo
-  if (u.search !== location.search) {
-    history.replaceState(null, '', u.pathname + u.search + u.hash);
-    const pa = PAGINAS.agenda; if (pa && MOLDURAS[pa]) { MOLDURAS[pa].remove(); delete MOLDURAS[pa]; }
-  }
   const [k, aba] = decodeURIComponent(u.hash.replace('#', '')).split('/');
+  // ?tarefa=N / ?item=N / ?fatura=…: troca o endereço sem recarregar (recarregar abriria o pop-up de novo) e recria a
+  // moldura da tela de destino (e da agenda) para ela ler o item novo; aba=<loja>:<dia> do caixa também vai na moldura nova
+  if (u.search !== location.search || aba) {
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+    [PAGINAS.agenda, k && PAGINAS[alvoMenu(k) || k]].forEach((pa) => { if (pa && MOLDURAS[pa]) { MOLDURAS[pa].remove(); delete MOLDURAS[pa]; } });
+  }
   if (k && alvoMenu(k)) { ABA_PEDIDA = aba || null; abrir(k); ABA_PEDIDA = null; }
+}
+$('cobLista').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-link]');
+  if (b) irParaLink(b.dataset.link);
+});
+$('tarefaFaixa').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-link]');
+  if (b) irParaLink(b.dataset.link);
 });
 
 // o tema do login (banco) manda; o clique troca e grava (o navegador guarda uma cópia)
@@ -1347,6 +1358,29 @@ $('btnTema').addEventListener('click', () => {
   temaGravar(novo);
 });
 temaAplicar(document.documentElement.classList.contains('tema-proposta') ? 'claro' : 'escuro');   // acerta o ícone
+
+// 17/12/2026 (Organizador 13:50; proposta contexto/propostas-telas/2026-12-17-link-abre-o-item-na-tela.md): o link do recado
+// abre a TELA já no item (cartão: ?fatura=; caixa: #caixa/<loja>:<dia>; o banco monta em wa_link_item). No alto da tela, a
+// faixa diz qual atividade é e leva ao "Feito" do card (um toque). Some quando a pessoa vai a outra tela.
+let TAREFA_FAIXA = null;
+async function faixaTarefaVer() {
+  const el = $('tarefaFaixa');
+  const n = Number(new URLSearchParams(location.search).get('tarefa'));
+  if (!(n > 0) || !ATUAL || ATUAL === 'agenda') { el.hidden = true; return; }
+  if (!TAREFA_FAIXA || TAREFA_FAIXA.n !== n) {
+    TAREFA_FAIXA = { n, tela: ATUAL, tarefa: null };
+    try {
+      const r = await fetch(SUPABASE_URL + '/rest/v1/vw_recados_popup?select=tarefa&chave=eq.wa:' + n, { headers: cabecalho() });
+      const L = r.ok ? await r.json() : [];
+      TAREFA_FAIXA.tarefa = L[0] ? L[0].tarefa : '';
+    } catch (e) { TAREFA_FAIXA.tarefa = ''; }
+  }
+  if (ATUAL !== TAREFA_FAIXA.tela) { el.hidden = true; return; }
+  el.innerHTML = TAREFA_FAIXA.tarefa
+    ? `<span>📌 Atividade #${n}: ${esc(TAREFA_FAIXA.tarefa)}</span><button class="btn btn-destaque" type="button" data-link="sistema.html?tarefa=${n}#agenda" title="Abre o card desta atividade na sua agenda">Feito →</button>`
+    : `<span>📌 A atividade #${n} não está mais aberta: já foi feita ou conferida.</span>`;
+  el.hidden = false;
+}
 
 async function montar() {
   $('quem').textContent = (sessao() || {}).email || '';
