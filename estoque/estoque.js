@@ -242,15 +242,21 @@ function ctgRender() {
   // uma linha, a conta por tipo e um chip curto por ordem/separação que abre a tela dela já no item (estFocoIr); a frase da view
   // (repetida 11 vezes) não vai mais à tela — a explicação fica no "?"
   if ((CTG.ordemAberta || []).length) {
-    const OA = CTG.ordemAberta, nO = OA.filter((o) => o.tipo === 'ORDEM').length, nS = OA.length - nO;
+    // separação já VINCULADA à ordem de mesmo número (SEP-2026-0164 → OP-2026-0164, est_ordem.id_separacao) é a mesma produção:
+    // sai o chip repetido; a vinculada sem ordem na lista abre em Ordens (a Separação só lista as que não viraram ordem)
+    const sufixo = (n) => String(n || '').replace(/^(OP|SEP)-/, '');
+    const opsNaLista = new Set(CTG.ordemAberta.filter((o) => o.tipo === 'ORDEM').map((o) => sufixo(o.numero)));
+    const OA = CTG.ordemAberta.filter((o) => !(o.tipo !== 'ORDEM' && o.situacao === 'VINCULADA' && opsNaLista.has(sufixo(o.numero))));
+    const nO = OA.filter((o) => o.tipo === 'ORDEM').length, nS = OA.length - nO;
     const curto = (n) => String(n || '').replace(/^(OP|SEP)-\d{4}-/, '$1-');
+    const telaDe = (o) => o.tipo === 'ORDEM' || o.situacao === 'VINCULADA' ? 'ordens' : 'separacao';
     h += `<div class="contexto" style="text-align:left; border-color:var(--info);">
       <b>Em produção agora: ${OA.length}</b> <span style="color:var(--tx-3);">(${[nO ? `${nO} ${nO === 1 ? 'ordem' : 'ordens'}` : '', nS ? `${nS} ${nS === 1 ? 'separação' : 'separações'}` : ''].filter(Boolean).join(' · ')})</span> — conte normalmente, o que foi separado soma sozinho.
       <span title="O que foi separado para produção já saiu da prateleira: o fechamento soma esse separado ao contado. Conte só o que está na prateleira." style="cursor:help; color:var(--info); font-weight:700;">?</span>
       <details style="display:inline;"><summary style="cursor:pointer; display:inline; color:var(--info); margin-left:6px;">ver ▸</summary>
       <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${OA.map((o) => `<button class="preset-btn" style="font-size:12px; padding:4px 10px;"
           title="${trEscH(o.tipo === 'ORDEM' ? 'abrir a ordem' : 'abrir a separação')} ${trEscH(o.numero)} (${trEscH(String(o.situacao || '').toLowerCase().replace(/_/g, ' '))})"
-          onclick="estFocoIr(${trEscH(JSON.stringify(o.numero))}, '${o.tipo === 'ORDEM' ? 'ordens' : 'separacao'}')">${trEscH(curto(o.numero))} · ${ffDdmm(o.data_para)}</button>`).join('')}</div></details></div>`;
+          onclick="estFocoIr(${trEscH(JSON.stringify(o.tipo !== 'ORDEM' && o.situacao === 'VINCULADA' ? o.numero.replace(/^SEP-/, 'OP-') : o.numero))}, '${telaDe(o)}')">${trEscH(curto(o.numero))} · ${ffDdmm(o.data_para)}</button>`).join('')}</div></details></div>`;
   }
   h += `<div class="contexto" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <b>${CTG.unidade}</b>
@@ -5174,18 +5180,45 @@ function cnRender() {
       <td>${cnMoeda(l.custo_nota, l.un_nota)}<div style="font-size:11.5px; color:var(--tx-4);">${trEscH(l.loja_nota || '')}${l.data_nota ? ' · ' + cnDm(l.data_nota) : ''}${l.nota ? ' · ' + trEscH(/^nf/i.test(l.nota) ? l.nota : 'NF ' + l.nota) : ''}</div></td>
       <td style="color:${d != null && Math.abs(d) >= 20 ? 'var(--farol-fora)' : 'var(--tx-2)'};">${d == null ? '—' : (d > 0 ? '+' : '') + d.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'}</td>
       <td style="font-size:12.5px;">${trEscH(l.o_que_e || '')}</td>
-      <td style="white-space:nowrap;"><button class="preset-btn" onclick="cnResponder(${i}, 'APLICAR')">Usar o da nota</button>
-        <button class="preset-btn" onclick="cnResponder(${i}, 'MANTER')">Manter o de hoje</button></td></tr>`; }).join('')}
+      <td style="white-space:nowrap;">${cnAcaoHtml(l, i)}</td></tr>`; }).join('')}
   </table></div>`;
+}
+// 17/12/2026 (recado #174 da Rita: "a linha não atualiza e eu não sei se foi acatado ou não"): a linha muda na hora —
+// "gravando…" (botões travados) → "✓ gravado: …, sai da lista" (some na releitura) ou "✗ não gravou" com os botões de volta.
+// Falha de rede (#175, "Failed to fetch" com o banco reiniciando) relê a lista: se o insumo saiu, a decisão entrou.
+CN.estado = {};
+function cnAcaoHtml(l, i) {
+  const e = CN.estado[l.insumo];
+  if (e && e.tipo === 'gravando') return `<span style="color:var(--tx-3); font-weight:700;">gravando: ${trEscH(e.oque)}…</span>`;
+  if (e && e.tipo === 'ok') return `<span style="color:var(--farol-ok); font-weight:700;">✓ gravado: ${trEscH(e.oque)}</span><div style="font-size:11.5px; color:var(--tx-4);">às ${trEscH(e.hora)} · sai da lista</div>`;
+  const erro = e && e.tipo === 'erro' ? `<div style="font-size:11.5px; color:var(--farol-fora); font-weight:700; white-space:normal; margin-top:4px;">✗ não gravou: ${trEscH(e.texto)}</div>` : '';
+  return `<button class="preset-btn" onclick="cnResponder(${i}, 'APLICAR')">Usar o da nota</button>
+        <button class="preset-btn" onclick="cnResponder(${i}, 'MANTER')">Manter o de hoje</button>${erro}`;
 }
 async function cnResponder(i, dec) {
   const l = (CN.linhas || [])[i]; if (!l) return;
   const oque = dec === 'APLICAR' ? 'usar o custo da nota' : 'manter o custo de hoje';
+  if (CN.estado[l.insumo] && CN.estado[l.insumo].tipo === 'gravando') return;
+  CN.estado[l.insumo] = { tipo: 'gravando', oque }; cnRender();
   avisoAcao('enviando', `Gravando ${l.insumo}: ${oque}…`);
   const r = await trRpcSeguro('est_conf_custo_nota_responder', { p_insumo: l.insumo, p_decisao: dec, p_quem: cnQuem() });
-  if (!r.ok) return avisoAcao('erro', `✗ ${l.insumo} NÃO gravou: ${await trErroDe(r)}`, () => cnResponder(i, dec));
-  avisoAcao('ok', `✓ ${l.insumo}: ${oque} — gravado às ${avisoHora()}.`);
-  await cnEntrar();
+  if (!r.ok) {
+    const txt = await trErroDe(r);
+    // sem resposta do banco: confere se a decisão entrou mesmo assim (o insumo saiu da lista de pendentes)
+    const lr = await trRpcSeguro('est_conf_custo_nota_lista', {});
+    const novas = lr.ok ? await lr.json().catch(() => null) : null;
+    if (Array.isArray(novas) && !novas.some((x) => x.insumo === l.insumo)) {
+      CN.estado[l.insumo] = { tipo: 'ok', oque, hora: avisoHora() }; cnRender();
+      avisoAcao('ok', `✓ ${l.insumo}: ${oque} — entrou (a resposta do banco demorou, conferido às ${avisoHora()}).`);
+      setTimeout(() => { CN.linhas = novas; delete CN.estado[l.insumo]; cnRender(); confAbasPintar(); }, 3500);
+      return;
+    }
+    CN.estado[l.insumo] = { tipo: 'erro', texto: txt }; cnRender();
+    return avisoAcao('erro', `✗ ${l.insumo} NÃO gravou: ${txt}`, () => cnResponder(i, dec));
+  }
+  CN.estado[l.insumo] = { tipo: 'ok', oque, hora: avisoHora() }; cnRender();
+  avisoAcao('ok', `✓ ${l.insumo}: ${oque} — gravado às ${avisoHora()}. A linha sai da lista.`);
+  setTimeout(async () => { delete CN.estado[l.insumo]; await cnEntrar(); }, 3500);
 }
 
 // ---- aba Itens fora da base (12/11/2026): lê est_conf_item_fora_lista(), busca est_conf_item_base_busca(texto), grava

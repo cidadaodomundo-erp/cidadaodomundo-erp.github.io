@@ -35,17 +35,23 @@
 </div>
 
 <script src="../nucleo/nucleo.js?v=20261122d"></script>
+<script src="../nucleo/loja.js?v=20261207lojas"></script>
 <script>
 const NF = { semTit: null, semEnt: null, erro: null, todas: false };
 const nfE = (s) => trEscH(String(s == null ? '' : s));
 const nfR = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nfD = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) + '/' + String(d).slice(0, 4) : '–';
 const nfLoja = (u) => ({ 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRAZ': 'São Braz', BOQUEIRAO: 'Boqueirão' }[u] || u || '');
+// 17/12/2026 (recado #173 da Rita: "o filtro por empresa do topo não está aplicando nas grades"): as 3 grades e os cards seguem
+// a loja escolhida no topo (Rede = todas). Teste: script/testes/notas_faltam_casos.py.
+const nfSemAcento = (u) => String(u || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+function nfDaLoja(L) { const l = typeof lojaAtual === 'function' ? lojaAtual() : null; if (!Array.isArray(L) || !l || l === 'REDE') return L; return L.filter((x) => nfSemAcento(x.unidade) === nfSemAcento(l)); }
 const nfNome = (s) => String(s || '').toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 
 async function entrarNotas() {
   const alvo = document.getElementById('view-notasfaltam');
   alvo.innerHTML = '<h2>Notas sem conta / sem entrada</h2><div class="contexto">Carregando…</div>';
+  if (!NF.lojaOuvindo && typeof lojaCarregar === 'function') { NF.lojaOuvindo = true; if (await lojaCarregar()) aoMudarLoja(() => { if (NF.semAcesso) entrarNotas(); else nfDesenhar(); }); }
   // 12/11 (dono 03:17, "Liberar a Rita na lista de notas"): as duas listas vêm por rpc com exceção nominal (rita@, compras@);
   // quem lê o financeiro também lê; filial e outros logins recebem vazio (o resto do financeiro segue fechado para a Rita).
   // Só o que falta de verdade: troca da Ambev e "não pagar" (decisão do dono) já saem na função.
@@ -67,7 +73,7 @@ async function entrarNotas() {
 function nfDesenhar() {
   const alvo = document.getElementById('view-notasfaltam');
   if (NF.erro) { alvo.innerHTML = `<h2>Notas sem conta / sem entrada</h2><div class="contexto" style="border-color:var(--farol-fora);">✗ Não consegui ler as notas: ${nfE(NF.erro)} <button type="button" class="preset-btn" onclick="entrarNotas()">Tentar de novo</button></div>`; return; }
-  const T = NF.semTit, E = NF.semEnt;
+  const T = nfDaLoja(NF.semTit), E = nfDaLoja(NF.semEnt);
   // 15/12/2026 (dono 16:35, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): a nota aparece UMA vez, na lista do passo
   // que falta. Paga e sem entrada que também "chegou e não foi lançada" fica só lá, marcada "já paga" (6 de 9 em 15/12). Teste telas_padrao p23.
   const naLanc = nfChavesLanc();
@@ -105,7 +111,7 @@ function nfChaveNota(u, n) { return String(u || '') + '|' + String(n || '').repl
 function nfChavesLanc() { return new Set((Array.isArray(NF.semLanc) ? NF.semLanc : []).map((x) => nfChaveNota(x.unidade, x.numero))); }
 function nfPagaDe(x) { return (Array.isArray(NF.semEnt) ? NF.semEnt : []).find((e) => nfChaveNota(e.unidade, e.nf) === nfChaveNota(x.unidade, x.numero)); }
 function nfSemLancHtml() {
-  const L = NF.semLanc;
+  const L = nfDaLoja(NF.semLanc);
   let h = `<div class="section-label" style="text-align:left;margin-top:18px;">Chegou e não foi lançada${Array.isArray(L) && L.length ? ` · ${L.length} ${L.length === 1 ? 'nota' : 'notas'} · ${nfR(L.reduce((s, x) => s + Number(x.total || 0), 0))}` : ''}</div>
     <div class="caption-label" style="text-align:left;">Nota que chegou há 7 dias ou mais e não entrou no estoque. Se é de estoque, lance; se não é, responda aqui. Compras no cartão ficam fora (são tratadas em Compra no cartão).</div>`;
   if (!Array.isArray(L)) return h + '<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não consegui ler esta lista. <button type="button" class="preset-btn" onclick="entrarNotas()">Tentar de novo</button></div>';
