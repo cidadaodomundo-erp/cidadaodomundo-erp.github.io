@@ -4358,13 +4358,14 @@ function caixaDiegoDesenhar() {
   const contado = d => (CAIXA_DG.cont || []).some(x => String(x.dia).slice(0, 10) === d && x.contado != null);
   const atras = []; for (let i = 6; i >= 1; i--) { const d = caixaHellenMais(hoje, -i); if (d >= CAIXA_SB_ABRE_100_FIXA && aberta(d) && temSalao(d) && (!contado(d) || CAIXA_DG_CORR[d])) atras.push(d); }
   const feitos = []; for (let i = 1; i <= 6 && feitos.length < 3; i++) { const d = caixaHellenMais(hoje, -i); if (aberta(d) && contado(d) && !atras.includes(d)) feitos.push(d); }
+  feitos.reverse();   // 17/12 [dono] (15:16: "ordena os blocos de caixa do mais antigo pra mais novo"), como a tela completa (c138); caso c184
   const linhaFeito = d => { const c = CAIXA_DG.cont.find(x => String(x.dia).slice(0, 10) === d), p1 = caixaDiegoPasso1(d);
     return `<div style="padding:4px 0;border-top:1px solid var(--line);font-size:13px;">${p1.ok ? '<span style="color:var(--farol-ok);">✓</span>' : '<span style="color:var(--farol-fora);">●</span>'} ${caixaDdm(d)} · gaveta R$ ${fmt(Number(c.contado || 0))}${c.enviado_av != null ? ' · para a Água Verde R$ ' + fmt(Number(c.enviado_av)) : ''}${p1.ok ? '' : ' · <b style="color:var(--farol-fora);">falta fechar no Saipos</b>'}</div>`; };
   alvo.innerHTML = `<div class="section-label">Fechamento do caixa · São Braz · Salão</div>
     <div class="contexto" style="text-align:left;">Todo dia, depois de fechar a loja: <b>1</b> feche o caixa no Saipos · <b>2</b> conte a gaveta · <b>3</b> diga quanto vai para a Água Verde.</div>
-    ${aberta(hoje) ? caixaDiegoCartao(hoje, true) : `<div class="contexto">Hoje (${caixaDdm(hoje)}) a loja está fechada: nada a fazer.</div>`}
+    ${feitos.length ? `<div style="margin-top:12px;"><div style="font-weight:700;font-size:13px;color:var(--tx-3);">Últimos dias</div>${feitos.map(linhaFeito).join('')}</div>` : ''}
     ${atras.map(d => caixaDiegoCartao(d, false)).join('')}
-    ${feitos.length ? `<div style="margin-top:12px;"><div style="font-weight:700;font-size:13px;color:var(--tx-3);">Últimos dias</div>${feitos.map(linhaFeito).join('')}</div>` : ''}`;
+    ${aberta(hoje) ? caixaDiegoCartao(hoje, true) : `<div class="contexto">Hoje (${caixaDdm(hoje)}) a loja está fechada: nada a fazer.</div>`}`;
 }
 async function caixaDiegoGravar(d, bt) {
   const k = d.replace(/-/g, ''), g = (document.getElementById('dgG_' + k) || {}).value, e = (document.getElementById('dgE_' + k) || {}).value;
