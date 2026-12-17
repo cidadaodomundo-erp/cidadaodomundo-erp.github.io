@@ -608,9 +608,8 @@ function exigirLogin(recado) {
     let r; try { r = await trRpc('pagar_motoboys_marcar_descontado', { p_id_sale: Number(b.dataset.descSale), p_valor: Number(b.dataset.descValor), p_descontado: novo }); } catch (e) { b.disabled = false; b.textContent = 'Sem conexão, tente de novo'; return; }
     if (!r.ok) { b.disabled = false; b.textContent = 'Não marcou, tente de novo'; return; }
     const j = await r.json();
-    const x = (ABAS.maquininha || []).find((y) => String(y.id_sale) === b.dataset.descSale && Number(y.valor) === Number(b.dataset.descValor));
-    if (x) { x.descontado = novo; x.desc_quem = j.quem; x.desc_em = j.em; }
-    abaMaquininha();
+    (ABAS.maquininha || []).filter((y) => String(y.id_sale) === b.dataset.descSale && Number(y.valor) === Number(b.dataset.descValor)).forEach((y) => { y.descontado = novo; y.desc_quem = j.quem; y.desc_em = j.em; });
+    if (ABA === 'maquininha') abaMaquininha();
   });
 
   // 26/11/2026 (pedido da Hellen): horários da escala do dia acima da lista de cada loja. Só mostra.
