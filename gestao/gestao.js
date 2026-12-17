@@ -8515,11 +8515,11 @@ function cicloQuartaHtml() {
   const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) > q);
   const qs = [...new Set(P.map((x) => String(x.quarta)))];
   const pv = (qq, sg, campo) => { const r = P.find((x) => String(x.quarta) === qq && x.sigla === sg); return r ? Number(r[campo] || 0) : 0; };
-  const thR = 'style="text-align:right;"', tdR = 'style="text-align:right;font-variant-numeric:tabular-nums;"';
+  const thR = 'style="text-align:right;padding:6px 10px;"', tdR = 'style="text-align:right;padding:6px 10px;"';
   const prevHtml = qs.length ? `<div class="section-label" style="text-align:left;margin-top:14px;">Próximas quartas · previsão${aj('a mesma conta, partindo do que esta quarta deixa em cada loja; o número real sai no corte das 14:00 de cada quarta')}</div>
-    <div style="overflow-x:auto;"><table><thead><tr><th>Quarta</th><th ${thR}>Ahú → AV</th><th ${thR}>São Braz → AV</th><th ${thR}>Entra no AV</th><th ${thR}>AV → PART → XP</th></tr></thead><tbody>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;"><thead><tr><th style="text-align:left;padding:6px 10px;">Quarta</th><th ${thR}>Ahú → AV</th><th ${thR}>São Braz → AV</th><th ${thR}>Entra no AV</th><th ${thR}>AV → PART → XP</th></tr></thead><tbody>
     ${qs.map((qq) => { const fal = pv(qq, 'AV', 'falta');
-      return `<tr><td>${dm(qq)} · ciclo ${dm(mais(qq, -6))} a ${dm(qq)}</td><td ${tdR}>${R(pv(qq, 'AHU', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'SB', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'AV', 'entra_filiais'))}</td>
+      return `<tr><td style="text-align:left;padding:6px 10px;">${dm(qq)} <small style="color:var(--tx-4);">ciclo ${dm(mais(qq, -6))} a ${dm(qq)}</small></td><td ${tdR}>${R(pv(qq, 'AHU', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'SB', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'AV', 'entra_filiais'))}</td>
         <td ${tdR}>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ${R(fal)}</span>` : R(pv(qq, 'AV', 'aplicar'))}</td></tr>`; }).join('')}
     </tbody></table></div>` : '';
   return `<div id="cicloQuartaWrap">${fresco}
@@ -8541,17 +8541,18 @@ function cicloHistHtml() {
     .concat(velhas.map((h) => ({ q: String(h.quarta_ref), perna: `${nomeU[h.unidade] || h.unidade} → AV`, plano: Number(h.total_plano), banco: h.pix_banco == null ? null : Number(h.pix_banco), dia: null, saipos: '—' })));
   if (!linhas.length) return '';
   const qsH = [...new Set(linhas.map((l) => l.q))].sort().reverse();
-  const tdR = 'style="text-align:right;font-variant-numeric:tabular-nums;"';
+  const tdR = 'style="text-align:right;padding:6px 10px;"', tdL = 'style="text-align:left;padding:6px 10px;"';
+  const nomePerna = (t) => String(t).replace(/^AHU\b/, 'Ahú').replace(/^SB\b/, 'São Braz');
   const corpo = qsH.map((qq) => linhas.filter((l) => l.q === qq).map((l, i) => {
     const dif = l.banco == null ? null : Math.round((l.banco - l.plano) * 100) / 100;
     const ok = dif != null && Math.abs(dif) < 0.01;
     const difTxt = l.banco == null ? (qq >= sobraHoje() ? 'ainda não saiu' : '<span style="color:var(--farol-perto);">não achei no extrato</span>')
       : ok ? '<span style="color:var(--farol-ok);">✓ bate</span>'
       : `<span style="color:var(--farol-perto);">${dif > 0 ? '+' : '−'} ${R(dif)} · vai ao ciclo de ${dm(mais(qq, 7))}</span>`;
-    return `<tr><td>${i === 0 ? dm(qq) : ''}</td><td>${trEscH(l.perna)}</td><td ${tdR}>${R(l.plano)}</td><td ${tdR}>${l.banco == null ? '—' : R(l.banco) + (l.dia ? ` <small style="color:var(--tx-4);">${dm(l.dia)}</small>` : '')}</td><td>${l.saipos}</td><td>${difTxt}</td></tr>`;
+    return `<tr${i === 0 ? ' style="border-top:1px solid var(--line-2);"' : ''}><td ${tdL}>${i === 0 ? dm(qq) : ''}</td><td ${tdL}>${trEscH(nomePerna(l.perna))}</td><td ${tdR}>${R(l.plano)}</td><td ${tdR}>${l.banco == null ? '—' : R(l.banco) + (l.dia ? ` <small style="color:var(--tx-4);">${dm(l.dia)}</small>` : '')}</td><td ${tdL}>${l.saipos}</td><td ${tdL}>${difTxt}</td></tr>`;
   }).join('')).join('');
   return `<div class="section-label" style="text-align:left;margin-top:18px;">Histórico · o que saiu no banco em cada quarta${'<span title="plano = o valor do corte das 14:00 (ou o decidido); saiu no banco = o PIX achado no extrato pela conciliação; antes de 16/12 só as filiais → AV, pela foto do plano" style="cursor:help;color:var(--tx-4);font-weight:normal;"> ⓘ</span>'}</div>
-    <div style="overflow-x:auto;"><table><thead><tr><th>Quarta</th><th>Perna</th><th style="text-align:right;">Plano</th><th style="text-align:right;">Saiu no banco</th><th>Lançado no Saipos</th><th>Diferença</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;"><thead><tr><th style="text-align:left;padding:6px 10px;">Quarta</th><th style="text-align:left;padding:6px 10px;">Perna</th><th style="text-align:right;padding:6px 10px;">Plano</th><th style="text-align:right;padding:6px 10px;">Saiu no banco</th><th style="text-align:left;padding:6px 10px;">Lançado no Saipos</th><th style="text-align:left;padding:6px 10px;">Diferença</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
 }
 function renderModuloCicloQuarta() {
   const alvo = document.getElementById('view-cicloquarta');
