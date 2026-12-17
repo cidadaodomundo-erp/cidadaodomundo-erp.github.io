@@ -1969,6 +1969,8 @@ async function entrarCaixa() {
   await Promise.all([cofreCarregar(),   // 22/10/2026: o cofre de cada loja, no topo
     listaJa ? carregarEmailDono() : null,
     listaJa ? consultarTudo('caixa_responsaveis?select=email,unidade').then((L) => { CAIXA_RESP = L; }).catch(() => {}) : null]);
+  // 17/12/2026 [dono] (13:38; caso c182): o login do SB (Diego) vê só os 3 passos do Salão — a tela completa fica com o dono, a Hellen e as outras filiais
+  if (caixaModoDiego()) { await caixaDiegoCarregar(); return; }
   // 04/12/2026 [dono] ("depois desse caso do 126,00... acho melhor que o Diego tenha acesso a contagem do delivery também"; livro
   // caixa-sb-diego-ve-o-delivery, SUPERA a parte "só o Salão" de caixa-sb-abertura-100-contagem-com-abertura; caso c124): ninguém fica só no Salão
   CAIXA_SO_SALAO = false;
@@ -3966,12 +3968,17 @@ function caixaConfHtml(u, dia) {
     // esperado = abertura + dinheiro do dia − retiradas (vw_caixa_contagem_dia); abertura ≠ R$ 100 = aviso (caso c118)
     if (u === 'SÃO BRAZ' && cx === 'SALÃO' && dia >= CAIXA_SB_ABRE_100) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Dinheiro contado (com os R$ 100 da abertura)', envCampo, envExt) + envAvTx
+      // 17/12/2026 [dono] (c182): de 16/12 em diante a abertura do SB Salão é fixa em R$ 100 (não espera a leitura do Saipos); o Diego informa o envio à AV
+      + (dia >= CAIXA_SB_ABRE_100_FIXA ? ln('Troco de abertura do Salão', '<span style="color:var(--tx-3);">R$ 100,00 (fixo)</span>')
+          + ln(`Esperado (abertura R$ 100,00 + dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : ag)
+          + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
+          + ln('Diferença', df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">${trEscH(cd.destino)}</div>` : ''}`) + '</div>' : (''
       + ln('Troco de abertura do Salão', abre == null ? `<span style="color:var(--tx-4);">Aguardando o Saipos · Salão, ${caixaHoraLeitura(u, cx, dia)}</span>`
           : cd.aviso_abertura ? `<b style="color:var(--farol-perto);">⚠ ${caixaTrocoTxt(abre, cd.reforco_do_dia)}</b><div style="font-size:12px;color:var(--farol-perto);">a abertura tem que ser R$ 100,00</div>` : `<span style="color:var(--tx-3);">${caixaTrocoTxt(abre, cd.reforco_do_dia)} ✓</span>`)
       + ln(`Esperado no Saipos (abertura ${abre != null ? R(abre) : '…'} + dinheiro do dia ${cd.dinheiro_saipos != null ? R(cd.dinheiro_saipos) : '…'}${num(cd.retiradas) ? ' − retiradas ' + R(cd.retiradas) : ''})`, esp != null ? `<b>${esp < 0 ? '− ' : ''}${R(esp)}</b>` : (abre == null ? ag : tr))
       + (num(cd.retiradas) ? ln('Retiradas pagas com a gaveta', `<span style="font-size:12.5px;">${trEscH(cd.retiradas_detalhe || '')}</span>`) : '')
       + ln('Diferença', esp != null && esp < 0 ? '<b style="color:var(--farol-perto);">As retiradas superam o dinheiro do dia. Confira se há retirada repetida ou em outro dia.</b>' : df == null ? tr : Math.abs(df) < 0.005 ? '<b style="color:var(--farol-ok);">bateu</b>' : envPend ? `<b style="color:var(--tx-3);">${trEscH(cd.destino)}</b>` : `<b style="color:${df < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${df < 0 ? 'faltou' : 'sobrou'} ${R(df)}</b>${cd.destino && !/^(bateu|falta)/.test(cd.destino) ? `<div style="font-size:12px;color:var(--tx-3);">${trEscH(cd.destino)}</div>` : ''}`)
-      + '</div>';
+      + '</div>'));
     return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">${tit}</div>`
       + ln('Envelope contado', envCampo, envExt) + envAvTx
       + ln(`Troco na gaveta em ${caixaDdm(caixaHellenMais(dia, 1))} (lido do Saipos)`, gav != null ? (Math.abs(gav) < 0.015 ? '<span style="color:var(--tx-3);">Sem troco</span>' : R(gav)) : `<span style="color:var(--tx-4);">Aguardando o Saipos · ${caixaHoraLeitura(u, cx, caixaHellenMais(dia, 1))}</span>`)
@@ -4272,8 +4279,110 @@ async function caixaHellenExplicar(i) {
   if (x && x.pend) await caixaExplicarItem({ unidade: x.u, dia: x.dia }, x.pend);
 }
 
+// ── TELA DO DIEGO (SB), 3 PASSOS ─────────────────────────────────────────────────────────────────────────────────────────────
+// 17/12/2026 [dono] (qui 13:38, pelo Organizador, prints do SB 16/12): "Pensei em tirar o delivery do acesso do Diego, tirar os detalhes das
+// diferenças e também da contagem do dinheiro total / Ele só precisa fechar no Saipos no dia, lançar o total de dinheiro que ele tem na gaveta
+// referente ao dia, e lançar o que está mandando de dinheiro pro Agua Verde"; "o valor sempre vai ser 100, então já podemos deixar esse valor
+// fixo como abertura do dia seguinte". SUPERA, só para o login do SB, o c124 (Diego vê o Delivery) e o detalhe do dia. Livro
+// chat-frente-telas/respostas/caixa-sb-diego-tres-passos; caso c182. Quem é: o login cujo caixa_responsaveis é só o SÃO BRAZ (o dono vê como
+// ele com ?como=diego). A gaveta é o total contado, JÁ COM os R$ 100 do troco (ele conta tudo, sem conta de cabeça); a conta e a diferença
+// ficam com a Hellen (vw_caixa_contagem_dia: esperado = 100 + dinheiro do dia − retiradas, desde 16/12). Os passos 2 e 3 nunca travam: com o
+// caixa ainda aberto no Saipos ele grava assim mesmo e a tela diz o que falta.
+const CAIXA_SB_ABRE_100_FIXA = '2026-12-16';
+let CAIXA_DG = null, CAIXA_DG_CORR = {};
+function caixaModoDiego() {
+  const dono = typeof souODono === 'function' && souODono();
+  if (dono) return /[?&]como=diego\b/.test(location.search);
+  const eu = String((rmbSessao() || {}).email || '').toLowerCase();
+  const minhas = [...new Set((CAIXA_RESP || []).filter(r => String(r.email).toLowerCase() === eu).map(r => r.unidade))];
+  return minhas.length === 1 && minhas[0] === 'SÃO BRAZ';
+}
+// o "dia do caixa": até as 05:00 ainda é o turno de ontem (o Diego fecha perto da meia-noite)
+const caixaDgTurno = () => new Date(Date.now() - 5 * 3600e3).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+async function caixaDiegoCarregar() {
+  const alvo = document.getElementById('view-caixa'); if (!alvo) return;
+  if (!CAIXA_DG) alvo.innerHTML = '<div class="contexto">Carregando o caixa…</div>';
+  const U = encodeURIComponent('SÃO BRAZ'), de = caixaHellenMais(caixaDgTurno(), -6);
+  const [tur, cont, fren, abr] = await Promise.all([
+    consultarTudo('vw_fechamento_caixa_turno?select=dia,caixa,aberto_em,fechado_em,fechado,canal_dominante&unidade=eq.' + U + '&dia=gte.' + de).catch(() => null),
+    consultarTudo('caixa_contagem_dia?select=dia,contado,enviado_av,quem,atualizado_em&unidade=eq.' + U + '&caixa=eq.' + encodeURIComponent('SALÃO') + '&dia=gte.' + de).catch(() => []),
+    consultarTudo('caixa_frente_nome?select=caixa_usuario,nome&unidade=eq.' + U).catch(() => []),
+    consultarTudo('vw_loja_dia_aberto?select=dia,aberto&unidade=eq.' + U + '&dia=gte.' + de).catch(() => [])]);
+  const salao = new Set((fren || []).filter(f => /sal/i.test(f.nome)).map(f => 'Caixa ' + f.caixa_usuario));
+  CAIXA_DG = { tur: (tur || []).filter(t => salao.has(t.caixa) || (!/^Caixa \d/.test(t.caixa) && /SAL|BALC/i.test(t.canal_dominante || t.caixa))),
+    leu: tur !== null, cont: cont || [], fechada: new Set((abr || []).filter(x => x.aberto === false).map(x => String(x.dia).slice(0, 10))) };
+  caixaDiegoDesenhar();
+}
+function caixaDiegoPasso1(d) {
+  // só o caixa do salão ABERTO neste dia (a madrugada do caixa de ontem não conta: c177)
+  const t = (CAIXA_DG.tur || []).filter(x => String(x.dia).slice(0, 10) === d && String(x.aberto_em || '').slice(0, 10) === d);
+  const hm = x => String(x || '').slice(11, 16);
+  const bt = `<button class="preset-btn" onclick="caixaAtualizarDia(this, 'SÃO BRAZ', '${d}')">Já fechei, conferir</button>`;
+  if (!t.length) return { ok: false, txt: `<span style="color:var(--tx-3);">O painel ainda não leu o caixa do salão deste dia.</span>`, bt };
+  const ab = t.find(x => x.fechado === false);
+  if (ab) return { ok: false, txt: `<b style="color:var(--farol-fora);">Ainda aberto no Saipos</b> <span style="color:var(--tx-3);">(aberto às ${hm(ab.aberto_em)})</span>`, bt };
+  const f = t.map(x => x.fechado_em).filter(Boolean).sort().pop();
+  return { ok: true, txt: `<b style="color:var(--farol-ok);">✓ Fechado no Saipos${f ? ' em ' + caixaDdm(f) + ' às ' + hm(f) : ''}</b>`, bt: '' };
+}
+function caixaDiegoCartao(d, principal) {
+  const sem = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d + 'T12:00:00').getDay()];
+  const c = (CAIXA_DG.cont || []).find(x => String(x.dia).slice(0, 10) === d), p1 = caixaDiegoPasso1(d), k = d.replace(/-/g, '');
+  const gravado = c && c.contado != null && !CAIXA_DG_CORR[d];
+  const quando = c && c.atualizado_em ? new Date(c.atualizado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+  const inp = (id, v) => `<input type="number" step="0.01" min="0" inputmode="decimal" id="${id}" value="${v == null ? '' : v}" placeholder="R$" style="width:140px;text-align:right;font-size:17px;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:8px;">`;
+  const passo = (n, tit, sub, dir) => `<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);">
+      <div style="flex:1 1 220px;"><div style="font-weight:700;"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:var(--surface-2);text-align:center;line-height:22px;margin-right:6px;">${n}</span>${tit}</div>
+      <div style="font-size:12.5px;color:var(--tx-3);margin:2px 0 0 28px;">${sub}</div></div><div style="text-align:right;">${dir}</div></div>`;
+  const val = v => `<b style="font-size:16px;">R$ ${fmt(Number(v || 0))}</b>`;
+  const falta = gravado && !p1.ok ? `<div class="contexto" style="border-color:var(--farol-perto);margin-top:8px;">Falta só o passo 1: feche o caixa no Saipos e toque em “Já fechei, conferir”.</div>` : '';
+  const feito = gravado && p1.ok ? `<div style="margin-top:8px;color:var(--farol-ok);font-weight:700;">✓ Caixa de ${caixaDdm(d)} pronto. Deixe R$ 100,00 na gaveta para abrir o próximo dia.</div>` : '';
+  return `<div class="contexto" style="text-align:left;margin:10px 0;${principal ? 'border-color:var(--farol-perto);' : ''}">
+    <div style="font-weight:700;font-size:15px;">Caixa do salão de ${sem} ${caixaDdm(d)}${principal ? '' : ' <span style="color:var(--farol-perto);">· ficou para trás</span>'}</div>
+    ${passo(1, 'Feche o caixa no Saipos', 'Depois de fechar a loja, ainda à noite.', p1.txt + (p1.bt ? '<div style="margin-top:4px;">' + p1.bt + '</div>' : ''))}
+    ${passo(2, 'Dinheiro na gaveta do dia', 'Conte todo o dinheiro da gaveta, já com os R$ 100,00 do troco.', gravado ? val(c.contado) : inp('dgG_' + k, c ? c.contado : null))}
+    ${passo(3, 'Dinheiro que está mandando para a Água Verde', 'Digite 0 se não mandar nada hoje. Os R$ 100,00 do troco ficam na gaveta.', gravado ? val(c.enviado_av) : inp('dgE_' + k, c ? c.enviado_av : null))}
+    <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:6px;">
+      ${gravado ? `<span style="font-size:12px;color:var(--farol-ok);">Gravado${c.quem ? ' por ' + trEscH(String(c.quem).split('@')[0]) : ''}${quando ? ' em ' + quando : ''}</span>
+        <button class="preset-btn" onclick="CAIXA_DG_CORR['${d}']=true; caixaDiegoDesenhar();">Corrigir</button>`
+        : `<button class="preset-btn active" style="font-size:15px;padding:8px 18px;" onclick="caixaDiegoGravar('${d}', this)">Gravar</button>`}
+    </div>${!gravado && !p1.ok ? '<div style="font-size:12px;color:var(--tx-4);text-align:right;margin-top:4px;">Pode gravar agora, mesmo com o caixa aberto no Saipos.</div>' : ''}${falta}${feito}</div>`;
+}
+function caixaDiegoDesenhar() {
+  const alvo = document.getElementById('view-caixa'); if (!alvo || !CAIXA_DG) return;
+  const hoje = caixaDgTurno(), aberta = d => !CAIXA_DG.fechada.has(d);
+  const temSalao = d => (CAIXA_DG.tur || []).some(x => String(x.dia).slice(0, 10) === d && String(x.aberto_em || '').slice(0, 10) === d);
+  const contado = d => (CAIXA_DG.cont || []).some(x => String(x.dia).slice(0, 10) === d && x.contado != null);
+  const atras = []; for (let i = 6; i >= 1; i--) { const d = caixaHellenMais(hoje, -i); if (d >= CAIXA_SB_ABRE_100_FIXA && aberta(d) && temSalao(d) && (!contado(d) || CAIXA_DG_CORR[d])) atras.push(d); }
+  const feitos = []; for (let i = 1; i <= 6 && feitos.length < 3; i++) { const d = caixaHellenMais(hoje, -i); if (aberta(d) && contado(d) && !atras.includes(d)) feitos.push(d); }
+  const linhaFeito = d => { const c = CAIXA_DG.cont.find(x => String(x.dia).slice(0, 10) === d), p1 = caixaDiegoPasso1(d);
+    return `<div style="padding:4px 0;border-top:1px solid var(--line);font-size:13px;">${p1.ok ? '<span style="color:var(--farol-ok);">✓</span>' : '<span style="color:var(--farol-fora);">●</span>'} ${caixaDdm(d)} · gaveta R$ ${fmt(Number(c.contado || 0))}${c.enviado_av != null ? ' · para a Água Verde R$ ' + fmt(Number(c.enviado_av)) : ''}${p1.ok ? '' : ' · <b style="color:var(--farol-fora);">falta fechar no Saipos</b>'}</div>`; };
+  alvo.innerHTML = `<div class="section-label">Fechamento do caixa · São Braz · Salão</div>
+    <div class="contexto" style="text-align:left;">Todo dia, depois de fechar a loja: <b>1</b> feche o caixa no Saipos · <b>2</b> conte a gaveta · <b>3</b> diga quanto vai para a Água Verde.</div>
+    ${aberta(hoje) ? caixaDiegoCartao(hoje, true) : `<div class="contexto">Hoje (${caixaDdm(hoje)}) a loja está fechada: nada a fazer.</div>`}
+    ${atras.map(d => caixaDiegoCartao(d, false)).join('')}
+    ${feitos.length ? `<div style="margin-top:12px;"><div style="font-weight:700;font-size:13px;color:var(--tx-3);">Últimos dias</div>${feitos.map(linhaFeito).join('')}</div>` : ''}`;
+}
+async function caixaDiegoGravar(d, bt) {
+  const k = d.replace(/-/g, ''), g = (document.getElementById('dgG_' + k) || {}).value, e = (document.getElementById('dgE_' + k) || {}).value;
+  if (g === '' || g == null || !(Number(g) >= 0)) { avisoAcao('atencao', '! Passo 2: digite o dinheiro que está na gaveta (com os R$ 100,00 do troco).'); return; }
+  if (e !== '' && e != null && !(Number(e) >= 0)) { avisoAcao('atencao', '! Passo 3: digite um valor de R$ 0,00 ou mais.'); return; }
+  const s = rmbSessao(); if (!s || !s.email) { avisoAcao('atencao', '! Entre novamente na sua conta.'); return; }
+  bt.disabled = true; avisoAcao('enviando', 'Gravando…');
+  try {
+    if (typeof rmbGarantirTokenValido === 'function') await rmbGarantirTokenValido();
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/caixa_contagem_dia?on_conflict=unidade,dia,caixa`, { method: 'POST',
+      headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify({ unidade: 'SÃO BRAZ', dia: d, caixa: 'SALÃO', contado: Math.round(Number(g) * 100) / 100,
+        enviado_av: Math.round(Number(e || 0) * 100) / 100, quem: s.email, atualizado_em: new Date().toISOString() }) });
+    if (!r.ok) throw new Error((await r.text()).slice(0, 160));
+    CAIXA_DG_CORR[d] = false; COFRE_CDIA = null;
+    avisoAcao('ok', `✓ Gravado às ${avisoHora()}.`);
+    await caixaDiegoCarregar();
+  } catch (x) { bt.disabled = false; avisoAcao('erro', '✗ Não foi possível gravar. Tente de novo. (' + x.message + ')', () => caixaDiegoGravar(d, bt)); }
+}
 function renderModuloCaixa() {
   const alvo = document.getElementById('view-caixa');
+  if (caixaModoDiego()) { if (CAIXA_DG) caixaDiegoDesenhar(); else caixaDiegoCarregar(); return; }   // 17/12 (c182): o Diego vê só os 3 passos
   caixaDiaParaCasa();   // o quadro do dia pode estar dentro de um cartão: volta para o lugar dele antes de redesenhar
   // a loja escolhida não estava nos dados lidos (ex.: abriu numa loja e trocou para a Rede): lê de novo
   if (CAIXA_HELLEN && !CAIXA_HELLEN.erro && CAIXA_HELLEN.lojas && caixaHellenLojas().some((u) => !CAIXA_HELLEN.lojas.includes(u))) { caixaHellenDeNovo(); return; }
