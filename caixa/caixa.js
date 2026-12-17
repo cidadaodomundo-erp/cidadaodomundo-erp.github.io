@@ -1955,7 +1955,10 @@ async function caixaLeituraCarregar() {
     const hoje = new Date().toLocaleDateString('en-CA');
     const quando = x => { if (!x) return 'sem leitura'; const d = new Date(x.fim), dd = d.toLocaleDateString('en-CA'), hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       return dd === hoje ? 'hoje ' + hm : dd.slice(8, 10) + '/' + dd.slice(5, 7) + ' ' + hm; };
-    el.textContent = 'Robô no Saipos: ' + quando(ult('robo-financeiro')) + ' · Maquininha (Rede): ' + quando(ult('rede-portal-vendas-dia'));
+    // 17/12/2026 [dono] (c182; print SB 16/12 "Robô no Saipos: 16/12 17:08"): essa hora é a do robô de lançamentos, não a da leitura dos
+    // caixas — a leitura dos caixas (fila caixa_atualizacao_pedido, de 10 em 10 min) ganha a sua própria hora
+    const cx = await consultarTudo('caixa_atualizacao_pedido?select=terminado_em&status=eq.OK&order=terminado_em.desc&limit=1').catch(() => []);
+    el.textContent = 'Caixas lidos do Saipos: ' + quando(cx && cx[0] ? { fim: cx[0].terminado_em } : null) + ' · Robô no Saipos: ' + quando(ult('robo-financeiro')) + ' · Maquininha (Rede): ' + quando(ult('rede-portal-vendas-dia'));
   } catch (e) { el.textContent = ''; }
 }
 async function entrarCaixa() {
@@ -4349,6 +4352,7 @@ function caixaDiegoCartao(d, principal) {
 }
 function caixaDiegoDesenhar() {
   const alvo = document.getElementById('view-caixa'); if (!alvo || !CAIXA_DG) return;
+  const lt = document.getElementById('cxLeitura'); if (lt) lt.style.display = 'none';   // a hora dos robôs não é do Diego
   const hoje = caixaDgTurno(), aberta = d => !CAIXA_DG.fechada.has(d);
   const temSalao = d => (CAIXA_DG.tur || []).some(x => String(x.dia).slice(0, 10) === d && String(x.aberto_em || '').slice(0, 10) === d);
   const contado = d => (CAIXA_DG.cont || []).some(x => String(x.dia).slice(0, 10) === d && x.contado != null);
