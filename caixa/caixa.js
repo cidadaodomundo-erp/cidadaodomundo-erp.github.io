@@ -4308,7 +4308,7 @@ async function caixaDiegoCarregar() {
   const U = encodeURIComponent('SÃO BRAZ'), de = caixaHellenMais(caixaDgTurno(), -6);
   const [tur, cont, fren, abr] = await Promise.all([
     consultarTudo('vw_fechamento_caixa_turno?select=dia,caixa,aberto_em,fechado_em,fechado,canal_dominante&unidade=eq.' + U + '&dia=gte.' + de).catch(() => null),
-    consultarTudo('caixa_contagem_dia?select=dia,contado,enviado_av,quem,atualizado_em&unidade=eq.' + U + '&caixa=eq.' + encodeURIComponent('SALÃO') + '&dia=gte.' + de).catch(() => []),
+    consultarTudo('caixa_contagem_dia?select=dia,contado,enviado_av,quem,atualizado_em&unidade=eq.' + U + '&caixa=eq.' + encodeURIComponent('SALÃO') + '&dia=gte.' + (de < CAIXA_SB_ABRE_100_FIXA ? de : CAIXA_SB_ABRE_100_FIXA)).catch(() => []),
     consultarTudo('caixa_frente_nome?select=caixa_usuario,nome&unidade=eq.' + U).catch(() => []),
     consultarTudo('vw_loja_dia_aberto?select=dia,aberto&unidade=eq.' + U + '&dia=gte.' + de).catch(() => [])]);
   const salao = new Set((fren || []).filter(f => /sal/i.test(f.nome)).map(f => 'Caixa ' + f.caixa_usuario));
@@ -4327,10 +4327,30 @@ function caixaDiegoPasso1(d) {
   const f = t.map(x => x.fechado_em).filter(Boolean).sort().pop();
   return { ok: true, txt: `<b style="color:var(--farol-ok);">✓ Fechado no Saipos${f ? ' em ' + caixaDdm(f) + ' às ' + hm(f) : ''}</b>`, bt: '' };
 }
+// 17/12/2026 19:15 [dono] ("combinei com ele que vai ser um envio semanal pra cá toda segunda, tem como o campo do envio aparecer somente
+// na segunda pra ele?"; livro chat-frente-telas/respostas/caixa-sb-envio-so-na-segunda; caso c185): o passo 3 (envio à AV) só aparece na
+// segunda — ou no 1º dia aberto da semana, se a segunda estiver fechada; nos outros dias o envio grava 0. Fora a gaveta (100 do troco), o
+// dinheiro da semana fica no ENVELOPE DA SEMANA: envelope = soma de (gaveta − 100) desde 16/12 − o que foi mandado. É o que o saldo do SB
+// no Saipos tem que mostrar além dos 100 (prova da gaveta e do envelope do SB).
+function caixaDiegoDiaDeEnvio(d) {
+  const w = new Date(d + 'T12:00:00').getDay(); if (w === 1) return true;
+  const k = (w + 6) % 7; if (!k) return false;
+  for (let i = 1; i <= k; i++) if (!CAIXA_DG.fechada.has(caixaHellenMais(d, -i))) return false;
+  return true;
+}
+function caixaDiegoEnvelope(ate) {   // envelope da semana depois do dia `ate` (inclusive): null se faltou contar algum dia aberto
+  let e = 0, ultimo = null;
+  for (const c of (CAIXA_DG.cont || []).slice().sort((a, b) => String(a.dia).localeCompare(String(b.dia)))) {
+    const d = String(c.dia).slice(0, 10); if (d < CAIXA_SB_ABRE_100_FIXA || d > ate || c.contado == null) continue;
+    e += Number(c.contado) - 100 - Number(c.enviado_av || 0); ultimo = d;
+  }
+  return { valor: Math.round(e * 100) / 100, ultimo };
+}
 function caixaDiegoCartao(d, principal) {
   const sem = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d + 'T12:00:00').getDay()];
   const c = (CAIXA_DG.cont || []).find(x => String(x.dia).slice(0, 10) === d), p1 = caixaDiegoPasso1(d), k = d.replace(/-/g, '');
   const gravado = c && c.contado != null && !CAIXA_DG_CORR[d];
+  const envio = caixaDiegoDiaDeEnvio(d), env = caixaDiegoEnvelope(caixaHellenMais(d, gravado ? 0 : -1));
   const quando = c && c.atualizado_em ? new Date(c.atualizado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
   const inp = (id, v) => `<input type="number" step="0.01" min="0" inputmode="decimal" id="${id}" value="${v == null ? '' : v}" placeholder="R$" style="width:140px;text-align:right;font-size:17px;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:8px;">`;
   const passo = (n, tit, sub, dir) => `<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);">
@@ -4342,8 +4362,9 @@ function caixaDiegoCartao(d, principal) {
   return `<div class="contexto" style="text-align:left;margin:10px 0;${principal ? 'border-color:var(--farol-perto);' : ''}">
     <div style="font-weight:700;font-size:15px;">Caixa do salão de ${sem} ${caixaDdm(d)}${principal ? '' : ' <span style="color:var(--farol-perto);">· ficou para trás</span>'}</div>
     ${passo(1, 'Feche o caixa no Saipos', 'Depois de fechar a loja, ainda à noite.', p1.txt + (p1.bt ? '<div style="margin-top:4px;">' + p1.bt + '</div>' : ''))}
-    ${passo(2, 'Dinheiro na gaveta do dia', 'Conte todo o dinheiro da gaveta, já com os R$ 100,00 do troco.', gravado ? val(c.contado) : inp('dgG_' + k, c ? c.contado : null))}
-    ${passo(3, 'Dinheiro que está mandando para a Água Verde', 'Digite 0 se não mandar nada hoje. Os R$ 100,00 do troco ficam na gaveta.', gravado ? val(c.enviado_av) : inp('dgE_' + k, c ? c.enviado_av : null))}
+    ${passo(2, 'Dinheiro na gaveta do dia', 'Conte todo o dinheiro da gaveta, já com os R$ 100,00 do troco. Depois deixe R$ 100,00 na gaveta e guarde o resto no envelope da semana.', gravado ? val(c.contado) : inp('dgG_' + k, c ? c.contado : null))}
+    ${envio ? passo(3, 'Dinheiro que está mandando para a Água Verde', `Segunda é dia de mandar o envelope da semana${env.ultimo ? ' (até ' + caixaDdm(env.ultimo) + ': R$ ' + fmt(env.valor) + ')' : ''}. Os R$ 100,00 do troco ficam na gaveta.`, gravado ? val(c.enviado_av) : inp('dgE_' + k, c && c.enviado_av != null ? c.enviado_av : (env.ultimo ? env.valor : null)))
+      : `<div style="font-size:12.5px;color:var(--tx-3);padding:8px 0 0 28px;border-top:1px solid var(--line);">Envelope da semana${env.ultimo ? ' até ' + caixaDdm(env.ultimo) + ': <b style="color:var(--tx-1);">R$ ' + fmt(env.valor) + '</b>' : ''} · vai para a Água Verde na segunda.</div>`}
     <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:6px;">
       ${gravado ? `<span style="font-size:12px;color:var(--farol-ok);">Gravado${c.quem ? ' por ' + trEscH(String(c.quem).split('@')[0]) : ''}${quando ? ' em ' + quando : ''}</span>
         <button class="preset-btn" onclick="CAIXA_DG_CORR['${d}']=true; caixaDiegoDesenhar();">Corrigir</button>`
@@ -4360,9 +4381,9 @@ function caixaDiegoDesenhar() {
   const feitos = []; for (let i = 1; i <= 6 && feitos.length < 3; i++) { const d = caixaHellenMais(hoje, -i); if (aberta(d) && contado(d) && !atras.includes(d)) feitos.push(d); }
   feitos.reverse();   // 17/12 [dono] (15:16: "ordena os blocos de caixa do mais antigo pra mais novo"), como a tela completa (c138); caso c184
   const linhaFeito = d => { const c = CAIXA_DG.cont.find(x => String(x.dia).slice(0, 10) === d), p1 = caixaDiegoPasso1(d);
-    return `<div style="padding:4px 0;border-top:1px solid var(--line);font-size:13px;">${p1.ok ? '<span style="color:var(--farol-ok);">✓</span>' : '<span style="color:var(--farol-fora);">●</span>'} ${caixaDdm(d)} · gaveta R$ ${fmt(Number(c.contado || 0))}${c.enviado_av != null ? ' · para a Água Verde R$ ' + fmt(Number(c.enviado_av)) : ''}${p1.ok ? '' : ' · <b style="color:var(--farol-fora);">falta fechar no Saipos</b>'}</div>`; };
+    return `<div style="padding:4px 0;border-top:1px solid var(--line);font-size:13px;">${p1.ok ? '<span style="color:var(--farol-ok);">✓</span>' : '<span style="color:var(--farol-fora);">●</span>'} ${caixaDdm(d)} · gaveta R$ ${fmt(Number(c.contado || 0))}${Number(c.enviado_av || 0) > 0 ? ' · mandou para a Água Verde R$ ' + fmt(Number(c.enviado_av)) : ''}${p1.ok ? '' : ' · <b style="color:var(--farol-fora);">falta fechar no Saipos</b>'}</div>`; };
   alvo.innerHTML = `<div class="section-label">Fechamento do caixa · São Braz · Salão</div>
-    <div class="contexto" style="text-align:left;">Todo dia, depois de fechar a loja: <b>1</b> feche o caixa no Saipos · <b>2</b> conte a gaveta · <b>3</b> diga quanto vai para a Água Verde.</div>
+    <div class="contexto" style="text-align:left;">Todo dia, depois de fechar a loja: <b>1</b> feche o caixa no Saipos · <b>2</b> conte a gaveta e deixe R$ 100,00 nela · na <b>segunda</b>, <b>3</b> mande o envelope da semana para a Água Verde.</div>
     ${feitos.length ? `<div style="margin-top:12px;"><div style="font-weight:700;font-size:13px;color:var(--tx-3);">Últimos dias</div>${feitos.map(linhaFeito).join('')}</div>` : ''}
     ${atras.map(d => caixaDiegoCartao(d, false)).join('')}
     ${aberta(hoje) ? caixaDiegoCartao(hoje, true) : `<div class="contexto">Hoje (${caixaDdm(hoje)}) a loja está fechada: nada a fazer.</div>`}`;
@@ -4378,7 +4399,7 @@ async function caixaDiegoGravar(d, bt) {
     const r = await fetch(`${SUPABASE_URL}/rest/v1/caixa_contagem_dia?on_conflict=unidade,dia,caixa`, { method: 'POST',
       headers: rmbHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify({ unidade: 'SÃO BRAZ', dia: d, caixa: 'SALÃO', contado: Math.round(Number(g) * 100) / 100,
-        enviado_av: Math.round(Number(e || 0) * 100) / 100, quem: s.email, atualizado_em: new Date().toISOString() }) });
+        enviado_av: caixaDiegoDiaDeEnvio(d) ? Math.round(Number(e || 0) * 100) / 100 : 0, quem: s.email, atualizado_em: new Date().toISOString() }) });
     if (!r.ok) throw new Error((await r.text()).slice(0, 160));
     CAIXA_DG_CORR[d] = false; COFRE_CDIA = null;
     avisoAcao('ok', `✓ Gravado às ${avisoHora()}.`);
