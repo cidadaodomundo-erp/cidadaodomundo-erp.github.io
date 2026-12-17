@@ -8379,7 +8379,7 @@ function cpAvisoHtml() {
 // fácil de achar e ler" — tela cicloquarta (livro chat-frente-financeiro/respostas/ciclo-quarta-tela-validada); o Fluxo só tem o link.
 // Fonte: vw_fin_ciclo_quarta (cache do pg_cron fin-sobra-aquecer; mesmo plano da "Sobra das filiais"). Regras: livros
 // sobra-pos-repasse-de-quarta-vai-ao-av, sobra-av-part-xp-fecha, tesouraria-e-da-hellen; ficha tesouraria regras 4 e 13. Filial não vê (RLS).
-const CICLO = { linhas: null, erro: null, carregando: false };
+const CICLO = { linhas: null, erro: null, carregando: false, prev: null };
 function cicloQuartaAbrir() {
   if (typeof NA_CASCA !== 'undefined' && NA_CASCA && typeof avisarCasca === 'function') { avisarCasca({ tipo: 'casca-modulo', nome: 'cicloquarta' }); return; }
   mostrarModulo('cicloquarta');
@@ -8388,7 +8388,11 @@ function cicloQuartaLink() { return '<a href="javascript:void(0)" onclick="ciclo
 async function cicloQuartaCarregar(forcar) {
   if (CICLO.carregando || (CICLO.linhas && !forcar)) return;
   CICLO.carregando = true; CICLO.erro = null;
-  try { CICLO.linhas = await consultarTudo('vw_fin_ciclo_quarta?select=*'); } catch (e) { CICLO.erro = e.message; }
+  // 16/12/2026 (corte das quartas, dono 17:44): a previsão das próximas quartas vem do MESMO cálculo (vw_fin_ciclo_quarta_previsao)
+  const [a, b] = await Promise.allSettled([consultarTudo('vw_fin_ciclo_quarta?select=*'),
+    consultarTudo('vw_fin_ciclo_quarta_previsao?select=*&order=quarta,sigla')]);
+  if (a.status === 'fulfilled') CICLO.linhas = a.value; else CICLO.erro = a.reason && a.reason.message;
+  CICLO.prev = b.status === 'fulfilled' && Array.isArray(b.value) ? b.value : [];
   CICLO.carregando = false;
   const w = document.getElementById('cicloQuartaWrap');
   if (w) w.outerHTML = cicloQuartaHtml();
@@ -8446,8 +8450,27 @@ function cicloQuartaHtml() {
     ${av && Number(av.falta) > 0.005 ? `<div style="color:var(--farol-perto);margin-bottom:6px;">O AV não fecha o ciclo sozinho: faltam ${R(av.falta)} até ${dm(av.dia_min_ciclo)}.</div>` : ''}
     ${passos.length ? `<button type="button" class="preset-btn" onclick="navigator.clipboard.writeText(${trEscH(JSON.stringify(txt))}).then(() => { this.textContent = '✓ Copiado'; })">Copiar o passo a passo</button>` : ''}
     <span style="font-size:12px;color:var(--tx-3);margin-left:8px;">O robô lança os títulos no Saipos e dá a baixa quando o PIX aparece no extrato.</span></div>`;
+  // 16/12/2026 (dono 17:44: "podemos fazer um corte nas quartas a tarde, pra que o número feche e não fique alterando pra ela
+  // durante o dia"): às 14:00 da quarta o ciclo congela (fin_ciclo_quarta_corte); antes disso é prévia; sem corte, diz por quê.
+  const x0 = av || L[0];
+  const hhmm = (t) => t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
+  const selo = x0.fechado
+    ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-ok);"><b>🔒 Fechado às ${hhmm(x0.fechado_em)} — valores para a Hellen.</b> Daqui até a próxima quarta estes números não mudam; o que entrar ou sair depois vai para a quarta seguinte.</div>`
+    : x0.corte_motivo
+      ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-perto);"><b>Ainda sem corte:</b> ${trEscH(x0.corte_motivo)}. Os valores abaixo ainda podem mudar.</div>`
+      : `<div class="contexto" style="text-align:left;margin:6px 0;"><b>Prévia: fecha às ${trEscH(x0.corte_as || '14:00')}${ehHoje(q) ? '' : ' da quarta ' + dm(q)}.</b> Até lá os valores mudam com o banco e o Saipos; no corte eles congelam e o texto vai à Hellen.</div>`;
+  // as próximas quartas: previsão do mesmo cálculo (o número real só sai no corte de cada quarta)
+  const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) > String(q));
+  const qs = [...new Set(P.map((x) => String(x.quarta)))];
+  const pv = (qq, sg, campo) => { const r = P.find((x) => String(x.quarta) === qq && x.sigla === sg); return r ? Number(r[campo] || 0) : 0; };
+  const prevHtml = qs.length ? `<div class="section-label" style="text-align:left;margin-top:14px;">Próximas quartas · previsão${rgSub('a mesma conta, partindo do que esta quarta deixa em cada loja; valores em reais inteiros (para baixo) a partir de 23/12; o número real sai no corte das 14:00 de cada quarta')}</div>
+    <div style="overflow-x:auto;"><table><thead><tr><th>Quarta</th><th>Ahú → AV</th><th>São Braz → AV</th><th>Entra no AV</th><th>AV → PART → XP</th></tr></thead><tbody>
+    ${qs.map((qq) => { const fal = pv(qq, 'AV', 'falta');
+      return `<tr><td>${dm(qq)}</td><td>≈ ${R(pv(qq, 'AHU', 'manda_av'))}</td><td>≈ ${R(pv(qq, 'SB', 'manda_av'))}</td><td>≈ ${R(pv(qq, 'AV', 'entra_filiais'))}</td>
+        <td>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ≈ ${R(fal)}</span>` : '≈ ' + R(pv(qq, 'AV', 'aplicar'))}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '';
   return `<div id="cicloQuartaWrap"><div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} a ${dm(vesp)}${rgSub('o repasse do iFood de quarta paga o ciclo até a véspera da próxima quarta; o que sobra vai ao AV, e o que sobra no AV vai à XP')}</div>
-    <div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}</div>`;
+    ${selo}<div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}${prevHtml}</div>`;
 }
 function renderModuloCicloQuarta() {
   const alvo = document.getElementById('view-cicloquarta');
@@ -10195,15 +10218,24 @@ function fxlCicloCol(u) {
       : 'o que pode ir do Itaú AV à PART e à XP na quarta sem furar a folga, depois do que entra das filiais; a mesma conta da tela Ciclo da quarta',
     celula: (dia) => {
       if (new Date(dia + 'T12:00:00').getDay() !== 3) return nada;
+      // 16/12/2026 (corte das quartas, dono 17:44): o número real só depois do corte das 14:00; antes é prévia, e as quartas
+      // futuras mostram a previsão do MESMO cálculo da tela Ciclo da quarta (vw_fin_ciclo_quarta_previsao) — Fluxo e Ciclo batem
+      const sg = fil || 'AV';
+      const c = L.find((x) => x.sigla === sg && String(x.quarta) === dia);
+      const p = c ? null : (Array.isArray(CICLO.prev) ? CICLO.prev : []).find((x) => x.sigla === sg && String(x.quarta) === dia);
+      const x = c || p;
+      if (!x) return `<span style="opacity:.55" title="sem previsão para esta quarta (o plano olha 14 dias à frente)">—</span>`;
+      const real = !!(c && c.fechado);
+      const pre = real ? '' : (c ? 'prévia ≈ ' : 'previsto ≈ ');
+      const dica = real ? 'fechado no corte das 14:00 da quarta: não muda mais'
+        : c ? 'prévia: o número fecha no corte das 14:00 da quarta' : 'previsão: o número real sai no corte das 14:00 dessa quarta';
+      const op = real ? '' : ' opacity:.75;';
       if (!fil) {
-        if (!av || String(av.quarta) !== dia) return `<span style="opacity:.55" title="o ciclo desta quarta é calculado na própria quarta, com o banco da véspera">na quarta</span>`;
-        return Number(av.falta) > 0.005 ? `<span style="color:var(--farol-fora);" title="mesmo com o que entra das filiais, o AV fica abaixo da folga em ${agDmSobra(av.dia_min_ciclo)}">falta ${R(av.falta)}</span>` : R(av.aplicar);
+        return Number(x.falta) > 0.005
+          ? `<span style="color:var(--farol-fora);${op}" title="${dica}; mesmo com o que entra das filiais, o AV fica abaixo da folga em ${agDmSobra(x.dia_min_ciclo)}">${real ? '' : '≈ '}falta ${R(x.falta)}</span>`
+          : `<span style="${op}" title="${dica}">${pre}${R(x.aplicar)}</span>`;
       }
-      const c = L.find((x) => x.sigla === fil && String(x.quarta) === dia);
-      if (c) return Number(c.manda_av) > 0.005 ? R(c.manda_av) : nada;
-      if (!Array.isArray(SOBRA.plano)) return '<span style="opacity:.55">…</span>';
-      const p = SOBRA.plano.find((x) => x.sigla === fil && String(x.quarta) === dia);
-      return p && Number(p.sai_da_filial) > 0.005 ? `<span title="plano: ${R(p.abate_lista || 0)} de lista + ${R(p.lucro || 0)} de lucro; fecha na própria quarta">${R(p.sai_da_filial)}</span>` : nada;
+      return Number(x.manda_av) > 0.005 ? `<span style="${op}" title="${dica}; ${R(x.vai_lista || 0)} de lista + ${R(x.vira_lucro || 0)} de lucro">${pre}${R(x.manda_av)}</span>` : nada;
     },
   };
 }
