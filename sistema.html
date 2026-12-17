@@ -1378,7 +1378,7 @@ async function faixaTarefaVer() {
   if (ATUAL !== TAREFA_FAIXA.tela) { el.hidden = true; return; }
   el.innerHTML = TAREFA_FAIXA.tarefa
     ? `<span>📌 Atividade #${n}: ${esc(TAREFA_FAIXA.tarefa)}</span><button class="btn btn-destaque" type="button" data-link="sistema.html?tarefa=${n}#agenda" title="Abre o card desta atividade na sua agenda">Feito →</button>`
-    : `<span>📌 A atividade #${n} não está mais aberta: já foi feita ou conferida.</span>`;
+    : `<span>📌 A atividade #${n} não está aberta para você: já foi feita, ou é de outra pessoa.</span>`;
   el.hidden = false;
 }
 
