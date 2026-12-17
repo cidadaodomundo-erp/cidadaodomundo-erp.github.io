@@ -105,8 +105,8 @@ async function ctgCarregar() {
   // 13/11/2026 (dono 01:48, "regra simples"; Estoque): onde contar cada item (vale para folha a partir de 19/11) e o aviso
   // de ordem/separação aberta antes de abrir a folha. Leitura que nunca derruba a tela.
   const [ondeC, ordAb] = await Promise.all([
-    consultarTudo(`vw_est_contagem_onde_contar?select=nome_base,onde_contar,dica,vale_para_contagem_desde,em_producao_numero,qtd_em_producao,un_em_producao&unidade=eq.${u}&order=nome_base`).catch(() => []),
-    consultarTudo(`vw_est_contagem_ordem_aberta?select=tipo,numero,data_para,situacao,texto&unidade=eq.${u}&order=data_para,numero`).catch(() => [])]);
+    consultarTudo(`vw_est_contagem_onde_contar?select=nome_base,onde_contar,vale_para_contagem_desde,em_producao_numero,qtd_em_producao,un_em_producao&unidade=eq.${u}&order=nome_base`).catch(() => []),
+    consultarTudo(`vw_est_contagem_ordem_aberta?select=tipo,numero,data_para,situacao&unidade=eq.${u}&order=data_para,numero`).catch(() => [])]);   // 17/12: sem o texto (repetia a mesma frase)
   if (ondeC) { CTG.ondeContar = new Map(ondeC.map((x) => [x.nome_base, x])); CTG.ondeContarDe = CTG.unidade; }
   // 13/11/2026 (dono #439): CONTAGEM CURTA — a loja com lista em est_contagem_curta_item conta SÓ ela na folha CURVA_A
   // (a MESMA regra de script/fotos_contagem.py e de est_congelar_folha: a numeração tem de bater com o papel)
@@ -238,10 +238,20 @@ function ctgRender() {
 
   // 13/11/2026: ordem ou separação aberta → avisa antes de abrir a folha (não bloqueia)
   // 11/12/2026 (Estoque 4, T2): uma frase só; as ordens recolhidas
-  if ((CTG.ordemAberta || []).length) h += `<div class="contexto" style="text-align:left; border-color:var(--info);">
-      <b>Em produção agora:</b> conte o que está na prateleira; o que já foi separado para produção soma sozinho.
-      <details style="display:inline;"><summary style="cursor:pointer; display:inline; color:var(--info);">ver ordens (${CTG.ordemAberta.length}) ▸</summary>
-      <div style="font-size:12.5px; margin-top:4px;">${CTG.ordemAberta.map((o) => trEscH(o.texto || `${o.numero} aberta`)).join(' · ')}</div></details></div>`;
+  // 17/12/2026 (dono 13:59: "esses textos longo não funcionam, aqui o ideal seria o clique direcionar pra tela da pendencia"):
+  // uma linha, a conta por tipo e um chip curto por ordem/separação que abre a tela dela já no item (estFocoIr); a frase da view
+  // (repetida 11 vezes) não vai mais à tela — a explicação fica no "?"
+  if ((CTG.ordemAberta || []).length) {
+    const OA = CTG.ordemAberta, nO = OA.filter((o) => o.tipo === 'ORDEM').length, nS = OA.length - nO;
+    const curto = (n) => String(n || '').replace(/^(OP|SEP)-\d{4}-/, '$1-');
+    h += `<div class="contexto" style="text-align:left; border-color:var(--info);">
+      <b>Em produção agora: ${OA.length}</b> <span style="color:var(--tx-3);">(${[nO ? `${nO} ${nO === 1 ? 'ordem' : 'ordens'}` : '', nS ? `${nS} ${nS === 1 ? 'separação' : 'separações'}` : ''].filter(Boolean).join(' · ')})</span> — conte normalmente, o que foi separado soma sozinho.
+      <span title="O que foi separado para produção já saiu da prateleira: o fechamento soma esse separado ao contado. Conte só o que está na prateleira." style="cursor:help; color:var(--info); font-weight:700;">?</span>
+      <details style="display:inline;"><summary style="cursor:pointer; display:inline; color:var(--info); margin-left:6px;">ver ▸</summary>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${OA.map((o) => `<button class="preset-btn" style="font-size:12px; padding:4px 10px;"
+          title="${trEscH(o.tipo === 'ORDEM' ? 'abrir a ordem' : 'abrir a separação')} ${trEscH(o.numero)} (${trEscH(String(o.situacao || '').toLowerCase().replace(/_/g, ' '))})"
+          onclick="estFocoIr(${trEscH(JSON.stringify(o.numero))}, '${o.tipo === 'ORDEM' ? 'ordens' : 'separacao'}')">${trEscH(curto(o.numero))} · ${ffDdmm(o.data_para)}</button>`).join('')}</div></details></div>`;
+  }
   h += `<div class="contexto" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
       <b>${CTG.unidade}</b>
       ${f ? `<span>folha de <b>${f.data.split('-').reverse().join('/')}</b> · ${f.escopo === 'CURVA_A' ? (curta ? 'contagem curta' : 'só os de maior valor') : 'tudo'} · ${aberta ? 'aberta' : 'fechada'}</span>` : '<span>nenhuma folha ainda</span>'}
@@ -779,13 +789,19 @@ function ctgEmProducao(nomeBase) {
 function ctgBaseDe(nomeSaipos) { ctgNomeHtml(nomeSaipos); return (CTG._nomeBase && CTG._nomeBase.get(nomeSaipos)) || null; }
 // 23/11/2026 (dono, livro chat-frente-estoque/respostas/contagem-item-em-producao-conta-o-estoque): item com ordem aberta SE
 // CONTA (sem o separado); a dica do banco traz o número da ordem e quanto foi separado
+// 17/12/2026 (dono 13:59: "esses textos longo não funcionam"): a frase longa da view (igual em 21 itens) virou um chip curto
+// "separado p/ OP-0167: 1,015 KG" — o clique abre a ordem já no item; a explicação fica no "?" do bloco Em produção agora
 function ctgDicaProd(nomeBase) {
   const x = CTG.ondeContar && nomeBase ? CTG.ondeContar.get(nomeBase) : null;
-  return x && x.em_producao_numero && x.dica && !/^EM PRODU/i.test(x.onde_contar || '') ? x.dica : null;
+  return x && x.em_producao_numero && !/^EM PRODU/i.test(x.onde_contar || '') ? x : null;
 }
 function ctgDicaProdHtml(nomeBase) {
-  const d = ctgDicaProd(nomeBase);
-  return d ? `<div class="caption-label" style="color:var(--info);">${trEscH(d)}</div>` : '';
+  const x = ctgDicaProd(nomeBase);
+  if (!x) return '';
+  const ops = String(x.em_producao_numero).split(/\s*,\s*/).filter(Boolean);
+  const q = Number(x.qtd_em_producao) ? `: ${fmt(Number(x.qtd_em_producao))} ${trEscH(x.un_em_producao || '')}` : '';
+  return `<div class="caption-label" style="color:var(--info);" title="Conte o que está na prateleira; o que foi separado para a ordem soma sozinho no fechamento.">separado p/ ${ops.map((n) =>
+    `<a href="javascript:void(0)" style="color:var(--info);" onclick="estFocoIr(${trEscH(JSON.stringify(n))}, 'ordens')">${trEscH(n.replace(/^OP-\d{4}-/, 'OP-'))}</a>`).join(', ')}${q} — soma sozinho</div>`;
 }
 function ctgOndeTag(f, nomeBase) {
   const o = ctgOnde(f, nomeBase);
@@ -1077,6 +1093,28 @@ function ctgEscalaHtml(cal, hoje) {
       const ehHoje = String(c.proxima).slice(0, 10) === hoje;
       return `<span style="white-space:nowrap;">${c.tipo === 'CURTA' ? 'curta' : 'completa'} <b style="color:${ehHoje ? 'var(--farol-perto)' : 'var(--tx-2)'};">${quando(c.proxima)}</b>${c.regra ? ` <span style="color:var(--tx-4);">(${trEscH(String(c.regra).replace(/\s*\([^)]*\)/g, ''))})</span>` : ''}</span>`;
     }).join(' · ')}</div>`;
+}
+// 17/12/2026 (dono 13:59): o clique leva à pendência — guarda o número (vale 2 min) e abre a tela; a tela, ao desenhar, abre e
+// destaca o item (estFocoAplicar, chamado no fim de sepRender e prdRender)
+function estFocoIr(numero, tela) {
+  try { localStorage.setItem('estFoco', JSON.stringify({ numero, tela, ate: Date.now() + 120000 })); } catch (e) {}
+  mostrarModulo(tela);
+}
+function estFocoAplicar(alvo) {
+  let f = null;
+  try { f = JSON.parse(localStorage.getItem('estFoco') || 'null'); } catch (e) {}
+  if (!f || !alvo || f.tela !== EST_TELA || Date.now() > f.ate) return;
+  const rel = (typeof PRD !== 'undefined' && PRD && PRD.ordens && PRD.ordens.rel) || [];
+  const o = f.tela === 'ordens' ? rel.find((x) => x.numero === f.numero) : null;
+  if (o && PRD.ordVer && !PRD.ordVer.has(o.id)) { PRD.ordVer.add(o.id); setTimeout(() => prdRender(), 0); return; }   // abre a ordem e volta aqui
+  if (o && !PRD.ordVer) { PRD.ordVer = new Set([o.id]); setTimeout(() => prdRender(), 0); return; }
+  const b = [...alvo.querySelectorAll('b')].find((x) => x.textContent.trim() === f.numero);
+  if (!b) { if (!rel.length && f.tela === 'ordens') return; try { localStorage.removeItem('estFoco'); } catch (e) {} return; }   // ainda carregando: tenta no próximo desenho
+  try { localStorage.removeItem('estFoco'); } catch (e) {}
+  const card = b.closest('.contexto, .prd-ord, tr, div') || b;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.style.outline = '2px solid var(--marca-amarelo)'; card.style.outlineOffset = '2px';
+  setTimeout(() => { card.style.outline = ''; }, 6000);
 }
 function ctgIrControle() {
   if (window.parent !== window) { try { parent.postMessage({ tipo: 'casca-modulo', nome: 'controle' }, location.origin); } catch (e) {} return; }
@@ -2028,6 +2066,7 @@ function sepRender() {
   let h = `<h2>Separação</h2>` + estFilaHtml() + estLidoHtml() + estPassoHtml('separacao') + `<span id="plpMsg" style="font-size:12.5px;"></span>`;
   h += plpSepsHtml(null);
   alvo.innerHTML = h;
+  estFocoAplicar(alvo);   // 17/12: veio do chip da Contagem — abre e destaca a separação
 }
 
 // ---- PROCESSOS DA PRODUÇÃO (passo zero do ciclo, 27/10/2026; dono: a Rita detalha por receita o dia, os processos e os
@@ -4154,6 +4193,7 @@ function prdRender() {
     if (b) { b.focus(); try { b.setSelectionRange(foco, foco); } catch (e) {} }
   }
   prdGuia();
+  estFocoAplicar(alvo);   // 17/12: veio do chip da Contagem — abre e destaca a ordem
 }
 // GUIA DE PRIMEIRO ACESSO da tela Apontar produção (09/11/2026; estGuia fica junto da contagem)
 function prdGuia() {
