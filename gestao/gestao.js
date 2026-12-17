@@ -8421,16 +8421,46 @@ function cicloQuartaHtml() {
   const li = (rot, v, sinal, sub) => `<li><span>${rot}${sub ? `<small>${sub}</small>` : ''}</span><b>${sinal}${R(v)}</b></li>`;
   const sn = (v) => Number(v) < 0 ? '− ' : '+ ';
   const contas = (x) => (x.contas || []).map((c) => `${trEscH(c.conta)} ${Number(c.saldo) < 0 ? '−' : ''}${R(c.saldo)}`).join(' · ');
-  const base = (x) => li(`Banco no fim de ${dm(x.contas && x.contas[0] ? x.contas[0].fim_de : '')}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
-    + li('Contas de hoje e vencidas', x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje')
-    + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
-    + li(`Outras entradas até ${dm(vesp)}`, x.outras_entradas, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
-    + li(`Sai até ${dm(vesp)}`, x.saidas_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
+  // 17/12/2026 (dono 14:05: "essa conta está correta? percebi que ela mistura infos da semana de 16 a 22 com infos da semana
+  // de 23 a 30"): a conta estava certa, mas entradas e saídas de hoje até o fim do ciclo vinham numa linha só. Agora são duas
+  // partes, cada linha com as datas que pega: (a) até a véspera da quarta → saldo previsto na véspera; (b) o ciclo, que parte
+  // desse saldo. Campos de fin_ciclo_quarta_calcular_em (entradas_semana, saidas_semana, saldo_vespera, outras_ciclo,
+  // saidas_so_ciclo). Caso tesouraria_casos "semana × ciclo não se misturam".
+  const hojeS = sobraHoje(), qAntes = (d) => new Date(new Date(d + 'T12:00:00').getTime() - 864e5).toLocaleDateString('en-CA');
+  const parte = (t) => `<li style="display:block;border-bottom:none;padding:10px 0 2px;"><small style="font-weight:600;font-size:12px;color:var(--tx-3);text-transform:uppercase;letter-spacing:.04em;">${t}</small></li>`;
+  const sd = (v) => Number(v) < 0 ? '− ' : '= ';
+  const fimBanco = (x) => dm(x.contas && x.contas[0] ? x.contas[0].fim_de : '');
+  const base = (x) => {
+    const temSemana = x.saldo_vespera != null && String(x.quarta) > hojeS;
+    if (x.saldo_vespera == null) {   // linha antiga (antes de 17/12), sem a separação
+      return li(`Banco no fim de ${fimBanco(x)}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
+        + li('Contas de hoje e vencidas', x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje')
+        + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
+        + li(`Outras entradas até ${dm(vesp)}`, x.outras_entradas, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
+        + li(`Sai até ${dm(vesp)}`, x.saidas_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
+    }
+    const ini = li(`Banco no fim de ${fimBanco(x)}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
+      + li(`Contas de hoje (${dm(hojeS)}) e vencidas`, x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje');
+    const vs = qAntes(String(x.quarta));
+    const a = temSemana ? parte(`Até a véspera · ${dm(hojeS)} a ${dm(vs)}`) + ini
+        + li(`Entra de ${dm(hojeS)} a ${dm(vs)}`, x.entradas_semana, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
+        + li(`Sai de ${dm(hojeS)} a ${dm(vs)}`, x.saidas_semana, '− ', 'contas a pagar abertas (fornecedor, folha, impostos)')
+        + (x.saldo_min_antes != null && Number(x.saldo_min_antes) < Number(x.saldo_vespera) - 0.5
+          ? li(`Ponto mais baixo até ${dm(vs)}`, x.saldo_min_antes, sd(x.saldo_min_antes), `o dia mais apertado entre ${dm(hojeS)} e ${dm(vs)}; não entra na conta do ciclo`) : '')
+        + `<li class="res"><span>Saldo previsto no fim de ${dm(vs)}</span><b>${sd(x.saldo_vespera)}${R(x.saldo_vespera)}</b></li>`
+      : '';
+    const b = parte(`Ciclo · ${dm(q)} a ${dm(vesp)}`)
+      + (temSemana ? li(`Saldo no fim de ${dm(vs)}`, x.saldo_vespera, Number(x.saldo_vespera) < 0 ? '− ' : '', 'o que sobra da parte de cima') : ini)
+      + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
+      + li(`Outras entradas de ${dm(q)} a ${dm(vesp)}`, x.outras_ciclo, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
+      + li(`Sai de ${dm(q)} a ${dm(vesp)}`, x.saidas_so_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
+    return a + b;
+  };
   const cartaoFil = (x) => {
     const pode = Number(x.pode_mandar || 0), manda = Number(x.manda_av || 0);
     const usaLimite = manda > pode + 0.01;
     return `<div class="fx-caixa"><h4>${nome[x.sigla] || trEscH(x.sigla)}</h4><ul>${base(x)}
-      ${li(`Ponto mais baixo do ciclo (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ')}
+      ${li(`Ponto mais baixo do ciclo (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ', `o dia mais apertado entre ${dm(q)} e ${dm(vesp)}`)}
       ${li('Folga que fica na loja', x.folga, '− ')}
       <li class="res ${pode > 0 ? 'pos' : 'neg'}"><span>Pode mandar ao AV</span><b>${R(pode)}</b></li></ul>
       <div class="fx-mandar">${manda <= 0.005 ? 'Não manda nada nesta quarta.'
@@ -8443,7 +8473,7 @@ function cicloQuartaHtml() {
   const cartaoAv = (x) => {
     const apl = Number(x.aplicar || 0), fal = Number(x.falta || 0);
     return `<div class="fx-caixa"><h4>Água Verde → PART → XP</h4><ul>${base(x)}
-      ${li(`Ponto mais baixo sem as filiais (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ')}
+      ${li(`Ponto mais baixo sem as filiais (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ', `o dia mais apertado entre ${dm(q)} e ${dm(vesp)}`)}
       ${li('Entra das filiais nesta quarta', x.entra_filiais, '+ ', fil.map((f) => `${nome[f.sigla]} ${R(f.manda_av)}`).join(' · '))}
       ${li('Folga que fica no AV', x.folga, '− ')}
       <li class="res ${fal > 0.005 ? 'neg' : 'pos'}"><span>${fal > 0.005 ? 'Falta para fechar o ciclo' : 'Dá para aplicar'}</span><b>${R(fal > 0.005 ? fal : apl)}</b></li></ul>
