@@ -162,7 +162,8 @@ async function ctgCarregar() {
     // da folha depois de impressa. A página sem foto nenhuma já está no quadro de páginas.
     CTG.gradeAviso = await consultarTudo(`vw_est_contagem_grade?select=linha,grupo,ordem_grupo,nome,situacao` +
       `&id_inventario=eq.${CTG.folha.id}&situacao=in.(%22FALTA%20A%20FOTO%20DO%20COMECO%20DA%20PAGINA%22,%22NAO%20CONTA%20MAIS%22)&order=ordem_grupo,linha`).catch(() => []);
-  } else { CTG.brancos = []; CTG.gradeAviso = []; }
+    await ctgForaCarregar();
+  } else { CTG.brancos = []; CTG.gradeAviso = []; CTG.fora = []; }
   // 28/10/2026: notas com data até a contagem, lançadas no Saipos depois dela — a mercadoria já estava na prateleira?
   CTG.nfDepois = await consultarTudo(`vw_est_nf_apos_contagem?select=*&unidade=eq.${u}&order=data_da_nota,nf`).catch(() => null);
   CTG.nfTodasAgora = false;
@@ -979,10 +980,13 @@ function ctgHtmlContar(f) {
   const n = CTG.itens.length;
   const { porGrupo, grupos } = ctgPorGrupo(papel);
 
+  // 17/12/2026 (dono 13:55, folha 85: "328 de 326 e 327 conferidos"): o card diz em palavras — da folha, fora da folha e o que falta
+  const R = ctgResumo(f);
   let h = ctgFaixaForaBase() + ctgProximoPassoHtml(f) + ctgHorarioHtml(f) + `<div class="cards">
-      <div class="card ${n >= papel.length && papel.length ? 'pos' : 'neutral'}"><div class="card-lbl">Contados</div>
-        <div class="card-val">${n} de ${papel.length}</div>
-        <div class="card-pct">${CTG.itens.filter((x) => ctgConferido(x)).length} conferidos · ${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'} na folha</div></div>
+      <div class="card ${R.semNumero === 0 && papel.length ? 'pos' : 'neutral'}"><div class="card-lbl">Contados</div>
+        <div class="card-val">${R.naFolha} de ${papel.length} da folha</div>
+        <div class="card-pct">${R.foraFolha.length ? `+ ${R.foraFolha.length} fora da folha impressa (${R.foraFolha.map((x) => trEscH(ctgBaseDe(x.nome_saipos) || x.nome_saipos)).join(', ')}) · ` : ''}${
+          R.pendentes.length ? `<b style="color:var(--farol-perto);">falta conferir ${R.pendentes.length} de ${n}</b>` : n ? `<b style="color:var(--farol-ok);">✓ os ${n} conferidos</b>` : 'nada contado ainda'} · ${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'} na folha</div></div>
     </div>`;   // 12/11/2026 (auditoria 07/11): o card "Fotos a transcrever" saiu — o Próximo passo e o quadro das páginas já dizem
 
   // ---------------- QUADRO 1: imprimir as listas ----------------
@@ -1003,8 +1007,7 @@ function ctgHtmlContar(f) {
 
   // ---------------- QUADRO 4: fechar (29/10/2026: o passo que faltava na tela) ----------------
   // 12/11/2026 (auditoria 07/11): um botão Fechar só na tela — com tudo contado e conferido ele está no Próximo passo, no alto
-  const conf = CTG.itens.filter((x) => ctgConferido(x)).length;
-  const pronto = n && conf >= n && n >= papel.length;
+  const pronto = ctgResumo(f).pronto;
   h += `<div class="section-label">4 · Fechar a contagem</div>
     <div class="contexto" style="text-align:left;"><b>Sem fechar, a contagem não vale.</b> Fechada, aparece o esperado contra o contado.
       <div style="margin-top:10px;">${pronto ? '<span style="color:var(--tx-3);">Tudo contado e conferido: o botão 🔒 Fechar a contagem está no Próximo passo, no alto.</span>'
@@ -1096,12 +1099,156 @@ function ctgProximoPassoHtml(f) {
   const caixa = (cor, txt, bt) => `<div class="contexto" style="text-align:left; border:2px solid ${cor}; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
       <div style="flex:1 1 260px;"><div style="font-size:11px; font-weight:700; color:var(--tx-4); text-transform:uppercase;">Próximo passo</div>
         <div style="font-size:16px; font-weight:800; color:${cor};">${txt}</div></div>${bt || ''}</div>`;
-  if (n && conf >= n && n >= papel.length)
-    return caixa('var(--marca-amarelo)', `✓ Tudo contado e conferido (${n} ${n === 1 ? 'item' : 'itens'}). Falta fechar a contagem.`,
-      `<button class="preset-btn" onclick="ctgFechar()" style="font-size:15px; padding:12px 20px; border-color:var(--marca-amarelo);">🔒 Fechar a contagem</button>`);
-  if (lendo && CTG_LEITURA_AUTOMATICA) return caixa('var(--info)', `${lendo} ${lendo === 1 ? 'foto está sendo lida' : 'fotos estão sendo lidas'} — depois, conferir os números (passo 3).`) + ctgFaltaHtml(f);
-  if (n < papel.length) return caixa('var(--farol-perto)', `Faltam ${papel.length - n} de ${papel.length} itens sem número — digite no passo 3 (a foto fica de comprovante).`) + ctgFaltaHtml(f);
-  return caixa('var(--farol-perto)', `Falta conferir ${n - conf} ${n - conf === 1 ? 'item' : 'itens'} (passo 3). Depois, fechar a contagem.`) + ctgFaltaHtml(f);
+  // 17/12/2026 (dono 13:55): "quanto menos dependermos do usuário pensar e procurar as coisas, melhor" — a trilha dos
+  // 4 passos no alto, o que falta já dentro do card (com Confirmar e Corrigir) e, no fim, o Fechar com o que vai acontecer
+  const R = ctgResumo(f);
+  const trilha = ctgTrilhaHtml(f, R);
+  if (R.pronto)
+    return caixa('var(--marca-amarelo)', `✓ Tudo contado e conferido (${n} ${n === 1 ? 'item' : 'itens'}). Último passo: fechar a contagem.`,
+      `<button class="preset-btn" onclick="ctgFechar()" style="font-size:15px; padding:12px 20px; border-color:var(--marca-amarelo);">🔒 Fechar a contagem</button>`)
+      .replace('</div></div>', `<div style="font-size:13px; color:var(--tx-3); margin-top:4px;">Ao fechar: os ${n} números viram o ponto de partida do saldo e não se corrigem mais; aparece o esperado contra o contado, e a diferença grande pede o motivo.</div></div></div>`)
+      .replace('<div style="flex:1 1 260px;">', '<div style="flex:1 1 260px;">' + trilha);
+  if (lendo && CTG_LEITURA_AUTOMATICA) return caixa('var(--info)', `${lendo} ${lendo === 1 ? 'foto está sendo lida' : 'fotos estão sendo lidas'} — depois, conferir os números (passo 3).`).replace('<div style="flex:1 1 260px;">', '<div style="flex:1 1 260px;">' + trilha) + ctgFaltaHtml(f);
+  if (R.semNumero) return caixa('var(--farol-perto)', `Faltam ${R.semNumero} de ${papel.length} itens da folha sem número — digite no passo 3 (a foto fica de comprovante).`).replace('<div style="flex:1 1 260px;">', '<div style="flex:1 1 260px;">' + trilha) + ctgFaltaHtml(f);
+  return ctgPendentesHtml(f, R, trilha);
+}
+
+// 17/12/2026 (dono 13:55): o resumo único da folha aberta — quem está na folha impressa, quem foi escrito fora dela e o que
+// falta conferir (sem ✓, ou muito fora do normal acima de R$ 5.000 sem a confirmação daquela quantidade: o banco não fecha).
+function ctgLinhasFolha(f) {
+  const lin = new Map();
+  if (!f) return lin;
+  const { porGrupo, grupos } = ctgPorGrupo(ctgListaDoPapel(f));
+  let k = 0;
+  grupos.forEach((g) => porGrupo[g].forEach((i) => { k++; const v = { linha: k, grupo: g };
+    [i.nome_saipos, i.nome_base].concat(String(i.nomes_saipos || '').split(' + ')).forEach((e) => { if (e && !lin.has(e)) lin.set(e, v); }); }));
+  return lin;
+}
+function ctgResumo(f) {
+  const papel = ctgListaDoPapel(f), lin = ctgLinhasFolha(f), itens = CTG.itens || [];
+  const naFolhaSet = new Set();
+  const foraFolha = [];
+  itens.forEach((x) => { const l = lin.get(x.nome_saipos) || lin.get(ctgBaseDe(x.nome_saipos)); if (l) naFolhaSet.add(l.linha); else if (x.contado_por !== 'consolidacao') foraFolha.push(x); });
+  const foraDe = new Map((CTG.fora || []).map((r) => [r.nome_saipos, r]));
+  const pendentes = itens.filter((x) => {
+    if (x.contado_por === 'consolidacao') return false;
+    const r = foraDe.get(x.nome_saipos);
+    return !ctgConferido(x) || (r && r.trava && !r.confirmado);
+  }).map((x) => ({ item: x, fora: foraDe.get(x.nome_saipos) || null, pos: lin.get(x.nome_saipos) || lin.get(ctgBaseDe(x.nome_saipos)) || null }))
+    .sort((a, b) => ((a.pos || {}).linha || 1e9) - ((b.pos || {}).linha || 1e9));
+  const semNumero = Math.max(0, papel.length - naFolhaSet.size);
+  const vazios = ctgBrancosPendentes().filter((b) => !ctgEmProducao(b.nome)).length;
+  return { papel, naFolha: naFolhaSet.size, foraFolha, pendentes, semNumero,
+           pronto: itens.length > 0 && !pendentes.length && !semNumero && !vazios };
+}
+async function ctgForaCarregar() {
+  CTG.fora = [];
+  if (!CTG.folha || CTG.folha.status !== 'ABERTA') return;
+  try {
+    const r = await trRpcSeguro('est_contagem_fora_linhas', { p_id: CTG.folha.id });
+    if (r.ok) CTG.fora = (await r.json().catch(() => [])) || [];
+  } catch (e) { CTG.fora = []; }   // sem resposta: a trava do fechamento no banco segura o que importa
+}
+// a trilha: 1 imprimir · 2 fotos · 3 conferir · 4 fechar, com o passo da vez em destaque
+function ctgTrilhaHtml(f, R) {
+  const fotos = (CTG.fotos || []).filter((x) => x.status !== 'DESCARTADA');
+  const n = (CTG.itens || []).length;
+  const st = [
+    ['Imprimir', n || fotos.length ? 'ok' : 'agora'],
+    ['Contar e mandar a foto', n || fotos.length ? (R.semNumero ? 'agora' : 'ok') : 'depois'],
+    [R.pendentes.length ? `Conferir (falta ${R.pendentes.length})` : 'Conferir', !n ? 'depois' : R.semNumero ? 'depois' : R.pendentes.length ? 'agora' : 'ok'],
+    ['Fechar', R.pronto ? 'agora' : 'depois']];
+  return `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">${st.map(([t, s], k) => {
+      const cor = s === 'ok' ? 'var(--farol-ok)' : s === 'agora' ? 'var(--marca-amarelo)' : 'var(--tx-5)';
+      return `<span style="font-size:12px; font-weight:${s === 'agora' ? 800 : 600}; color:${cor}; border:1px solid ${s === 'agora' ? cor : 'var(--line)'}; border-radius:999px; padding:3px 10px; white-space:nowrap;">${s === 'ok' ? '✓' : k + 1} · ${t}</span>`;
+    }).join('<span style="color:var(--tx-5); align-self:center;">›</span>')}</div>`;
+}
+function ctgIdDe(nome) { return btoa(unescape(encodeURIComponent(nome))).replace(/[^A-Za-z0-9]/g, ''); }
+// o passo 3 dentro do card: cada linha que falta, com o número, a referência do banco (quantas vezes subiu ou caiu, sem
+// mostrar o número anterior: contagem às cegas) e os botões. Mais de 8: mostra 8 e o filtro da tabela leva ao resto.
+function ctgPendentesHtml(f, R, trilha) {
+  const P = R.pendentes, MAX = 8, n = (CTG.itens || []).length;
+  const linhas = P.slice(0, MAX).map(({ item: x, fora, pos }) => {
+    const id = ctgIdDe(x.nome_saipos), nm = trEscH(JSON.stringify(x.nome_saipos));
+    const un = x.un || (fora && fora.un) || '';
+    const so = ctgConferido(x) && fora && fora.trava && !fora.confirmado;   // já tinha ✓, falta só a confirmação da quantidade
+    return `<div id="ctgp_${id}" style="border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:8px; background:var(--surface-2);">
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <div style="flex:1 1 240px;"><b style="font-size:15px;">${ctgNomeHtml(x.nome_saipos)}</b>
+          <div style="font-size:12px; color:var(--tx-4);">${pos ? `linha ${pos.linha} · ${trEscH(pos.grupo)}` : 'escrito fora da folha impressa'} ·
+            <a href="javascript:void(0)" style="color:var(--info);" onclick="ctgIrLinha(${nm})">ver na tabela ›</a></div></div>
+        <div style="white-space:nowrap;"><input type="number" step="0.001" inputmode="decimal" id="ctgpv_${id}" value="${x.qtd_contada}"
+            style="width:110px; font-size:16px; font-weight:700; background:var(--bg); border:1px solid var(--marca-amarelo); border-radius:8px; color:var(--tx-1); padding:8px;">
+          <span style="color:var(--tx-4); font-size:12px;"> ${trEscH(un)}</span></div>
+        <button class="preset-btn" style="font-size:14px; padding:10px 16px; border-color:var(--farol-ok);" onclick="ctgConfirmarUm(${nm})">✓ Confirmar</button>
+        <button class="preset-btn" style="font-size:14px; padding:10px 14px;" onclick="ctgCorrigirUm(${nm})">✎ Corrigir</button>
+      </div>
+      ${fora ? `<div style="font-size:13px; margin-top:6px; color:${fora.trava ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ ${trEscH(fora.texto)}${fora.trava ? ' <b>A contagem só fecha com esta confirmação.</b>' : ''}</div>` : ''}
+      <div style="font-size:12px; color:var(--tx-4); margin-top:4px;">Olhe o papel (ou a prateleira). Está certo → <b>Confirmar</b>. Está errado → <b>Corrigir</b>, digite o número certo e toque em Confirmar.${so ? ' (O ✓ já está; falta confirmar a quantidade.)' : ''}</div>
+      <div id="ctgpm_${id}" style="font-size:13px; margin-top:4px;"></div></div>`;
+  }).join('');
+  const mais = P.length > MAX ? `<div style="margin-top:8px; font-size:13px;">e mais ${P.length - MAX} — <a href="javascript:void(0)" style="color:var(--info);" onclick="ctgSoFaltam(true, true)">ver todos os que faltam na tabela ›</a></div>` : '';
+  return `<div class="contexto" style="text-align:left; border:2px solid var(--farol-perto);">${trilha}
+      <div style="font-size:11px; font-weight:700; color:var(--tx-4); text-transform:uppercase;">Próximo passo — 3 · conferir</div>
+      <div style="font-size:16px; font-weight:800; color:var(--farol-perto);">Falta conferir ${P.length} de ${n} ${P.length === 1 ? '— é este aqui' : '— estão aqui'}. Depois, fechar a contagem.</div>
+      ${linhas}${mais}</div>`;
+}
+function ctgCorrigirUm(nome) {
+  const c = document.getElementById('ctgpv_' + ctgIdDe(nome));
+  if (!c) return;
+  c.focus(); c.select();
+  const m = document.getElementById('ctgpm_' + ctgIdDe(nome));
+  if (m) m.innerHTML = '<span style="color:var(--marca-amarelo);">Digite o número certo e toque em ✓ Confirmar.</span>';
+}
+// Confirmar = (se mudou o número) grava o novo + marca conferido + confirma a quantidade fora do normal, numa ação só
+async function ctgConfirmarUm(nome) {
+  if (!estTravar(true)) return;
+  const id = ctgIdDe(nome), campo = document.getElementById('ctgpv_' + id), msg = document.getElementById('ctgpm_' + id);
+  const x = (CTG.itens || []).find((i) => i.nome_saipos === nome);
+  const diz = (cor, t) => { if (msg) msg.innerHTML = `<span style="color:${cor}; font-weight:700;">${t}</span>`; };
+  try {
+    if (!x || !campo || campo.value === '') return diz('var(--farol-fora)', '✗ Digite o número antes de confirmar.');
+    const q = Number(campo.value), s = rmbSessao(), agora = new Date().toISOString();
+    if (ctgEmProducao(nome) || ctgEmProducao(ctgBaseDe(nome))) return diz('var(--farol-fora)', `✗ ${trEscH(nome)} está em produção: não se conta.`);
+    diz('var(--tx-3)', 'Gravando…');
+    const mudou = q !== Number(x.qtd_contada);
+    const corpo = { conferido_em: agora, conferido_por: s.email };
+    if (mudou) Object.assign(corpo, { qtd_contada: q, contado_por: s.email, contado_em: agora });   // grant de coluna: os 5 liberados
+    // o número da tela é o que FICA (já sem a venda durante a contagem): o bruto acompanha (contagem_casos c05)
+    if (Number(x.vendido_apos) > 0) corpo.qtd_contada_bruta = Math.round((q - Number(x.qtd_em_producao || 0) + Number(x.vendido_apos)) * 10000) / 10000;
+    await ctgFetch(`est_inventario_itens?id_inventario=eq.${CTG.folha.id}&nome_saipos=eq.${encodeURIComponent(nome)}`,
+      { method: 'PATCH', extra: { Prefer: 'return=minimal' }, body: JSON.stringify(corpo) });
+    Object.assign(x, corpo);
+    // a quantidade gravada ainda está muito fora do normal? confirma aquela quantidade (mudou o número, o banco pergunta de novo)
+    await ctgForaCarregar();
+    const r = (CTG.fora || []).find((z) => z.nome_saipos === nome);
+    if (r && !r.confirmado) {
+      const c = await trRpcSeguro('est_contagem_confirmar_fora', { p_id_inventario: CTG.folha.id, p_nome: nome, p_qtd: q });
+      if (!c.ok) { ctgRender(); return avisoAcao('erro', `✗ ${nome}: o ✓ gravou, mas a confirmação da quantidade NÃO: ${await trErroDe(c)}. Toque em Confirmar de novo.`); }
+      await ctgForaCarregar();
+    }
+    avisoAcao('ok', `✓ ${nome}: ${fmt(q)} ${x.un || ''} ${mudou ? 'corrigido e ' : ''}conferido — às ${avisoHora()}.`);
+    ctgRender();
+    if (ctgResumo(CTG.folha).pronto) document.getElementById('view-contagem')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    diz('var(--farol-fora)', `✗ Não gravou: ${trEscH(String(e.message).slice(0, 120))}. Tente de novo.`);
+  } finally { estTravar(false); }
+}
+// leva à linha na tabela do passo 3, já destacada (com o filtro "só os que faltam" se ela é uma delas)
+function ctgIrLinha(nome) {
+  const id = ctgIdDe(nome);
+  let tr = document.getElementById('ctgl_' + id);
+  if (!tr) { CTG.soFaltam = false; const c = document.getElementById('ctgConferir'); if (c) c.innerHTML = ctgHtmlConferir(); tr = document.getElementById('ctgl_' + id); }
+  if (!tr) return;
+  tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  tr.style.outline = '2px solid var(--marca-amarelo)'; tr.style.outlineOffset = '-2px';
+  setTimeout(() => { tr.style.outline = ''; }, 6000);
+}
+function ctgSoFaltam(on, rolar) {
+  CTG.soFaltam = on;
+  const c = document.getElementById('ctgConferir');
+  if (c) c.innerHTML = ctgHtmlConferir();
+  if (rolar && c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // A contagem direto na tela saiu em 14/10/2026 ("podemos eliminar por ora a contagem direto pela
@@ -1199,10 +1346,14 @@ async function ctgSalvar(campo, nome, un, custo, custoFonte) {
   if (ctgEmProducao(nome) || ctgEmProducao(ctgBaseDe(nome))) { campo.value = ''; return avisoAcao('atencao', `! ${nome} está em produção: não contar. O saldo se acerta pelo apontamento.`); }
   const s = rmbSessao();
   campo.style.borderColor = 'var(--line)';
+  // 17/12/2026 (folha 85, FRANGO EMPANADO: foto 385, venda 3,6, gravado 381): o número corrigido é o que FICA; o bruto acompanha
+  const ant = CTG.itens.find((i) => i.nome_saipos === nome);
+  const bruto = ant && Number(ant.vendido_apos) > 0
+    ? { qtd_contada_bruta: Math.round((Number(campo.value) - Number(ant.qtd_em_producao || 0) + Number(ant.vendido_apos)) * 10000) / 10000 } : {};
   try {
     await ctgFetch('est_inventario_itens?on_conflict=id_inventario,nome_saipos', {
       method: 'POST', extra: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ id_inventario: CTG.folha.id, nome_saipos: nome, un: un || null,
+      body: JSON.stringify({ ...bruto, id_inventario: CTG.folha.id, nome_saipos: nome, un: un || null,
         qtd_contada: Number(campo.value), custo, custo_fonte: custoFonte || null, contado_por: s.email,
         // numero corrigido volta a NAO conferido: ninguem olhou o valor novo ainda
         conferido_em: null, conferido_por: null }),
@@ -1212,7 +1363,7 @@ async function ctgSalvar(campo, nome, un, custo, custoFonte) {
     // número velho até alguém recarregar a tela
     const ja = CTG.itens.find((i) => i.nome_saipos === nome);
     const agora = new Date().toISOString();
-    if (ja) { ja.qtd_contada = Number(campo.value); ja.contado_em = agora; ja.contado_por = s.email; }
+    if (ja) { ja.qtd_contada = Number(campo.value); ja.contado_em = agora; ja.contado_por = s.email; Object.assign(ja, bruto); }
     else CTG.itens.push({ nome_saipos: nome, un: un || null, qtd_contada: Number(campo.value),
                           contado_em: agora, contado_por: s.email });
     const conf = document.getElementById('ctgConferir');
@@ -1294,8 +1445,9 @@ async function ctgConferirOk() {
     CTG.okMsg = { ok: true, texto: `✓ Conferido: ${nomes.length} ${nomes.length === 1 ? 'item' : 'itens'} às ${ctgHora(agora)}.` };
     ctgRender();
     // 29/10/2026 (dono): conferir tudo e fechar são o mesmo trabalho — o último OK já oferece fechar (um clique a menos)
-    const papel = ctgListaDoPapel(CTG.folha);
-    if (CTG.itens.length >= papel.length && CTG.itens.every((i) => ctgConferido(i))
+    await ctgForaCarregar();   // 17/12: o OK da tabela não confirma quantidade fora do normal — ela segue no Próximo passo
+    ctgRender();
+    if (ctgResumo(CTG.folha).pronto
         && confirm(`Tudo contado e conferido (${CTG.itens.length} itens).\n\nFechar a contagem agora? Os números viram o ponto de partida do saldo.`)) {
       await ctgFechar();
       return;
@@ -1386,8 +1538,15 @@ function ctgHtmlConferir() {
   const jaConferidos = feitos.filter((j) => ctgConferido(j)).length;
   const faltam = feitos.length - jaConferidos;
 
+  // 17/12/2026 (dono 13:55: "pra achar o item dentro do passo 3 tem que rolar a barra"): com pendência, a tabela abre só com
+  // os que faltam (sem ✓ ou com a quantidade fora do normal sem confirmar); um toque mostra todos
+  const pendSet = new Set(CTG.folha ? ctgResumo(CTG.folha).pendentes.map((p) => p.item.nome_saipos) : []);
+  const soFaltam = pendSet.size > 0 && CTG.soFaltam !== false;
   let h = brancos + `<div class="caption-label">Na ordem da folha. Corrija o número aqui, marque o que está certo e dê o OK.
       ${jaConferidos ? `<b>${jaConferidos} de ${feitos.length} já conferidos.</b>` : ''}</div>`;
+  if (pendSet.size) h += `<div style="margin:8px 0 4px; display:flex; gap:6px; flex-wrap:wrap;">
+      <button class="preset-btn${soFaltam ? ' active' : ''}" onclick="ctgSoFaltam(true)">Só os que faltam conferir (${pendSet.size})</button>
+      <button class="preset-btn${soFaltam ? '' : ' active'}" onclick="ctgSoFaltam(false)">Todos (${feitos.length})</button></div>`;
   // 28/10/2026 (dono, 19:08): o OK fica no INÍCIO da tabela, junto do "marcar os que faltam" — um botão só
   if (faltam || CTG.okMsg) {
     h += `<div style="margin:8px 0 6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -1401,11 +1560,11 @@ function ctgHtmlConferir() {
   }
   h += `<div id="tabelaConferir"><table><thead><tr>
       <th style="width:34px;">✓</th><th style="width:1%;">#</th><th>Item</th><th>Página</th><th>Contado</th><th>Hora</th><th></th></tr></thead><tbody>`;
-  feitos.forEach((j) => {
+  feitos.filter((j) => !soFaltam || pendSet.has(j.nome_saipos)).forEach((j) => {
     const i = porNome.get(j.nome_saipos) || ctgEscopoDe(j.nome_saipos) || {};   // linha pelo nome da base: custo traduzido
-    const id = btoa(unescape(encodeURIComponent(j.nome_saipos))).replace(/[^A-Za-z0-9]/g, '');
+    const id = ctgIdDe(j.nome_saipos);
     const lf = L(j) || {};
-    h += `<tr${j.conferido_em ? ' style="opacity:.72;"' : ''}>
+    h += `<tr id="ctgl_${id}"${j.conferido_em ? ' style="opacity:.72;"' : ''}>
       <td>${j.conferido_em
             ? `<span style="color:var(--farol-ok); font-weight:700;" title="Conferido por ${estNome(j.conferido_por)} às ${ctgHora(j.conferido_em)}">✓</span>`
             : `<input type="checkbox" id="ctgc_${id}" ${CTG.marcados.has(j.nome_saipos) ? 'checked' : ''}
@@ -1435,6 +1594,10 @@ async function ctgFechar() {
   // 05/11/2026 (proposta da grade, 22/10): linha em branco sem resposta não deixa fechar — 0 é resposta, vazio não
   const vazios = ctgBrancosPendentes().filter((b) => !ctgEmProducao(b.nome)).length;   // 13/11 (#436): em produção não se conta
   if (vazios) return avisoAcao('atencao', `! A folha não fechou: ${vazios} ${vazios === 1 ? 'item ficou' : 'itens ficaram'} em branco no papel. Digite 0 se não tinha, ou o valor contado, no quadro "ainda sem contagem", e feche de novo.`);
+  // 17/12/2026: quantidade muito fora do normal (acima de R$ 5.000) sem confirmar — o banco recusa; a tela diz qual e onde
+  const travadas = ctgResumo(CTG.folha).pendentes.filter((p) => p.fora && p.fora.trava && !p.fora.confirmado);
+  if (travadas.length) { document.getElementById('view-contagem')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return avisoAcao('atencao', `! A folha não fechou: confirme ${travadas.map((p) => p.item.nome_saipos).join(', ')} no Próximo passo, no alto da tela.`); }
   const esperados = ctgListaDoPapel(CTG.folha).length;
   const n = CTG.itens.length;
   if (n < esperados && !confirm(`Faltam ${esperados - n} itens sem contar. Fechar assim mesmo?`)) return;
