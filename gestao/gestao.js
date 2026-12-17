@@ -2078,10 +2078,19 @@ function renderConcbanco() {
     // 15/12/2026 12:30 [dono]: em conferência não depende da Hellen → ela não vê o bloco (c60)
     if (!lista.length || !dono) return '';
     const idTabela = 'tabelaConcbFila' + conta.replace(/[^A-Za-z]/g, '') + 'conf';
+    // 17/12/2026 (dono 12:36/12:38: "o painel nos dar números, não o contrário ... só vai perguntar se sair algo diferente do que
+    // ele calculou"): a perna do ciclo da quarta com diferença mostra calculado · banco · diferença (os três números vêm na pista,
+    // de vw_fin_ciclo_quarta_pernas), no lugar de "dê a regra". Caso conciliacao_casos c69 (4).
+    const cicloDif = (p) => {
+      const m = /o plano previa (?:R\$ )?([\d.,]+)[^]*? e saiu (?:R\$ )?([\d.,]+) — diferença de (?:R\$ )?([\d.,-]+)/.exec(p.pista || '');
+      return m ? { calc: m[1], banco: m[2], dif: m[3] } : null;
+    };
+    const tresNum = (c) => '<b>calculado R$ ' + esc(c.calc) + ' · banco R$ ' + esc(c.banco) + ' · diferença R$ ' + esc(c.dif) + '</b>';
+    const soCiclo = lista.every(p => cicloDif(p));
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
     + '<b style="color:var(--tx-3);font-size:13px">🔎 Em conferência (' + lista.length + ') · R$ '
     + rs(lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '</b>'
-    + '<span style="font-size:12px;color:var(--tx-3)"> · ' + (dono ? 'Ainda não validada para a Hellen — dê a regra ou marque conciliado.' : 'Não precisa fazer nada agora.') + '</span></div>'
+    + '<span style="font-size:12px;color:var(--tx-3)"> · ' + (soCiclo ? 'O banco saiu diferente do que o painel calculou — veja calculado · banco · diferença em cada linha.' : dono ? 'Ainda não validada para a Hellen — dê a regra ou marque conciliado.' : 'Não precisa fazer nada agora.') + '</span></div>'
     + '<div style="overflow-x:auto" id="' + idTabela + '"><table style="width:100%">'
     + '<thead><tr><th style="text-align:left">Data</th><th style="text-align:left">Descrição</th><th style="text-align:left">Valor</th>'
     + '<th style="text-align:left">Categoria</th><th style="text-align:left">O que é</th><th style="text-align:left">Ação</th>'
@@ -2090,7 +2099,7 @@ function renderConcbanco() {
         + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
         + '<td style="text-align:left;font-weight:600;white-space:nowrap">' + rs(p.valor) + '</td>'
         + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.categoria ? esc(p.categoria) : '—') + '</td>'
-        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.pista ? esc(p.pista) : '—') + '</td>'
+        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (cicloDif(p) ? tresNum(cicloDif(p)) + '<div style="font-size:11px">' + esc(p.pista) + '</div>' : p.pista ? esc(p.pista) : '—') + '</td>'
         + '<td style="text-align:left;white-space:nowrap">' + (dono ? botoes(p) : '🔎 Em conferência') + '</td>'
         + '<td style="text-align:center">' + (dono ? marcar(p) : '') + '</td></tr>').join('')
     + '</tbody></table></div>'
@@ -7327,9 +7336,9 @@ async function projCarregar(jaLido) {
   const fxlVindo = fxlCarregar(true);   // não falha: sem resposta, FXL = null e a tela diz
   const pecasVindo = consultarTudo('fin_provisao_regra?select=peca,ativo&order=peca').catch(() => null);
   const segundaLeva = Promise.all([
-    consultarTudo('vw_beneficio_ifood_farol?select=ritmo_semanal,restante').catch(() => []),
+    Promise.resolve([]),   // 17/12/2026: era vw_beneficio_ifood_farol (ritmo do bônus do iFood, que acabou)
     consultarTudo('vw_comissao_atacado_pagamento?select=semana_ini,pagamento,pessoa,devido,pago,lancado_em,saiu_banco_em,diferenca,situacao,ajuste').catch(() => null),
-    consultarTudo('vw_fin_bonus_previsto?select=dia,valor,estimativa,semana,texto&order=dia,semana').catch(() => null),
+    Promise.resolve(null),   // 17/12/2026: era vw_fin_bonus_previsto (o bônus do iFood acabou; dono 12:33)
     consultarTudo('vw_fin_receita_prevista?select=unidade,dia,media,sem_atacado,feriado_movido&order=unidade,dia').catch(() => null),
     // o Boqueirao fora da media (18/10/2026): a regra, a provisao de cada mes e a parte de cada dia que saiu da media. Opcionais.
     consultarTudo('fin_receita_fora_da_media?select=subtipo,unidade,nome_tela').catch(() => null),
@@ -7347,8 +7356,9 @@ async function projCarregar(jaLido) {
     consultarTudo(`vw_fin_receitas_diarias_subtipo?select=data,subtipo,recebido&data=gte.${corteIso}&order=data`),
     // Benefício do iFood (comissão zero): quadro semanal para a Hellen acompanhar
     // e mandar para a XP toda quarta (regra do Fabio: não é dinheiro do fluxo).
-    consultarTudo('vw_beneficio_semanal?select=*&order=semana'),
-    consultarTudo('vw_beneficio_xp_pendente?select=semana,repasse_quarta,valor,falta'),
+    // 17/12/2026: o bônus do iFood acabou (dono 12:33) — o quadro saiu e nada mais lê vw_beneficio_xp_pendente
+    Promise.resolve([]),
+    Promise.resolve([]),
     consultarTudo('tr_cobrancas?select=unidade,tipo,valor_total,vencimento,status&tipo=in.(BENEFICIO,ACERTO)'),
     garantirDadosFin(),
     // contas a receber do atacado, lido do portal do ePadoca (rotina atacado-epadoca-portal)
@@ -8554,8 +8564,8 @@ function sobraFilialHtml() {
     const tot = cobId != null && SOBRA.cob[cobId] != null ? SOBRA.cob[cobId] : null;
     const jaPago = tot != null && p.abate_lista != null && p.lista_fica_aberta != null ? tot - Number(p.abate_lista) - Number(p.lista_fica_aberta) : null;
     if (fil.cls === 'fora' || av.cls === 'fora' || fil.cls === 'perto' || av.cls === 'perto') furos++;
-    const pergunta = Number(p.lista_mes_pergunta) > 0 ? nota(`sobraria ${sobraR(p.lista_mes_pergunta)} para adiantar a lista do mês (pergunta ao dono)`, 'var(--farol-perto)') : '';
-    const bonus = p.bonus != null ? sobraR(p.bonus) : p.bonus_estimado != null ? `≈ ${sobraR(p.bonus_estimado)}` : v(null);
+    // 17/12/2026 (proposta bonus-ifood-fora-das-telas): saíram a coluna do bônus do iFood (acabou, dono 12:33) e a nota "adiantar a
+    // lista do mês (pergunta ao dono)" (lista_mes_pergunta é sempre 0 desde a regra de 24/10: lista do mês anterior, depois lucro)
     // repasse_valor = repasse semanal do iFood que caiu no banco da FILIAL (Financeiro 18/11 15:47); o PIX para a AV é sai_da_filial
     const total = p.sai_da_filial == null ? v(null) : sobraR(p.sai_da_filial) + (p.travado && p.repasse_valor != null ? nota(`repasse do iFood no banco da filial: ${sobraR(p.repasse_valor)}`) : '');
     const sit = p.travado ? '<b style="color:var(--farol-ok);">no banco</b>' : p.resto_lista_no_vencimento != null ? '<span style="color:var(--farol-perto);">vence o resto da lista</span>' : '<span style="color:var(--tx-4);">previsão</span>';
@@ -8566,7 +8576,7 @@ function sobraFilialHtml() {
     const limite = Number(p.abate_lista) > 0 && p.saldo_min_depois != null && Number(p.saldo_min_depois) < 0
       ? nota(`usa ${sobraR(-Number(p.saldo_min_depois))} do limite`, 'var(--farol-perto)') : '';
     return `<tr><td ${tdT}>${agDmSobra(p.quarta)}</td><td ${tdT}><b>${nome[p.sigla] || trEscH(p.sigla)}</b></td><td ${tdT}>${sit}</td>
-      <td ${tdN}>${v(tot)}</td><td ${tdN}>${v(jaPago)}</td><td ${tdN}>${v(p.abate_lista)}${limite}</td><td ${tdN}>${falta}</td><td ${tdN}>${bonus}</td><td ${tdN}>${v(p.lucro)}</td><td ${tdN}><b>${total}</b>${pergunta}</td>
+      <td ${tdN}>${v(tot)}</td><td ${tdN}>${v(jaPago)}</td><td ${tdN}>${v(p.abate_lista)}${limite}</td><td ${tdN}>${falta}</td><td ${tdN}>${v(p.lucro)}</td><td ${tdN}><b>${total}</b></td>
       <td class="centro" style="padding:6px 8px;vertical-align:top;">${lado(fil)}</td><td class="centro" style="padding:6px 8px;vertical-align:top;">${lado(av)}</td></tr>`;
   }).join('');
   const hoje = sobraHoje(), prox = (SOBRA.plano.map((p) => String(p.quarta)).filter((d) => d >= hoje).sort()[0]) || null;
@@ -8577,9 +8587,9 @@ function sobraFilialHtml() {
   // 16/12/2026 [conserto] (dono não achava o histórico): o seletor do histórico fica FORA do quadro fechado, com nome claro
   // 16/12/2026: na tela Ciclo da quarta os PIX de hoje já estão nos cartões e no passo a passo da Hellen: os cartões do PIX saem
   void pix;
-  return `<div id="sobraFilialWrap">${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
-    <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
-    <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Bônus do iFood</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
+  return `<div id="sobraFilialWrap">${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
+    <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
+    <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:13%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
     <tbody>${linhas}</tbody></table></div>
     <div class="caption-label" style="text-align:left;">Lucro = o que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE.</div></details></div>`;
 }
@@ -9259,12 +9269,8 @@ function blocoSaldoDiaADia() {
   jan.filter(x => PROJ_FERIADOS[x.d] && dow(x.d) >= 1 && dow(x.d) <= 5).forEach(x =>
     avisos.push(`<b>${rot(x.d)} é feriado</b> (${trEscH(PROJ_FERIADOS[x.d])}): banco fechado — boleto e depósito desse dia passam para o dia útil seguinte.`));
   const bonusJan = jan.reduce((s, x) => s + (bonusDia[x.d] || 0), 0);
-  const pendXp = ((PROJ_BENEF && PROJ_BENEF.xp) || []).reduce((s, r) => s + Number(r.falta != null ? r.falta : r.valor), 0);
-  if (P.bonusDia) {
-    if (bonusJan > 0.005) avisos.push(`Conta com ${reais(bonusJan)} de bônus do iFood para a XP nas quartas; a semana que ainda não fechou é estimativa.`);
-  } else if (pendXp > 0.005 && loja !== 'AHU' && loja !== 'SÃO BRAZ') {
-    avisos.push(`<b style="color:var(--amber-2);">Ainda não desconta o bônus do iFood para a XP:</b> ${reais(pendXp)} já fechados, mais a semana em curso, na quarta.`);
-  }
+  // 17/12/2026: o bônus do iFood acabou (dono 12:33) — sem aviso de bônus pendente para a XP
+  void bonusJan;
   // a filial nao tem, do lado dela, a conta do que deve a Agua Verde (so existe o a receber na AV)
   const SUB_FILIAL = { 'AHU': 'RECEITAS AHU', 'SÃO BRAZ': 'RECEITAS SAO BRAZ' };
   if (SUB_FILIAL[loja]) {
@@ -9353,8 +9359,13 @@ function blocoSaldoDiaADia() {
 // for maior — ate acabar o `restante` da isencao (quando ela acaba, o bonus para de sair).
 // ------------------------------------------------------------------
 function projBonusQuartas(hojeIso, horizonte) {
-  // O PREVISTO NUM LUGAR SO (16/10/2026): a conta mora no banco (fin_bonus_previsto, a mesma regra que estava aqui).
-  // O calculo abaixo fica so de reserva, para quando a leitura falhar.
+  // 17/12/2026 (dono 12:33: "sem os bonus do iFood, eles já acabaram"): o bônus ACABOU — o Fluxo não tem mais saída de
+  // bônus para a XP (quem manda à XP é o ciclo da quarta, tela própria). Sem leitura e sem reserva: a reserva inventava
+  // saída de bônus numa quarta quando a leitura falhava. O histórico fica no relatório, sem recalcular o passado.
+  void hojeIso; void horizonte;
+  return [];
+}
+function projBonusQuartasAntes(hojeIso, horizonte) {   // o cálculo até 16/12/2026, só para histórico; ninguém chama
   if (PROJ_BONUS_PREV) {
     const fimIso = fxSomaDias(hojeIso, horizonte);
     return PROJ_BONUS_PREV.filter(r => r.dia <= fimIso)
