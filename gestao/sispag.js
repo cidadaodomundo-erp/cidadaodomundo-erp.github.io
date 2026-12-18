@@ -680,12 +680,17 @@ function sispagTodosHtml(k, arqs) {
   const falta = ab.filter(x => !sispagTodosPode(x)), n = ab.length;
   return `<span class="sp-todos" style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;">
     <button type="button" class="preset-btn${falta.length === n ? '' : ' active'}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTodos('${k}', this)">⬇ Baixar todos (${n} arquivo${n > 1 ? 's' : ''})</button>
-    ${falta.length ? `<span class="sp-min">${falta.map(x => `${trEscH(x.conta || '')}: ${sispagTodosFalta(x)}`).join(' · ')}</span>` : ''}</span>`;
+    ${falta.length ? `<span class="sp-min">${trEscH(sispagTodosFaltaTxt(falta))}</span>` : ''}</span>`;
+}
+function sispagTodosFaltaTxt(falta) {   // "falta conferir: ITAU AV, ITAU SB · parado: ITAU AHU"
+  const m = new Map();
+  falta.forEach(x => m.set(sispagTodosFalta(x), (m.get(sispagTodosFalta(x)) || []).concat(x.conta || '')));
+  return [...m].map(([q, cs]) => `${q}: ${cs.join(', ')}`).join(' · ');
 }
 async function sispagBaixarTodos(k, bt) {
   const ab = sispagTodosAbertos((window._sispagL || []).filter(x => x.dia === SISPAG_DIA && sispagBloco(x) === k));
   const vai = ab.filter(sispagTodosPode).sort((a, b) => SISPAG_CONTAS.indexOf(a.conta) - SISPAG_CONTAS.indexOf(b.conta));
-  const falta = ab.filter(x => !sispagTodosPode(x)).map(x => `${x.conta}: ${sispagTodosFalta(x)}`);
+  const fx = ab.filter(x => !sispagTodosPode(x)), falta = fx.length ? [sispagTodosFaltaTxt(fx)] : [];
   if (!vai.length) { avisoAcao('atencao', `Nada baixado: ${falta.join(' · ') || 'nenhum arquivo aberto'}. Clique em Conferi a lista em cada conta e tente de novo.`); return; }
   const txt = bt.textContent; bt.disabled = true;
   const ok = [], erro = [];
