@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "CDM Entregas",
+    "slug": "cdm-entregas",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "br.com.cidadaodomundo.entregas"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#111111",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "br.com.cidadaodomundo.entregas"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "O app envia sua localização durante o turno para a loja acompanhar as entregas. Fora do turno nada é enviado.",
+          "locationWhenInUsePermission": "O app usa sua localização para acompanhar as entregas durante o turno.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "locationAlwaysPermission": "O app envia sua localização durante o turno para a loja acompanhar as entregas. Fora do turno nada é enviado."
+        }
+      ]
+    ]
+  }
+}
