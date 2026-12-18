@@ -676,7 +676,7 @@ async function sispagTesteUnico(dia) {
   const box = document.getElementById('sispagTesteUnico');
   if (!box) return;
   let T = [];
-  try { T = await consultarTudo(`itau_sispag_remessa?select=id,nome_arquivo,valor_total,baixado_em&tipo=eq.TESTE&nome_arquivo=like.U*&teste_descartado_em=is.null&dia=eq.${dia}`) || []; } catch (e) { T = []; }
+  try { T = await consultarTudo(`itau_sispag_remessa?select=id,nome_arquivo,valor_total,baixado_em&tipo=eq.TESTE&nome_arquivo=like.U*&dia=eq.${dia}`) || []; } catch (e) { T = []; }
   box.innerHTML = T.map(t => `<div class="sp-aviso" style="border-color:var(--marca-amarelo);"><div style="flex:1 1 300px;text-align:left;display:grid;gap:4px;">
       <div>🧪 <b>Arquivo teste: um arquivo só para 2 contas</b> · <span style="user-select:all;">${trEscH(t.nome_arquivo || '')}</span> · ${sispagRS(t.valor_total)}${t.baixado_em ? ' · baixado' : ''}</div>
       <div class="sp-min">1) Baixar arquivo teste. 2) Envie pelo mesmo acesso do Bankline (grupo), em Transmissão (não a de teste). 3) Autorize os 2 Pix de R$ 0,01 (ITAU AV e ITAU FF AV, um para a outra). 4) Quando o banco devolver o retorno, anexe aqui.</div></div>
