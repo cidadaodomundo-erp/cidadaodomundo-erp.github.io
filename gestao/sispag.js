@@ -211,7 +211,7 @@ function sispagSemChave(p) { return p.situacao === 'PROPOSTO' && p.remessa_id ==
 function sispagSituacao(arqs, soltos) {   // o que falta neste bloco, legível com ele fechado
   const n = (f) => arqs.filter(f).length, s = [], conta = (q, um) => { if (q) s.push(`${q} ${um}`); };
   conta(n(x => x.bloqueio), 'parado'); conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_CONFERIR'), 'para conferir');
-  conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_ENVIO'), 'para baixar'); conta(n(x => !x.bloqueio && x.estado === 'BAIXADO'), 'para enviar');
+  conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_ENVIO'), 'para baixar'); conta(n(x => !x.bloqueio && x.estado === 'BAIXADO'), 'baixado, falta marcar Enviei');
   conta(n(x => ['REJEITADO', 'NAO_APARECEU', 'PAGO_COM_REJEITADO'].includes(x.estado)), 'com recusa'); conta(soltos.filter(sispagSemChave).length, 'fora, sem chave Pix');
   const pede = s.length > 0;
   conta(n(x => !x.bloqueio && x.estado === 'ESPERANDO_ROBO'), 'o robô está refazendo'); conta(n(x => ['TRANSMITIDO', 'AGENDADO', 'PARCIAL'].includes(x.estado)), 'esperando o banco');
@@ -727,8 +727,29 @@ function sispagTodosHtml(k, arqs) {
   if (!ab.length) return '';
   const falta = ab.filter(x => !sispagTodosPode(x)), n = ab.length;
   return `<span class="sp-todos" style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;">
-    <button type="button" class="preset-btn${falta.length === n ? '' : ' active'}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTodos('${k}', this)">⬇ Baixar todos (${n} arquivo${n > 1 ? 's' : ''})</button>
-    ${falta.length ? `<span class="sp-min">${trEscH(sispagTodosFaltaTxt(falta))}</span>` : ''}</span>`;
+    <button type="button" class="preset-btn${ab.some(x => sispagTodosPode(x) && x.estado === 'PRONTO_PARA_ENVIO') ? ' active' : ''}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTodos('${k}', this)">⬇ Baixar todos (${n} arquivo${n > 1 ? 's' : ''})</button>
+    ${falta.length ? `<span class="sp-min">${trEscH(sispagTodosFaltaTxt(falta))}</span>` : ''}${sispagEnvieiTodosHtml(k, ab)}</span>`;
+}
+// Enviei todos ao banco (18/12/2026 16:35, dono: "tem que atualizar o status ... já foram baixados"): os baixados do tipo viram
+// "enviado" num clique dela, pela mesma função do botão do arquivo (itau_sispag_transmitido). Nunca marca sem o clique. Caso s62.
+function sispagEnvieiTodosHtml(k, ab) {
+  const bx = ab.filter(x => x.estado === 'BAIXADO' && x.baixado_em);
+  return bx.length ? `<button type="button" class="preset-btn active" onclick="event.preventDefault();event.stopPropagation();sispagEnvieiTodos('${k}', this)">✓ Enviei ao banco (${bx.length} baixado${bx.length > 1 ? 's' : ''})</button>` : '';
+}
+async function sispagEnvieiTodos(k, bt) {
+  const bx = sispagTodosAbertos((window._sispagL || []).filter(x => x.dia === SISPAG_DIA && sispagBloco(x) === k)).filter(x => x.estado === 'BAIXADO' && x.baixado_em);
+  if (!bx.length) return;
+  if (bt.dataset.ok !== '1') { bt.dataset.ok = '1'; bt.textContent = `Confirmar: já transmiti os ${bx.length} no Bankline (${bx.map(x => x.conta).join(', ')})`; return; }   // 2º clique dela confirma
+  bt.disabled = true;
+  const ok = [], erro = [];
+  for (const x of bx) {
+    const r = await trRpcSeguro('itau_sispag_transmitido', { p_id: Number(x.id) });
+    if (r.ok) ok.push(x.nome_arquivo); else erro.push(`${x.conta}: ${await trErroDe(r)}`);
+  }
+  bt.disabled = false;
+  if (erro.length) avisoAcao('erro', `✗ Não gravou o envio de ${erro.join(' · ')}.${ok.length ? ' Gravados: ' + ok.join(', ') + '.' : ''}`, () => sispagEnvieiTodos(k, bt));
+  else avisoAcao('ok', `✓ Envio registrado às ${avisoHora()}: ${ok.join(', ')}. Agora é esperar sair no extrato.`);
+  sispagCard();
 }
 function sispagTodosFaltaTxt(falta) {   // "falta conferir: ITAU AV, ITAU SB · parado: ITAU AHU"
   const m = new Map();
