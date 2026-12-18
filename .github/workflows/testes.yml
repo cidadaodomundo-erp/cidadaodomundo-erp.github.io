@@ -1,0 +1,27 @@
+# Testes antes do merge em main (sex 18/12/2026). Este repositório é PÚBLICO: o log daqui é aberto a qualquer pessoa, então
+# os testes NÃO rodam aqui — este workflow só pede ao núcleo (privado, testes.yml de lá) que teste o commit do PR. O núcleo
+# devolve o status "testes" (verde/vermelho) neste PR. Sem o segredo CDM_CI_TOKEN, só avisa e não trava.
+name: "Testes (pede ao núcleo)"
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Pede ao núcleo para testar este PR
+        env:
+          GH_TOKEN: ${{ secrets.CDM_CI_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::sem CDM_CI_TOKEN: os testes do núcleo não rodaram para este PR"; exit 0; fi
+          gh workflow run testes.yml --repo cidadaodomundo-erp/ifood-dashboard-core \
+            -f painel_sha="${{ github.event.pull_request.head.sha }}" \
+            -f painel_pr="${{ github.event.pull_request.number }}" \
+            -f painel_base="${{ github.base_ref }}"
+          echo "pedido ao núcleo; o resultado aparece neste PR como o status 'testes'"
