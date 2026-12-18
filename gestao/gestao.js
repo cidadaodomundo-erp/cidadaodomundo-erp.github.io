@@ -243,7 +243,7 @@ function redeFiltrar(campo, valor) { REDE_FILTRO[campo] = valor; renderModuloRed
 async function carregarRede() {
   await carregarEmailDono();   // decide se aparecem os botoes "definir combinado"
   const [taxas, aluguel, cobrancas, depara, taxaComb, alugComb] = await Promise.all([
-    consultarTudo('vw_rede_taxas_efetivas?select=unidade,mes,modalidade,bandeira_codigo,parcelas,n_vendas,bruto,mdr_cobrado&ambiente=eq.producao'),
+    consultarTudo('vw_rede_taxas_efetivas?select=unidade,mes,modalidade,bandeira_codigo,parcelas,n_vendas,bruto,mdr_cobrado,liquido&ambiente=eq.producao'),
     consultarTudo('vw_rede_aluguel?select=unidade,mes,n_cobrancas,aluguel&ambiente=eq.producao'),
     consultarTudo('vw_rede_cobrancas?select=unidade,mes,tipo_codigo,tipo_descricao,n,valor&ambiente=eq.producao'),
     consultarTudo('cartao_bandeira_de_para?select=modalidade,bandeira_codigo,bandeira'),
@@ -269,14 +269,23 @@ async function redeRecarregar() { REDE_DADOS = await carregarRede(); renderModul
 // PROPRIA LINHA: o campo ja chega com o valor que esta gravado. Era prompt() em
 // sequencia, e prompt nao mostra o que ja existe — alem de que cancelar o segundo
 // jogava fora o primeiro. Gravava-se no escuro, sem ver e sem desfazer.
+// 18/12/2026 [dono] (01:24, "acerta as linhas das tabelas do taxas"): a edição saiu da linha (campos soltos sob a combinada)
+// e fica atrás do ✎ da própria célula; a gravação avisa pela barra (avisoAcao), sem alert.
+const REDE_EDITANDO = new Set();
+function redeEditar(k) { REDE_EDITANDO.has(k) ? REDE_EDITANDO.delete(k) : REDE_EDITANDO.add(k); renderModuloRede(REDE_DADOS); }
 async function redeGravar(tabela, conflito, corpo) {
   const s = rmbSessao();
-  if (!s || !s.email) { alert('Sessão expirada — faça login de novo.'); return false; }
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?on_conflict=${conflito}`, {
-    method: 'POST', headers: rmbHeaders({ Prefer: 'resolution=merge-duplicates' }),
-    body: JSON.stringify({ ...corpo, quem: s.email, atualizado_em: new Date().toISOString() }),
-  });
-  if (!r.ok) { alert('Não consegui gravar: ' + (await r.text()).slice(0, 160)); return false; }
+  if (!s || !s.email) { avisoAcao('erro', 'Sessão expirada — entre de novo para gravar.'); return false; }
+  avisoAcao('atencao', 'Gravando o combinado...');
+  let r;
+  try {
+    r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?on_conflict=${conflito}`, {
+      method: 'POST', headers: rmbHeaders({ Prefer: 'resolution=merge-duplicates' }),
+      body: JSON.stringify({ ...corpo, quem: s.email, atualizado_em: new Date().toISOString() }),
+    });
+  } catch (e) { avisoAcao('erro', 'Não gravou: sem conexão.', () => redeGravar(tabela, conflito, corpo)); return false; }
+  if (!r.ok) { avisoAcao('erro', 'Não gravou: ' + (await r.text()).slice(0, 160)); return false; }
+  avisoAcao('ok', '✓ Combinado gravado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.');
   return true;
 }
 
@@ -289,14 +298,14 @@ async function redeDefinirTaxa(modalidade, bandeira, parcelas, chave) {
   if (!eT || !eD) return;
   const txt = String(eT.value).trim();
   const pct = Number(txt.replace(',', '.'));
-  if (!txt || !(pct >= 0 && pct < 20)) { alert('Digite a taxa em %, como 1,43.'); eT.focus(); return; }
+  if (!txt || !(pct >= 0 && pct < 20)) { avisoAcao('erro', 'Digite a taxa em %, como 1,43.'); eT.focus(); return; }
   const desde = String(eD.value).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) {
-    alert('Escolha a partir de que dia essa taxa passa a valer. Os meses anteriores continuam comparados com a taxa que valia neles.');
+    avisoAcao('erro', 'Escolha a partir de que dia essa taxa vale (os meses de antes seguem com a taxa deles).');
     eD.focus(); return;
   }
   if (await redeGravar('rede_taxa_combinada', 'modalidade,bandeira,parcelas,desde',
-      { modalidade, bandeira, parcelas, taxa_pct: pct, desde })) await redeRecarregar();
+      { modalidade, bandeira, parcelas, taxa_pct: pct, desde })) { REDE_EDITANDO.delete(chave); await redeRecarregar(); }
 }
 
 async function redeDefinirAluguel(unidade, chave) {
@@ -304,10 +313,10 @@ async function redeDefinirAluguel(unidade, chave) {
   if (!eV || !eM) return;
   const txt = String(eV.value).trim();
   const valor = Number(txt.replace('.', '').replace(',', '.'));
-  if (!txt || !(valor >= 0)) { alert('Digite o valor em reais, como 69 ou 69,00.'); eV.focus(); return; }
+  if (!txt || !(valor >= 0)) { avisoAcao('erro', 'Digite o valor em reais, como 69 ou 69,00.'); eV.focus(); return; }
   const maquinas = parseInt(String(eM.value).trim(), 10);
-  if (!(maquinas >= 0)) { alert('Digite a quantidade de máquinas.'); eM.focus(); return; }
-  if (await redeGravar('rede_aluguel_combinado', 'unidade', { unidade, valor_mes: valor, maquinas })) await redeRecarregar();
+  if (!(maquinas >= 0)) { avisoAcao('erro', 'Digite a quantidade de máquinas.'); eM.focus(); return; }
+  if (await redeGravar('rede_aluguel_combinado', 'unidade', { unidade, valor_mes: valor, maquinas })) { REDE_EDITANDO.delete(chave); await redeRecarregar(); }
 }
 
 function renderModuloRede(d) {
@@ -8088,7 +8097,8 @@ function cpTabela(sentido) {
   const rotuloDe = (k) => agr === 'grupo' ? trEscH(cpGrupoRot(k)) : agr !== 'dia' ? trEscH(k)
     // 12/11/2026: "Antes de hoje" (vencidas + aguardando conciliação), para não brigar com o cartão "Vencidas"
     : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Antes de hoje (atrasados e aguardando conciliação)')
-    : `${ffDdmm(k)} (${SEM[new Date(k + 'T12:00:00').getDay()]})${k === hoje ? ' · hoje' : ''}`;
+    // 18/12/2026 (dono 00:50: o formato da "Para saber" da agenda): "Hoje · sex 18/12", "dom 20/12"
+    : `${k === hoje ? 'Hoje · ' : ''}${SEM[new Date(k + 'T12:00:00').getDay()]} ${ffDdmm(k)}`;
   const grupos = new Map();
   lista.forEach(r => { const k = chaveDe(r); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
   // 16/12/2026 (dono): o dia de hoje traz também o que já foi pago hoje (etiqueta "pago"); o total do grupo segue só o a pagar
@@ -8125,6 +8135,20 @@ function cpTabela(sentido) {
       <td class="cp-banco" style="width:1%; white-space:nowrap;">${trEscH(r.conta_exibida || '—')}</td>
       <td class="cp-val" style="width:1%; white-space:nowrap;"><b>${fmt(r.valor)}</b></td><td class="cp-baixa" style="text-align:left; font-size:12px; width:1%;">${baixa}</td></tr>`;
   };
+  // 18/12/2026 (dono 00:50: "gostei da apresentação das contas a pagar aqui na agenda, podíamos aplicar esse formato no a pagar
+  // por data"): no agrupamento por Dia, um cartão por conta como a "Para saber" da agenda — etiqueta + "Nome: R$ valor · loja" e o
+  // botão; os detalhes (vence, banco, código para pagar, baixa) abrem no próprio cartão. Teste contaspagar_casos c56.
+  const cartao = (r) => {
+    const og = CP_ORIGEM[r.origem] || {};
+    const [etq, etqCor] = cpEtq(r, sentido);
+    const etqH = `<span class="cp-etq" style="font-size:11px;font-weight:700;color:${etqCor};border:1px solid currentColor;border-radius:999px;padding:0 7px;margin-right:8px;white-space:nowrap;">${etq}</span>`;
+    const loja = r.unidade ? ` · ${trEscH(r.unidade)}` : '';
+    const ir = og.tela ? `<button type="button" class="preset-btn active" onclick="event.preventDefault();event.stopPropagation();${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">abrir a tela →</button>` : '';
+    return `<details class="cp-card"${r.pago ? ' style="opacity:.72;"' : ''}><summary style="list-style:none;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 12px;border:1px solid ${r.situacao === 'VENCIDA' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:8px;margin:5px 0;background:var(--surface);cursor:pointer;">
+      <span class="cp-card-t" style="flex:1 1 260px;text-align:left;font-weight:700;">${etqH}${trEscH(limpa(r.descricao))}: R$ ${fmt(r.valor)}${loja}</span>
+      <span style="display:flex;gap:6px;">${ir}<span class="preset-btn" title="vence, banco, código para pagar e baixa">detalhes ▾</span></span></summary>
+      <table>${cab(true)}<tbody>${linha(r, true)}</tbody></table></details>`;
+  };
   // DENTRO DE CADA GRUPO (dono, 16/10/2026: "ordena por banco e depois por valor, do menor para o maior, se der pra
   // colocar as colunas com ordenação quando clica"): o titulo da coluna ordena; o empate cai no banco e no menor valor.
   const o = CP.ordem || { col: 'conta', dir: 1 };
@@ -8155,7 +8179,7 @@ function cpTabela(sentido) {
     <div class="caption-label" style="text-align:left;"><b>R$ ${fmt(cpSoma(lista))} ${verbo}</b> em ${lista.length} título(s), ${ordem.length} grupo(s) · clique num grupo para ver os títulos.</div>
     <div id="tabelaContasPagar">${ordem.map(({ k, l, tot }) => {
       const id = `${sentido}|${agr}|${k}`;
-      const aberto = so1 || CP.abertos.has(id);
+      const aberto = so1 || CP.abertos.has(id) || (agr === 'dia' && k === hoje && !CP.fechados?.has(id));
       const atraso = agr === 'dia' && k === '0000-00-00';
       // 16/12/2026 (dono): o cabeçalho do dia diz quantas de cada situação (a pagar · pagas · vencidas · aguardando conciliação)
       const porEtq = {}; l.forEach(r => { const [e] = cpEtq(r, sentido); (porEtq[e] = porEtq[e] || { n: 0, v: 0 }); porEtq[e].n++; porEtq[e].v += r.valor; });
@@ -8167,14 +8191,18 @@ function cpTabela(sentido) {
         <summary><span class="cp-grupo-nome"${atraso ? ' style="color:var(--farol-fora);"' : ''}>${rotuloDe(k)}</span>
           <span class="cp-grupo-n">${nTxt}</span>
           <b class="cp-grupo-v"${atraso ? ' style="color:var(--farol-fora);"' : ''}>R$ ${fmt(tot)}</b></summary>
-        <table>${cab(agr !== 'dia' || atraso)}<tbody>${ordena(l).map(r => linha(r, agr !== 'dia' || atraso)).join('')}</tbody></table>
+        ${agr === 'dia' && !atraso ? `<div class="cp-cards">${ordena(l).map(cartao).join('')}</div>`
+          : `<table>${cab(agr !== 'dia' || atraso)}<tbody>${ordena(l).map(r => linha(r, agr !== 'dia' || atraso)).join('')}</tbody></table>`}
       </details>`; }).join('')}</div>`;
   return h;
 }
 
 function cpAgrupar(k) { CP.agrupar[cpSentidoAtual()] = k; cpRender(); }
 
-function cpAbre(el) { const k = el.dataset.k; if (el.open) CP.abertos.add(k); else CP.abertos.delete(k); }
+function cpAbre(el) {
+  const k = el.dataset.k; CP.fechados = CP.fechados || new Set();   // 18/12/2026: o dia de hoje abre sozinho; fechado à mão, fica fechado
+  if (el.open) { CP.abertos.add(k); CP.fechados.delete(k); } else { CP.abertos.delete(k); CP.fechados.add(k); }
+}
 
 // ---- CONTAS A PAGAR — "o que eu pago hoje e nesta semana?" (dono, 16/10/2026: so a pagar; o a receber
 // ganhou tela propria). Ordem: situacao -> pagar hoje conta a conta -> os proximos dias por grupo ->
@@ -8401,12 +8429,16 @@ async function cicloQuartaCarregar(forcar) {
   // 16/12/2026 (corte das quartas, dono 17:44): a previsão das próximas quartas vem do MESMO cálculo (vw_fin_ciclo_quarta_previsao)
   // 17/12/2026 (dono 14:11: "o ultimo bloco deve conversar com a conciliação"): o histórico lê as pernas do ciclo pelo extrato
   // e pela conciliação (vw_fin_ciclo_quarta_pernas), não o lançamento
-  const [a, b, c] = await Promise.allSettled([consultarTudo('vw_fin_ciclo_quarta?select=*'),
+  // 18/12/2026 (dono 00:30: "incluir uma coluna com o que é (lucro, lista, bonus...)"): de cada quarta fechada, o corte diz
+  // quanto de cada filial foi lista e quanto foi lucro (fin_ciclo_quarta_corte.linhas: vai_lista, vira_lucro, lista_mes)
+  const [a, b, c, d] = await Promise.allSettled([consultarTudo('vw_fin_ciclo_quarta?select=*'),
     consultarTudo('vw_fin_ciclo_quarta_previsao?select=*&order=quarta,sigla'),
-    consultarTudo('vw_fin_ciclo_quarta_pernas?select=quarta,perna,ordem,valor_plano,origem_plano,banco_valor,banco_dia,saipos_valor,prev_valor,situacao,o_que&order=quarta.desc,ordem,perna')]);
+    consultarTudo('vw_fin_ciclo_quarta_pernas?select=quarta,perna,ordem,valor_plano,origem_plano,banco_valor,banco_dia,saipos_valor,prev_valor,situacao,o_que&order=quarta.desc,ordem,perna'),
+    consultarTudo('fin_ciclo_quarta_corte?select=quarta,linhas&situacao=eq.FECHADO&order=quarta.desc')]);
   if (a.status === 'fulfilled') CICLO.linhas = a.value; else CICLO.erro = a.reason && a.reason.message;
   CICLO.prev = b.status === 'fulfilled' && Array.isArray(b.value) ? b.value : [];
   CICLO.pernas = c.status === 'fulfilled' && Array.isArray(c.value) ? c.value : null;
+  CICLO.cortes = d.status === 'fulfilled' && Array.isArray(d.value) ? d.value : [];
   CICLO.lido = new Date();
   CICLO.carregando = false;
   const w = document.getElementById('cicloQuartaWrap');
@@ -8512,15 +8544,26 @@ function cicloQuartaHtml() {
     + (velhoCalc || velhoExt || velhoSai ? ` · <b style="color:var(--farol-fora);">⚠ ${[velhoCalc && 'o cálculo está velho', velhoExt && 'o extrato está parado', velhoSai && 'o Saipos não é lido há mais de 6 h'].filter(Boolean).join(', ')}: confira antes de usar</b>` : '')
     + '</div>';
   // as próximas quartas: previsão do mesmo cálculo (o número real só sai no corte de cada quarta)
-  const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) > q);
-  const qs = [...new Set(P.map((x) => String(x.quarta)))];
-  const pv = (qq, sg, campo) => { const r = P.find((x) => String(x.quarta) === qq && x.sigla === sg); return r ? Number(r[campo] || 0) : 0; };
-  const thR = 'style="text-align:right;padding:6px 10px;"', tdR = 'style="text-align:right;padding:6px 10px;"';
+  // 18/12/2026 (dono 00:30: "incluir na previsão o da semana corrente ... arrumar as linhas da grade, incluir uma coluna com o
+  // que é"): a quarta deste ciclo entra na previsão (mesmos números dos cartões acima), a grade é a padrão (div#tabela…) e cada
+  // quarta diz o que é: lista do mês anterior, lucro ou aplicação (a mesma regra da tesouraria: bônus → lista → lucro)
+  const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) >= q);
+  const qs = [...new Set(P.map((x) => String(x.quarta)).concat([String(q)]))].sort();
+  const pv = (qq, sg, campo) => {
+    const r = (qq === String(q) ? L.find((x) => x.sigla === sg) : null) || P.find((x) => String(x.quarta) === qq && x.sigla === sg);
+    return r ? Number(r[campo] || 0) : 0; };
+  const mesAnt = (qq) => { const d = new Date(String(qq).slice(0, 7) + '-15T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('en-CA').slice(0, 8) + '01'; };
+  const oQueFil = (qq, sg) => {
+    const li = pv(qq, sg, 'vai_lista'), lu = pv(qq, sg, 'vira_lucro');
+    const r = qq === String(q) ? L.find((x) => x.sigla === sg) : null;
+    const mes = mesL((r && r.lista_mes) || mesAnt(qq));
+    return [li > 0.005 && `lista de ${mes}`, lu > 0.005 && 'lucro'].filter(Boolean).join(' + ') || '—'; };
   const prevHtml = qs.length ? `<div class="section-label" style="text-align:left;margin-top:14px;">Próximas quartas · previsão${aj('a mesma conta, partindo do que esta quarta deixa em cada loja; o número real sai no corte das 14:00 de cada quarta')}</div>
-    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;"><thead><tr><th style="text-align:left;padding:6px 10px;">Quarta</th><th ${thR}>Ahú → AV</th><th ${thR}>São Braz → AV</th><th ${thR}>Entra no AV</th><th ${thR}>AV → PART → XP</th></tr></thead><tbody>
+    <div id="tabelaCicloPrevisao" style="overflow-x:auto;"><table style="width:100%;font-variant-numeric:tabular-nums;"><thead><tr><th>Quarta</th><th>Ahú → AV</th><th>São Braz → AV</th><th>Entra no AV</th><th>AV → PART → XP</th><th>O que é</th></tr></thead><tbody>
     ${qs.map((qq) => { const fal = pv(qq, 'AV', 'falta');
-      return `<tr><td style="text-align:left;padding:6px 10px;">${dm(qq)} <small style="color:var(--tx-4);">ciclo ${dm(mais(qq, -6))} a ${dm(qq)}</small></td><td ${tdR}>${R(pv(qq, 'AHU', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'SB', 'manda_av'))}</td><td ${tdR}>${R(pv(qq, 'AV', 'entra_filiais'))}</td>
-        <td ${tdR}>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ${R(fal)}</span>` : R(pv(qq, 'AV', 'aplicar'))}</td></tr>`; }).join('')}
+      const oque = [`Ahú: ${oQueFil(qq, 'AHU')}`, `São Braz: ${oQueFil(qq, 'SB')}`, fal > 0.005 ? 'AV: não aplica' : 'AV: aplicação na XP'].join(' · ');
+      return `<tr><td>${dm(qq)}${qq === String(q) ? ' <b>(esta)</b>' : ''} <small style="color:var(--tx-4);">ciclo ${dm(mais(qq, -6))} a ${dm(qq)}</small></td><td>${R(pv(qq, 'AHU', 'manda_av'))}</td><td>${R(pv(qq, 'SB', 'manda_av'))}</td><td>${R(pv(qq, 'AV', 'entra_filiais'))}</td>
+        <td>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ${R(fal)}</span>` : R(pv(qq, 'AV', 'aplicar'))}</td><td>${oque}</td></tr>`; }).join('')}
     </tbody></table></div>` : '';
   return `<div id="cicloQuartaWrap">${fresco}
     <div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} · ciclo de ${dm(dIni)} a ${dm(q)}${aj('o ciclo vai de quinta até a quarta do repasse do iFood: no dia do repasse se sabe o que sobrou na conta. O que sobra nas filiais vai ao AV (primeiro a lista, depois o lucro); o que sobra no AV vai à PART e, no mesmo dia, à XP. Valores em reais inteiros (para baixo)')}</div>
@@ -8529,30 +8572,61 @@ function cicloQuartaHtml() {
 // 17/12/2026 (dono 14:11: "o ultimo bloco deve conversar com a conciliação para se atualizar e mostrar as movimentações entre empresas
 // e o que foi pra XP"): uma linha por perna (Ahú → AV, SB → AV, AV → PART, PART → XP): plano · saiu no banco (extrato, com o dia) ·
 // lançado no Saipos · diferença (e para onde vai). Desde 16/12 pelas pernas (vw_fin_ciclo_quarta_pernas); antes, pela foto do plano.
+// 18/12/2026 (dono 00:30): "o histórico pode mostrar os 3 últimos e ter filtro de data para ver anteriores" e "essa diferença de
+// 205,13 já foi explicada, ela saiu duas vezes do SB". Coluna "O que é" pela regra da tesouraria (bônus → lista → lucro; o AV
+// aplica na XP): desde 16/12 pelo corte (vai_lista, vira_lucro), antes pela foto do plano (bônus, lista, lucro).
+// Linha explicada = decisão do dono no livro, com o PIX do extrato; não vira "vai ao ciclo seguinte".
+const CICLO_EXPLICADO = {
+  // SB 09/12: dono 18/12 00:48: "lança os 205,13 como bonus e os 10K como pagamento de lista de dezembro". O PIX SB → AV de 09/12
+  // (205,13) é o bônus; a TEF de 07/12 (10.000) é pagamento da lista. O Saipos já está assim e o saldo banco × Saipos bate em
+  // 07/12 e 09/12 (chat da lei do saldo, 18/12). Livro chat-frente-financeiro/respostas/sb-205-bonus-e-10k-lista.
+  '2026-12-09|SB → AV': { banco: 205.13, dia: '2026-12-09', txt: '✓ 205,13 = bônus (PIX de 09/12) · os 10.000 de 07/12 = pagamento da lista',
+    tit: 'Dono 18/12 00:48: os R$ 205,13 do PIX de 09/12 são o bônus e os R$ 10.000 da TEF de 07/12 são pagamento da lista. O Saipos já está assim e o saldo do banco bate.' },
+};
+function cicloHistFiltro(campo, v) { CICLO[campo] = v || ''; const w = document.getElementById('cicloHistWrap'); if (w) w.outerHTML = cicloHistHtml(); }
 function cicloHistHtml() {
   const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0))), dm = agDmSobra;
   const mais = (d, n) => new Date(new Date(String(d) + 'T12:00:00').getTime() + n * 864e5).toLocaleDateString('en-CA');
+  const mesL = (m) => m ? ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(String(m).slice(5, 7)) - 1] : '';
   const pe = Array.isArray(CICLO.pernas) ? CICLO.pernas : [];
   const desde = pe.length ? pe.map((p) => String(p.quarta)).sort()[0] : '9999';
   const nomeU = { AHU: 'Ahú', 'SÃO BRAZ': 'SB', 'SAO BRAZ': 'SB' };
+  const corte = {};
+  (CICLO.cortes || []).forEach((k) => (Array.isArray(k.linhas) ? k.linhas : []).forEach((x) => { corte[String(k.quarta) + '|' + x.sigla] = x; }));
+  const oQueCorte = (q, perna) => {
+    if (/^AV → PART/.test(perna)) return 'sobra do AV para a PART';
+    if (/^PART → XP/.test(perna)) return 'aplicação na XP';
+    const x = corte[q + '|' + String(perna).split(' ')[0]];
+    if (!x) return '—';
+    return [Number(x.vai_lista) > 0.005 && `lista de ${mesL(x.lista_mes)}`, Number(x.vira_lucro) > 0.005 && 'lucro'].filter(Boolean).join(' + ') || '—'; };
+  const oQueFoto = (h) => [Number(h.bonus) > 0.005 && 'bônus', Number(h.lista) > 0.005 && 'lista', Number(h.lucro) > 0.005 && 'lucro'].filter(Boolean).join(' + ') || '—';
   const velhas = (SOBRA.hist || []).filter((h) => String(h.quarta_ref) < desde && String(h.quarta_ref) < sobraHoje());
-  const linhas = pe.map((p) => ({ q: String(p.quarta), perna: p.perna, plano: Number(p.valor_plano), banco: p.banco_valor == null ? null : Number(p.banco_valor),
+  const linhas = pe.map((p) => ({ q: String(p.quarta), perna: p.perna, oque: oQueCorte(String(p.quarta), p.perna), plano: Number(p.valor_plano), banco: p.banco_valor == null ? null : Number(p.banco_valor),
       dia: p.banco_dia, saipos: p.situacao === 'LANCADO' ? 'sim' : p.saipos_valor != null ? 'sim' : p.prev_valor != null ? 'previsto, o robô baixa' : 'não, o robô lança' }))
-    .concat(velhas.map((h) => ({ q: String(h.quarta_ref), perna: `${nomeU[h.unidade] || h.unidade} → AV`, plano: Number(h.total_plano), banco: h.pix_banco == null ? null : Number(h.pix_banco), dia: null, saipos: '—' })));
+    .concat(velhas.map((h) => ({ q: String(h.quarta_ref), perna: `${nomeU[h.unidade] || h.unidade} → AV`, oque: oQueFoto(h), plano: Number(h.total_plano), banco: h.pix_banco == null ? null : Number(h.pix_banco), dia: null, saipos: '—' })));
   if (!linhas.length) return '';
-  const qsH = [...new Set(linhas.map((l) => l.q))].sort().reverse();
-  const tdR = 'style="text-align:right;padding:6px 10px;"', tdL = 'style="text-align:left;padding:6px 10px;"';
+  const todas = [...new Set(linhas.map((l) => l.q))].sort().reverse();
+  const de = CICLO.histDe || '', ate = CICLO.histAte || '';
+  const qsH = de || ate ? todas.filter((qq) => (!de || qq >= de) && (!ate || qq <= ate)) : todas.slice(0, 3);
   const nomePerna = (t) => String(t).replace(/^AHU\b/, 'Ahú').replace(/^SB\b/, 'São Braz');
   const corpo = qsH.map((qq) => linhas.filter((l) => l.q === qq).map((l, i) => {
-    const dif = l.banco == null ? null : Math.round((l.banco - l.plano) * 100) / 100;
+    const ex = CICLO_EXPLICADO[qq + '|' + l.perna];
+    const banco = ex ? ex.banco : l.banco, dia = ex ? ex.dia : l.dia;
+    const dif = banco == null ? null : Math.round((banco - l.plano) * 100) / 100;
     const ok = dif != null && Math.abs(dif) < 0.01;
-    const difTxt = l.banco == null ? (qq >= sobraHoje() ? 'ainda não saiu' : '<span style="color:var(--farol-perto);">não achei no extrato</span>')
+    const difTxt = ex ? `<span style="color:var(--farol-ok);cursor:help;" title="${trEscH(ex.tit)}">${ex.txt}</span>`
+      : banco == null ? (qq >= sobraHoje() ? 'ainda não saiu' : '<span style="color:var(--farol-perto);">não achei no extrato</span>')
       : ok ? '<span style="color:var(--farol-ok);">✓ bate</span>'
       : `<span style="color:var(--farol-perto);">${dif > 0 ? '+' : '−'} ${R(dif)} · vai ao ciclo de ${dm(mais(qq, 7))}</span>`;
-    return `<tr${i === 0 ? ' style="border-top:1px solid var(--line-2);"' : ''}><td ${tdL}>${i === 0 ? dm(qq) : ''}</td><td ${tdL}>${trEscH(nomePerna(l.perna))}</td><td ${tdR}>${R(l.plano)}</td><td ${tdR}>${l.banco == null ? '—' : R(l.banco) + (l.dia ? ` <small style="color:var(--tx-4);">${dm(l.dia)}</small>` : '')}</td><td ${tdL}>${l.saipos}</td><td ${tdL}>${difTxt}</td></tr>`;
+    return `<tr${i === 0 ? ' style="border-top:2px solid var(--line-2);"' : ''}><td>${i === 0 ? dm(qq) : ''}</td><td>${trEscH(nomePerna(l.perna))}</td><td>${l.oque}</td><td>${R(l.plano)}</td><td>${banco == null ? '—' : R(banco) + (dia ? ` <small style="color:var(--tx-4);">${dm(dia)}</small>` : '')}</td><td>${l.saipos}</td><td>${difTxt}</td></tr>`;
   }).join('')).join('');
-  return `<div class="section-label" style="text-align:left;margin-top:18px;">Histórico · o que saiu no banco em cada quarta${'<span title="plano = o valor do corte das 14:00 (ou o decidido); saiu no banco = o PIX achado no extrato pela conciliação; antes de 16/12 só as filiais → AV, pela foto do plano" style="cursor:help;color:var(--tx-4);font-weight:normal;"> ⓘ</span>'}</div>
-    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;"><thead><tr><th style="text-align:left;padding:6px 10px;">Quarta</th><th style="text-align:left;padding:6px 10px;">Perna</th><th style="text-align:right;padding:6px 10px;">Plano</th><th style="text-align:right;padding:6px 10px;">Saiu no banco</th><th style="text-align:left;padding:6px 10px;">Lançado no Saipos</th><th style="text-align:left;padding:6px 10px;">Diferença</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
+  const filtro = `<div class="caption-label" style="text-align:left;margin:4px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      ${de || ate ? `Quartas de ${de ? dm(de) : 'o início'} a ${ate ? dm(ate) : 'hoje'} (${qsH.length})` : `As 3 últimas quartas (de ${todas.length})`} ·
+      <label>de <input type="date" value="${de}" min="${todas[todas.length - 1]}" max="${todas[0]}" onchange="cicloHistFiltro('histDe', this.value)"></label>
+      <label>até <input type="date" value="${ate}" min="${todas[todas.length - 1]}" max="${todas[0]}" onchange="cicloHistFiltro('histAte', this.value)"></label>
+      ${de || ate ? `<button type="button" class="preset-btn" onclick="CICLO.histDe='';cicloHistFiltro('histAte','')">Só as 3 últimas</button>` : ''}</div>`;
+  return `<div id="cicloHistWrap"><div class="section-label" style="text-align:left;margin-top:18px;">Histórico · o que saiu no banco em cada quarta${'<span title="plano = o valor do corte das 14:00 (ou o decidido); saiu no banco = o PIX achado no extrato pela conciliação; antes de 16/12 só as filiais → AV, pela foto do plano" style="cursor:help;color:var(--tx-4);font-weight:normal;"> ⓘ</span>'}</div>
+    ${filtro}<div id="tabelaCicloHistorico" style="overflow-x:auto;"><table style="width:100%;font-variant-numeric:tabular-nums;"><thead><tr>${['Quarta', 'Perna', 'O que é', 'Plano', 'Saiu no banco', 'Lançado no Saipos', 'Diferença'].map((t) => `<th data-ordem-propria>${t}</th>`).join('')}</tr></thead><tbody>${corpo || '<tr><td colspan="7">Nenhuma quarta nessas datas.</td></tr>'}</tbody></table></div></div>`;
 }
 function renderModuloCicloQuarta() {
   const alvo = document.getElementById('view-cicloquarta');
