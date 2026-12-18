@@ -344,17 +344,32 @@ function renderModuloRede(d) {
     ${meses.slice(0, 6).map(m => btn(F.mes === m, `redeFiltrar('mes','${m}')`, mesLabel(m))).join('')}${btn(F.mes === '', "redeFiltrar('mes','')", 'tudo')}
   </div>`;
   const dentro = x => (!F.loja || x.unidade === F.loja) && (!F.mes || x.mes === F.mes);
-  const tx = taxas.filter(dentro), al = aluguel.filter(dentro), cb = cobrancas.filter(dentro);
+  const tx = taxas.filter(dentro), al = aluguel.filter(dentro);
+  // "Outras cobranças" = o que NÃO é aluguel (o 28 também é aluguel; antes caía aqui em dobro)
+  const ALUG_COD = [6, 20, 28, 48, 49, 95];
+  const cb = cobrancas.filter(dentro).filter(x => !ALUG_COD.includes(+x.tipo_codigo));
+
+  // 18/12/2026 [dono] (01:24): A REDE COBRA DUAS COISAS NO CRÉDITO. A taxa (MDR, 1,43% Master/Visa, 2,23% Elo/Amex) e o
+  // "recebimento automático" (antecipação, 1,42%) — o portal mostra o crédito à vista como 2,85% = 1,43% + 1,42%
+  // (relatorios/rede-condicoes-comerciais.md, lido 12/11). A tela só mostrava o MDR: em dez/26 faltavam ~R$ 1,1 mil.
+  // A antecipação é o que sobra entre o bruto, o MDR e o líquido (vale fica de fora: a Rede só captura, o líquido vem 0).
+  // O combinado da antecipação ainda não está no banco (o portal não abriu o detalhe dela): fica aqui até ser levantado.
+  const ANTECIP_COMBINADA = 1.42;
+  const antecDe = (t) => t.modalidade === 'VAN' ? 0 : Math.max(0, +t.bruto - +t.mdr_cobrado - +(t.liquido ?? (+t.bruto - +t.mdr_cobrado)));
 
   // cards
+  const txCartao = tx.filter(t => t.modalidade !== 'VAN');
   const totBruto = tx.reduce((a, t) => a + +t.bruto, 0), totMdr = tx.reduce((a, t) => a + +t.mdr_cobrado, 0);
+  const totBrutoCartao = txCartao.reduce((a, t) => a + +t.bruto, 0);
+  const totAntec = tx.reduce((a, t) => a + antecDe(t), 0);
   const totAlug = al.reduce((a, x) => a + +x.aluguel, 0);
-  const card = (rot, val, sub, cor) => `<div class="card"${cor ? ` style="border:1px solid ${cor};"` : ''}><div style="font-size:12px; color:#a5a49a; text-transform:uppercase;">${rot}</div>
-      <div style="font-size:24px; font-weight:700;${cor ? ` color:${cor};` : ''}">${val}</div><div style="font-size:12px; color:#8a897e;">${sub}</div></div>`;
-  const cards = card('Passou na maquininha', reais(totBruto), F.mes ? mesLabel(F.mes) : 'todo o período')
-    + card('Taxa cobrada', reais(totMdr), 'taxa efetiva média <b style="color:#e8e6dc;">' + pc(efetiva(totMdr, totBruto)) + '</b>')
-    + card('Aluguel cobrado', reais(totAlug), al.reduce((a, x) => a + +x.n_cobrancas, 0) + ' cobrança(s) de máquina')
-    + card('Custo total com a Rede', reais(totMdr + totAlug), 'taxa + aluguel', '#f5a623');
+  // aluguel: a Rede cobra no começo do mês o aluguel do mês ANTERIOR (cobrado em 01/12 = aluguel de novembro)
+  const mesRef = (m) => { if (!m) return ''; const d = new Date(m + 'T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) + '-01'; };
+  const card = (rot, val, sub, cls) => `<div class="card ${cls || 'neutral'}"><div class="card-lbl">${rot}</div><div class="card-val">${val}</div><div class="card-pct">${sub}</div></div>`;
+  const cards = card('Passou na maquininha', reais(totBruto), (F.mes ? mesLabel(F.mes) : 'todo o período') + ' · vale ' + reais(totBruto - totBrutoCartao))
+    + card('Taxa cobrada', reais(totMdr + totAntec), `taxa ${reais(totMdr)} + antecipação ${reais(totAntec)} · <b>${pc(efetiva(totMdr + totAntec, totBrutoCartao))}</b> do cartão`)
+    + card('Aluguel cobrado', reais(totAlug), F.mes ? 'cobrado em ' + mesLabel(F.mes) + ' (aluguel de ' + mesLabel(mesRef(F.mes)) + ')' : al.length + ' cobrança(s)')
+    + card('Custo total com a Rede', reais(totMdr + totAntec + totAlug), 'taxa + antecipação + aluguel', 'highlight');
 
   // taxa cobrada x combinada, por modalidade + bandeira + parcelas
   // O COMBINADO TEM VIGENCIA (12/09/2026). A taxa da Rede mudou de patamar num dia
@@ -395,129 +410,144 @@ function renderModuloRede(d) {
   };
   const redeHojeIso = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
   const idRede = (s) => String(s).replace(/[^A-Za-z0-9]/g, '');
-  const campoRede = (id, val, ph, w, tit) => `<input id="${id}" value="${val}" placeholder="${ph}" title="${tit}" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:3px 5px; width:${w}px; text-align:right; font:inherit; font-size:11px;">`;
+  const campoRede = (id, val, ph, w, tit) => `<input id="${id}" value="${val}" placeholder="${ph}" aria-label="${tit}" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:3px 5px; width:${w}px; font:inherit; font-size:12px;">`;
   const grupos = {};
   tx.forEach(t => {
     const b = band(t.modalidade, t.bandeira_codigo), p = +t.parcelas || 1;
     const k = t.modalidade + '|' + b + '|' + p;
-    const g = (grupos[k] = grupos[k] || { modalidade: t.modalidade, bandeira: b, parcelas: p, n: 0, bruto: 0, mdr: 0 });
+    const g = (grupos[k] = grupos[k] || { modalidade: t.modalidade, bandeira: b, parcelas: p, n: 0, bruto: 0, mdr: 0, antec: 0, brutoAntec: 0 });
     g.n += +t.n_vendas; g.bruto += +t.bruto; g.mdr += +t.mdr_cobrado;
+    const a = antecDe(t); g.antec += a;
   });
   const ordemMod = { CREDIT: 0, DEBIT: 1, VAN: 2 };
   const dono = souODono();
   let foraDoCombinado = 0, semCombinado = 0;
   // Quanto a Rede cobrou ACIMA do combinado no filtro que esta na tela: a soma dos
-  // desvios positivos das duas tabelas, taxa e aluguel. O que ela cobrou a MENOS nao
-  // abate — o card responde "quanto esta saindo a mais", nao o saldo dos dois lados.
+  // desvios positivos das tabelas (taxa, antecipação e aluguel). O que ela cobrou a MENOS
+  // nao abate — o card responde "quanto esta saindo a mais", nao o saldo dos dois lados.
   let cobradoAMais = 0;
-  // A ORDEM DAS DUAS TABELAS E' O DINHEIRO FORA DO COMBINADO, do maior para o menor.
-  // Antes vinha por modalidade e depois por volume, e a linha que cobrou a mais podia
-  // cair no fim — quem abre esta tela quer ver primeiro onde esta saindo dinheiro. Linha
-  // sem desvio (vale, sem combinado, duas vigencias no mes) volta para a ordem antiga.
   const desvioRS = (g) => {
     const ef = efetiva(g.mdr, g.bruto), cmb = combinada(g.modalidade, g.bandeira, g.parcelas);
     if (g.modalidade === 'VAN' || typeof cmb !== 'number' || Math.abs(ef - cmb) < 0.02) return 0;
     return g.bruto * (ef - cmb) / 100;
   };
-  const linhasTaxa = Object.values(grupos).sort((a, b) => Math.abs(desvioRS(b)) - Math.abs(desvioRS(a)) || (ordemMod[a.modalidade] ?? 9) - (ordemMod[b.modalidade] ?? 9) || b.bruto - a.bruto).map(g => {
+  // antecipação acima do combinado (1,42%): só no crédito, só quando passa (pré-pago vem sem antecipação = abaixo, não acusa)
+  const desvioAntec = (g) => {
+    if (g.modalidade !== 'CREDIT' || !(g.antec > 0)) return 0;
+    const ea = efetiva(g.antec, g.bruto);
+    return ea - ANTECIP_COMBINADA >= 0.02 ? g.bruto * (ea - ANTECIP_COMBINADA) / 100 : 0;
+  };
+  // A ORDEM E' O DINHEIRO FORA DO COMBINADO, do maior para o menor; sem desvio, por tipo e volume.
+  const tdN = 'white-space:nowrap;';
+  const linhasTaxa = Object.values(grupos).sort((a, b) => Math.abs(desvioRS(b) + desvioAntec(b)) - Math.abs(desvioRS(a) + desvioAntec(a)) || (ordemMod[a.modalidade] ?? 9) - (ordemMod[b.modalidade] ?? 9) || b.bruto - a.bruto).map(g => {
     const ef = efetiva(g.mdr, g.bruto), cmb = combinada(g.modalidade, g.bandeira, g.parcelas);
-    let sit, cor = '#e8e6dc';
-    if (g.modalidade === 'VAN') { sit = 'a Rede só captura; a taxa é da bandeira'; cor = '#8a897e'; }
-    else if (cmb === null) { sit = 'sem combinado cadastrado'; cor = '#9aa4af'; semCombinado++; }
-    else if (cmb === 'VARIAS') { sit = 'o período tem duas taxas combinadas — escolha um mês para comparar'; cor = '#8a897e'; }
-    else if (Math.abs(ef - cmb) < 0.02) { sit = '✔ bate com o combinado'; cor = '#3f9c5a'; }
-    else { const d = ef - cmb; if (d > 0) cobradoAMais += g.bruto * d / 100; sit = `cobrou ${pc(Math.abs(d))} ${d > 0 ? 'a MAIS' : 'a menos'} que o combinado (${reais(g.bruto * d / 100)})`; cor = d > 0 ? '#ff6b6b' : '#f5a623'; foraDoCombinado++; }
-    // edicao NA LINHA: os dois campos ja chegam com o combinado vigente
+    const da = desvioAntec(g);
+    let sit, cor = 'var(--tx-2)';
+    if (g.modalidade === 'VAN') { sit = 'vale: a taxa é da bandeira'; cor = 'var(--tx-5)'; }
+    else if (cmb === null) { sit = 'sem combinado'; cor = 'var(--tx-4)'; semCombinado++; }
+    else if (cmb === 'VARIAS') { sit = 'duas taxas no período: escolha um mês'; cor = 'var(--tx-5)'; }
+    else if (Math.abs(ef - cmb) < 0.02 && !da) { sit = '✓ bate'; cor = 'var(--farol-ok)'; }
+    else {
+      const d = Math.abs(ef - cmb) < 0.02 ? 0 : ef - cmb;
+      if (d > 0) cobradoAMais += g.bruto * d / 100;
+      if (da) cobradoAMais += da;
+      foraDoCombinado++;
+      const partes = [];
+      if (d) partes.push(`taxa ${d > 0 ? 'a mais' : 'a menos'} ${reais(Math.abs(g.bruto * d / 100))}`);
+      if (da) partes.push(`antecipação a mais ${reais(da)}`);
+      sit = partes.join(' · ');
+      cor = d > 0 || da ? 'var(--farol-fora)' : 'var(--farol-perto)';
+    }
+    // edição atrás do ✎ (só o dono): taxa e desde quando vale, já preenchidos com o vigente
     const kEd = idRede(g.modalidade + '_' + g.bandeira + '_' + g.parcelas);
     const vig = combinadaVig(g.modalidade, g.bandeira, g.parcelas);
-    const definir = dono && g.modalidade !== 'VAN'
-      ? `<div style="margin-top:4px; display:flex; gap:4px; align-items:center; justify-content:flex-end; white-space:nowrap;">
-          ${campoRede('rdTx_' + kEd, vig ? String(vig.taxa).replace('.', ',') : '', '1,43', 48, 'taxa combinada com a Rede, em % sobre a venda')}
-          <span style="font-size:11px; color:var(--tx-5);">% desde</span>
-          <input id="rdDt_${kEd}" type="date" value="${vig ? vig.desde : redeHojeIso}" title="a partir de que dia essa taxa passa a valer — os meses anteriores continuam comparados com a taxa que valia neles" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:3px 5px; font:inherit; font-size:11px;">
-          <button class="preset-btn" onclick="redeDefinirTaxa('${g.modalidade}','${g.bandeira}',${g.parcelas},'${kEd}')">salvar</button>
-        </div>`
-      : '';
+    const editando = dono && g.modalidade !== 'VAN' && REDE_EDITANDO.has(kEd);
+    const lapis = dono && g.modalidade !== 'VAN' ? ` <button class="preset-btn" style="padding:1px 6px; font-size:11px;" aria-label="editar combinada" onclick="redeEditar('${kEd}')">${editando ? '✕' : '✎'}</button>` : '';
+    const celComb = editando
+      ? `<span style="display:inline-flex; gap:4px; align-items:center; ${tdN}">${campoRede('rdTx_' + kEd, vig ? String(vig.taxa).replace('.', ',') : '', '1,43', 46, 'taxa combinada em %')}<span style="font-size:11px; color:var(--tx-5);">% desde</span>
+          <input id="rdDt_${kEd}" type="date" value="${vig ? vig.desde : redeHojeIso}" aria-label="desde quando vale" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:2px 4px; font:inherit; font-size:12px;">
+          <button class="preset-btn" style="padding:2px 8px;" onclick="redeDefinirTaxa('${g.modalidade}','${g.bandeira}',${g.parcelas},'${kEd}')">salvar</button>${lapis}</span>`
+      : `<span style="${tdN}">${g.modalidade === 'VAN' ? '—' : cmb === null ? '—' : cmb === 'VARIAS' ? 'duas' : pc(cmb)}${lapis}</span>`;
+    const nome = `${MOD[g.modalidade] || g.modalidade} ${g.bandeira.charAt(0) + g.bandeira.slice(1).toLowerCase()}${g.parcelas > 1 ? ' ' + g.parcelas + 'x' : ''}`;
+    const antTxt = g.modalidade === 'CREDIT' && g.antec > 0 ? `${reais(g.antec)} <span style="color:var(--tx-5);">(${pc(efetiva(g.antec, g.bruto))})</span>` : '—';
     return `<tr>
-      <td style="padding:5px 8px;">${MOD[g.modalidade] || g.modalidade} ${g.bandeira.charAt(0) + g.bandeira.slice(1).toLowerCase()}${g.parcelas > 1 ? ' ' + g.parcelas + 'x' : ''}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${g.n.toLocaleString('pt-BR')}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(g.bruto)}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(g.mdr)}</td>
-      <td style="padding:5px 8px; text-align:right; font-weight:600;">${g.modalidade === 'VAN' ? '—' : pc(ef)}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${cmb === null ? '—' : cmb === 'VARIAS' ? 'duas' : pc(cmb)}${definir}</td>
-      <td style="padding:5px 8px; color:${cor};">${sit}</td></tr>`;
+      <td style="${tdN}">${nome}</td>
+      <td>${g.n.toLocaleString('pt-BR')}</td>
+      <td style="${tdN}">${reais(g.bruto)}</td>
+      <td style="${tdN}">${g.modalidade === 'VAN' ? '—' : reais(g.mdr)}</td>
+      <td style="${tdN} font-weight:700;">${g.modalidade === 'VAN' ? '—' : pc(ef)}</td>
+      <td>${celComb}</td>
+      <td style="${tdN}">${antTxt}</td>
+      <td style="color:${cor};">${sit}</td></tr>`;
   }).join('');
+  const totTaxaLinha = Object.values(grupos);
+  const rodTaxa = totTaxaLinha.length ? `<tr class="liq"><td>Total</td><td>${totTaxaLinha.reduce((a, g) => a + g.n, 0).toLocaleString('pt-BR')}</td>
+      <td style="${tdN}">${reais(totBruto)}</td><td style="${tdN}">${reais(totMdr)}</td><td style="${tdN}">${pc(efetiva(totMdr, totBrutoCartao))}</td><td></td>
+      <td style="${tdN}">${reais(totAntec)}</td><td></td></tr>` : '';
 
-  // aluguel cobrado x combinado, por loja e mes
+  // aluguel cobrado x combinado, por loja e mes. O combinado tem `desde` (01/11/2026, lido no portal em 12/11): mês de
+  // referência anterior a ele não tem combinado (antes comparava jul–out com o de novembro e acusava "a mais" falso).
+  // O aluguel tem isenção pelo volume (Adapt): cobrar MENOS que o combinado é a isenção maior, não alarme.
   const alugCombDe = {};
   alugComb.forEach(c => { alugCombDe[c.unidade] = c; });
+  const combAlug = (u, mesCobr) => { const c = alugCombDe[u]; if (!c) return null; const ref = mesRef(mesCobr); return (c.desde || '1900-01-01') <= ref ? c : 'ANTES'; };
+  // loja com combinado e sem cobrança no mês escolhido (ex.: São Braz em dez/26) também aparece, com R$ 0
+  const alLinhas = al.slice();
+  if (F.mes) Object.keys(alugCombDe).filter(u => (!F.loja || u === F.loja) && !al.some(x => x.unidade === u)).forEach(u => alLinhas.push({ unidade: u, mes: F.mes, n_cobrancas: 0, aluguel: 0 }));
   let alugFora = 0;
-  // Mesma regra da tabela de cima: primeiro o maior desvio em R$ contra o combinado;
-  // sem desvio (ou sem combinado cadastrado), volta a ordem por loja e mes.
-  const desvioAlug = (x) => {
-    const c = alugCombDe[x.unidade];
-    const d = c ? (+x.aluguel - (+c.valor_mes * +c.maquinas)) : 0;
-    return Math.abs(d) < 0.01 ? 0 : d;   // o mesmo piso que a linha usa para dizer "bate"
-  };
-  const linhasAlug = al.slice().sort((a, b) => Math.abs(desvioAlug(b)) - Math.abs(desvioAlug(a)) || (a.unidade < b.unidade ? -1 : 1) || (a.mes < b.mes ? 1 : -1)).map(x => {
-    const c = alugCombDe[x.unidade];
-    let sit, cor = '#e8e6dc';
-    if (!c) { sit = 'sem combinado cadastrado'; cor = '#9aa4af'; semCombinado++; }
+  const desvioAlug = (x) => { const c = combAlug(x.unidade, x.mes); if (!c || c === 'ANTES') return 0; const d = +x.aluguel - (+c.valor_mes * +c.maquinas); return Math.abs(d) < 0.01 ? 0 : d; };
+  const linhasAlug = alLinhas.sort((a, b) => desvioAlug(b) - desvioAlug(a) || (a.unidade < b.unidade ? -1 : 1) || (a.mes < b.mes ? 1 : -1)).map(x => {
+    const c = combAlug(x.unidade, x.mes);
+    let sit, cor = 'var(--tx-2)';
+    if (!c) { sit = 'sem combinado'; cor = 'var(--tx-4)'; semCombinado++; }
+    else if (c === 'ANTES') { sit = 'sem combinado para o mês'; cor = 'var(--tx-5)'; }
     else {
-      const esperado = +c.valor_mes * +c.maquinas;
-      if (Math.abs(+x.aluguel - esperado) < 0.01) { sit = '✔ bate com o combinado'; cor = '#3f9c5a'; }
-      else { const d = +x.aluguel - esperado; if (d > 0) cobradoAMais += d; sit = `${d > 0 ? 'cobrou a MAIS' : 'cobrou a menos'}: ${reais(Math.abs(d))} (combinado ${reais(esperado)} = ${c.maquinas} × ${reais(c.valor_mes)})`; cor = d > 0 ? '#ff6b6b' : '#f5a623'; alugFora++; }
+      const esperado = +c.valor_mes * +c.maquinas, d = +x.aluguel - esperado;
+      if (Math.abs(d) < 0.01) { sit = '✓ bate'; cor = 'var(--farol-ok)'; }
+      else if (d > 0) { cobradoAMais += d; alugFora++; sit = `a mais ${reais(d)}`; cor = 'var(--farol-fora)'; }
+      else { sit = `a menos ${reais(-d)} (isenção pelo volume)`; cor = 'var(--tx-4)'; }
     }
-    // edicao NA LINHA: valor por maquina x quantidade, ja preenchidos. A chave leva
-    // o mes porque a mesma loja aparece em varias linhas (uma por mes) e dois campos
-    // com o mesmo id na pagina fariam o salvar ler sempre o primeiro.
     const kAl = idRede(x.unidade + '_' + (x.mes || ''));
-    const definir = dono
-      ? `<div style="margin-top:4px; display:flex; gap:4px; align-items:center; justify-content:flex-end; white-space:nowrap;">
-          ${campoRede('rdAl_' + kAl, c ? String(+c.valor_mes).replace('.', ',') : '', '69,00', 58, 'aluguel combinado por máquina, por mês, em reais')}
-          <span style="font-size:11px; color:var(--tx-5);">×</span>
-          ${campoRede('rdMq_' + kAl, c ? String(c.maquinas) : '1', '1', 28, 'quantas máquinas nesta loja')}
-          <button class="preset-btn" onclick="redeDefinirAluguel('${x.unidade}','${kAl}')">salvar</button>
-        </div>`
-      : '';
+    const cc = alugCombDe[x.unidade];
+    const editando = dono && REDE_EDITANDO.has(kAl);
+    const lapis = dono ? ` <button class="preset-btn" style="padding:1px 6px; font-size:11px;" aria-label="editar aluguel combinado" onclick="redeEditar('${kAl}')">${editando ? '✕' : '✎'}</button>` : '';
+    const celComb = editando
+      ? `<span style="display:inline-flex; gap:4px; align-items:center; ${tdN}">${campoRede('rdAl_' + kAl, cc ? String(+cc.valor_mes).replace('.', ',') : '', '69,00', 56, 'aluguel por máquina')}<span style="font-size:11px; color:var(--tx-5);">×</span>${campoRede('rdMq_' + kAl, cc ? String(cc.maquinas) : '1', '1', 30, 'máquinas')}
+          <button class="preset-btn" style="padding:2px 8px;" onclick="redeDefinirAluguel('${x.unidade}','${kAl}')">salvar</button>${lapis}</span>`
+      : `<span style="${tdN}">${c && c !== 'ANTES' ? reais(+c.valor_mes * +c.maquinas) + ` <span style="color:var(--tx-5);">(${c.maquinas} × ${reais(c.valor_mes)})</span>` : '—'}${lapis}</span>`;
     return `<tr>
-      <td style="padding:5px 8px; font-weight:600;">${x.unidade}</td>
-      <td style="padding:5px 8px;">${mesLabel(x.mes)}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${x.n_cobrancas}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(x.aluguel)}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${c ? reais(+c.valor_mes * +c.maquinas) : '—'}${definir}</td>
-      <td style="padding:5px 8px; color:${cor};">${sit}</td></tr>`;
+      <td style="${tdN}">${x.unidade}</td>
+      <td style="${tdN}">${mesLabel(mesRef(x.mes))}</td>
+      <td style="${tdN}">${reais(x.aluguel)}</td>
+      <td>${celComb}</td>
+      <td style="color:${cor};">${sit}</td></tr>`;
   }).join('');
-  const outras = cb.filter(x => +x.tipo_codigo !== 20);
-  const linhasOutras = outras.map(x => `<tr><td style="padding:5px 8px;">${x.unidade}</td><td style="padding:5px 8px;">${mesLabel(x.mes)}</td>
-      <td style="padding:5px 8px;">${x.tipo_descricao || x.tipo_codigo}</td><td style="padding:5px 8px; text-align:right; color:#a5a49a;">${x.n}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(x.valor)}</td></tr>`).join('');
+  const rodAlug = alLinhas.length ? `<tr class="liq"><td>Total</td><td></td><td style="${tdN}">${reais(totAlug)}</td><td></td><td></td></tr>` : '';
+  const linhasOutras = cb.map(x => `<tr><td>${x.unidade}</td><td>${mesLabel(x.mes)}</td>
+      <td>${x.tipo_descricao || x.tipo_codigo}</td><td>${x.n}</td><td style="${tdN}">${reais(x.valor)}</td></tr>`).join('');
 
   const resumo = foraDoCombinado || alugFora
-    ? `<b class="negativo">${foraDoCombinado + alugFora} item(ns) fora do combinado</b>${semCombinado ? ` · ${semCombinado} sem combinado cadastrado` : ''}.`
-    : semCombinado ? `Nada fora do combinado nos itens cadastrados · <b>${semCombinado} sem combinado</b>${dono ? ' — defina nas linhas abaixo' : ' — o dono define'}.`
-    : '<b style="color:#3f9c5a;">Tudo dentro do combinado.</b>';
-  const th = 'padding:4px 8px; font-weight:normal; color:#a5a49a; font-size:11px; text-transform:uppercase;';
+    ? `<b class="negativo">${foraDoCombinado + alugFora} item(ns) fora do combinado</b>${semCombinado ? ` · ${semCombinado} sem combinado` : ''}.`
+    : semCombinado ? `Nada fora do combinado · <b>${semCombinado} sem combinado</b>${dono ? ' (✎ na linha)' : ''}.`
+    : '<b style="color:var(--farol-ok);">Tudo dentro do combinado.</b>';
   alvo.innerHTML = `
     <div class="section-label">Taxas da maquininha</div>
     <div class="contexto" style="text-align:left;">
-      O que a <b>Rede</b> cobrou de fato (direto da API), comparado com o <b>combinado</b>. ${resumo}
+      O que a <b>Rede</b> cobrou (API) × o <b>combinado</b>. ${resumo}
       ${filtros}
     </div>
-    <div class="cards" style="display:flex; flex-wrap:wrap; gap:12px; margin:14px 0;">${cards}${card('Cobrado a mais que o combinado', reais(cobradoAMais), (F.mes ? mesLabel(F.mes) : 'todo o período') + (semCombinado ? ' · ' + semCombinado + ' sem combinado fica de fora' : ''), cobradoAMais > 0.005 ? 'var(--farol-fora)' : '')}</div>
+    <div class="cards" style="margin:14px 0;">${cards}${card('Cobrado a mais que o combinado', reais(cobradoAMais), (F.mes ? mesLabel(F.mes) : 'todo o período') + (semCombinado ? ' · ' + semCombinado + ' sem combinado fica de fora' : ''), cobradoAMais > 0.005 ? 'neg' : 'pos')}</div>
     <div class="section-label">Taxa cobrada × combinada</div>
-    <div class="card" style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%; min-width:760px;">
-      <tr><th style="${th} text-align:left;" title="Vale (VR, Ticket, Alelo, Pluxee) a Rede só captura: a taxa é da bandeira e não aparece aqui. Boqueirão fica fora (máquinas fora do credenciamento).">tipo e bandeira</th><th style="${th} text-align:right;">vendas</th><th style="${th} text-align:right;">passou</th>
-        <th style="${th} text-align:right;">taxa cobrada</th><th style="${th} text-align:right;" title="taxa cobrada ÷ o que passou, por tipo e bandeira">efetiva</th><th style="${th} text-align:right;" title="o negociado com a Rede; quem grava é o dono, pelo botão salvar">combinada</th><th style="${th} text-align:left;">situação</th></tr>
-      ${linhasTaxa || '<tr><td colspan="7" style="padding:8px; color:#9aa4af;">sem venda no filtro</td></tr>'}</table></div>
+    <div id="tabelaRedeTaxa" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:820px; font-size:13px;">
+      <thead><tr><th>Tipo e bandeira</th><th>Vendas</th><th>Passou</th><th>Taxa cobrada</th><th>Efetiva</th><th>Combinada</th><th>Antecipação</th><th>Situação</th></tr></thead>
+      <tbody>${linhasTaxa || '<tr><td colspan="8" style="color:var(--tx-4);">sem venda no filtro</td></tr>'}${rodTaxa}</tbody></table></div>
     <div class="section-label" style="margin-top:18px;">Aluguel cobrado × combinado</div>
-    <div class="card" style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%; min-width:640px;">
-      <tr><th style="${th} text-align:left;">loja</th><th style="${th} text-align:left;">mês</th><th style="${th} text-align:right;">máquinas cobradas</th>
-        <th style="${th} text-align:right;" title="cobrado por máquina, uma vez por mês">cobrado</th><th style="${th} text-align:right;">combinado</th><th style="${th} text-align:left;">situação</th></tr>
-      ${linhasAlug || '<tr><td colspan="6" style="padding:8px; color:#9aa4af;">sem cobrança de aluguel no filtro</td></tr>'}</table></div>
-    ${outras.length ? `<div class="section-label" style="margin-top:18px;">Outras cobranças da Rede</div>
-    <div class="card" style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%;">
-      <tr><th style="${th} text-align:left;">loja</th><th style="${th} text-align:left;">mês</th><th style="${th} text-align:left;">o que</th><th style="${th} text-align:right;">n</th><th style="${th} text-align:right;">valor</th></tr>${linhasOutras}</table></div>` : ''}`;
+    <div id="tabelaRedeAluguel" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:560px; font-size:13px;">
+      <thead><tr><th>Loja</th><th>Aluguel de</th><th>Cobrado</th><th>Combinado</th><th>Situação</th></tr></thead>
+      <tbody>${linhasAlug || '<tr><td colspan="5" style="color:var(--tx-4);">sem cobrança de aluguel no filtro</td></tr>'}${rodAlug}</tbody></table></div>
+    ${cb.length ? `<div class="section-label" style="margin-top:18px;">Outras cobranças da Rede</div>
+    <div id="tabelaRedeOutras" class="card" style="overflow-x:auto;"><table style="width:100%; font-size:13px;">
+      <thead><tr><th>Loja</th><th>Mês</th><th>O que</th><th>Vezes</th><th>Valor</th></tr></thead><tbody>${linhasOutras}</tbody></table></div>` : ''}`;
   // 12/11/2026 (lote 3 dinheiro-31): sairam o "como ler" (o essencial foi para o title das colunas) e o rodapé da fonte
 }
 
