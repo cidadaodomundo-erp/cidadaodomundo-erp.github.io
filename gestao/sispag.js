@@ -250,7 +250,8 @@ function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds, W) {
 }
 function sispagSoltosHtml(S) {
   const sem = S.filter(sispagSemChave), robo = S.filter(p => !sispagSemChave(p));
-  return (sem.length ? `<div class="sp-nao" style="margin-top:10px;">Falta a chave Pix · ${sem.length} · fora do arquivo até você gravar</div>${sispagTabela(sem)}` : '')
+  const pes = new Set(sem.map(sispagPessoaChave)).size;
+  return (sem.length ? `<div class="sp-nao" style="margin-top:10px;">Falta a chave Pix · ${pes} pessoa${pes > 1 ? 's' : ''} · fora do arquivo até você gravar</div><div class="sp-min" style="text-align:left;">Só a chave: o nome vem da própria linha. A chave vale para todos os pagamentos da pessoa (13º e adiantamento saem num Pix só).</div>${sispagSemChaveTabela(sem)}` : '')
     + (robo.length ? `<div class="sp-min" style="margin-top:10px;">${SISPAG_DIA > sispagHoje() ? 'Marcados para este dia' : 'O robô coloca no arquivo na próxima volta'} · ${robo.length}</div>${sispagTabela(robo)}` : '');
 }
 
@@ -373,15 +374,40 @@ function sispagTabela(P) {
   }).join('');
   return `<table class="sp-t sp-g"><thead><tr><th>Pessoa</th><th>Favorecido</th><th>Chave Pix</th><th>Pagamento</th><th class="n">Valor</th><th>Trabalho</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
 }
+// sem chave: uma linha por PESSOA, com o total e a chave; o nome vem da linha (dono sex 18/12/2026 15:55: "precisa colocar o nome
+// também? ou só a chave PIX já é suficiente?"). A chave gravada vale para todas as linhas dela (sispag_pix_editar junta). Regra 56, s61.
+function sispagPessoaChave(p) { return p.favorecido_id ? 'f' + p.favorecido_id : p.pessoa_id ? 'r' + p.pessoa_id : 'i' + p.id; }
+function sispagRotulo(p) {   // "13º 2ª parcela", "Adiantamento", ou o título
+  const d = String(p.descricao || '').toUpperCase();
+  return /^13 SALARIO/.test(d) ? '13º' + (/2A PARCELA/.test(d) ? ' 2ª parcela' : /1A PARCELA/.test(d) ? ' 1ª parcela' : '') + (/POR FORA/.test(d) ? ' por fora' : '')
+    : /^ADIANTAMENTO/.test(d) ? 'Adiantamento' : /^SALARIO/.test(d) ? 'Salário' + (/POR FORA/.test(d) ? ' por fora' : '') : String(p.descricao || '').replace(/\s*\(parc\.[^)]*\)/i, '');
+}
+function sispagSemChaveTabela(S) {
+  const G = new Map();
+  S.forEach(p => { const k = sispagPessoaChave(p); if (!G.has(k)) G.set(k, []); G.get(k).push(p); });
+  const linhas = [...G.values()].map(L => {
+    const p = L[0], tot = L.reduce((t, x) => t + Number(x.valor || 0), 0), nome = p.favorecido || p.nome_linha;
+    const g = SISPAG_GRAVOU.get(p.id + 'chave'), ok = g && Date.now() - g < 120000 ? ' <span class="sp-ok">✓ gravado</span>' : '';
+    const fav = nome ? `<b>${trEscH(String(nome).replace(/^[\d.\/-]+ /, ''))}</b>` : sispagMexe(p) ? `<button type="button" class="sp-cel" title="clique para escrever quem recebe" onclick="sispagEditar(${Number(p.id)}, 'favorecido', this)"><span class="sp-nao">quem recebe?</span></button>` : '';
+    const ch = sispagMexe(p) ? `<button type="button" class="sp-cel" title="clique para pôr a chave" onclick="sispagEditar(${Number(p.id)}, 'chave', this)"><span class="sp-nao">pôr a chave</span></button>` : '<span class="sp-nao">sem chave</span>';
+    const itens = L.map(x => `${trEscH(sispagRotulo(x))} ${sispagRS(x.valor)}`).join(' · ');
+    return `<tr><td>${fav}<div class="sp-min">${itens}</div></td><td class="l" data-l="chave:">${ch}${ok}</td><td class="l" data-l="paga em:">${sispagDD(p.dia || SISPAG_DIA)}</td><td class="n"><b>${sispagRS(tot)}</b></td></tr>`;
+  }).join('');
+  return `<table class="sp-t"><thead><tr><th>Quem recebe</th><th>Chave Pix</th><th>Pagamento</th><th class="n">Total</th></tr></thead><tbody>${linhas}</tbody></table>`;
+}
 function sispagEditar(id, campo, bt, extra) {
   const p = (window._sispagP || []).find(x => Number(x.id) === id), td = bt.closest('td');
   if (!p || !td) return;
   const antes = td.innerHTML, v = { pessoa: sispagQuemTrabalhou(p), favorecido: '', chave: p.chave || '', data: String(p.dia || SISPAG_DIA).slice(0, 10), valor: Number(p.valor).toFixed(2).replace('.', ',') }[campo];
   const at = { pessoa: 'placeholder="quem trabalhou"', favorecido: 'list="sispagNomes" placeholder="nome de quem recebe"', chave: 'placeholder="CPF, +55 celular, e-mail ou aleatória"',
     data: `type="date" min="${sispagHoje()}" max="${sispagSoma(sispagHoje(), 60)}"`, valor: 'inputmode="decimal" style="width:96px;text-align:right;"' }[campo];
-  td.innerHTML = `<span class="sp-ed"><input class="trc-in" data-c="${campo}" ${at} value="${trEscH(v)}" aria-label="${campo}"><button type="button" class="preset-btn active" style="padding:5px 10px;" aria-label="gravar">✓</button></span>${campo === 'favorecido' && !document.getElementById('sispagNomes') ? `<datalist id="sispagNomes">${(SISPAG_FAV || []).map(f => `<option value="${trEscH(sispagNomeLista(f))}"></option>`).join('')}</datalist>` : ''}`;
+  td.innerHTML = `<span class="sp-ed"><input class="trc-in" data-c="${campo}" ${at} value="${trEscH(v)}" aria-label="${campo}"><button type="button" class="preset-btn active" style="padding:5px 10px;" aria-label="gravar" title="gravar (Enter)">✓</button><button type="button" class="preset-btn sp-x" style="padding:5px 10px;" aria-label="cancelar" title="cancelar: volta como estava (Esc ou clique fora)">×</button></span>${campo === 'favorecido' && !document.getElementById('sispagNomes') ? `<datalist id="sispagNomes">${(SISPAG_FAV || []).map(f => `<option value="${trEscH(sispagNomeLista(f))}"></option>`).join('')}</datalist>` : ''}`;
   const ed = td.querySelector('.sp-ed'), inp = ed.querySelector('input'), ok = ed.querySelector('button');
-  const sai = () => { td.innerHTML = antes; };
+  // cancelar volta como estava: Esc, o × ou clique fora (dono 18/12 15:55: "não tem como voltar pra como estava clicando fora")
+  const fora = (e) => { if (!ed.isConnected) { document.removeEventListener('pointerdown', fora, true); return; } if (!ok.disabled && !ed.contains(e.target) && !(e.target.closest && e.target.closest('#avisoAcao, .aviso-acao'))) sai(); };
+  const sai = () => { document.removeEventListener('pointerdown', fora, true); if (td.isConnected) td.innerHTML = antes; };
+  setTimeout(() => document.addEventListener('pointerdown', fora, true), 0);
+  ed.querySelector('.sp-x').onclick = sai;
   ed.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); sai(); } if (e.key === 'Enter') { e.preventDefault(); ok.click(); } };
   ok.onclick = () => sispagGravarCelula(p, campo, ed, ok, sai);
   inp.focus(); if (campo !== 'data') inp.select();
