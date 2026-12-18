@@ -13,7 +13,14 @@
   const atrasada = (x) => x.urgencia === 'VERMELHO' && !x.em_conferencia;
   // ordem dentro do bloco: atrasada (a mais velha primeiro) → em conferência → o resto (a mais velha primeiro)
   const peso = (x) => atrasada(x) ? 0 : x.em_conferencia ? 1 : 2;
-  const ATE_MOSTRAR_TUDO = 5;   // bloco com até 5 tarefas mostra todas; acima disso, o que não venceu fica recolhido
+  const ATE_MOSTRAR_TUDO = 5;   // (TV, atalho:false) bloco com até 5 tarefas mostra todas; acima disso, o resto fica recolhido
+  // 18/12/2026 (dono 01:20: "pode juntar agenda e recados numa lista só"): a Minha agenda é a lista; o pop-up é ATALHO dela —
+  // só o que é de hoje ou atrasado, os 3 primeiros de cada bloco e "ver tudo" na agenda. Teste agenda_casos r22.
+  const NO_POPUP = 3;
+  const hojeISO = () => { const d = new Date(Date.now() - 3 * 3600e3); return d.toISOString().slice(0, 10); };
+  const deHojeOuAtrasada = (x) => atrasada(x) || (x.prazo && String(x.prazo).slice(0, 10) <= hojeISO()) || !(x.dias > 0)
+    || x.status === 'TRAVADA';
+  const AGENDA = 'https://cidadaodomundo-erp.github.io/sistema.html#agenda';
 
   // passos "1. ...\n2. ..." → ['...', '...']
   function passos(t) {
@@ -52,6 +59,17 @@
   // o HTML da grade de blocos (o mesmo desenho dos blocos da TV)
   function html(grupos, o) {
     o = o || {};
+    if (o.atalho !== false) {   // pop-up = atalho da agenda (a TV passa atalho:false e vê tudo)
+      const gs = grupos.map((g) => Object.assign({}, g, { H: g.L.filter(deHojeOuAtrasada) })).filter((g) => g.H.length);
+      if (!gs.length) return '<div class="rec-grade"><p>Nada para hoje nem atrasado. <button class="btn" type="button" data-link="' + AGENDA + '">ver tudo na Minha agenda</button></p></div>';
+      return '<div class="rec-grade">' + gs.map((g) => {
+        const tit = `${esc(g.p)}${g.meu && o.marcarMeu ? ' <span class="rec-voce">você</span>' : ''}`;
+        return `<section class="rec-bloco ${g.nAtr ? 'tem' : 'ok'}"><h3>${tit}${g.nAtr ? `<span class="n">${g.nAtr} atrasada${g.nAtr === 1 ? '' : 's'}</span>` : ''}<span class="t">${g.H.length} hoje/atrasado · ${g.L.length} na agenda</span></h3>`
+          + g.H.slice(0, NO_POPUP).map((x) => item(x, o)).join('')
+          + `<div class="rec-vertudo"><button class="btn" type="button" data-link="${AGENDA}">ver tudo${g.L.length > NO_POPUP ? ' (' + g.L.length + ')' : ''} na Minha agenda</button></div>`
+          + '</section>';
+      }).join('') + '</div>';
+    }
     return '<div class="rec-grade">' + grupos.map((g) => {
       const muitos = g.L.length > ATE_MOSTRAR_TUDO;
       const vis = muitos ? g.L.filter((x) => atrasada(x) || x.em_conferencia) : g.L;
@@ -79,7 +97,9 @@
     const V = new Set(vistos);
     const novas = L.filter((x) => !V.has(x.chave)).length;
     const novasMinhas = L.filter((x) => !V.has(x.chave) && x.meu === true && x.pode_resolver !== false).length;
-    return { abrir: !jaNaSessao || novasMinhas > 0, novas };
+    // 18/12 (lista única): abre sozinho só quando há item de hoje ou atrasado (para o dono, de qualquer bloco)
+    const temHoje = L.some((x) => deHojeOuAtrasada(x) && (x.meu === true || x.pode_resolver !== false));
+    return { abrir: temHoje && (!jaNaSessao || novasMinhas > 0), novas };
   }
   function marcarVisto(L, email, guarda) {
     guarda = guarda || {};
@@ -90,5 +110,5 @@
     try { if (ls) ls.setItem('cdm_recados_vistos_' + k, JSON.stringify((L || []).map((x) => x.chave))); } catch (e) {}
   }
 
-  window.RECADOS = { agrupar, html, deveAbrir, marcarVisto, passos, atrasada };
+  window.RECADOS = { agrupar, html, deveAbrir, marcarVisto, passos, atrasada, deHojeOuAtrasada, NO_POPUP };
 })();
