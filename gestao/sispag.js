@@ -240,7 +240,7 @@ function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds, W) {
   }).join('');
   const [pede, sit] = sispagSituacao(arqs, soltos), chave = k + '|' + dia, lembrado = sispagLembra(chave), aberto = lembrado === undefined ? pede : lembrado;
   return `<section class="sp-bl" id="sispagBl${k}"><details${aberto ? ' open' : ''}><summary onclick="sispagLembra('${chave}', !this.parentNode.open)"><b>${nome}</b><span>${qtd ? `${qtd} ${um}${qtd > 1 && um !== 'Pix' ? 's' : ''} · <b style="font-size:inherit;">${sispagRS(tot)}</b>` : '<span class="sp-min">nada neste dia</span>'}</span>
-      <span class="sp-sit"${pede ? ' style="color:var(--marca-laranja);font-weight:700;"' : ''}>${sit}</span></summary>
+      <span class="sp-sit"${pede ? ' style="color:var(--marca-laranja);font-weight:700;"' : ''}>${sit}</span>${eHoje ? sispagTodosHtml(k, arqs) : ''}</summary>
     ${eHoje && !fds && (k === 'TAXAS' || k === 'AVULSOS') ? sispagIncluirHtml(k) : ''}
     ${cartoes ||`<div class="sp-min" style="text-align:left;margin-top:6px;">${nada}</div>`}
     ${semana ? `<div style="text-align:left;margin-top:12px;"><div class="sp-min">Recebem por semana · valor até agora</div>${semana}</div>` : ''}
@@ -277,7 +277,7 @@ function sispagAcao(x, eHoje) {
     case 'PRONTO_PARA_CONFERIR': return prox('Conferi a lista', 'sispagConferir') + nao;
     case 'ESPERANDO_ROBO': return '<span class="sp-min">⏳ O robô está refazendo este arquivo (aviso no topo).</span>';
     case 'PRONTO_PARA_ENVIO': return prox('Baixar arquivo', 'sispagBaixar') + nao;
-    case 'BAIXADO': return `<span class="sp-min" style="flex-basis:100%;">Envie no site do Itaú o arquivo <b style="user-select:all;">${trEscH(x.nome_arquivo || '')}</b> (Transmissão, não a de teste) e volte aqui.</span>${prox('Enviei ao banco', 'sispagEnviei')}
+    case 'BAIXADO': return `<span class="sp-min" style="flex-basis:100%;">Envie o arquivo <b style="user-select:all;">${trEscH(x.nome_arquivo || '')}</b> pelo mesmo acesso do Bankline (grupo), em Transmissão de arquivos (não a de teste); não precisa trocar de conta. Depois volte aqui.</span>${prox('Enviei ao banco', 'sispagEnviei')}
       <span><button type="button" class="sp-link" onclick="sispagBaixar(${id}, this)">Baixar de novo</button>${nao}</span>`;
     case 'NAO_APARECEU': case 'REJEITADO': return `<span class="sp-nao" style="flex-basis:100%;">${x.estado === 'REJEITADO' ? 'O banco recusou parte dos pagamentos.' : 'Enviado, mas não saiu no extrato.'}</span>
       <label class="preset-btn active sp-prox" style="cursor:pointer;">Anexar a resposta do banco (.RET)<input type="file" accept=".ret,.RET,.txt" style="display:none;" onchange="sispagRetornoAnexar(this)"></label>`;
@@ -650,16 +650,54 @@ function sispagRetornoAnexar(inp) {
   };
   rd.readAsText(f, 'latin1');
 }
+async function sispagBaixarUm(id) {   // a mesma trava do banco (itau_sispag_baixar) para o botão do arquivo e o Baixar todos
+  const r = await trRpcSeguro('itau_sispag_baixar', { p_id: id });
+  if (!r.ok) return { erro: await trErroDe(r) };
+  const j = await r.json(), a = Array.isArray(j) ? j[0] : j;
+  if (!a || a.conteudo == null) return { erro: 'o arquivo veio vazio' };
+  const nome = a.nome_arquivo || ('sispag-' + id + '.txt');
+  const url = URL.createObjectURL(new Blob([a.conteudo], { type: 'text/plain' }));
+  const ln = document.createElement('a'); ln.href = url; ln.download = nome;
+  document.body.appendChild(ln); ln.click(); ln.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return { nome };
+}
 async function sispagBaixar(id, bt) {
   const txt = bt.textContent; bt.disabled = true; bt.textContent = 'baixando…';
-  const r = await trRpcSeguro('itau_sispag_baixar', { p_id: id });
+  const b = await sispagBaixarUm(id);
   bt.disabled = false; bt.textContent = txt;
-  if (!r.ok) { avisoAcao('erro', '✗ Não baixou: ' + (await trErroDe(r)), () => sispagBaixar(id, bt)); return; }
-  const j = await r.json(), a = Array.isArray(j) ? j[0] : j;
-  if (!a || a.conteudo == null) { avisoAcao('erro', '✗ Não baixou: o arquivo veio vazio.', () => sispagBaixar(id, bt)); return; }
-  const url = URL.createObjectURL(new Blob([a.conteudo], { type: 'text/plain' }));
-  const ln = document.createElement('a'); ln.href = url; ln.download = a.nome_arquivo || ('sispag-' + id + '.txt');
-  document.body.appendChild(ln); ln.click(); ln.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-  avisoAcao('ok', `✓ Arquivo baixado: ${a.nome_arquivo || ''} — às ${avisoHora()}.`);
+  if (b.erro) { avisoAcao('erro', '✗ Não baixou: ' + b.erro, () => sispagBaixar(id, bt)); return; }
+  avisoAcao('ok', `✓ Arquivo baixado: ${b.nome} — às ${avisoHora()}.`);
+  sispagCard();
+}
+// Baixar todos de um tipo, um arquivo por conta (dono sex 18/12/2026 14:46: "um por tipo e por loja, com o botão que geram todos";
+// a Hellen envia todos pelo mesmo acesso do Bankline do grupo). Só baixa o conferido e sem trava; o resto ela vê pelo nome da conta.
+function sispagTodosAbertos(arqs) { return arqs.filter(x => !x.transmitido_em && !sispagProcessado(x) && x.dia >= sispagHoje() && ['PRONTO_PARA_CONFERIR', 'PRONTO_PARA_ENVIO', 'BAIXADO', 'ESPERANDO_ROBO'].includes(x.estado)); }
+function sispagTodosPode(x) { return !(x.bloqueio && !/já passou/.test(x.bloqueio)) && ['PRONTO_PARA_ENVIO', 'BAIXADO'].includes(x.estado); }
+function sispagTodosFalta(x) { return x.bloqueio && !/já passou/.test(x.bloqueio) ? 'parado' : x.estado === 'ESPERANDO_ROBO' ? 'o robô está refazendo' : 'falta conferir'; }
+function sispagTodosHtml(k, arqs) {
+  const ab = sispagTodosAbertos(arqs);
+  if (!ab.length) return '';
+  const falta = ab.filter(x => !sispagTodosPode(x)), n = ab.length;
+  return `<span class="sp-todos" style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;">
+    <button type="button" class="preset-btn${falta.length === n ? '' : ' active'}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTodos('${k}', this)">⬇ Baixar todos (${n} arquivo${n > 1 ? 's' : ''})</button>
+    ${falta.length ? `<span class="sp-min">${falta.map(x => `${trEscH(x.conta || '')}: ${sispagTodosFalta(x)}`).join(' · ')}</span>` : ''}</span>`;
+}
+async function sispagBaixarTodos(k, bt) {
+  const ab = sispagTodosAbertos((window._sispagL || []).filter(x => x.dia === SISPAG_DIA && sispagBloco(x) === k));
+  const vai = ab.filter(sispagTodosPode).sort((a, b) => SISPAG_CONTAS.indexOf(a.conta) - SISPAG_CONTAS.indexOf(b.conta));
+  const falta = ab.filter(x => !sispagTodosPode(x)).map(x => `${x.conta}: ${sispagTodosFalta(x)}`);
+  if (!vai.length) { avisoAcao('atencao', `Nada baixado: ${falta.join(' · ') || 'nenhum arquivo aberto'}. Clique em Conferi a lista em cada conta e tente de novo.`); return; }
+  const txt = bt.textContent; bt.disabled = true;
+  const ok = [], erro = [];
+  for (const x of vai) {
+    bt.textContent = `baixando ${ok.length + erro.length + 1} de ${vai.length}…`;
+    const b = await sispagBaixarUm(x.id);
+    if (b.erro) erro.push(`${x.conta}: ${b.erro}`); else ok.push(b.nome);
+    await new Promise(r => setTimeout(r, 700));   // o Chrome (e o do celular) aceita vários downloads seguidos com um intervalo
+  }
+  bt.disabled = false; bt.textContent = txt;
+  const resto = falta.length ? ` Não baixados: ${falta.join(' · ')}.` : '';
+  if (erro.length) avisoAcao('erro', `✗ Não baixou ${erro.join(' · ')}.${ok.length ? ' Baixados: ' + ok.join(', ') + '.' : ''}${resto}`, () => sispagBaixarTodos(k, bt));
+  else avisoAcao(falta.length ? 'atencao' : 'ok', `✓ ${ok.length} arquivo${ok.length > 1 ? 's' : ''} baixado${ok.length > 1 ? 's' : ''} às ${avisoHora()}: ${ok.join(', ')}. Envie todos pelo mesmo acesso do Bankline (grupo).${resto}`);
   sispagCard();
 }
