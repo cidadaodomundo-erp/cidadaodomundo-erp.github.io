@@ -34,6 +34,10 @@
 #view-prh .grh-det { margin: 12px 0; }
 #view-prh .grh-det summary { cursor: pointer; color: var(--tx-3, #555); }
 #view-prh .grh-det ul { margin: 6px 0 0 18px; columns: 2; }
+#view-prh .grh-det ul.grh-marcas { columns: 1; list-style: none; margin-left: 0; padding: 0; }
+#view-prh .grh-m-item { padding: 6px 0; border-bottom: 1px solid var(--bd, #e5e5e5); }
+#view-prh .grh-m-btns { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; }
+#view-prh .grh-m-btn.grh-on { font-weight: 700; outline: 2px solid currentColor; }
 #view-prh .grh-aviso { margin: 2px 0; font-size: .88em; color: var(--farol-perto, #6b4e00); }
 #view-prh .grh-feito { min-width: 220px; }
 #view-prh .grh-f-item { margin-bottom: 4px; }
