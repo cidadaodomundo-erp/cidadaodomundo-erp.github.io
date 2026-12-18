@@ -4,13 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Contas a pagar · prévia</title>
-<!-- PRÉVIA da grade de Contas a pagar (sex 18/12/2026, pedido do dono 01:39 pelo Organizador: "uma grade ajustável, com filtros de dia,
-     fornecedor ... grupo e subgrupo como está no plano de contas ... um filtro de conta"). NÃO substitui a tela oficial
-     (docs/gestao/gestao.js) até o OK do dono. Nenhuma conta nova: lê as mesmas fontes da tela oficial, com o login do painel (RLS: a filial
-     só vê o que é dela) — vw_fin_contas_pagar (títulos em aberto, o dia de pagar = dia_pagamento), fin_plano_contas (grupo = tipo,
-     subgrupo = subtipo), vw_fin_contas_pagar_codigo (boleto/guia), rpc sispag_pix_grade (o que está no arquivo SISPAG do dia) e
-     rpc fin_contas_cartoes_foto (o que já foi pago hoje). Nenhum dado fica gravado na página. -->
+<title>Contas a pagar e receber · prévia</title>
+<!-- PRÉVIA da grade de Contas a pagar e a receber (sex 18/12/2026, pedidos do dono pelo Organizador: 01:39 "uma grade ajustável, com filtros
+     de dia, fornecedor ... grupo e subgrupo como está no plano de contas ... um filtro de conta"; 01:41 "a mesma lógica de tela no contas a
+     receber"; 01:42 "destacar ... o que é previsão ... é delas que vai sair os números das sobras de caixa, que não podem falhar").
+     NÃO substitui a tela oficial (docs/gestao/gestao.js) até o OK do dono. Nenhuma conta nova, com o login do painel:
+       - rpc fin_fluxo_foto (o MESMO detalhe que o Fluxo de caixa e o Ciclo da quarta usam): cada linha diz a confiança —
+         LANCADO/BOLETO = real; CALCULADO, ESTIMATIVA, NOTA = previsão do sistema, com a regra em descricao_tela. Só quem vê o Fluxo
+         inteiro recebe; a filial cai só nos títulos lançados (vw_fin_contas_pagar, RLS da filial);
+       - vw_fin_contas_pagar (fornecedor, título, conta, situação), fin_plano_contas (grupo = tipo, subgrupo = subtipo),
+         vw_fin_contas_pagar_codigo (boleto/guia), rpc sispag_pix_grade (no arquivo SISPAG do dia), rpc fin_contas_cartoes_foto (pago/recebido hoje);
+       - vw_fin_previsto_x_realizado (script/sql/previsao_dia_foto_por_loja_2026_12_18.sql): a foto da manhã × o extrato, por loja e dia.
+     Nenhum dado fica gravado na página. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="nucleo/nucleo.css?v=20261209abas">
 <script>try { if (sessionStorage.getItem('temaProposta') === '1') document.documentElement.classList.add('tema-proposta'); } catch (e) {}</script>
@@ -18,8 +23,11 @@
   body { margin:0; background:var(--bg); color:var(--tx-1); font-family:'Inter','Segoe UI',system-ui,sans-serif; }
   .cp { max-width:1240px; margin:0 auto; padding:16px 16px 48px; box-sizing:border-box; }
   .cp h1 { margin:0; font-size:21px; font-weight:800; }
-  .cp-sub { color:var(--tx-3); font-size:12.5px; margin:3px 0 12px; }
+  .cp-sub { color:var(--tx-3); font-size:12.5px; margin:3px 0 10px; }
   .cp-sub a { color:var(--info); }
+  .cp-abas { display:flex; gap:6px; margin:4px 0 12px; }
+  .cp-abas button { background:var(--surface-2); color:var(--tx-2); border:1px solid var(--line); border-radius:20px; padding:6px 16px; font:inherit; font-weight:700; cursor:pointer; }
+  .cp-abas button.on { background:var(--brand); border-color:var(--brand); color:var(--tx-1); }
   /* os 3 números do topo: cada um é um filtro */
   .cp-num { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; }
   .cp-num button { text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 12px; color:var(--tx-1); cursor:pointer; font:inherit; }
@@ -52,15 +60,24 @@
   .cp-grade .min { color:var(--tx-3); font-size:11.5px; }
   .cp-grade tr.sub td { background:var(--surface-2) !important; font-weight:700; cursor:pointer; }
   .cp-grade tr.sub td .seta { display:inline-block; width:14px; color:var(--tx-3); }
-  .etq { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:20px; border:1px solid currentColor; white-space:nowrap; }
+  /* PREVISÃO: o número que o sistema calculou — itálico, borda tracejada, e de onde veio */
+  .cp-grade tr.prev td { font-style:italic; color:var(--tx-2); }
+  .cp-grade tr.prev td.c-forn { border-left:2px dashed var(--info); }
+  .regra { display:block; color:var(--tx-3); font-size:11.5px; font-style:italic; margin-top:2px; }
+  .etq { display:inline-block; font-size:11px; font-weight:700; font-style:normal; padding:1px 7px; border-radius:20px; border:1px solid currentColor; white-space:nowrap; }
   .etq.pagar { color:var(--amber-2); } .etq.futuro { color:var(--tx-3); } .etq.venc { color:var(--farol-fora); } .etq.pago { color:var(--farol-ok); } .etq.agu { color:var(--tx-3); }
+  .etq.prev { color:var(--info); border-style:dashed; margin-right:4px; }
   .como { font-size:12px; color:var(--tx-2); white-space:nowrap; }
   .vazio { color:var(--tx-3); padding:18px 8px; text-align:center; }
   .cp-nota { color:var(--tx-3); font-size:12px; margin-top:12px; line-height:1.5; }
+  .cp-conf { margin-top:18px; }
+  .cp-conf h3 { font-size:14px; margin:0 0 4px; }
+  .cp-conf .pos { color:var(--farol-ok); } .cp-conf .neg { color:var(--farol-fora); }
   /* "Por dia": os cards da tela oficial (um título por card, com o detalhe que abre) */
   .dia-cab { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-weight:800; font-size:15px; cursor:pointer; }
   .dia-cab small { color:var(--tx-3); font-weight:600; font-size:12px; margin-right:8px; }
   .card-t { background:var(--surface); border:1px solid var(--line); border-radius:9px; margin-bottom:6px; }
+  .card-t.prev { border-style:dashed; border-color:var(--info); font-style:italic; }
   .card-t > div { display:flex; align-items:center; gap:8px; padding:9px 12px; cursor:pointer; }
   .card-t .nm { font-weight:700; flex:1; min-width:0; }
   .card-t .nm small { display:block; font-weight:400; color:var(--tx-3); font-size:11.5px; }
@@ -73,11 +90,10 @@
   .login button { background:var(--brand); color:var(--tx-1); border:none; border-radius:7px; padding:9px; font:inherit; font-weight:700; cursor:pointer; }
   .login .erro { color:var(--farol-fora); font-size:13px; min-height:16px; }
   @media (max-width:760px) {
-    .cp-num { gap:6px; } .cp-num button { padding:8px; } .cp-num .v { font-size:16px; } .cp-num .l { font-size:10px; }
-    .cp-fil label { flex:1 1 44%; }
+    .cp-num { gap:6px; } .cp-num button { padding:8px; } .cp-num .v { font-size:14px; } .cp-num .l { font-size:10px; }
+    .cp-fil label { flex:1 1 44%; } .cp-fil select, .cp-fil input { width:100%; box-sizing:border-box; }
     .cp-fil:not(.aberta) label:not(.sempre), .cp-fil:not(.aberta) .cp-limpar { display:none; }
     .cp-mais { display:inline-block !important; }
-    .cp-num .v { font-size:14px; } .cp-fil select, .cp-fil input { width:100%; box-sizing:border-box; }
     .cp-fil input[type=date] { width:100%; }
     .cp-grade thead { display:none; }
     .cp-grade, .cp-grade tbody, .cp-grade tr, .cp-grade td { display:block; width:100%; box-sizing:border-box; }
@@ -86,6 +102,8 @@
     .cp-grade tr.sub td { border:none; }
     .cp-grade tbody tr:nth-child(even) td { background:none; }
     .cp-grade td { border:none; padding:1px 4px; }
+    .cp-grade tr.prev { border-left:2px dashed var(--info); }
+    .cp-grade tr.prev td.c-forn { border-left:none; }
     .cp-grade td.c-forn { grid-column:1; grid-row:1; }
     .cp-grade td.val { grid-column:2; grid-row:1; text-align:right; }
     .cp-grade td.c-venc { grid-column:2; grid-row:2; text-align:right; }
@@ -96,11 +114,12 @@
     .cp-grade td.c-como { grid-column:2; grid-row:4; text-align:right; }
     .cp-grade td.c-sit { grid-column:2; grid-row:3; text-align:right; }
     .cp-tot { margin-left:0; width:100%; }
+    .cp-conf .cp-grade tr { display:block; }
   }
 </style>
 </head>
 <body>
-<div class="cp" id="app"><div class="vazio">Carregando contas a pagar…</div></div>
+<div class="cp" id="app"><div class="vazio">Carregando…</div></div>
 <script>
 const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
@@ -115,6 +134,7 @@ const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
 const LOJA = { 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRAZ': 'São Braz', 'BOQUEIRAO': 'Boqueirão' };
 const cap = (s) => String(s || '').toLowerCase().replace(/(^|[\s/(-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/ (E|De|Da|Do|Das|Dos) /g, (m) => m.toLowerCase());
 const semAc = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+const nomeLoja = (l) => LOJA[l] || cap(l);
 
 // ---------- sessão (a mesma do painel; renova sozinha, uma por vez) ----------
 function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
@@ -136,7 +156,7 @@ function renovar() {
 }
 const cab = () => ({ apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((sessao() || {}).access_token || '') });
 async function pedir(caminho, corpo) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
   try {
     const op = corpo === undefined ? { headers: cab(), signal: ac.signal } : { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: JSON.stringify(corpo), signal: ac.signal };
     const r = await fetch(SUPABASE_URL + '/rest/v1/' + caminho, op);
@@ -153,7 +173,7 @@ async function ler(caminho, corpo) {
 }
 const opc = (caminho, corpo) => ler(caminho, corpo).catch((e) => { if (e.message === '401') throw e; return null; });
 function telaLogin(msg) {
-  app.innerHTML = `<div class="login"><h1 style="font-size:20px;margin:0;">Contas a pagar · prévia</h1>
+  app.innerHTML = `<div class="login"><h1 style="font-size:20px;margin:0;">Contas a pagar e receber · prévia</h1>
     <div class="cp-sub">Entre com o mesmo nome e senha do painel.</div>
     <input id="e" type="text" autocapitalize="none" autocomplete="username" placeholder="seu nome">
     <input id="s" type="password" autocomplete="current-password" placeholder="senha">
@@ -172,70 +192,113 @@ function telaLogin(msg) {
 }
 
 // ---------- dados ----------
-let T = [];          // títulos: { k, venc, vencTit, forn, titulo, loja, conta, partes:[{g,s,v}], valor, sit, como, origem }
-let PLANO = [];      // [{ g, s, ordem }]
-let LIDO = '';
-const F = { per: '7d', de: '', ate: '', loja: '', conta: '', g: '', s: '', forn: '', sit: '', topo: '', ver: 'lista', ord: 'venc', desc: false };
+// cada linha: { k, lado:'PAGAR'|'RECEBER', venc, vencTit, forn, titulo, loja, conta, partes:[{g,s,v}], valor, sit, como, prev:false|'estimativa'|..., regra }
+let T = [], PLANO = [], CONF = null, LIDO = '', COM_MOTOR = false;
+const LADO0 = (() => { try { return new URLSearchParams(location.search).get('aba') === 'receber' ? 'RECEBER' : 'PAGAR'; } catch (e) { return 'PAGAR'; } })();
+const F = { lado: LADO0, per: '7d', de: '', ate: '', loja: '', conta: '', g: '', s: '', forn: '', sit: '', tipo: '', topo: '', ver: 'lista', ord: 'venc', desc: false };
 const FECHADO = new Set();
 let FIL_ABERTA = false;   // celular: os filtros além do período ficam recolhidos
-
-const SIT = { VENCIDA: ['vencida', 'venc'], 'AGUARDANDO CONCILIACAO': ['vencida · aguardando conciliação', 'agu'], 'VENCE HOJE': ['a pagar', 'pagar'],
-              'PROXIMOS 7 DIAS': ['a pagar', 'futuro'], DEPOIS: ['a pagar', 'futuro'], PAGO: ['pago', 'pago'] };
-const sitGrupo = (t) => t.sit === 'PAGO' ? 'pago' : (t.sit === 'VENCIDA' || t.sit === 'AGUARDANDO CONCILIACAO') ? 'vencida' : 'apagar';
-const ORD_SIT = { vencida: 0, apagar: 1, pago: 2 };
+// a confiança do motor do Fluxo: LANCADO e BOLETO são reais; o resto é previsão do sistema
+const CONF_TXT = { CALCULADO: 'calculado', ESTIMATIVA: 'estimativa', NOTA: 'nota sem lançamento' };
+const ehReal = (c) => !c || c === 'LANCADO' || c === 'BOLETO';
 
 async function carregar() {
-  app.innerHTML = '<div class="vazio">Carregando contas a pagar…</div>';
+  app.innerHTML = '<div class="vazio">Carregando contas a pagar e a receber…</div>';
   if (!sessaoValida() && !(await renovar())) { telaLogin(); return; }
   const ate = somaDias(HOJE, 75);
-  let linhas, plano, cod, grade, cart;
+  let linhas, plano, cod, grade, cart, motor, conf;
   try {
-    [linhas, plano, cod, grade, cart] = await Promise.all([
-      ler(`vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta_exibida,unidade,situacao,subtipo,tipo,descricao,debito,origem,id_titulo,titulo,fornecedor&ativa=eq.true&sentido=eq.PAGAR&or=(dia_pagamento.lte.${ate},and(dia_pagamento.is.null,vencimento.lte.${ate}))&order=dia_pagamento,vencimento`),
-      opc('fin_plano_contas?select=subtipo,tipo,natureza,ordem&natureza=neq.RECEITAS&order=ordem'),
+    [linhas, plano, cod, grade, cart, motor, conf] = await Promise.all([
+      ler(`vw_fin_contas_pagar?select=vencimento,dia_pagamento,conta,conta_exibida,unidade,situacao,sentido,subtipo,tipo,descricao,credito,debito,origem,id_titulo,titulo,fornecedor&ativa=eq.true&or=(dia_pagamento.lte.${ate},and(dia_pagamento.is.null,vencimento.lte.${ate}))&order=dia_pagamento,vencimento`),
+      opc('fin_plano_contas?select=subtipo,tipo,natureza,ordem&order=ordem'),
       opc('vw_fin_contas_pagar_codigo?select=tipo,id_titulo'),
       opc('rpc/sispag_pix_grade', { p_dia: HOJE }),
       opc('rpc/fin_contas_cartoes_foto', { p_tendo: null }),
+      opc('rpc/fin_fluxo_foto', { p_dias: 90, p_tendo: null }),
+      opc(`vw_fin_previsto_x_realizado?select=*&dia=gte.${somaDias(HOJE, -14)}&order=dia.desc,unidade`),
     ]);
-  } catch (e) { if (e.message !== '401') app.innerHTML = `<div class="vazio">Não consegui ler as contas a pagar (${esc(e.message)}). Recarregue a página.</div>`; return; }
+  } catch (e) { if (e.message !== '401') app.innerHTML = `<div class="vazio">Não consegui ler as contas (${esc(e.message)}). Recarregue a página.</div>`; return; }
   PLANO = (plano || []).map((p) => ({ g: p.tipo, s: p.subtipo, ordem: p.ordem }));
+  const grupoDe = new Map(PLANO.map((p) => [p.s, p.g]));
+  const subPorNome = new Map(PLANO.map((p) => [semAc(p.s), p]));
+  CONF = conf;
   const codigo = new Map((cod || []).filter((c) => c.id_titulo != null).map((c) => [String(c.id_titulo), c.tipo]));
   const noArquivo = new Set(((grade && grade.itens) || []).filter((i) => i.origem === 'TITULO' && i.situacao !== 'REMOVIDO').map((i) => String(i.ref)));
-  const m = new Map();
+  const comoDe = (id, origem) => noArquivo.has(id) ? 'Arquivo SISPAG' : codigo.get(id) === 'GUIA' ? 'Guia' : codigo.get(id) === 'BOLETO' ? 'Boleto (código)' : origem === 'LISTAS' ? 'Entre lojas' : '—';
+  // os títulos lançados (a fonte de fornecedor, título, conta e situação)
+  const tit = new Map(), exib = new Map();
   (linhas || []).forEach((r) => {
+    if (r.conta && r.conta_exibida) exib.set(r.conta, r.conta_exibida);
+    const lado = r.sentido === 'RECEBER' ? 'RECEBER' : 'PAGAR';
     const venc = r.dia_pagamento || r.vencimento;
-    const k = r.id_titulo != null ? 'T' + r.id_titulo : 'D' + r.conta_exibida + '|' + venc + '|' + r.descricao;
-    let t = m.get(k);
+    const k = r.id_titulo != null ? 'T' + r.id_titulo : 'D' + lado + r.conta_exibida + '|' + venc + '|' + r.descricao;
+    let t = tit.get(k);
     if (!t) {
       const id = r.id_titulo != null ? String(r.id_titulo) : '';
-      const como = noArquivo.has(id) ? 'Arquivo SISPAG' : codigo.get(id) === 'GUIA' ? 'Guia' : codigo.get(id) === 'BOLETO' ? 'Boleto (código)' : r.origem === 'LISTAS' ? 'Entre lojas' : '—';
-      t = { k, venc, vencTit: r.vencimento, forn: r.fornecedor || '', titulo: r.titulo || r.descricao || '', loja: r.unidade, conta: r.conta_exibida || '', partes: [], valor: 0, sit: r.situacao, como, origem: r.origem };
-      m.set(k, t);
+      const prov = r.origem === 'PROVISAO';   // a provisão mensal das listas é estimativa
+      t = { k, lado, venc, vencTit: r.vencimento, forn: r.fornecedor || '', titulo: r.titulo || r.descricao || '', loja: r.unidade, conta: r.conta_exibida || '',
+            partes: [], valor: 0, sit: r.situacao, como: lado === 'PAGAR' ? comoDe(id, r.origem) : '', prev: prov ? 'estimativa' : false, regra: prov ? r.descricao : '', origem: r.origem };
+      tit.set(k, t);
     }
-    const v = Number(r.debito) || 0;
-    t.partes.push({ g: r.tipo || 'SEM GRUPO', s: r.subtipo || 'SEM SUBGRUPO', v });
+    const v = Number(lado === 'RECEBER' ? r.credito : r.debito) || 0;
+    t.partes.push({ g: r.tipo || grupoDe.get(r.subtipo) || 'SEM GRUPO', s: r.subtipo || 'SEM SUBGRUPO', v });
     t.valor = Math.round((t.valor + v) * 100) / 100;
   });
-  // o que já foi pago hoje (os mesmos cards da tela oficial). O subgrupo vem do nome da categoria na descrição ("Itens Carnes — FORNECEDOR").
-  const subPorNome = new Map(PLANO.map((p) => [semAc(p.s), p]));
-  const pagos = new Map();
-  ((cart && cart.linhas) || []).filter((r) => r.sentido === 'PAGAR' && r.cartao === 'VENCE_HOJE' && r.situacao && r.situacao !== 'EM ABERTO').forEach((r) => {
-    const k = 'P' + (r.id_titulo != null ? r.id_titulo : r.conta + '|' + r.descricao);
+  const det = motor && motor.j && Array.isArray(motor.j.detalhe) ? motor.j.detalhe : null;
+  COM_MOTOR = !!det;
+  let lista;
+  if (det) {
+    // o MESMO detalhe do Fluxo e do Ciclo: lançado casa com o título (fornecedor, conta, situação); o resto é previsão, linha a linha
+    const vistos = new Set(), m = new Map();
+    det.filter((x) => x.dia && x.dia <= ate && Number(x.valor)).forEach((x, i) => {
+      const lado = x.sentido === 'RECEBER' ? 'RECEBER' : 'PAGAR';
+      const v = Number(x.valor) || 0, sub = x.subtipo || 'SEM SUBGRUPO', g = grupoDe.get(x.subtipo) || 'SEM GRUPO';
+      const t0 = x.id_titulo != null ? tit.get('T' + x.id_titulo) : null;
+      if (t0 && ehReal(x.confianca)) {
+        vistos.add(t0.k);
+        let t = m.get(t0.k);
+        if (!t) { t = Object.assign({}, t0, { venc: x.dia, partes: [], valor: 0 }); m.set(t0.k, t); }
+        t.partes.push({ g, s: sub, v }); t.valor = Math.round((t.valor + v) * 100) / 100;
+        return;
+      }
+      const d = String(x.descricao_tela || '');
+      const real = ehReal(x.confianca);
+      const quem = x.contraparte && !/^AGUA VERDE$/i.test(x.contraparte) ? x.contraparte : d.split(/ — |: /)[0];
+      m.set('M' + i, { k: 'M' + i, lado, venc: x.dia, vencTit: x.dia, forn: cap(quem).slice(0, 70), titulo: d, loja: x.unidade, conta: exib.get(x.conta) || x.conta || '—',
+        partes: [{ g, s: sub, v }], valor: v, sit: x.dia < HOJE ? 'VENCIDA' : x.dia === HOJE ? 'VENCE HOJE' : 'DEPOIS',
+        como: lado === 'PAGAR' ? (x.origem === 'LISTAS' || x.origem === 'SOBRA_FILIAL' ? 'Entre lojas' : '—') : '', prev: real ? false : (CONF_TXT[x.confianca] || 'previsão'),
+        regra: real ? '' : d, origem: x.origem });
+    });
+    // título lançado que o motor não trouxe (fora dos 90 dias, por exemplo) também aparece: nada some
+    tit.forEach((t) => { if (!vistos.has(t.k) && t.k[0] === 'T') m.set(t.k, t); });
+    lista = [...m.values()];
+  } else lista = [...tit.values()];
+  // o que já foi pago ou recebido hoje (os mesmos cards da tela oficial)
+  const feitos = new Map();
+  ((cart && cart.linhas) || []).filter((r) => r.cartao === 'VENCE_HOJE' && r.situacao && r.situacao !== 'EM ABERTO').forEach((r) => {
+    const lado = r.sentido === 'RECEBER' ? 'RECEBER' : 'PAGAR';
+    const k = 'P' + lado + (r.id_titulo != null ? r.id_titulo : r.conta + '|' + r.descricao);
     const d = String(r.descricao || '').replace(/\s*\(parc\.[^)]*\)/i, '').replace(/\s*·\s*venceu.*$/i, '');
     const [cat, forn] = d.includes(' — ') ? [d.split(' — ')[0].replace(/^Itens\s+/i, ''), d.split(' — ').pop()] : ['', d];
     const p = subPorNome.get(semAc(cat));
-    let t = pagos.get(k);
-    if (!t) { t = { k, venc: HOJE, vencTit: HOJE, forn, titulo: d, loja: r.unidade, conta: r.conta || '', partes: [], valor: 0, sit: 'PAGO', como: '', origem: 'SAIPOS' }; pagos.set(k, t); }
+    let t = feitos.get(k);
+    if (!t) { t = { k, lado, venc: HOJE, vencTit: HOJE, forn, titulo: d, loja: r.unidade, conta: exib.get(r.conta) || r.conta || '', partes: [], valor: 0, sit: 'PAGO', como: '', prev: false, regra: '' }; feitos.set(k, t); }
     const v = Number(r.valor) || 0;
     t.partes.push({ g: p ? p.g : 'SEM GRUPO', s: p ? p.s : (cat ? semAc(cat) : 'SEM SUBGRUPO'), v });
     t.valor = Math.round((t.valor + v) * 100) / 100;
   });
-  T = [...m.values(), ...pagos.values()];
+  T = [...lista, ...feitos.values()];
   LIDO = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   desenhar();
 }
 
 // ---------- filtros ----------
+const ehPag = () => F.lado === 'PAGAR';
+const TXT = () => ehPag()
+  ? { num: ['Vencidas', 'Vence hoje', 'Próximos 7 dias'], quem: 'Fornecedor / título', conta: 'Conta que paga', feito: 'pago', aFazer: 'a pagar', venc: 'vencida', data: 'Vence' }
+  : { num: ['Atrasados', 'Entra hoje', 'Próximos 7 dias'], quem: 'De quem', conta: 'Conta que recebe', feito: 'recebido', aFazer: 'a receber', venc: 'atrasado', data: 'Previsão' };
+const sitGrupo = (t) => t.sit === 'PAGO' ? 'pago' : (t.sit === 'VENCIDA' || t.sit === 'AGUARDANDO CONCILIACAO') ? 'vencida' : 'apagar';
+const ORD_SIT = { vencida: 0, apagar: 1, pago: 2 };
 function faixa() {
   if (F.topo === 'venc') return [null, somaDias(HOJE, -1)];
   if (F.topo === 'hoje') return [HOJE, HOJE];
@@ -246,16 +309,16 @@ function faixa() {
   if (F.per === 'datas') return [F.de || null, F.ate || null];
   return [null, null];
 }
-// valor do título dentro do filtro de grupo/subgrupo: só as partes que casam
 const partesOk = (t) => t.partes.filter((p) => (!F.g || p.g === F.g) && (!F.s || p.s === F.s));
-function filtrados(ignorarTopo) {
-  const salvo = F.topo; if (ignorarTopo) F.topo = '';
-  const [de, ate] = faixa(); F.topo = salvo;
+const doLado = () => T.filter((t) => t.lado === F.lado);
+function filtrados() {
+  const [de, ate] = faixa();
   const fn = semAc(F.forn);
-  return T.filter((t) => (!de || t.venc >= de) && (!ate || t.venc <= ate)
+  return doLado().filter((t) => (!de || t.venc >= de) && (!ate || t.venc <= ate)
     && (!F.loja || t.loja === F.loja) && (!F.conta || t.conta === F.conta)
     && (!fn || semAc(t.forn + ' ' + t.titulo).includes(fn))
     && (!F.sit || sitGrupo(t) === F.sit)
+    && (!F.tipo || (F.tipo === 'prev' ? !!t.prev : !t.prev))
     && partesOk(t).length);
 }
 const valorF = (t) => (F.g || F.s) ? partesOk(t).reduce((a, p) => a + p.v, 0) : t.valor;
@@ -265,9 +328,16 @@ const grupoTxt = (t) => {
   const outros = new Set(P.map((x) => x.s)).size - 1;
   return `<span class="tit">${esc(cap(p.g))}</span> › ${esc(cap(p.s))}${outros > 0 ? ` <span class="min">+${outros}</span>` : ''}`;
 };
-const etq = (t) => { const [txt, cls] = SIT[t.sit] || ['a pagar', 'futuro']; return `<span class="etq ${cls}">${txt}</span>`; };
+const etq = (t) => {
+  const X = TXT();
+  const [txt, cls] = t.sit === 'PAGO' ? [X.feito, 'pago'] : t.sit === 'VENCIDA' ? [X.venc, 'venc'] : t.sit === 'AGUARDANDO CONCILIACAO' ? [X.venc + ' · aguardando conciliação', 'agu']
+    : [X.aFazer, t.sit === 'VENCE HOJE' ? 'pagar' : 'futuro'];
+  return `<span class="etq ${cls}">${txt}</span>`;
+};
+const etqPrev = (t) => t.prev ? `<span class="etq prev" title="número calculado pelo sistema, não é título lançado">previsão · ${esc(t.prev)}</span>` : '';
 const titTxt = (t) => {
   const nome = t.forn || t.titulo;
+  if (t.prev) return `<div class="tit">${etqPrev(t)}${esc(nome)}</div><span class="regra">de onde vem: ${esc(t.regra)}</span>`;
   const extra = t.forn && semAc(t.titulo) !== semAc(t.forn) ? `<div class="min">${esc(t.titulo)}</div>` : '';
   return `<div class="tit">${esc(nome)}</div>${extra}`;
 };
@@ -277,57 +347,79 @@ function opcoes(lista, atual, todos) {
   return `<option value="">${todos}</option>` + lista.map(([v, txt]) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(txt)}</option>`).join('');
 }
 function desenhar() {
+  const X = TXT();
+  const D = doLado();
   // os 3 números olham só a loja/conta escolhidas, não o período
-  const base = T.filter((t) => (!F.loja || t.loja === F.loja) && (!F.conta || t.conta === F.conta));
+  const base = D.filter((t) => (!F.loja || t.loja === F.loja) && (!F.conta || t.conta === F.conta));
   const vencidas = base.filter((t) => sitGrupo(t) === 'vencida');
   const hoje = base.filter((t) => t.venc === HOJE && t.sit !== 'PAGO');
-  const pagosHoje = base.filter((t) => t.sit === 'PAGO');
+  const feitosHoje = base.filter((t) => t.sit === 'PAGO');
   const prox = base.filter((t) => t.venc > HOJE && t.venc <= somaDias(HOJE, 7));
   const sm = (L) => L.reduce((a, t) => a + t.valor, 0);
-  const num = (id, rot, L, extra, neg) => `<button data-topo="${id}" class="${F.topo === id ? 'on' : ''} ${neg && L.length ? 'neg' : ''}"><div class="l">${rot}</div><div class="v">${brl(sm(L))}</div><div class="q">${L.length} título(s)${extra || ''}</div></button>`;
+  const nPrev = (L) => { const p = L.filter((t) => t.prev); return p.length ? ` · <i>${brl(sm(p))} é previsão</i>` : ''; };
+  const num = (id, rot, L, neg) => `<button data-topo="${id}" class="${F.topo === id ? 'on' : ''} ${neg && L.length ? 'neg' : ''}"><div class="l">${rot}</div><div class="v">${brl(sm(L))}</div><div class="q">${L.length} linha(s)${nPrev(L)}</div></button>`;
 
-  const lojas = [...new Set(T.map((t) => t.loja))].sort().map((l) => [l, LOJA[l] || cap(l)]);
-  const contas = [...new Set(T.filter((t) => !F.loja || t.loja === F.loja).map((t) => t.conta).filter(Boolean))].sort().map((c) => [c, c]);
-  const gUsados = new Set(T.flatMap((t) => t.partes.map((p) => p.g)));
-  const grupos = [...new Set(PLANO.map((p) => p.g).concat([...gUsados]))].filter((g) => gUsados.has(g)).map((g) => [g, cap(g)]);
-  const sUsados = new Set(T.flatMap((t) => t.partes.filter((p) => !F.g || p.g === F.g).map((p) => p.s)));
-  const subs = [...sUsados].sort().map((s) => [s, cap(s)]);
-  const forns = [...new Set(T.map((t) => t.forn || t.titulo))].sort();
+  const lojas = [...new Set(D.map((t) => t.loja).filter(Boolean))].sort().map((l) => [l, nomeLoja(l)]);
+  const contas = [...new Set(D.filter((t) => !F.loja || t.loja === F.loja).map((t) => t.conta).filter((c) => c && c !== '—'))].sort().map((c) => [c, c]);
+  const gUsados = new Set(D.flatMap((t) => t.partes.map((p) => p.g)));
+  const grupos = [...gUsados].sort().map((g) => [g, cap(g)]);
+  const subs = [...new Set(D.flatMap((t) => t.partes.filter((p) => !F.g || p.g === F.g).map((p) => p.s)))].sort().map((s) => [s, cap(s)]);
+  const forns = [...new Set(D.map((t) => t.forn || t.titulo))].sort();
 
-  const L = filtrados(false);
-  const nFil = ['de', 'ate', 'loja', 'conta', 'g', 's', 'forn', 'sit'].filter((k) => F[k]).length;
-  const per =(id, txt) => `<button class="cp-chip ${F.per === id && !F.topo ? 'on' : ''}" data-per="${id}">${txt}</button>`;
+  const L = filtrados();
+  const nFil = ['de', 'ate', 'loja', 'conta', 'g', 's', 'forn', 'sit', 'tipo'].filter((k) => F[k]).length;
+  const per = (id, txt) => `<button class="cp-chip ${F.per === id && !F.topo ? 'on' : ''}" data-per="${id}">${txt}</button>`;
+  const prevL = L.filter((t) => t.prev);
   app.innerHTML = `
-    <h1>Contas a pagar</h1>
-    <div class="cp-sub">Prévia para o dono · lido às ${LIDO} · ${pagosHoje.length ? `hoje já pagas: ${pagosHoje.length} (${brl(sm(pagosHoje))})` : 'nada pago hoje ainda'} ·
-      diferença do banco fica na <a href="sistema.html#concbanco">Conciliação ›</a></div>
-    <div class="cp-num">${num('venc', 'Vencidas', vencidas, '', true)}${num('hoje', 'Vence hoje', hoje)}${num('7d', 'Próximos 7 dias', prox)}</div>
+    <h1>Contas a pagar e receber</h1>
+    <div class="cp-sub">Prévia para o dono · lido às ${LIDO} · ${feitosHoje.length ? `hoje já ${X.feito}s: ${feitosHoje.length} (${brl(sm(feitosHoje))})` : `nada ${X.feito} hoje ainda`} ·
+      diferença do banco fica na <a href="sistema.html#concbanco">Conciliação ›</a>${COM_MOTOR ? '' : ' · <b>sem as previsões</b> (só quem vê o Fluxo inteiro)'}</div>
+    <div class="cp-abas"><button data-lado="PAGAR" class="${ehPag() ? 'on' : ''}">A pagar</button><button data-lado="RECEBER" class="${ehPag() ? '' : 'on'}">A receber</button></div>
+    <div class="cp-num">${num('venc', X.num[0], vencidas, true)}${num('hoje', X.num[1], hoje)}${num('7d', X.num[2], prox)}</div>
     <div class="cp-fil${FIL_ABERTA ? ' aberta' : ''}">
       <label class="sempre">Período<div class="cp-per">${per('hoje', 'Hoje')}${per('7d', '7 dias')}${per('mes', 'Mês')}${per('tudo', 'Tudo')}
         <button class="cp-chip cp-mais" id="f-mais">Filtros${nFil ? ` (${nFil})` : ''} ${FIL_ABERTA ? '▴' : '▾'}</button></div></label>
       <label>De<input type="date" id="f-de" value="${F.de}"></label>
       <label>Até<input type="date" id="f-ate" value="${F.ate}"></label>
       <label>Loja<select id="f-loja">${opcoes(lojas, F.loja, 'Todas')}</select></label>
-      <label>Conta que paga<select id="f-conta">${opcoes(contas, F.conta, 'Todas')}</select></label>
+      <label>${X.conta}<select id="f-conta">${opcoes(contas, F.conta, 'Todas')}</select></label>
       <label>Grupo<select id="f-g">${opcoes(grupos, F.g, 'Todos')}</select></label>
       <label>Subgrupo<select id="f-s">${opcoes(subs, F.s, 'Todos')}</select></label>
-      <label>Fornecedor<input id="f-forn" list="l-forn" value="${esc(F.forn)}" placeholder="nome…"><datalist id="l-forn">${forns.map((f) => `<option value="${esc(f)}">`).join('')}</datalist></label>
-      <label>Situação<select id="f-sit">${opcoes([['vencida', 'Vencida'], ['apagar', 'A pagar'], ['pago', 'Pago']], F.sit, 'Todas')}</select></label>
+      <label>${X.quem.split(' /')[0]}<input id="f-forn" list="l-forn" value="${esc(F.forn)}" placeholder="nome…"><datalist id="l-forn">${forns.slice(0, 400).map((f) => `<option value="${esc(f)}">`).join('')}</datalist></label>
+      <label>Situação<select id="f-sit">${opcoes([['vencida', cap(X.venc)], ['apagar', cap(X.aFazer)], ['pago', cap(X.feito)]], F.sit, 'Todas')}</select></label>
+      <label>Lançado ou previsão<select id="f-tipo">${opcoes([['prev', 'Só previsões'], ['real', 'Só lançados']], F.tipo, 'Todos')}</select></label>
       <button class="cp-limpar" id="f-limpar">limpar filtros</button>
     </div>
     <div class="cp-ver">Ver:
-      ${[['lista', 'Lista'], ['dia', 'Por dia'], ['forn', 'Por fornecedor'], ['grupo', 'Por grupo'], ['conta', 'Por conta']].map(([v, t]) => `<button class="cp-chip ${F.ver === v ? 'on' : ''}" data-ver="${v}">${t}</button>`).join('')}
-      <span class="cp-tot"><b>${L.length}</b> título(s) · <b>${brl(soma(L))}</b></span>
+      ${[['lista', 'Lista'], ['dia', 'Por dia'], ['forn', ehPag() ? 'Por fornecedor' : 'Por origem'], ['grupo', 'Por grupo'], ['conta', 'Por conta']].map(([v, t]) => `<button class="cp-chip ${F.ver === v ? 'on' : ''}" data-ver="${v}">${t}</button>`).join('')}
+      <span class="cp-tot"><b>${L.length}</b> linha(s) · <b>${brl(soma(L))}</b>${prevL.length ? ` · <i>previsão ${brl(soma(prevL))}</i>` : ''}</span>
     </div>
     <div id="corpo">${F.ver === 'dia' ? porDia(L) : grade(L)}</div>
-    <div class="cp-nota">Grupo e subgrupo vêm do plano de contas do Saipos. Título com mais de um subgrupo mostra o maior e "+N"; com filtro de grupo, o valor é só a parte daquele grupo.
-      "Como paga": Arquivo SISPAG = está na lista do arquivo de hoje; Boleto/Guia = tem o código para pagar; "—" = ainda fora do arquivo (DDA ou sem chave).
-      Fim de semana e feriado já caem no dia útil anterior.</div>`;
+    ${conferencia()}
+    <div class="cp-nota">Linha em itálico com "previsão" = número calculado pelo sistema (o mesmo do Fluxo de caixa e do Ciclo da quarta), com a regra embaixo; sem a etiqueta = título lançado.
+      Grupo e subgrupo vêm do plano de contas do Saipos; título com mais de um subgrupo mostra o maior e "+N"; com filtro de grupo, o valor é só a parte daquele grupo.
+      ${ehPag() ? '"Como paga": Arquivo SISPAG = está na lista do arquivo de hoje; Boleto/Guia = tem o código; "—" = ainda fora do arquivo (DDA ou sem chave). ' : ''}Fim de semana e feriado já caem no dia útil anterior.</div>`;
   ligar();
 }
 
-const COLS = [['venc', 'Vence', 'c-venc'], ['forn', 'Fornecedor / título', 'c-forn'], ['grupo', 'Grupo › Subgrupo', 'c-grupo'], ['loja', 'Loja', 'c-loja'],
-              ['conta', 'Conta que paga', 'c-conta'], ['como', 'Como paga', 'c-como'], ['sit', 'Situação', 'c-sit'], ['valor', 'Valor', 'val num']];
+// previsto × realizado: a foto da manhã de cada dia contra o extrato da loja
+function conferencia() {
+  const lado = F.lado;
+  const C = (CONF || []).filter((c) => c.sentido === lado && (!F.loja || c.unidade === F.loja));
+  const tit = `<h3>As previsões batem? Previsto × ${ehPag() ? 'saiu' : 'entrou'} no banco</h3>`;
+  if (!CONF) return '';
+  if (!C.length) return `<div class="cp-conf">${tit}<div class="cp-sub">Começa a contar amanhã (sáb 19/12): a foto do previsto de hoje já está gravada (é regravada até as 10h e congela), e o extrato de hoje entra amanhã. Cada dia aparece aqui com a diferença.</div></div>`;
+  return `<div class="cp-conf">${tit}<div class="cp-sub">Previsto = o que esta tela mostrava às 10h do dia (lançado + previsão). Banco = o extrato da loja no dia, sem aplicação. Diferença positiva = ${ehPag() ? 'saiu mais' : 'entrou mais'} que o previsto.</div>
+    <table class="cp-grade"><thead><tr><th>Dia</th><th>Loja</th><th class="num">Previsto</th><th class="num">dos quais previsão</th><th class="num">Banco</th><th class="num">Diferença</th></tr></thead><tbody>
+    ${C.map((c) => `<tr><td>${dsem(c.dia)} ${dm(c.dia)}</td><td>${esc(nomeLoja(c.unidade))}</td><td class="num">${brl(c.previsto)}</td>
+      <td class="num"><i>${brl(c.previsto_so_previsao)}</i> <span class="min">${esc(c.origens_previsao || '')}</span></td>
+      <td class="num">${c.realizado == null ? '<span class="min">extrato até ' + dm(c.extrato_ate) + '</span>' : brl(c.realizado)}</td>
+      <td class="num ${c.diferenca == null ? '' : Math.abs(c.diferenca) < 0.01 * Math.max(1, c.previsto) ? 'pos' : 'neg'}"><b>${c.diferenca == null ? '—' : brl(c.diferenca)}</b></td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+const COLS = () => [['venc', TXT().data, 'c-venc'], ['forn', TXT().quem, 'c-forn'], ['grupo', 'Grupo › Subgrupo', 'c-grupo'], ['loja', 'Loja', 'c-loja'],
+              ['conta', TXT().conta, 'c-conta'], ...(ehPag() ? [['como', 'Como paga', 'c-como']] : []), ['sit', 'Situação', 'c-sit'], ['valor', 'Valor', 'val num']];
 const chaveOrd = {
   venc: (t) => t.venc, forn: (t) => semAc(t.forn || t.titulo), grupo: (t) => semAc(partesOk(t)[0].g + partesOk(t)[0].s), loja: (t) => t.loja,
   conta: (t) => t.conta, como: (t) => t.como, sit: (t) => ORD_SIT[sitGrupo(t)], valor: (t) => valorF(t),
@@ -339,45 +431,48 @@ function ordenar(L) {
 }
 function linha(t) {
   const vt = t.vencTit && t.vencTit !== t.venc ? `<div class="min">vence ${dm(t.vencTit)}</div>` : '';
-  return `<tr><td class="c-venc">${t.venc === HOJE ? '<b>hoje</b>' : dm(t.venc) + ' <span class="min">' + dsem(t.venc) + '</span>'}${vt}</td>
-    <td class="c-forn">${titTxt(t)}</td><td class="c-grupo">${grupoTxt(t)}</td><td class="c-loja">${esc(LOJA[t.loja] || cap(t.loja))}</td>
-    <td class="c-conta">${esc(t.conta)}</td><td class="c-como"><span class="como">${esc(t.como || '')}</span></td><td class="c-sit">${etq(t)}</td>
+  return `<tr class="${t.prev ? 'prev' : ''}"><td class="c-venc">${t.venc === HOJE ? '<b>hoje</b>' : dm(t.venc) + ' <span class="min">' + dsem(t.venc) + '</span>'}${vt}</td>
+    <td class="c-forn">${titTxt(t)}</td><td class="c-grupo">${grupoTxt(t)}</td><td class="c-loja">${esc(nomeLoja(t.loja))}</td>
+    <td class="c-conta">${esc(t.conta)}</td>${ehPag() ? `<td class="c-como"><span class="como">${esc(t.como || '')}</span></td>` : ''}<td class="c-sit">${etq(t)}</td>
     <td class="val num">${brl(valorF(t))}</td></tr>`;
 }
 function grade(L) {
-  if (!L.length) return '<div class="vazio">Nenhum título com esses filtros.</div>';
-  const cabec = `<thead><tr>${COLS.map(([k, txt, cls]) => `<th class="${cls.includes('num') ? 'num' : ''}" data-ord="${k}">${txt}${F.ord === k ? (F.desc ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr></thead>`;
+  if (!L.length) return '<div class="vazio">Nada com esses filtros.</div>';
+  const cols = COLS();
+  const cabec = `<thead><tr>${cols.map(([k, txt, cls]) => `<th class="${cls.includes('num') ? 'num' : ''}" data-ord="${k}">${txt}${F.ord === k ? (F.desc ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr></thead>`;
   if (F.ver === 'lista') return `<table class="cp-grade">${cabec}<tbody>${ordenar(L).map(linha).join('')}</tbody></table>`;
-  // agrupado: subtotal por grupo, recolhível
+  // agrupado: subtotal por grupo, recolhível (começa fechado; o clique abre)
   const G = new Map();
   const por = { forn: (t) => [[t.forn || t.titulo, t]], conta: (t) => [[t.conta || '—', t]],
     grupo: (t) => { const P = partesOk(t); const gs = [...new Set(P.map((p) => p.g + ' › ' + p.s))]; return gs.map((g) => [g, Object.assign({}, t, { partes: P.filter((p) => p.g + ' › ' + p.s === g) })]); } }[F.ver];
   L.forEach((t) => por(t).forEach(([k, x]) => { if (!G.has(k)) G.set(k, []); G.get(k).push(x); }));
   const grupos = [...G.entries()].sort((a, b) => soma(b[1]) - soma(a[1]));
-  return `<table class="cp-grade">${cabec}<tbody>${grupos.map(([k, X]) => {
-    const fech = !FECHADO.has(F.ver + k);   // começa recolhido; clique abre
+  return `<table class="cp-grade">${cabec}<tbody>${grupos.map(([k, Xs]) => {
+    const fech = !FECHADO.has(F.ver + k);
     const nome = F.ver === 'grupo' ? k.split(' › ').map(cap).join(' › ') : k;
-    return `<tr class="sub" data-g="${esc(F.ver + k)}"><td colspan="7"><span class="seta">${fech ? '▸' : '▾'}</span>${esc(nome)} <span class="min">${X.length} título(s)</span></td><td class="val num">${brl(soma(X))}</td></tr>`
-      + (fech ? '' : ordenar(X).map(linha).join(''));
+    const pv = Xs.filter((t) => t.prev);
+    return `<tr class="sub" data-g="${esc(F.ver + k)}"><td colspan="${cols.length - 1}"><span class="seta">${fech ? '▸' : '▾'}</span>${esc(nome)} <span class="min">${Xs.length} linha(s)${pv.length ? ' · previsão ' + brl(soma(pv)) : ''}</span></td><td class="val num">${brl(soma(Xs))}</td></tr>`
+      + (fech ? '' : ordenar(Xs).map(linha).join(''));
   }).join('')}</tbody></table>`;
 }
-// "Por dia": os cards da tela oficial (formato aprovado na "Para saber"): um card por título, o detalhe abre ao clicar
+// "Por dia": os cards da tela oficial (formato aprovado na "Para saber"): um card por linha, o detalhe abre ao clicar
 function porDia(L) {
-  if (!L.length) return '<div class="vazio">Nenhum título com esses filtros.</div>';
-  const D = new Map();
+  if (!L.length) return '<div class="vazio">Nada com esses filtros.</div>';
+  const X = TXT(), D = new Map();
   ordenar(L).forEach((t) => { const d = sitGrupo(t) === 'vencida' ? 'venc' : t.venc; if (!D.has(d)) D.set(d, []); D.get(d).push(t); });
-  return [...D.entries()].sort((a, b) => a[0] === 'venc' ? -1 : b[0] === 'venc' ? 1 : a[0] < b[0] ? -1 : 1).map(([d, X]) => {
+  return [...D.entries()].sort((a, b) => a[0] === 'venc' ? -1 : b[0] === 'venc' ? 1 : a[0] < b[0] ? -1 : 1).map(([d, Xs]) => {
     const fech = FECHADO.has('dia' + d);
-    const nome = d === 'venc' ? 'Vencidas' : d === HOJE ? `Hoje · ${dsem(d)} ${dm(d)}` : `${dsem(d)} ${dm(d)}`;
-    const pg = X.filter((t) => t.sit === 'PAGO');
-    return `<div class="dia-cab" data-dia="${d}"><span>${fech ? '▸' : '▾'} ${nome}</span><span><small>${X.length - pg.length} a pagar${pg.length ? ` · ${pg.length} pagas` : ''}</small>${brl(soma(X))}</span></div>`
-      + (fech ? '' : X.map((t) => `<div class="card-t"><div>${etq(t)}<span class="nm">${esc(t.forn || t.titulo)}<small>${grupoTxt(t)} · ${esc(LOJA[t.loja] || cap(t.loja))}</small></span><span class="vl">${brl(valorF(t))}</span></div>
-          <div class="det"><span>${esc(t.titulo)}</span><span>conta: <b>${esc(t.conta)}</b></span><span>como paga: <b>${esc(t.como || '—')}</b></span>${t.vencTit !== t.venc ? `<span>vence ${dm(t.vencTit)}</span>` : ''}</div></div>`).join(''));
+    const nome = d === 'venc' ? cap(X.venc) + 's' : d === HOJE ? `Hoje · ${dsem(d)} ${dm(d)}` : `${dsem(d)} ${dm(d)}`;
+    const pg = Xs.filter((t) => t.sit === 'PAGO'), pv = Xs.filter((t) => t.prev);
+    return `<div class="dia-cab" data-dia="${d}"><span>${fech ? '▸' : '▾'} ${nome}</span><span><small>${Xs.length - pg.length} ${X.aFazer}${pg.length ? ` · ${pg.length} ${X.feito}s` : ''}${pv.length ? ` · previsão ${brl(soma(pv))}` : ''}</small>${brl(soma(Xs))}</span></div>`
+      + (fech ? '' : Xs.map((t) => `<div class="card-t${t.prev ? ' prev' : ''}"><div>${etqPrev(t) || etq(t)}<span class="nm">${esc(t.forn || t.titulo)}<small>${grupoTxt(t)} · ${esc(nomeLoja(t.loja))}</small></span><span class="vl">${brl(valorF(t))}</span></div>
+          <div class="det">${t.prev ? `<span>de onde vem: <b>${esc(t.regra)}</b></span>` : `<span>${esc(t.titulo)}</span>`}<span>conta: <b>${esc(t.conta)}</b></span>${ehPag() ? `<span>como paga: <b>${esc(t.como || '—')}</b></span>` : ''}${t.vencTit !== t.venc ? `<span>vence ${dm(t.vencTit)}</span>` : ''}</div></div>`).join(''));
   }).join('');
 }
 
 function ligar() {
   const re = () => desenhar();
+  app.querySelectorAll('[data-lado]').forEach((b) => b.onclick = () => { F.lado = b.dataset.lado; Object.assign(F, { conta: '', g: '', s: '', forn: '', topo: '' }); re(); });
   app.querySelectorAll('[data-topo]').forEach((b) => b.onclick = () => { F.topo = F.topo === b.dataset.topo ? '' : b.dataset.topo; if (F.topo) F.sit = ''; re(); });
   app.querySelectorAll('[data-per]').forEach((b) => b.onclick = () => { F.per = b.dataset.per; F.topo = ''; F.de = F.ate = ''; re(); });
   app.querySelectorAll('[data-ver]').forEach((b) => b.onclick = () => { F.ver = b.dataset.ver; re(); });
@@ -386,13 +481,13 @@ function ligar() {
   app.querySelectorAll('.dia-cab').forEach((h) => h.onclick = () => { const k = 'dia' + h.dataset.dia; FECHADO.has(k) ? FECHADO.delete(k) : FECHADO.add(k); re(); });
   app.querySelectorAll('.card-t > div:first-child').forEach((c) => c.onclick = () => c.parentElement.classList.toggle('aberto'));
   const sel = (id, campo, extra) => { const el = document.getElementById(id); el.onchange = () => { F[campo] = el.value; if (extra) extra(); re(); }; };
-  sel('f-loja', 'loja', () => { F.conta = ''; }); sel('f-conta', 'conta'); sel('f-g', 'g', () => { F.s = ''; }); sel('f-s', 's'); sel('f-sit', 'sit', () => { F.topo = ''; });
+  sel('f-loja', 'loja', () => { F.conta = ''; }); sel('f-conta', 'conta'); sel('f-g', 'g', () => { F.s = ''; }); sel('f-s', 's'); sel('f-sit', 'sit', () => { F.topo = ''; }); sel('f-tipo', 'tipo');
   const data = (id, campo) => { const el = document.getElementById(id); el.onchange = () => { F[campo] = el.value; F.per = 'datas'; F.topo = ''; re(); }; };
   data('f-de', 'de'); data('f-ate', 'ate');
   const fo = document.getElementById('f-forn'); let tm;
   fo.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { F.forn = fo.value; re(); const n = document.getElementById('f-forn'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
   document.getElementById('f-mais').onclick = () => { FIL_ABERTA = !FIL_ABERTA; re(); };
-  document.getElementById('f-limpar').onclick = () => { Object.assign(F, { per: '7d', de: '', ate: '', loja: '', conta: '', g: '', s: '', forn: '', sit: '', topo: '' }); re(); };
+  document.getElementById('f-limpar').onclick = () => { Object.assign(F, { per: '7d', de: '', ate: '', loja: '', conta: '', g: '', s: '', forn: '', sit: '', tipo: '', topo: '' }); re(); };
 }
 
 carregar();
