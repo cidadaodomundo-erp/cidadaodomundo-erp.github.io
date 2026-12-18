@@ -8121,13 +8121,13 @@ function cpCartoes3(sentido) {
 function cpNTitulos(l) { return new Set(l.map(r => r.id_titulo != null ? 't' + r.id_titulo : `${r.conta}|${r.vencimento}|${r.descricao}|${r.valor}`)).size; }
 function cpCartao3(sit) { const f = CP.filtros[cpSentidoAtual()]; if (f.situacao !== sit) { f.per = 'hoje'; CP.tudo = false; } cpFiltro('situacao', sit); }
 
-function cpBarra() {
+function cpBarra(soAtualizar) {   // 18/12/2026: com a grade, a barra fica só com o "lido às" e o Atualizar (o período é da grade)
   const hoje = trHoje();
   const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   const f = CP.filtros[cpSentidoAtual()], per = f.per || 'hoje';
   return `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-      <span class="caption-label" style="margin:0 2px 0 0;">Período</span>
-      ${CP_PER.map(([k, rot]) => k === 'datas' ? `<span style="display:inline-flex;gap:4px;align-items:center;"><input type="date" id="cpPerDe" value="${f.perDe || ''}" onchange="cpPeriodoDatas()" title="de"><input type="date" id="cpPerAte" value="${f.perAte || ''}" onchange="cpPeriodoDatas()" title="até"></span>`
+      ${soAtualizar ? '' : '<span class="caption-label" style="margin:0 2px 0 0;">Período</span>'}
+      ${soAtualizar ? '' : CP_PER.map(([k, rot]) => k === 'datas' ? `<span style="display:inline-flex;gap:4px;align-items:center;"><input type="date" id="cpPerDe" value="${f.perDe || ''}" onchange="cpPeriodoDatas()" title="de"><input type="date" id="cpPerAte" value="${f.perAte || ''}" onchange="cpPeriodoDatas()" title="até"></span>`
         : `<button class="preset-btn ${per === k ? 'active' : ''}" onclick="cpPeriodo('${k}')">${rot}</button>`).join('')}
       <span style="flex:1;"></span>
       <span class="caption-label" style="margin:0;" title="O botão pede uma carga completa do Saipos à máquina das rotinas (2 a 3 minutos) e relê a lista quando ela termina.">lido às ${hora(CP.lidoEm)}${CP.saiposEm ? ` · Saipos carregado ${CP.saiposEm.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) === hoje ? 'hoje' : 'em ' + CP.saiposEm.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })} às ${hora(CP.saiposEm)}` : ''}</span>
@@ -8150,6 +8150,28 @@ function cpCartoes(sentido) {
   }
   return h + '</div>';
 }
+
+// a coluna Baixa (a mesma na lista e na grade; 18/12/2026): pago hoje · robô baixando · a filial já pagou · saiu do banco · tela da origem
+function cpBaixaHtml(r) {
+  const og = CP_ORIGEM[r.origem] || { rot: r.origem || '—', baixa: '—' };
+    // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
+  return r.pago ? '<span style="color:var(--farol-ok);" title="pago hoje: o Saipos já tem a data de pagamento">✓ pago hoje</span>' : r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
+    : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
+    : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
+    ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
+    : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
+    : `<span style="color:var(--tx-3);">${og.baixa}</span>`;
+}
+
+// a grade (contasgrade.js) pergunta a Baixa e o código para pagar de cada título: os mesmos da lista (CP.itens, por id_titulo)
+let CP_POR_ID = { de: null, m: new Map() };
+function cpItemDoTitulo(t) {
+  if (!CP || !t || !t.k || t.k[0] !== 'T') return null;
+  if (CP_POR_ID.de !== CP.itens) CP_POR_ID = { de: CP.itens, m: new Map((CP.itens || []).filter(r => r.idTitulo != null).map(r => [String(r.idTitulo), r])) };
+  return CP_POR_ID.m.get(t.k.slice(1)) || null;
+}
+window.cgBaixa = (t) => t.sit === 'PAGO' ? `<span style="color:var(--farol-ok);">✓ ${t.lado === 'RECEBER' ? 'recebido' : 'pago'} hoje</span>` : (cpItemDoTitulo(t) ? cpBaixaHtml(cpItemDoTitulo(t)) : '');
+window.cgCodigo = (t) => { const r = t.lado === 'PAGAR' ? cpItemDoTitulo(t) : null; return r && r.codigo ? cpCodigoHtml(r.codigo) : ''; };
 
 // a lista completa, com os chips de origem e unidade e a ordem pela coluna
 function cpTabela(sentido) {
@@ -8207,13 +8229,7 @@ function cpTabela(sentido) {
     const venc = `${r.venceuEm ? `<span style="color:var(--farol-fora);" title="a data andou ${r.vezesRolada || 1}x porque a conta não ${sentido === 'PAGAR' ? 'saiu' : 'entrou'} no banco (regra do dono, 14/12)">venceu em ${ffDdmm(r.venceuEm)}</span> · ` : ''}${r.vencTitulo && r.vencTitulo !== r.vencimento ? `vence ${ffDdmm(r.vencTitulo)} · paga em ` : ''}${ffDdmm(r.vencimento)}${r.situacao === 'VENCIDA' ? ` · ${r.dias_vencida}d` : ''}`;
     const nota = r.robo ? `<span style="color:var(--tx-3);" title="o banco já pagou no centavo; a baixa no Saipos é do robô (regra do dono, 09/11)">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : `🤖 robô baixando${r.robo.data_banco ? ` (pago no banco em ${ffDdmm(r.robo.data_banco)})` : ''}`}</span>`
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);" title="a conciliação do banco deste dia ainda não terminou (regra de 09/11)">aguardando a conciliação</span>' : '';
-    // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
-    const baixa = r.pago ? '<span style="color:var(--farol-ok);" title="pago hoje: o Saipos já tem a data de pagamento">✓ pago hoje</span>' : r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
-      : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
-      : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
-      ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
-      : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
-      : `<span style="color:var(--tx-3);">${og.baixa}</span>`;
+    const baixa = cpBaixaHtml(r);
     const jaNoTitulo = r.fornecedor && String(r.descricao || '').toUpperCase().includes(String(r.fornecedor).toUpperCase());
     const sub = [agr !== 'fornecedor' && !jaNoTitulo ? r.fornecedor : '', cat(r.categoria), agr !== 'origem' && r.origem !== 'SAIPOS' ? og.rot : '']
       .filter(Boolean).map(trEscH).join(' · ');
@@ -8248,7 +8264,7 @@ function cpTabela(sentido) {
     const nota = r.robo ? `<span style="color:var(--tx-3);">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : '🤖 robô baixando'}</span>`
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);">aguardando a conciliação</span>' : '';
     // a baixa é a mesma da linha de sempre (pago hoje · robô · saiu do banco · tela da origem)
-    const baixa = (linha(r, false).match(/<td class="cp-baixa"[^>]*>([\s\S]*)<\/td><\/tr>$/) || [])[1] || '';
+    const baixa = cpBaixaHtml(r);
     const tdP = prev ? 'font-style:italic;color:var(--tx-2);' : '';
     return `<tr class="cp-dia-l${prev ? ' cp-prev' : ''}"${r.pago ? ' style="opacity:.72;"' : ''}>
       <td style="white-space:nowrap;width:1%;${prev ? 'border-left:2px dashed var(--info);' : ''}${tdP}${r.situacao === 'VENCIDA' ? 'color:var(--farol-fora);' : ''}">${venc}</td>
@@ -8463,13 +8479,15 @@ function renderContasPagar() {
   // linha de estado no topo (sai o quadro longo vw_fin_contas_aviso); 3 cartões (fin_contas_cartoes); abre em Hoje com o
   // filtro de período; saem Planejar a semana, 5 maiores, Comissão do atacado, Bônus do iFood e Sobra das filiais (foi para o Fluxo).
   void semTitulo;
+  // 18/12/2026 (dono, Organizador 15:14: "eu já havia autorizado a troca do contas a pagar e a receber pelas grades, saída do gráfico
+  // de pizza... pode aplicar essa"): saem os 3 cartões, a pizza e a lista agrupada; entra a grade aprovada na prévia (contasgrade.js).
+  // Ficam a linha de estado, o Atualizar (puxa o Saipos) e, acima, o SISPAG (sispag.js). Teste contaspagar_casos c59.
   alvo.innerHTML = `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('PAGAR'))}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpEstadoHtml('CONTAS')}
-  ${cpCartoes3('PAGAR')}
-  ${cpBarra()}
-  ${cpPizza('PAGAR')}
-  ${cpTabela('PAGAR')}`;   // 15/12/2026 (dono 16:35, "aprovado as 4"): saiu o 2º título do A pagar (repetia o do alto). Teste contaspagar_casos
+  ${cpBarra(true)}
+  <div id="cgWrap" class="cg"></div>`;
+  if (typeof cgEntrar === 'function') cgEntrar(document.getElementById('cgWrap'), 'PAGAR', CP.loja || '', CP.lidoEm ? +CP.lidoEm : 0);   // 15/12/2026 (dono 16:35, "aprovado as 4"): saiu o 2º título do A pagar (repetia o do alto). Teste contaspagar_casos
 }
 
 // ---- COMISSÃO DO ATACADO por fora do motor (09/12/2026): as mesmas duas views do projCarregar; uma tentativa só
@@ -9102,13 +9120,13 @@ function renderContasReceber() {
   const detAberto = !!alvo.querySelector('details.detalhes-extra[open]');   // redesenhar não fecha o que a pessoa abriu
   const semTituloCr = (h) => h.replace(/<div class="section-label"[^>]*>[\s\S]*?<\/div>/, '');   // o título vai no "abrir"
   alvo.innerHTML = `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpEstadoHtml('CONTAS')}
-  ${cpCartoes3('RECEBER')}
-  ${cpBarra()}
-  <div class="section-label">Títulos a receber · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
-  ${cpTabela('RECEBER')}
+  ${cpBarra(true)}
+  <div id="cgWrap" class="cg"></div>
   <details class="detalhes-extra"${detAberto ? ' open' : ''}><summary>Quem está atrasado</summary>${semTituloCr(blocoAtraso)}</details>`;
+  // 18/12/2026 (dono, Organizador 15:14): a grade da prévia também no A receber (saem os cartões e a lista; fica quem está atrasado)
+  if (typeof cgEntrar === 'function') cgEntrar(document.getElementById('cgWrap'), 'RECEBER', CP.loja || '', CP.lidoEm ? +CP.lidoEm : 0);
   // 15/12/2026 (dono 16:35 pelo Organizador, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): saiu "O que vai entrar por
   // origem" (cartões + tabela por origem): era o mesmo número do Fluxo de caixa, ao centavo. Fica quem está atrasado e onde cobrar.
   // O cálculo de topo/tabela acima segue (não se apaga código); só não aparece. Teste contaspagar_casos.
