@@ -375,7 +375,7 @@ function desenhar() {
   app.innerHTML = `
     <h1>Contas a pagar e receber</h1>
     <div class="cp-sub">Prévia para o dono · lido às ${LIDO} · ${feitosHoje.length ? `hoje já ${X.feito}s: ${feitosHoje.length} (${brl(sm(feitosHoje))})` : `nada ${X.feito} hoje ainda`} ·
-      diferença do banco fica na <a href="sistema.html#concbanco">Conciliação ›</a>${COM_MOTOR ? '' : ' · <b>sem as previsões</b> (só quem vê o Fluxo inteiro)'}</div>
+      diferença do banco fica na <a href="sistema.html#concbanco">Conciliação ›</a> · <a href="previa-previsto-realizado.html">Previsto × realizado ›</a>${COM_MOTOR ? '' : ' · <b>sem as previsões</b> (só quem vê o Fluxo inteiro)'}</div>
     <div class="cp-abas"><button data-lado="PAGAR" class="${ehPag() ? 'on' : ''}">A pagar</button><button data-lado="RECEBER" class="${ehPag() ? '' : 'on'}">A receber</button></div>
     <div class="cp-num">${num('venc', X.num[0], vencidas, true)}${num('hoje', X.num[1], hoje)}${num('7d', X.num[2], prox)}</div>
     <div class="cp-fil${FIL_ABERTA ? ' aberta' : ''}">
