@@ -135,9 +135,18 @@ function agCtxHtml(txt) {
       const k = s.indexOf(' — ');
       return `<li>${k > 0 && k < 50 ? `<b>${agE(s.slice(0, k))}</b>${agT(s.slice(k))}` : agT(s)}</li>`; }).join('')}</ul></details>`;
   }
+  if (longo) agVerMaisAjustar();
   if (P.passos.length) h += `<details class="ag-det"><summary>como fazer (${P.passos.length} ${P.passos.length === 1 ? 'passo' : 'passos'})</summary><ol class="ag-itens">${P.passos.map((s) => `<li>${agT(s)}</li>`).join('')}</ol></details>`;
   return `<div class="ag-ctx">${h}</div>`;
 }
+// "ver mais" só onde o texto foi mesmo cortado (no computador, 140+ caracteres às vezes cabem em 2 linhas)
+let AG_VM_T = null;
+function agVerMaisAjustar() {
+  clearTimeout(AG_VM_T);
+  AG_VM_T = setTimeout(() => document.querySelectorAll('.ag-res.ag-clamp').forEach((r) => {
+    const b = r.nextElementSibling; if (b && b.classList.contains('ag-vermais')) b.style.display = r.scrollHeight > r.clientHeight + 2 ? '' : 'none'; }), 60);
+}
+window.addEventListener('resize', agVerMaisAjustar);
 function agVerMais(b) { const r = b.previousElementSibling; const fechado = r.classList.toggle('ag-clamp'); b.textContent = fechado ? 'ver mais' : 'ver menos'; }
 // o campo link do item: endereço (http…, página .html) abre numa aba nova; nome de tela abre a tela; "chat:" é só rótulo
 function agLinkDe(link) {
