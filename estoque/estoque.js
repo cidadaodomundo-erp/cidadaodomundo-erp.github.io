@@ -48,6 +48,12 @@ async function entrarContagem() {
   try {
     if (!CTG || !CTG.papel) {
       const [rp, ru] = await Promise.all([trRpc('tr_meu_papel'), trRpc('tr_minha_unidade')]);
+      // 18/12/2026 (Ajuda #176, Rita): com o banco ocupado o papel não vem; antes a tela dizia "sem papel" a quem tem
+      if (!rp.ok && rp.status >= 429) {
+        alvo.innerHTML = `<div class="contexto" style="border-color:var(--amber-2);">O sistema está lento. Espere um minuto e tente de novo.
+          <button class="btn" onclick="entrarContagem()">Tentar de novo</button></div>`;
+        return;
+      }
       const papel = rp.ok ? await rp.json() : null;
       if (!papel) {
         alvo.innerHTML = `<div class="contexto">Você está logado como <b>${sessao.email}</b>, mas este login ainda
