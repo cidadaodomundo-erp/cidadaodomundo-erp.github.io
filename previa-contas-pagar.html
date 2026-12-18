@@ -36,6 +36,7 @@
   .cp-per { display:flex; gap:4px; flex-wrap:wrap; }
   .cp-chip { background:var(--surface-2); color:var(--tx-2); border:1px solid var(--line); border-radius:7px; padding:6px 10px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
   .cp-chip.on { border-color:var(--amber-2); color:var(--tx-1); }
+  .cp-mais { display:none; }
   .cp-limpar { background:none; border:none; color:var(--info); font:inherit; font-size:12.5px; cursor:pointer; padding:6px 4px; }
   .cp-ver { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:4px 0 8px; font-size:12.5px; color:var(--tx-3); }
   .cp-tot { margin-left:auto; color:var(--tx-2); font-size:13px; }
@@ -73,7 +74,10 @@
   .login .erro { color:var(--farol-fora); font-size:13px; min-height:16px; }
   @media (max-width:760px) {
     .cp-num { gap:6px; } .cp-num button { padding:8px; } .cp-num .v { font-size:16px; } .cp-num .l { font-size:10px; }
-    .cp-fil label { flex:1 1 44%; } .cp-fil select, .cp-fil input { width:100%; box-sizing:border-box; }
+    .cp-fil label { flex:1 1 44%; }
+    .cp-fil:not(.aberta) label:not(.sempre), .cp-fil:not(.aberta) .cp-limpar { display:none; }
+    .cp-mais { display:inline-block !important; }
+    .cp-num .v { font-size:14px; } .cp-fil select, .cp-fil input { width:100%; box-sizing:border-box; }
     .cp-fil input[type=date] { width:100%; }
     .cp-grade thead { display:none; }
     .cp-grade, .cp-grade tbody, .cp-grade tr, .cp-grade td { display:block; width:100%; box-sizing:border-box; }
@@ -172,6 +176,7 @@ let PLANO = [];      // [{ g, s, ordem }]
 let LIDO = '';
 const F = { per: '7d', de: '', ate: '', loja: '', conta: '', g: '', s: '', forn: '', sit: '', topo: '', ver: 'lista', ord: 'venc', desc: false };
 const FECHADO = new Set();
+let FIL_ABERTA = false;   // celular: os filtros além do período ficam recolhidos
 
 const SIT = { VENCIDA: ['vencida', 'venc'], 'AGUARDANDO CONCILIACAO': ['vencida · aguardando conciliação', 'agu'], 'VENCE HOJE': ['a pagar', 'pagar'],
               'PROXIMOS 7 DIAS': ['a pagar', 'futuro'], DEPOIS: ['a pagar', 'futuro'], PAGO: ['pago', 'pago'] };
@@ -289,14 +294,16 @@ function desenhar() {
   const forns = [...new Set(T.map((t) => t.forn || t.titulo))].sort();
 
   const L = filtrados(false);
-  const per = (id, txt) => `<button class="cp-chip ${F.per === id && !F.topo ? 'on' : ''}" data-per="${id}">${txt}</button>`;
+  const nFil = ['de', 'ate', 'loja', 'conta', 'g', 's', 'forn', 'sit'].filter((k) => F[k]).length;
+  const per =(id, txt) => `<button class="cp-chip ${F.per === id && !F.topo ? 'on' : ''}" data-per="${id}">${txt}</button>`;
   app.innerHTML = `
     <h1>Contas a pagar</h1>
     <div class="cp-sub">Prévia para o dono · lido às ${LIDO} · ${pagosHoje.length ? `hoje já pagas: ${pagosHoje.length} (${brl(sm(pagosHoje))})` : 'nada pago hoje ainda'} ·
       diferença do banco fica na <a href="sistema.html#concbanco">Conciliação ›</a></div>
     <div class="cp-num">${num('venc', 'Vencidas', vencidas, '', true)}${num('hoje', 'Vence hoje', hoje)}${num('7d', 'Próximos 7 dias', prox)}</div>
-    <div class="cp-fil">
-      <label>Período<div class="cp-per">${per('hoje', 'Hoje')}${per('7d', '7 dias')}${per('mes', 'Mês')}${per('tudo', 'Tudo')}</div></label>
+    <div class="cp-fil${FIL_ABERTA ? ' aberta' : ''}">
+      <label class="sempre">Período<div class="cp-per">${per('hoje', 'Hoje')}${per('7d', '7 dias')}${per('mes', 'Mês')}${per('tudo', 'Tudo')}
+        <button class="cp-chip cp-mais" id="f-mais">Filtros${nFil ? ` (${nFil})` : ''} ${FIL_ABERTA ? '▴' : '▾'}</button></div></label>
       <label>De<input type="date" id="f-de" value="${F.de}"></label>
       <label>Até<input type="date" id="f-ate" value="${F.ate}"></label>
       <label>Loja<select id="f-loja">${opcoes(lojas, F.loja, 'Todas')}</select></label>
@@ -383,6 +390,7 @@ function ligar() {
   data('f-de', 'de'); data('f-ate', 'ate');
   const fo = document.getElementById('f-forn'); let tm;
   fo.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { F.forn = fo.value; re(); const n = document.getElementById('f-forn'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
+  document.getElementById('f-mais').onclick = () => { FIL_ABERTA = !FIL_ABERTA; re(); };
   document.getElementById('f-limpar').onclick = () => { Object.assign(F, { per: '7d', de: '', ate: '', loja: '', conta: '', g: '', s: '', forn: '', sit: '', topo: '' }); re(); };
 }
 
