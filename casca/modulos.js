@@ -106,7 +106,7 @@ window.CASCA_MODULOS = [
   // Financeiro: nome e ordem do Word do dono "Telas financeiro" (10/12 16:43)
   { id: 'dinheiro', nome: 'Financeiro', icone: '💰',
     // 16/12/2026 (dono 13:00: "o ciclo de quarta poderia ser uma tela própria abaixo do contas"): Ciclo da quarta logo depois de Contas
-    lancar: ['caixa', 'concbanco', 'cartao', 'contaspagar', 'cicloquarta', 'pagarmoto'],   // 15/12: Motoboys saiu (aba Semana do Pagar motoboys)   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
+    lancar: ['caixa', 'concbanco', 'cartao', 'pagarmoto', 'contaspagar', 'cicloquarta'],   // 18/12 dono: Pagar motoboys em cima do Contas   // 15/12: Motoboys saiu (aba Semana do Pagar motoboys)   // Contas a receber = aba de Contas (juncoes); Taxas da maquininha = aba do Fechamento de caixas (11/12)
     acompanhar: ['projecao', 'dre', 'contabfech', 'listasfin'] },
   { id: 'producao', nome: 'Produção e listas', icone: '🍳', lancar: ['listas', 'plprod', 'separacao', 'ordens'], acompanhar: [] },
   { id: 'estoque', nome: 'Estoque e compras', icone: '📦',
