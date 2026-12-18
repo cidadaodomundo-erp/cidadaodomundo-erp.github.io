@@ -76,6 +76,9 @@
   /* "Por dia": os cards da tela oficial (um título por card, com o detalhe que abre) */
   .dia-cab { display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 6px; font-weight:800; font-size:15px; cursor:pointer; }
   .dia-cab small { color:var(--tx-3); font-weight:600; font-size:12px; margin-right:8px; }
+  /* "Por dia" em linha única (18/12 15:12): rolagem só dentro da tabela */
+  .cp-rola { overflow-x:auto; -webkit-overflow-scrolling:touch; max-width:100%; }
+  .cp-grade.cp-dia { min-width:820px; }
   .card-t { background:var(--surface); border:1px solid var(--line); border-radius:9px; margin-bottom:6px; }
   .card-t.prev { border-style:dashed; border-color:var(--info); font-style:italic; }
   .card-t > div { display:flex; align-items:center; gap:8px; padding:9px 12px; cursor:pointer; }
@@ -114,6 +117,12 @@
     .cp-grade td.c-como { grid-column:2; grid-row:4; text-align:right; }
     .cp-grade td.c-sit { grid-column:2; grid-row:3; text-align:right; }
     .cp-tot { margin-left:0; width:100%; }
+    .cp-rola .cp-grade.cp-dia { display:table; width:auto; min-width:820px; }
+    .cp-rola .cp-grade.cp-dia thead { display:table-header-group; }
+    .cp-rola .cp-grade.cp-dia tbody { display:table-row-group; width:auto; }
+    .cp-rola .cp-grade.cp-dia tr { display:table-row; width:auto; padding:0; border-left:none; }
+    .cp-rola .cp-grade.cp-dia td { display:table-cell; width:auto; padding:6px 8px; border-bottom:1px solid var(--line); }
+    .cp-rola .cp-grade.cp-dia tr.prev td.c-venc { border-left:2px dashed var(--info); }
     .cp-conf .cp-grade tr { display:block; }
   }
 </style>
@@ -457,18 +466,25 @@ function grade(L) {
       + (fech ? '' : ordenar(Xs).map(linha).join(''));
   }).join('')}</tbody></table>`;
 }
-// "Por dia": os cards da tela oficial (formato aprovado na "Para saber"): um card por linha, o detalhe abre ao clicar
+// "Por dia" (dono sex 18/12/2026 15:12: "podemos deixar somente a linha com todas as infos por coluna, como uma tabela mesmo, não tem
+// necessidade de abrir no detalhe"): cada título é UMA linha — Vence · Situação · Conta (grupo › nome) · Loja · Banco · Valor · Baixa;
+// a pagar primeiro, pagos depois (ordenar); previsão em itálico com borda tracejada; no celular a rolagem fica dentro da tabela
 function porDia(L) {
   if (!L.length) return '<div class="vazio">Nada com esses filtros.</div>';
   const X = TXT(), D = new Map();
   ordenar(L).forEach((t) => { const d = sitGrupo(t) === 'vencida' ? 'venc' : t.venc; if (!D.has(d)) D.set(d, []); D.get(d).push(t); });
+  const cab = `<thead><tr><th>${X.data}</th><th>Situação</th><th>${ehPag() ? 'Conta a pagar' : 'Conta a receber'}</th><th>Loja</th><th>${X.conta}</th><th class="num">Valor</th><th>Baixa</th></tr></thead>`;
+  const lin = (t) => `<tr class="${t.prev ? 'prev' : ''}"><td class="c-venc">${t.venc === HOJE ? '<b>hoje</b>' : dm(t.venc) + ' <span class="min">' + dsem(t.venc) + '</span>'}${t.vencTit && t.vencTit !== t.venc ? `<div class="min">vence ${dm(t.vencTit)}</div>` : ''}</td>
+    <td>${etqPrev(t)}${etq(t)}</td>
+    <td class="c-forn"><span class="min">${grupoTxt(t)} ›</span> <b>${esc(t.forn || t.titulo)}</b>${t.prev ? `<span class="regra">de onde vem: ${esc(t.regra)}</span>` : ''}</td>
+    <td>${esc(nomeLoja(t.loja))}</td><td>${esc(t.conta)}</td><td class="val num">${brl(valorF(t))}</td>
+    <td><span class="como">${t.sit === 'PAGO' ? '✓ ' + X.feito : esc((ehPag() ? t.como : '') || '—')}</span></td></tr>`;
   return [...D.entries()].sort((a, b) => a[0] === 'venc' ? -1 : b[0] === 'venc' ? 1 : a[0] < b[0] ? -1 : 1).map(([d, Xs]) => {
     const fech = FECHADO.has('dia' + d);
     const nome = d === 'venc' ? cap(X.venc) + 's' : d === HOJE ? `Hoje · ${dsem(d)} ${dm(d)}` : `${dsem(d)} ${dm(d)}`;
     const pg = Xs.filter((t) => t.sit === 'PAGO'), pv = Xs.filter((t) => t.prev);
     return `<div class="dia-cab" data-dia="${d}"><span>${fech ? '▸' : '▾'} ${nome}</span><span><small>${Xs.length - pg.length} ${X.aFazer}${pg.length ? ` · ${pg.length} ${X.feito}s` : ''}${pv.length ? ` · previsão ${brl(soma(pv))}` : ''}</small>${brl(soma(Xs))}</span></div>`
-      + (fech ? '' : Xs.map((t) => `<div class="card-t${t.prev ? ' prev' : ''}"><div>${etqPrev(t) || etq(t)}<span class="nm">${esc(t.forn || t.titulo)}<small>${grupoTxt(t)} · ${esc(nomeLoja(t.loja))}</small></span><span class="vl">${brl(valorF(t))}</span></div>
-          <div class="det">${t.prev ? `<span>de onde vem: <b>${esc(t.regra)}</b></span>` : `<span>${esc(t.titulo)}</span>`}<span>conta: <b>${esc(t.conta)}</b></span>${ehPag() ? `<span>como paga: <b>${esc(t.como || '—')}</b></span>` : ''}${t.vencTit !== t.venc ? `<span>vence ${dm(t.vencTit)}</span>` : ''}</div></div>`).join(''));
+      + (fech ? '' : `<div class="cp-rola"><table class="cp-grade cp-dia">${cab}<tbody>${Xs.map(lin).join('')}</tbody></table></div>`);
   }).join('');
 }
 
@@ -481,7 +497,6 @@ function ligar() {
   app.querySelectorAll('[data-ord]').forEach((th) => th.onclick = () => { if (F.ord === th.dataset.ord) F.desc = !F.desc; else { F.ord = th.dataset.ord; F.desc = th.dataset.ord === 'valor'; } re(); });
   app.querySelectorAll('tr.sub').forEach((tr) => tr.onclick = () => { const k = tr.dataset.g; FECHADO.has(k) ? FECHADO.delete(k) : FECHADO.add(k); re(); });
   app.querySelectorAll('.dia-cab').forEach((h) => h.onclick = () => { const k = 'dia' + h.dataset.dia; FECHADO.has(k) ? FECHADO.delete(k) : FECHADO.add(k); re(); });
-  app.querySelectorAll('.card-t > div:first-child').forEach((c) => c.onclick = () => c.parentElement.classList.toggle('aberto'));
   const sel = (id, campo, extra) => { const el = document.getElementById(id); el.onchange = () => { F[campo] = el.value; if (extra) extra(); re(); }; };
   sel('f-loja', 'loja', () => { F.conta = ''; }); sel('f-conta', 'conta'); sel('f-g', 'g', () => { F.s = ''; }); sel('f-s', 's'); sel('f-sit', 'sit', () => { F.topo = ''; }); sel('f-tipo', 'tipo');
   const data = (id, campo) => { const el = document.getElementById(id); el.onchange = () => { F[campo] = el.value; F.per = 'datas'; F.topo = ''; re(); }; };

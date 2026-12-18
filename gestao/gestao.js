@@ -8232,17 +8232,38 @@ function cpTabela(sentido) {
   // 18/12/2026 (dono 00:50: "gostei da apresentação das contas a pagar aqui na agenda, podíamos aplicar esse formato no a pagar
   // por data"): no agrupamento por Dia, um cartão por conta como a "Para saber" da agenda — etiqueta + "Nome: R$ valor · loja" e o
   // botão; os detalhes (vence, banco, código para pagar, baixa) abrem no próprio cartão. Teste contaspagar_casos c56.
-  const cartao = (r) => {
-    const og = CP_ORIGEM[r.origem] || {};
+  // 18/12/2026 15:12 (dono, print do "por dia": "podemos deixar somente a linha com todas as infos por coluna, como uma tabela
+  // mesmo, não tem necessidade de abrir no detalhe"): sai o cartão com "detalhes"; cada conta é UMA linha da tabela do dia —
+  // Vence · Situação · Conta (grupo › nome) · Loja · Banco · Valor · Baixa. Previsão em itálico com borda tracejada. Teste c58.
+  const cpPrev = (r) => r.origem === 'PROVISAO';
+  const linhaDia = (r) => {
+    const og = CP_ORIGEM[r.origem] || { rot: r.origem || '—', baixa: '—' };
+    const prev = cpPrev(r);
     const [etq, etqCor] = cpEtq(r, sentido);
-    const etqH = `<span class="cp-etq" style="font-size:11px;font-weight:700;color:${etqCor};border:1px solid currentColor;border-radius:999px;padding:0 7px;margin-right:8px;white-space:nowrap;">${etq}</span>`;
-    const loja = r.unidade ? ` · ${trEscH(r.unidade)}` : '';
-    const ir = og.tela ? `<button type="button" class="preset-btn active" onclick="event.preventDefault();event.stopPropagation();${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">abrir a tela →</button>` : '';
-    return `<details class="cp-card"${r.pago ? ' style="opacity:.72;"' : ''}><summary style="list-style:none;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 12px;border:1px solid ${r.situacao === 'VENCIDA' ? 'var(--farol-fora)' : 'var(--line)'};border-radius:8px;margin:5px 0;background:var(--surface);cursor:pointer;">
-      <span class="cp-card-t" style="flex:1 1 260px;text-align:left;font-weight:700;">${etqH}${trEscH(limpa(r.descricao))}: R$ ${fmt(r.valor)}${loja}</span>
-      <span style="display:flex;gap:6px;">${ir}<span class="preset-btn" title="vence, banco, código para pagar e baixa">detalhes ▾</span></span></summary>
-      <table>${cab(true)}<tbody>${linha(r, true)}</tbody></table></details>`;
+    const etqH = `${prev ? '<span class="cp-etq" style="font-size:11px;font-weight:700;font-style:normal;color:var(--info);border:1px dashed currentColor;border-radius:999px;padding:0 7px;margin-right:4px;white-space:nowrap;">previsão</span>' : ''}<span class="cp-etq" style="font-size:11px;font-weight:700;font-style:normal;color:${etqCor};border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap;">${etq === 'vencida' ? 'atrasada' : etq}</span>`;
+    const venc = `${r.venceuEm ? `<span style="color:var(--farol-fora);" title="a data andou ${r.vezesRolada || 1}x porque a conta não ${sentido === 'PAGAR' ? 'saiu' : 'entrou'} no banco (regra do dono, 14/12)">venceu ${ffDdmm(r.venceuEm)}</span> · ` : ''}${r.vencTitulo && r.vencTitulo !== r.vencimento ? `vence ${ffDdmm(r.vencTitulo)} · paga ` : ''}${ffDdmm(r.vencimento)}`;
+    const grupo = sentido === 'PAGAR' ? cpGrupoRot(cpGrupoDfc(r)) : og.rot;
+    const selo = sentido === 'PAGAR' && r.idTitulo != null && cpProvSemBoleto().has(String(r.idTitulo))
+      ? ' <span style="font-size:11px;font-weight:700;font-style:normal;color:var(--farol-perto);border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap;" title="provisão que vence em até 7 dias e ainda não tem boleto nem código para pagar">provisão sem boleto</span>' : '';
+    const nota = r.robo ? `<span style="color:var(--tx-3);">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : '🤖 robô baixando'}</span>`
+      : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);">aguardando a conciliação</span>' : '';
+    // a baixa é a mesma da linha de sempre (pago hoje · robô · saiu do banco · tela da origem)
+    const baixa = (linha(r, false).match(/<td class="cp-baixa"[^>]*>([\s\S]*)<\/td><\/tr>$/) || [])[1] || '';
+    const tdP = prev ? 'font-style:italic;color:var(--tx-2);' : '';
+    return `<tr class="cp-dia-l${prev ? ' cp-prev' : ''}"${r.pago ? ' style="opacity:.72;"' : ''}>
+      <td style="white-space:nowrap;width:1%;${prev ? 'border-left:2px dashed var(--info);' : ''}${tdP}${r.situacao === 'VENCIDA' ? 'color:var(--farol-fora);' : ''}">${venc}</td>
+      <td style="white-space:nowrap;width:1%;">${etqH}</td>
+      <td style="text-align:left;white-space:normal;min-width:220px;${tdP}"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}><span style="color:var(--tx-3);">${trEscH(grupo)} ›</span> <b>${trEscH(limpa(r.descricao))}</b>${selo}${nota ? `<div style="font-size:11px;">${nota}</div>` : ''}${sentido === 'PAGAR' ? cpCodigoHtml(r.codigo) : ''}</td>
+      <td style="white-space:nowrap;width:1%;${tdP}">${trEscH(r.unidade || '—')}</td>
+      <td style="white-space:nowrap;width:1%;${tdP}">${trEscH(r.conta_exibida || '—')}</td>
+      <td style="white-space:nowrap;width:1%;text-align:right;${tdP}"><b>${fmt(r.valor)}</b></td>
+      <td style="text-align:left;font-size:12px;width:1%;white-space:nowrap;">${baixa}</td></tr>`;
   };
+  // a tabela do dia: rolagem só dentro dela no celular (cel-fica-tabela: o núcleo não a vira em cartões)
+  const tabelaDia = (l) => `<div class="cel-fica-tabela cp-dia-tab" style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;"><table style="width:100%;min-width:760px;">
+      <thead><tr>${th('vencimento', 'Vence')}<th>Situação</th>${th('descricao', sentido === 'PAGAR' ? 'Conta a pagar' : 'Conta a receber')}<th>Loja</th>${th('conta', 'Banco')}${th('valor', 'Valor')}<th>Baixa</th></tr></thead>
+      <tbody>${l.map(linhaDia).join('')}</tbody>
+      <tfoot><tr><td colspan="5" style="text-align:right;color:var(--tx-3);">${(() => { const ab = l.filter(r => !r.pago), pg = l.filter(r => r.pago); return `${verbo}: R$ ${fmt(cpSoma(ab))}${pg.length ? ` · ${sentido === 'PAGAR' ? 'pago' : 'recebido'} hoje: R$ ${fmt(cpSoma(pg))}` : ''}`; })()}</td><td style="text-align:right;"><b>${fmt(cpSoma(l))}</b></td><td></td></tr></tfoot></table></div>`;
   // DENTRO DE CADA GRUPO (dono, 16/10/2026: "ordena por banco e depois por valor, do menor para o maior, se der pra
   // colocar as colunas com ordenação quando clica"): o titulo da coluna ordena; o empate cai no banco e no menor valor.
   const o = CP.ordem || { col: 'conta', dir: 1 };
@@ -8285,7 +8306,7 @@ function cpTabela(sentido) {
         <summary><span class="cp-grupo-nome"${atraso ? ' style="color:var(--farol-fora);"' : ''}>${rotuloDe(k)}</span>
           <span class="cp-grupo-n">${nTxt}</span>
           <b class="cp-grupo-v"${atraso ? ' style="color:var(--farol-fora);"' : ''}>R$ ${fmt(tot)}</b></summary>
-        ${agr === 'dia' && !atraso ? `<div class="cp-cards">${ordena(l).map(cartao).join('')}</div>`
+        ${agr === 'dia' && !atraso ? tabelaDia(ordena(l))
           : `<table>${cab(agr !== 'dia' || atraso)}<tbody>${ordena(l).map(r => linha(r, agr !== 'dia' || atraso)).join('')}</tbody></table>`}
       </details>`; }).join('')}</div>`;
   return h;
