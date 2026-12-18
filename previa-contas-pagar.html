@@ -252,7 +252,8 @@ async function carregar() {
     const vistos = new Set(), m = new Map();
     det.filter((x) => x.dia && x.dia <= ate && Number(x.valor)).forEach((x, i) => {
       const lado = x.sentido === 'RECEBER' ? 'RECEBER' : 'PAGAR';
-      const v = Number(x.valor) || 0, sub = x.subtipo || 'SEM SUBGRUPO', g = grupoDe.get(x.subtipo) || 'SEM GRUPO';
+      // previsão com "subgrupo" que não é do plano (ex.: RECEITA PELA MEDIA) fica no grupo "Previsão do sistema", nunca "sem grupo"
+      const v = Number(x.valor) || 0, sub = x.subtipo || 'SEM SUBGRUPO', g = grupoDe.get(x.subtipo) || (ehReal(x.confianca) ? 'SEM GRUPO' : 'PREVISÃO DO SISTEMA');
       const t0 = x.id_titulo != null ? tit.get('T' + x.id_titulo) : null;
       if (t0 && ehReal(x.confianca)) {
         vistos.add(t0.k);
