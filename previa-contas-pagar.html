@@ -266,7 +266,8 @@ async function carregar() {
       const real = ehReal(x.confianca);
       const quem = x.contraparte && !/^AGUA VERDE$/i.test(x.contraparte) ? x.contraparte : d.split(/ — |: /)[0];
       m.set('M' + i, { k: 'M' + i, lado, venc: x.dia, vencTit: x.dia, forn: cap(quem).slice(0, 70), titulo: d, loja: x.unidade, conta: exib.get(x.conta) || x.conta || '—',
-        partes: [{ g, s: sub, v }], valor: v, sit: x.dia < HOJE ? 'VENCIDA' : x.dia === HOJE ? 'VENCE HOJE' : 'DEPOIS',
+        // previsão de dia passado = o motor ainda espera ver no extrato (não é conta vencida)
+        partes: [{ g, s: sub, v }], valor: v, sit: x.dia < HOJE ? (real ? 'VENCIDA' : 'AGUARDANDO CONCILIACAO') : x.dia === HOJE ? 'VENCE HOJE' : 'DEPOIS',
         como: lado === 'PAGAR' ? (x.origem === 'LISTAS' || x.origem === 'SOBRA_FILIAL' ? 'Entre lojas' : '—') : '', prev: real ? false : (CONF_TXT[x.confianca] || 'previsão'),
         regra: real ? '' : d, origem: x.origem });
     });
