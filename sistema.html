@@ -290,6 +290,14 @@
   .rec-passos ol { margin:4px 0 0; padding-left:18px; }
   .rec-passos li { margin:1px 0; }
   .rec-mais { border-top:1px solid var(--line); padding:6px 0 2px; }
+  /* 18/12 (dono 12:54): "ver tudo" abre a lista inteira no próprio bloco; "mostrar menos" recolhe */
+  .rec-tudo { border-top:1px solid var(--line); padding-top:6px; }
+  .rec-tudo > summary { list-style:none; display:inline-block; cursor:pointer; padding:5px 12px; border-radius:8px; border:1px solid var(--line);
+                        font-size:12.5px; font-weight:700; color:var(--tx-1); }
+  .rec-tudo > summary::-webkit-details-marker { display:none; }
+  .rec-tudo > summary .fe, .rec-tudo[open] > summary .ab { display:none; }
+  .rec-tudo[open] > summary .fe { display:inline; }
+  .rec-vertudo { padding-top:6px; }
   /* o botão fixo para reabrir (some quando não há recado) */
   .rec-botao { position:fixed; right:16px; bottom:16px; z-index:41; display:flex; align-items:center; gap:6px; padding:8px 14px; border-radius:22px;
                border:1px solid var(--farol-fora); background:var(--surface); color:var(--tx-1); font:inherit; font-size:13px; font-weight:800;
@@ -1278,12 +1286,12 @@ async function carregarCobranca(podeAbrir) {
     if (dono) {
       const [Q, P] = await Promise.all([
         ler('vw_pendencias_quadro?select=chave,fonte,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,link&order=pessoa,dias.desc,chave'),
-        ler('vw_recados_popup?select=chave,caminho,passos,link_tela').catch(() => [])]);
+        ler('vw_recados_popup?select=chave,caminho,passos,link_tela,atrasada').catch(() => [])]);   // 18/12: atrasada = prazo vencido (banco)
       const porChave = new Map((P || []).map((p) => [p.chave, p]));
       const eu = email.startsWith('fabio@') ? 'Fabio' : 'Neto';
       L = (Q || []).map((x) => Object.assign({}, x, porChave.get(x.chave) || {}, { meu: x.pessoa === eu, pode_resolver: true }));
     } else {
-      L = await ler('vw_recados_popup?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,pode_resolver,link,caminho,passos,link_tela&order=pessoa,dias.desc,chave');
+      L = await ler('vw_recados_popup?select=chave,pessoa,tarefa,urgencia,status,prazo,valor,dias,em_conferencia,meu,pode_resolver,link,caminho,passos,link_tela,atrasada&order=pessoa,dias.desc,chave');
     }
     COB_LIDO = Date.now();
   } catch (e) { return; }   // sem a lista, o painel abre normal

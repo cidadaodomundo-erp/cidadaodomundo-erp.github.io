@@ -10,9 +10,15 @@
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const dm = (d) => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';
   const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const atrasada = (x) => x.urgencia === 'VERMELHO' && !x.em_conferencia;
-  // ordem dentro do bloco: atrasada (a mais velha primeiro) → em conferência → o resto (a mais velha primeiro)
-  const peso = (x) => atrasada(x) ? 0 : x.em_conferencia ? 1 : 2;
+  // 18/12/2026 (dono 12:54, print da Hellen: "Enviar os pagamentos de hoje" e o boleto que vence 01/01 apareciam "atrasada"):
+  // atrasada = o PRAZO já passou e a tarefa está aberta, nunca a cor de urgência nem a data de criação. Quem decide é o banco
+  // (vw_recados_popup.atrasada = tarefa_vencida()); sem a coluna (TV), o prazo < hoje. Teste recados_popup_casos r14.
+  const atrasada = (x) => !x.em_conferencia
+    && (x.atrasada != null ? x.atrasada === true : !!(x.prazo && String(x.prazo).slice(0, 10) < hojeISO()));
+  // ordem dentro do bloco: atrasada → vence hoje ou urgente (o pagamento do dia não fica atrás das travadas velhas, 18/12)
+  // → em conferência → o resto; em cada faixa, a mais velha primeiro
+  const peso = (x) => atrasada(x) ? 0 : !x.em_conferencia && ((x.prazo && String(x.prazo).slice(0, 10) <= hojeISO()) || x.urgencia === 'VERMELHO') ? 1
+    : x.em_conferencia ? 2 : 3;
   const ATE_MOSTRAR_TUDO = 5;   // (TV, atalho:false) bloco com até 5 tarefas mostra todas; acima disso, o resto fica recolhido
   // 18/12/2026 (dono 01:20: "pode juntar agenda e recados numa lista só"): a Minha agenda é a lista; o pop-up é ATALHO dela —
   // só o que é de hoje ou atrasado, os 3 primeiros de cada bloco e "ver tudo" na agenda. Teste agenda_casos r22.
@@ -60,15 +66,23 @@
   function html(grupos, o) {
     o = o || {};
     if (o.atalho !== false) {   // pop-up = atalho da agenda (a TV passa atalho:false e vê tudo)
-      const gs = grupos.map((g) => Object.assign({}, g, { H: g.L.filter(deHojeOuAtrasada) })).filter((g) => g.H.length);
-      if (!gs.length) return '<div class="rec-grade"><p>Nada para hoje nem atrasado. <button class="btn" type="button" data-link="' + AGENDA + '">ver tudo na Minha agenda</button></p></div>';
-      return '<div class="rec-grade">' + gs.map((g) => {
+      const todos = grupos.map((g) => Object.assign({}, g, { H: g.L.filter(deHojeOuAtrasada) }));
+      const gs = todos.filter((g) => g.H.length);
+      // 18/12/2026 (dono 12:54: "o ver tudo na minha agenda abaixo, pode abrir a lista inteira nessa tela mesmo"): o "ver tudo"
+      // abre ali mesmo, no bloco, o resto da lista da pessoa (o mesmo card), e "mostrar menos" recolhe. Teste recados_popup_casos r15.
+      const bloco = (g) => {
         const tit = `${esc(g.p)}${g.meu && o.marcarMeu ? ' <span class="rec-voce">você</span>' : ''}`;
+        const vis = g.H.slice(0, NO_POPUP);
+        const resto = g.L.filter((x) => !vis.includes(x));
         return `<section class="rec-bloco ${g.nAtr ? 'tem' : 'ok'}"><h3>${tit}${g.nAtr ? `<span class="n">${g.nAtr} atrasada${g.nAtr === 1 ? '' : 's'}</span>` : ''}<span class="t">${g.H.length} hoje/atrasado · ${g.L.length} na agenda</span></h3>`
-          + g.H.slice(0, NO_POPUP).map((x) => item(x, o)).join('')
-          + `<div class="rec-vertudo"><button class="btn" type="button" data-link="${AGENDA}">ver tudo${g.L.length > NO_POPUP ? ' (' + g.L.length + ')' : ''} na Minha agenda</button></div>`
+          + vis.map((x) => item(x, o)).join('')
+          + (resto.length ? `<details class="rec-tudo"><summary><span class="ab">ver tudo (${g.L.length})</span><span class="fe">mostrar menos</span></summary>`
+            + resto.map((x) => item(x, o)).join('')
+            + `<div class="rec-vertudo"><button class="btn" type="button" data-recolher onclick="const d=this.closest('details');d.open=false;d.closest('section').scrollIntoView({block:'nearest'})">mostrar menos</button></div></details>` : '')
           + '</section>';
-      }).join('') + '</div>';
+      };
+      if (!gs.length) return '<div class="rec-grade"><p>Nada para hoje nem atrasado.</p>' + todos.filter((g) => g.L.length).map(bloco).join('') + '</div>';
+      return '<div class="rec-grade">' + gs.map(bloco).join('') + '</div>';
     }
     return '<div class="rec-grade">' + grupos.map((g) => {
       const muitos = g.L.length > ATE_MOSTRAR_TUDO;
