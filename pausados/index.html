@@ -44,6 +44,8 @@
   .ps-vazio { padding:18px; opacity:.75; }
   .ps-trunc { font-size:12px; color:var(--farol-perto, #e0a33a); margin:6px 0 0; }
   .ps-est { font-weight:700; }
+  .ps-desde small { opacity:.75; }
+  .ps-velho { color:var(--farol-fora, #ff6b6b); font-weight:700; }
   .ps-comp { margin:0 0 18px; }
   .ps-comp h2 { font-size:16px; margin:0 0 4px; }
   .ps-comp-sub { font-size:12px; opacity:.75; margin:0 0 10px; line-height:1.45; }
@@ -54,6 +56,10 @@
   .ps-bate { color:var(--farol-ok, #3fb950); }
   .ps-difere { color:var(--farol-fora, #ff6b6b); }
   .ps-titulo-lista { font-size:15px; margin:14px 0 6px; }
+  .ps-chope { display:inline-block; font-size:11px; font-weight:800; padding:1px 6px; border-radius:6px; background:#e0a33a; color:#111; margin-left:6px; }
+  .ps-acao { font-weight:700; }
+  .ps-cat { font-weight:800; font-size:13px; text-transform:uppercase; letter-spacing:.04em; padding-top:16px !important; opacity:.9; }
+  .ps-linha-dif td { background:rgba(255,107,107,.08); }
 </style>
 </head>
 <body>
@@ -152,6 +158,22 @@ function horaCurta(ts) {
 }
 // data de atualização do item: sempre com hora em BRT (atualizado_em é timestamptz, não um date puro)
 function dataHoraBR(ts) { return ts ? horaCurta(ts) : '—'; }
+
+// 22/11/2026: desde quando o item está pausado/escondido (campo "desde" da RPC; data pura AAAA-MM-DD).
+// Se "desde" = 1º dia de leitura do canal, o item já estava assim quando a leitura começou -> "ou antes".
+let INICIO_LEITURAS = {};
+function desdeHtml(x) {
+  if (!x.desde) return '—';
+  const [a, m, d] = String(x.desde).slice(0, 10).split('-').map(Number);
+  const hoje = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) + 'T00:00:00');
+  const dias = Math.round((hoje - new Date(a, m - 1, d)) / 86400000);
+  const ini = INICIO_LEITURAS[x.canal];
+  const antes = ini && String(ini).slice(0, 10) >= String(x.desde).slice(0, 10);
+  const txt = String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + (antes ? ' ou antes' : '');
+  const qt = dias <= 0 ? 'hoje' : (dias === 1 ? '1 dia' : dias + ' dias');
+  const cls = dias >= 2 ? ' ps-velho' : '';
+  return '<span class="ps-desde' + cls + '">' + esc(txt) + ' <small>(' + (antes ? '+' : '') + esc(qt) + ')</small></span>';
+}
 
 // --------------------------------------------------------- loja única (casca)
 // Esta tela só cobre AGUA VERDE/SÃO BRAZ/AHU. Loja da rede fora dessa lista (ex.: Boqueirão)
@@ -298,6 +320,75 @@ function desenharComparativo(dados) {
   '</div>';
 }
 
+// 29/11/2026 (pedido do Fábio): no delivery, QUEM MANDA É O iFOOD e o site (Accon) tem de ficar igual.
+// Uma linha por item e loja: iFood primeiro, site ao lado e, em vermelho, o que fazer no site quando não bate.
+// 29/11/2026: separado por categoria do cardápio do iFood; dentro de cada uma, site diferente primeiro, depois mais dias pausado.
+const RX_CHOPE = /chop[pe]|brahma|pilsen|\bbeer\b/i;
+function normNome(t) { return String(t || '').replace(/^\[[^\]]*\]\s*(\([^)]*\)\s*)?/, '').replace(/\s*\(grupo:.*$/, '').trim().toLowerCase(); }
+function diasDesde(d) {
+  if (!d) return -1;
+  const [a, m, dd] = String(d).slice(0, 10).split('-').map(Number);
+  const hoje = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) + 'T00:00:00');
+  return Math.round((hoje - new Date(a, m - 1, dd)) / 86400000);
+}
+function desenharDelivery(dados) {
+  document.getElementById('comparativo').innerHTML = '';
+  const canalF = document.getElementById('fCanal').value;
+  const itens = (dados.itens || []).filter((x) => (x.canal === 'iFood' || x.canal === 'Accon') && (x.tipo || '') !== 'Categoria');
+  const temSite = new Set((dados.itens || []).filter((x) => x.canal === 'Accon').map((x) => x.unidade));
+  const mapa = new Map();
+  itens.forEach((x) => {
+    const k = x.unidade + '|' + normNome(x.item);
+    if (!mapa.has(k)) mapa.set(k, { unidade: x.unidade, nome: x.canal === 'iFood' ? x.item : x.item.replace(/^\[[^\]]*\]\s*(\([^)]*\)\s*)?/, '').replace(/\s*\(grupo:.*$/, ''), ifood: null, site: null });
+    const g = mapa.get(k);
+    if (x.canal === 'iFood') { g.ifood = x; g.nome = x.item; g.categoria = x.categoria || g.categoria; } else g.site = x;
+  });
+  let linhas = [...mapa.values()].map((g) => {
+    const siteLido = temSite.has(g.unidade);
+    const bate = !siteLido || (!!g.ifood === !!g.site);
+    const acao = !siteLido ? 'site sem leitura' : bate ? 'igual' : (g.ifood ? 'PAUSAR no site' : 'DESPAUSAR no site');
+    const ref = g.ifood || g.site;
+    return Object.assign(g, { bate, acao, chope: RX_CHOPE.test(g.nome), dias: diasDesde(ref && ref.desde) });
+  });
+  if (canalF === 'iFood') linhas = linhas.filter((l) => l.ifood);
+  if (canalF === 'Accon') linhas = linhas.filter((l) => l.site);
+  linhas.forEach((l) => { l.cat = l.categoria || (l.ifood ? 'Sem categoria' : 'Só no site'); });
+  const difCat = {}; linhas.forEach((l) => { if (!l.bate) difCat[l.cat] = 1; });
+  linhas.sort((a, b) => ((difCat[b.cat] || 0) - (difCat[a.cat] || 0)) || a.cat.localeCompare(b.cat, 'pt-BR') || (a.bate - b.bate) || (b.dias - a.dias) || String(a.nome).localeCompare(String(b.nome)));
+  const dif = linhas.filter((l) => !l.bate).length;
+  const chopes = linhas.filter((l) => l.chope).length;
+  const velhos = linhas.filter((l) => l.dias >= 2).length;
+  const fontes = (dados.fonte && dados.fonte.fontes) || [];
+  const quando = (c) => fontes.filter((f) => f.canal === c && f.ultimo_ok).map((f) => un(f.unidade) + ' ' + horaCurta(f.ultimo_ok)).join(' · ') || 'sem leitura';
+  const okSite = fontes.filter((f) => f.canal === 'Accon' && f.ultimo_ok).map((f) => new Date(f.ultimo_ok).getTime());
+  const siteVelho = !okSite.length || (Date.now() - Math.min(...okSite)) > 2 * 3600000;
+  const avisoVelho = siteVelho ? '<div class="ps-comp-card" style="border-color:var(--farol-fora,#ff6b6b);margin:0 0 10px"><b class="ps-difere" style="font-size:15px">⚠️ Leitura do site parada</b><span>A última leitura boa do site é de ' + esc(quando('Accon')) + '. A coluna do site pode estar desatualizada: confira no Accon antes de mexer.</span></div>' : '';
+  const cel = (x) => x ? '<span class="ps-difere ps-est">pausado</span> · ' + desdeHtml(x) : '<span class="ps-bate">vendendo</span>';
+  const c = document.getElementById('conteudo');
+  c.innerHTML = '<div class="ps-comp">' +
+    '<h2>Site igual ao iFood? ' + (dif ? '<span class="ps-difere">não: ' + dif + ' item(ns) diferente(s)</span>' : '<span class="ps-bate">sim</span>') + '</h2>' +
+    '<p class="ps-comp-sub">Quem manda é o iFood: o site (Accon) deve ficar sempre igual a ele. Leitura do iFood: ' + esc(quando('iFood')) + '. Leitura do site: ' + esc(quando('Accon')) + '.</p>' +
+    '<div class="ps-comp-resumo">' +
+      '<div class="ps-comp-card"><b class="' + (dif ? 'ps-difere' : 'ps-bate') + '">' + dif + '</b><span>site diferente do iFood</span></div>' +
+      '<div class="ps-comp-card"><b class="' + (chopes ? 'ps-difere' : 'ps-bate') + '">' + chopes + '</b><span>chope pausado</span></div>' +
+      '<div class="ps-comp-card"><b class="' + (velhos ? 'ps-difere' : 'ps-bate') + '">' + velhos + '</b><span>pausados há 2 dias ou mais</span></div>' +
+      '<div class="ps-comp-card"><b>' + linhas.length + '</b><span>itens pausados</span></div>' +
+    '</div>' + avisoVelho + '</div>' +
+    (linhas.length ? '<div id="tabelaPausados"><table class="ps-tab"><thead><tr><th>Loja</th><th>Item</th><th>iFood (manda)</th><th>Site (Accon)</th><th>O que fazer</th></tr></thead><tbody>' +
+      linhas.map((l, i) => (i === 0 || linhas[i - 1].cat !== l.cat ? '<tr><td colspan="5" class="ps-cat">' + esc(l.cat) + ' <small>(' + linhas.filter((z) => z.cat === l.cat).length + ')</small></td></tr>' : '') + '<tr' + (l.bate ? '' : ' class="ps-linha-dif"') + '>' +
+        '<td>' + esc(un(l.unidade)) + '</td>' +
+        '<td>' + esc(l.nome || '—') + (l.chope ? '<span class="ps-chope">CHOPE</span>' : '') + '</td>' +
+        '<td>' + cel(l.ifood) + '</td>' +
+        '<td>' + (temSite.has(l.unidade) ? cel(l.site) : '<span style="opacity:.7">sem leitura</span>') + '</td>' +
+        '<td class="ps-acao ' + (l.bate ? 'ps-bate' : 'ps-difere') + '">' + esc(l.acao) + '</td>' +
+        '</tr>').join('') + '</tbody></table></div>'
+      : '<div class="ps-vazio">Nenhum item pausado no iFood nem no site para este filtro.</div>');
+  const nota = document.createElement('p');
+  nota.className = 'ps-nota';
+  nota.textContent = 'Fontes: iFood pela API oficial (só itens principais, Boqueirão fora) e Site (Accon) pelo leitor próprio. Compara pelo nome do item. Só consulta: pausar e despausar continuam no iFood e no Accon.';
+  c.appendChild(nota);
+}
+
 function desenhar(dados) {
   if (CANAIS_DO_MODO) {
     dados.itens = (dados.itens || []).filter((x) => CANAIS_DO_MODO.includes(x.canal));
@@ -305,16 +396,23 @@ function desenhar(dados) {
   }
   if (MODO === 'salao') dados.comparativo = [];
   montarFontes(dados.fonte && dados.fonte.fontes);
+  if (MODO === 'delivery') {
+    document.getElementById('consultado').textContent = dados.consultado_em ? 'Consultado em ' + horaCurta(dados.consultado_em) : '';
+    INICIO_LEITURAS = dados.inicio_leituras || {};
+    desenharDelivery(dados);
+    return;
+  }
   desenharComparativo(dados);
   document.getElementById('consultado').textContent = dados.consultado_em ? 'Consultado em ' + horaCurta(dados.consultado_em) : '';
 
+  INICIO_LEITURAS = dados.inicio_leituras || {};
   const linhas = Array.isArray(dados.itens) ? dados.itens : [];
   const c = document.getElementById('conteudo');
   if (!linhas.length) {
     c.innerHTML = '<div class="ps-vazio">Nenhum item pausado/escondido encontrado para este filtro. Isto não significa que não existam itens pausados no fornecedor — pode ser que a leitura ainda não tenha chegado, ou que o canal não tenha coleta prevista nesta unidade.</div>';
   } else {
     c.innerHTML = '<div id="tabelaPausados"><table class="ps-tab"><thead><tr>' +
-      '<th>Unidade</th><th>Canal</th><th>Item</th><th>Tipo</th><th>Estado</th><th>Marca</th><th>Atualizado (BRT)</th>' +
+      '<th>Unidade</th><th>Canal</th><th>Item</th><th>Tipo</th><th>Estado</th><th>Desde</th><th>Marca</th><th>Atualizado (BRT)</th>' +
       '</tr></thead><tbody>' +
       linhas.map((x) => '<tr>' +
         '<td>' + esc(un(x.unidade)) + '</td>' +
@@ -322,6 +420,7 @@ function desenhar(dados) {
         '<td>' + esc(x.item || '—') + '</td>' +
         '<td>' + esc(x.tipo || '—') + '</td>' +
         '<td data-valor="' + esc(x.estado || '') + '">' + estadoHtml(x.estado) + '</td>' +
+        '<td data-valor="' + esc(x.desde || '') + '">' + desdeHtml(x) + '</td>' +
         '<td>' + esc(x.marca || '—') + '</td>' +
         '<td>' + esc(dataHoraBR(x.atualizado_em)) + '</td>' +
         '</tr>').join('') +
