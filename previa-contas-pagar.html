@@ -90,10 +90,11 @@
     .cp-grade td.val { grid-column:2; grid-row:1; text-align:right; }
     .cp-grade td.c-venc { grid-column:2; grid-row:2; text-align:right; }
     .cp-grade td.c-grupo { grid-column:1; grid-row:2; }
-    .cp-grade td.c-loja, .cp-grade td.c-conta, .cp-grade td.c-como { grid-column:1 / span 2; display:inline; width:auto; color:var(--tx-3); font-size:11.5px; }
+    .cp-grade td.c-loja, .cp-grade td.c-conta, .cp-grade td.c-como { color:var(--tx-3); font-size:11.5px; }
+    .cp-grade td.c-loja { grid-column:1; grid-row:3; }
+    .cp-grade td.c-conta { grid-column:1; grid-row:4; }
+    .cp-grade td.c-como { grid-column:2; grid-row:4; text-align:right; }
     .cp-grade td.c-sit { grid-column:2; grid-row:3; text-align:right; }
-    .cp-grade td.c-loja::before { content:''; }
-    .cp-grade td.c-conta::before, .cp-grade td.c-como::before { content:'· '; }
     .cp-tot { margin-left:0; width:100%; }
   }
 </style>
