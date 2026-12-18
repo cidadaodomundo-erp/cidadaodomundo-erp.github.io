@@ -579,7 +579,10 @@ function caixaFechSaiposHtml(u, dia, cx, modo, sinal, pula) {
         <button class="preset-btn active" onclick="caixaFechJustificar(this, '${trEscH(String(x.chave)).replace(/'/g, '')}')">Gravar</button></div>`), ' data-fd="1"')) + (so ? '' : '</div>'); }
     if (x.situacao === 'DECIDIDA') return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--farol-ok);">${base} <span style="font-size:12px;color:var(--tx-3);">· Motivo: ${trEscH(x.explicacao || '')}${x.decidida_por ? ' (' + trEscH(String(x.decidida_por).split('@')[0]) + ')' : ''}</span>${fiadoTx}</div>`;
     // 26/11 16:17 (dono): o vale espera a Rede até 5 dias; no 6º vira pendência
-    const cinza = x.situacao === 'MAQUININHA' ? 'Conferido na maquininha' : x.situacao === 'DINHEIRO' ? 'Conferido no envelope' : x.situacao === 'AGUARDANDO' ? 'Aguardando a Rede até ' + caixaDdm(caixaHellenMais(String(x.dia).slice(0, 10), CAIXA_VALE_DIAS)) : trEscH(x.situacao || '');
+    const cinza = x.situacao === 'MAQUININHA' ? 'Conferido na maquininha' : x.situacao === 'DINHEIRO' ? 'Conferido no envelope' : x.situacao === 'AGUARDANDO' ? (/pix/i.test(String(x.forma || '')) && !/rede/i.test(String(x.forma || ''))
+      // 18/12/2026 [dono] (barreira): Pix espera o extrato do Itaú até D+5 dias úteis, não a Rede (c191)
+      ? 'Esperando o extrato do Itaú até ' + caixaDdm(caixaDiaUtilMais(String(x.dia).slice(0, 10), 5))
+      : 'Aguardando a Rede até ' + caixaDdm(caixaHellenMais(String(x.dia).slice(0, 10), CAIXA_VALE_DIAS))) : trEscH(x.situacao || '');
     return `<div style="padding:4px 0;border-top:1px dashed var(--line);color:var(--tx-4);">${base} · ${cinza}</div>`;
   };
   const ordem = { PENDENTE: 0, DECIDIDA: 1, AGUARDANDO: 2, MAQUININHA: 3, DINHEIRO: 4 };
@@ -2579,7 +2582,7 @@ async function cofreDesfazerNaoChegou(id) {
 // precisa tomar alguma ação"; proposta contexto/propostas-telas/2026-10-29-fechamento-caixa-hellen.md). Uma lista das
 // lojas de quem confere, desde o recomeço de cada loja, mais antiga primeiro. O cruzamento é o mesmo do clique no dia
 // (renderDiaConcartao com calc); a troca que o robô faz e o que só espera (madrugada, PIX de fim de semana) não entram.
-let CAIXA_HELLEN = null, CAIXA_HELLEN_CALC = null, CAIXA_CTX = {}, CAIXA_PABERTA = null, CAIXA_ESPERA = {};
+let CAIXA_HELLEN = null, CAIXA_HELLEN_CALC = null, CAIXA_CTX = {}, CAIXA_PABERTA = null, CAIXA_ESPERA = {}, CAIXA_BASES = [];
 // 25/11/2026 [conserto] (dono: "o filtro por loja não está funcionando no fechamento de caixa"): cada bloco segue o "Vendo:" do topo
 // na hora de desenhar (os dados podem ter sido lidos com outra escolha)
 function caixaLojasVis() {
@@ -2666,8 +2669,10 @@ async function caixaHellenCarregar() {
       // 14/12/2026 [dono] (14:30, "as pendências ... que já havíamos definido na sexta, quando vai corrigir a tela?"): lia a tabela crua, sem a
       // trava do dia completo, e refazia a conta do Pix aqui; dia fechado voltava como "por fechar". Agora tudo, Pix incluído, vem da view (c167)
       consultarTudo('vw_caixa_pendencias_dia?select=*&tipo=in.(venda_sem_maquininha,maquininha_sem_venda,taxa_servico,pix_sem_banco)&dia=gte.' + des + '&' + un).catch(() => null),
-      consultarTudo('vw_caixa_dia_espera?select=dia,unidade,espera&dia=gte.' + des + '&' + un).catch(() => [])])
-      .then(([L, PA, ES]) => { CAIXA_PABERTA = PA; CAIXA_ESPERA = {}; (ES || []).forEach(x => { CAIXA_ESPERA[x.unidade + '|' + String(x.dia).slice(0, 10)] = x.espera; }); CAIXA_CTX = {}; (L || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; }); });
+      consultarTudo('vw_caixa_dia_espera?select=dia,unidade,espera&dia=gte.' + des + '&' + un).catch(() => []),
+      // 18/12/2026 [dono] 01:06 ("garantir que as bases de recebimentos estejam frescas"): a hora da última leitura de cada base (c190)
+      consultarTudo('vw_caixa_bases_frescas?select=base,unidade,ultima_leitura,cobre_ate,fresca').catch(() => [])])
+      .then(([L, PA, ES, BF]) => { CAIXA_BASES = BF || []; CAIXA_PABERTA = PA; CAIXA_ESPERA = {}; (ES || []).forEach(x => { CAIXA_ESPERA[x.unidade + '|' + String(x.dia).slice(0, 10)] = x.espera; }); CAIXA_CTX = {}; (L || []).forEach(x => { CAIXA_CTX[x.unidade + '|' + String(x.dia).slice(0, 10) + '|' + x.chave] = x; }); });
     CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
@@ -3532,7 +3537,50 @@ function caixaPendExpHtml(p, idx, lote, ops) {
         <span id="cxDi_${idx}" style="font-size:12px;color:var(--tx-4);"></span>
         <input id="cxEx_${idx}" placeholder="Detalhe (opcional)" ${lote ? 'disabled' : ''} style="${lote ? '' : 'display:none;'}flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
         ${lote ? '<span style="color:var(--tx-4);font-size:12.5px;">Fechado em lote pelo dono · Somente consulta</span>' : caixaDlvNaoCobrou(p) ? '' : `<span id="cxPasso_${idx}" style="display:none;">${caixaPend3(p) ? caixaPend3Bts(idx)
-          : `<button class="preset-btn active" onclick="caixaDecidir('${idx}', this)">Gravar</button>`}</span>`}</div>`;
+          : `<button class="preset-btn active" onclick="caixaDecidir('${idx}', this)">Gravar</button>`}</span>`}
+        ${!lote && caixaEntrouPode(p) ? caixaEntrouBts(idx) : ''}</div>`;
+}
+// 18/12/2026 [dono] (17/12 19:35 e 18/12 01:06; proposta contexto/propostas-telas/2026-12-18-caixa-isso-entrou.md; caso c192): a Hellen aponta
+// a entrada ("Isso entrou, está aqui") ou diz que é regra nova; a linha sai da lista e o par vira CASO (caixa_barreira_caso), que o Claude do
+// Fabio transforma em regra no banco com o caso real no teste (contexto/fichas/caixa-como-corrigir-regra.md). Quem lista e grava é o banco.
+function caixaDiaUtilMais(dia, n) {
+  const d = new Date(dia + 'T12:00:00'); let k = 0;
+  while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) k++; }
+  return d.toISOString().slice(0, 10);
+}
+const caixaEntrouPode = p => caixaPodeConfirmar() && /^(venda_sem_maquininha|pix_sem_banco|maquininha_sem_venda|vale_aguardando)$/.test(p.tipo || '') && !/^(dif|taxa):/.test(String(p.chave || ''));
+const caixaEntrouBts = idx => `<div class="cx-entrou" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+  <button class="preset-btn" onclick="caixaEntrouAbrir('${idx}', this)">Isso entrou, está aqui</button>
+  <button class="preset-btn" onclick="caixaRegraNovaAbrir('${idx}', this)">Isto é regra nova</button>
+  <div class="cx-entrou-passo" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div></div>`;
+async function caixaEntrouAbrir(idx, bt) {
+  const p = (CAIXA_PEND_IDX || {})[idx]; if (!p) return;
+  const passo = bt.parentElement.querySelector('.cx-entrou-passo');
+  bt.disabled = true; passo.innerHTML = '<span style="font-size:12.5px;color:var(--tx-3);">Procurando as entradas sem dono…</span>';
+  const r = await trRpcSeguro('caixa_entradas_sem_dono', { p_unidade: p.u, p_dia: p.dia, p_chave: p.chave });
+  bt.disabled = false;
+  if (!r.ok) { passo.innerHTML = ''; return avisoAcao('erro', '✗ Não foi possível listar: ' + (await trErroDe(r)), () => caixaEntrouAbrir(idx, bt)); }
+  const L = ((await r.json()) || {}).entradas || [];
+  if (!L.length) { passo.innerHTML = '<span style="font-size:12.5px;color:var(--tx-3);">Nenhuma entrada sem dono perto deste valor. Se você sabe a regra, use "Isto é regra nova".</span>'; return; }
+  passo.innerHTML = `<span style="font-size:12.5px;color:var(--tx-3);">Qual entrada é esta?</span>
+    <select class="cx-entrou-sel" style="flex:1 1 260px;background:var(--surface-2);border:1px solid var(--farol-perto);border-radius:8px;color:var(--tx-1);padding:6px;">${L.map(e => `<option value="${trEscH(e.id)}">${trEscH(e.txt)}</option>`).join('')}</select>
+    <input class="cx-entrou-obs" placeholder="Detalhe (opcional)" style="flex:1 1 200px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
+    <button class="preset-btn active" onclick="caixaEntrouGravar('${idx}', this)">Gravar</button>`;
+}
+function caixaRegraNovaAbrir(idx, bt) {
+  const passo = bt.parentElement.querySelector('.cx-entrou-passo');
+  passo.innerHTML = `<input class="cx-entrou-obs" placeholder="A regra em uma frase (ex.: o motoboy passa o vale no dia seguinte)" style="flex:1 1 320px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:6px;">
+    <button class="preset-btn active" onclick="caixaEntrouGravar('${idx}', this, true)">Gravar</button>`;
+}
+async function caixaEntrouGravar(idx, bt, regra) {
+  const p = (CAIXA_PEND_IDX || {})[idx]; if (!p) return;
+  const passo = bt.closest('.cx-entrou-passo'), sel = passo.querySelector('.cx-entrou-sel'), obs = passo.querySelector('.cx-entrou-obs');
+  if (regra && (!obs || obs.value.trim().length < 5)) return avisoAcao('atencao', 'Escreva a regra em uma frase.');
+  bt.disabled = true; bt.textContent = 'Gravando…';
+  const r = await trRpcSeguro('caixa_isso_entrou', { p_unidade: p.u, p_dia: p.dia, p_chave: p.chave, p_entrada: regra ? 'REGRA_NOVA' : sel.value, p_obs: obs ? obs.value.trim() : null });
+  if (!r.ok) { bt.disabled = false; bt.textContent = 'Gravar'; return avisoAcao('erro', '✗ Não foi possível gravar: ' + (await trErroDe(r)), () => caixaEntrouGravar(idx, bt, regra)); }
+  avisoAcao('ok', `✓ Gravado às ${avisoHora()}. A linha saiu da lista e o caso foi para o Fabio virar regra.`);
+  await renderModuloCaixa();
 }
 // rodada 12 (dono 03/12 03:12: "vamos padronizar ... com os botões já pré definidos"): o que aconteceu é um BOTÃO; a escolha que já
 // diz o destino grava num clique; a que pede decisão abre o passo seguinte (os três botões do salão ou a decisão); texto só em "Outro motivo"
@@ -3835,8 +3883,16 @@ function caixaDeOutroDiaTxt(p, ch) {
 // 14/12/2026 [dono] (11/12 16:26: "consultar todas as vendas ... trava e testa"): o dia que ainda espera um dos lados diz isso, em cinza
 function caixaEsperaTxt(u, dia) {
   const e = CAIXA_ESPERA[u + '|' + dia];
-  return e === 'SAIPOS' ? 'Esperando o Saipos mandar o resto das vendas deste dia. Não precisa fazer nada.'
-    : e ? 'Esperando a Rede terminar de mandar as vendas deste dia. Não precisa fazer nada.' : '';
+  return e === 'SAIPOS' ? 'Esperando o Saipos mandar o resto das vendas deste dia' + caixaBaseLida('Saipos', u) + '. Não precisa fazer nada.'
+    : e ? 'Esperando a Rede terminar de mandar as vendas deste dia' + caixaBaseLida('Rede', u) + '. Não precisa fazer nada.' : '';
+}
+// 18/12/2026 [dono] 01:06 (c190): "esperando a base X" diz até quando ela chegou e a hora da última leitura (vw_caixa_bases_frescas)
+function caixaBaseLida(nome, u) {
+  const b = (CAIXA_BASES || []).filter(x => String(x.base || '').startsWith(nome) && (!x.unidade || x.unidade === u))
+    .sort((a, c) => String(a.cobre_ate).localeCompare(String(c.cobre_ate)))[0];
+  if (!b || !b.cobre_ate) return '';
+  const h = b.ultima_leitura ? new Date(b.ultima_leitura) : null;
+  return ` (chegou até ${caixaDdm(String(b.cobre_ate).slice(0, 10))}${h ? ', lida em ' + h.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : ''})`;
 }
 // r13 (A, Organizador 03/12 12:34, AV 27/11: a lista dizia "1 a decidir" e o dia "✓ pronto para fechar"): UMA conta das decisões do dia,
 // usada pelo dia aberto (quadros 1 a 4) e pela lista de caixas — nunca duas contas de fontes diferentes (caso c66)
