@@ -250,7 +250,32 @@ async function carregarRede() {
     consultarTudo('rede_taxa_combinada?select=*'),
     consultarTudo('rede_aluguel_combinado?select=*'),
   ]);
-  return { taxas, aluguel, cobrancas, depara, taxaComb, alugComb };
+  // 18/12/2026 [dono] (02:35): vale em Visa/Master/Elo (só no CSV do portal da Rede; a API não traz) e o levantamento dos
+  // portais (Rede, iFood, vales, Tuna) — a Hellen grava o combinado no ✎ (voucher_registrar). Falhou = tela segue sem os blocos.
+  const [valeBand, levant, valeComb] = await Promise.all([
+    consultarTudo('vw_rede_vale_bandeira_mes?select=*').catch(() => []),
+    consultarTudo('voucher_levantamento?select=*&order=id').catch(() => []),
+    consultarTudo('voucher_condicao?select=*').catch(() => []),
+  ]);
+  return { taxas, aluguel, cobrancas, depara, taxaComb, alugComb, valeBand, levant, valeComb };
+}
+
+// Registrar o que se copiou do portal: taxa, prazo e mensalidade (qualquer um pode ficar em branco).
+async function valeRegistrar(id) {
+  const lerN = (x) => { const t = String((document.getElementById(x) || {}).value || '').trim(); return t === '' ? null : Number(t.replace(/\./g, '').replace(',', '.')); };
+  const taxa = lerN('vlTx_' + id), prazo = lerN('vlPz_' + id), mens = lerN('vlMs_' + id);
+  const anot = String((document.getElementById('vlAn_' + id) || {}).value || '').trim() || null;
+  if ([taxa, prazo, mens].some(v => v !== null && !(v >= 0))) { avisoAcao('erro', 'Digite números: taxa como 3,6; prazo em dias; mensalidade em reais.'); return; }
+  avisoAcao('atencao', 'Gravando...');
+  let r;
+  try {
+    r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/voucher_registrar`, { method: 'POST', headers: rmbHeaders(),
+      body: JSON.stringify({ p_id: id, p_taxa: taxa, p_prazo: prazo === null ? null : Math.round(prazo), p_mensalidade: mens, p_anotacao: anot }) });
+  } catch (e) { avisoAcao('erro', 'Não gravou: sem conexão.'); return; }
+  if (!r.ok) { avisoAcao('erro', 'Não gravou: ' + (await r.text()).slice(0, 160)); return; }
+  avisoAcao('ok', '✓ Gravado. A linha ' + id + ' saiu da lista.');
+  REDE_EDITANDO.delete('vl' + id);
+  await redeRecarregar();
 }
 
 async function entrarRede() {
@@ -526,6 +551,39 @@ function renderModuloRede(d) {
   const linhasOutras = cb.map(x => `<tr><td>${x.unidade}</td><td>${mesLabel(x.mes)}</td>
       <td>${x.tipo_descricao || x.tipo_codigo}</td><td>${x.n}</td><td style="${tdN}">${reais(x.valor)}</td></tr>`).join('');
 
+  // 18/12/2026 [dono] (02:35): VALE EM VISA/MASTER/ELO NA REDE. Cartão de benefício que passa como Visa, Master ou Elo: a
+  // Rede cobra a taxa dela (2,99% em set–dez/26, 2 dias úteis). Só o CSV do portal traz ("voucher · vendas full"); a API não.
+  const vb = (d.valeBand || []).filter(dentro);
+  const vbComb = (d.valeComb || []).filter(c => c.operadora === 'REDE-VALE-BANDEIRA' && c.produto === 'GERAL').sort((a, b) => a.desde < b.desde ? 1 : -1)[0];
+  const linhasVale = vb.sort((a, b) => b.bruto - a.bruto).map(x => `<tr><td style="${tdN}">${x.unidade || '—'}</td><td style="${tdN}">${mesLabel(x.mes)}</td>
+      <td>vale ${x.bandeira}</td><td>${x.n_vendas}</td><td style="${tdN}">${reais(x.bruto)}</td><td style="${tdN}">${reais(x.taxa)}</td>
+      <td style="${tdN} font-weight:700;">${pc(x.taxa_pct)}</td><td style="${tdN}">${x.prazo || '—'}</td><td style="color:var(--tx-5); ${tdN}">${x.dias_lidos} dias no portal</td></tr>`).join('');
+  const vbBruto = vb.reduce((a, x) => a + +x.bruto, 0), vbTaxa = vb.reduce((a, x) => a + +x.taxa, 0);
+  const rodVale = vb.length ? `<tr class="liq"><td>Total</td><td></td><td></td><td>${vb.reduce((a, x) => a + +x.n_vendas, 0)}</td><td style="${tdN}">${reais(vbBruto)}</td><td style="${tdN}">${reais(vbTaxa)}</td><td style="${tdN}">${pc(efetiva(vbTaxa, vbBruto))}</td><td></td><td></td></tr>` : '';
+
+  // LEVANTAMENTO NOS PORTAIS (dono 18/12 02:35: "manda pra Hellen e pra mim essa lista"). Em ordem do que mais passa. O ✎
+  // abre taxa, prazo e mensalidade; gravar fecha a linha (voucher_registrar) e o card da Hellen desconta 1.
+  const LOJA_CURTA = { 'AGUA VERDE': 'Água Verde', 'SÃO BRAZ': 'São Braz', 'AHU': 'Ahú', 'TODAS': 'todas' };
+  const abertas = (d.levant || []).filter(l => !l.feito_em);
+  const feitas = (d.levant || []).filter(l => l.feito_em);
+  const linhasLev = abertas.map(l => {
+    const k = 'vl' + l.id, ed = REDE_EDITANDO.has(k);
+    const form = ed ? `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px;">
+        ${campoRede('vlTx_' + l.id, '', 'taxa %', 60, 'taxa em %')}${campoRede('vlPz_' + l.id, '', 'prazo dias', 70, 'prazo em dias')}
+        ${campoRede('vlMs_' + l.id, '', 'mensalidade R$', 100, 'mensalidade em reais')}${campoRede('vlAn_' + l.id, '', 'observação (ex.: auxílio 6,9%)', 200, 'observação')}
+        <button class="preset-btn" style="padding:2px 10px;" onclick="valeRegistrar(${l.id})">salvar</button></div>` : '';
+    return `<tr><td>${l.id}</td><td style="${tdN}"><b>${l.operadora === 'REDE' ? 'Rede' : l.operadora === 'IFOOD' ? 'iFood' : l.operadora.charAt(0) + l.operadora.slice(1).toLowerCase()}</b> · ${LOJA_CURTA[l.unidade] || l.unidade}</td>
+      <td><a href="${l.portal}" target="_blank" rel="noopener">abrir portal</a><div style="font-size:11px; color:var(--tx-5);">${l.onde} · ${l.cnpj || ''}</div></td>
+      <td>${l.copiar}${form}</td>
+      <td><button class="preset-btn" style="padding:1px 8px;" aria-label="registrar o que copiou" onclick="redeEditar('${k}')">${ed ? '✕' : '✎'}</button></td></tr>`;
+  }).join('');
+  const blocoLev = (d.levant || []).length ? `<div class="section-label" style="margin-top:18px;">Levantamento nos portais · falta ${abertas.length} de ${(d.levant || []).length}</div>
+    <div class="contexto" style="text-align:left;">Entre no portal, escolha a loja, copie o que a linha pede e grave no ✎. Não mude nada no portal.</div>
+    <div id="tabelaValeLevantamento" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:720px; font-size:13px;">
+      <thead><tr><th>#</th><th>Portal · loja</th><th>Onde</th><th>O que copiar</th><th></th></tr></thead>
+      <tbody>${linhasLev || '<tr><td colspan="5" style="color:var(--farol-ok);">✓ tudo levantado</td></tr>'}</tbody></table>
+      ${feitas.length ? `<div style="font-size:12px; color:var(--tx-5); margin-top:6px;">Feitas: ${feitas.map(l => '#' + l.id).join(', ')}</div>` : ''}</div>` : '';
+
   const resumo = foraDoCombinado || alugFora
     ? `<b class="negativo">${foraDoCombinado + alugFora} item(ns) fora do combinado</b>${semCombinado ? ` · ${semCombinado} sem combinado` : ''}.`
     : semCombinado ? `Nada fora do combinado · <b>${semCombinado} sem combinado</b>${dono ? ' (✎ na linha)' : ''}.`
@@ -547,7 +605,13 @@ function renderModuloRede(d) {
       <tbody>${linhasAlug || '<tr><td colspan="5" style="color:var(--tx-4);">sem cobrança de aluguel no filtro</td></tr>'}${rodAlug}</tbody></table></div>
     ${cb.length ? `<div class="section-label" style="margin-top:18px;">Outras cobranças da Rede</div>
     <div id="tabelaRedeOutras" class="card" style="overflow-x:auto;"><table style="width:100%; font-size:13px;">
-      <thead><tr><th>Loja</th><th>Mês</th><th>O que</th><th>Vezes</th><th>Valor</th></tr></thead><tbody>${linhasOutras}</tbody></table></div>` : ''}`;
+      <thead><tr><th>Loja</th><th>Mês</th><th>O que</th><th>Vezes</th><th>Valor</th></tr></thead><tbody>${linhasOutras}</tbody></table></div>` : ''}
+    <div class="section-label" style="margin-top:18px;">Vale em Visa, Master e Elo (portal da Rede)</div>
+    <div class="contexto" style="text-align:left;">Cartão de benefício que passa como Visa, Master ou Elo. A Rede cobra a taxa dela${vbComb ? ' (' + pc(vbComb.taxa_pct) + ', ' + vbComb.prazo_dias + ' dias úteis)' : ''}. Vem só do portal; a API não traz.</div>
+    <div id="tabelaRedeValeBandeira" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:720px; font-size:13px;">
+      <thead><tr><th>Loja</th><th>Mês</th><th>Tipo</th><th>Vendas</th><th>Passou</th><th>Taxa cobrada</th><th>Efetiva</th><th>Prazo</th><th></th></tr></thead>
+      <tbody>${linhasVale || '<tr><td colspan="9" style="color:var(--tx-4);">sem vale Visa/Master no filtro</td></tr>'}${rodVale}</tbody></table></div>
+    ${blocoLev}`;
   // 12/11/2026 (lote 3 dinheiro-31): sairam o "como ler" (o essencial foi para o title das colunas) e o rodapé da fonte
 }
 

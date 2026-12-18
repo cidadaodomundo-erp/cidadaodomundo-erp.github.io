@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Vales: o que manter</title>
+<!-- Estudo "o que vale manter de vouchers" (dono, sex 18/12/2026 02:35: "Quero entender o que vale manter de vouchers e como
+     estão essas taxas, a Rede também está aceitando uns vouchers nas bandeiras visa e master"). Lido AO VIVO de voucher_estudo
+     (RLS pode_ver_plano = Neto e Fabio); recalculado por voucher_estudo_recalcular() a cada ✎ gravado na tela Taxas e pelo
+     robô do Fabio no começo do mês. Modelo: docs/plano-saida.html. Livro chat-frente-financeiro/respostas/vales-o-que-manter-e-taxas. -->
+<style>
+  :root { --fundo:#FAF8F7; --papel:#FFFFFF; --alt:#F3EEEC; --tinta:#241C1B; --suave:#4E4442; --mudo:#756A67;
+          --linha:#E4DBD8; --forte:#CFC2BE; --acento:#C8102E; --acento-fundo:#FBE9EC; --ok:#2F6B4F; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --fundo:#161211; --papel:#1E1817; --alt:#262020; --tinta:#F2EBE9; --suave:#D6CBC8; --mudo:#A29793;
+          --linha:#332A29; --forte:#453A38; --acento:#FF5A70; --acento-fundo:#3A1B20; --ok:#7BC4A0; } }
+  :root[data-theme="dark"] { --fundo:#161211; --papel:#1E1817; --alt:#262020; --tinta:#F2EBE9; --suave:#D6CBC8; --mudo:#A29793;
+          --linha:#332A29; --forte:#453A38; --acento:#FF5A70; --acento-fundo:#3A1B20; --ok:#7BC4A0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--tinta); font-family:"Segoe UI",system-ui,sans-serif; line-height:1.5; }
+  .wrap { max-width:1000px; margin:0 auto; padding:24px 16px 64px; }
+  .eyebrow { font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--acento); font-weight:600; margin:0; }
+  h1 { font-size:1.7rem; line-height:1.1; margin:.35rem 0 .3rem; }
+  h2 { font-size:1.05rem; margin:1.6rem 0 .5rem; }
+  .lede { color:var(--suave); margin:0 0 1rem; }
+  .tab { overflow-x:auto; background:var(--papel); border:1px solid var(--linha); border-radius:6px; }
+  table { border-collapse:collapse; width:100%; min-width:760px; font-size:.88rem; }
+  th, td { padding:7px 9px; border-bottom:1px solid var(--linha); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--mudo); background:var(--alt); }
+  .falta { color:var(--acento); font-size:.8rem; }
+  .mudo { color:var(--mudo); font-size:.8rem; }
+  .login { max-width:360px; margin:12vh auto; background:var(--papel); border:1px solid var(--forte); border-radius:8px; padding:20px; }
+  .login input { width:100%; padding:10px; margin:6px 0 10px; border:1px solid var(--forte); border-radius:4px; background:var(--fundo); color:var(--tinta); font:inherit; }
+  .login button { background:var(--acento); color:#fff; border:0; border-radius:4px; padding:10px 14px; font:inherit; cursor:pointer; }
+  .erro { color:var(--acento); font-size:.85rem; }
+  .vazio { color:var(--mudo); }
+  ul { padding-left:1.1rem; color:var(--suave); } a { color:var(--acento); }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="vazio">Carregando…</p></div>
+<script>
+const SUPABASE_URL = "https://rtmgzsikwglsvpopbfbw.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4";
+const app = document.getElementById('app');
+// Mesma sessão do painel; esta página NUNCA renova o token (o refresh é de uso único).
+function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
+function sessaoValida() { const s = sessao(); return s && s.access_token && (!s.expira_em || s.expira_em > Date.now() + 60000) ? s : null; }
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const R = v => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const P = (v, c = 1) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: 2 }) + '%';
+const FALTA = '<span class="falta">falta do portal</span>';
+const NOME = { PLUXEE: 'Pluxee', ALELO: 'Alelo', TICKET: 'Ticket', VR: 'VR', 'REDE-VALE-BANDEIRA': 'Vale Visa/Master/Elo (Rede)' };
+
+function telaLogin(msg) {
+  app.innerHTML = `<div class="login"><p class="eyebrow">Cidadão do Mundo</p><h1 style="font-size:1.3rem">Vales: o que manter</h1>
+    <p class="lede">Entre com o mesmo nome e senha do painel.</p>
+    <label>Nome<input id="e" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="seu nome"></label>
+    <label>Senha<input id="s" type="password" autocomplete="current-password"></label>
+    <button id="b">Entrar</button><p class="erro" id="m">${esc(msg || '')}</p></div>`;
+  const ir = async () => {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method:'POST',
+      headers:{ apikey:SUPABASE_ANON_KEY, 'Content-Type':'application/json' },
+      body: JSON.stringify({ email:((t) => { t = String(t || '').trim(); return !t || t.includes('@') ? t : t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').toLowerCase() + '@cidadaodomundo.com.br'; })(document.getElementById('e').value), password:document.getElementById('s').value }) });
+    const s = await r.json();
+    if (!r.ok || !s.access_token) { document.getElementById('m').textContent = 'Nome ou senha não conferem.'; return; }
+    localStorage.setItem('rmbSessao', JSON.stringify({ access_token:s.access_token, refresh_token:s.refresh_token,
+      email:(s.user && s.user.email) || '', expira_em: Date.now() + (s.expires_in || 3600) * 1000 }));
+    carregar();
+  };
+  document.getElementById('b').onclick = ir;
+  document.getElementById('s').onkeydown = e => { if (e.key === 'Enter') ir(); };
+}
+
+async function carregar() {
+  const s = sessaoValida();
+  if (!s) return telaLogin();
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/voucher_estudo?select=*&order=ordem`,
+    { headers:{ apikey:SUPABASE_ANON_KEY, Authorization:`Bearer ${s.access_token}` } });
+  if (r.status === 401) return telaLogin('Sessão vencida, entre de novo.');
+  const L = r.ok ? await r.json() : [];
+  if (!L.length) { app.innerHTML = '<p class="vazio">Este login não tem acesso ao estudo (é só do Neto e do Fabio).</p>'; return; }
+  const linhas = L.map(x => {
+    const venda = +x.venda_mes;
+    return `<tr><td><b>${esc(NOME[x.operadora] || x.operadora)}</b></td>
+      <td>${R(venda)}${x.taxa_pct == null ? ' <span class="mudo">(líquido)</span>' : ''}</td>
+      <td>${P(x.pct_faturamento, 2)}</td>
+      <td>${R(x.maquininha_mes)}</td>
+      <td>${x.taxa_pct == null ? FALTA : P(x.taxa_pct)}<div class="mudo">${esc(String(x.taxa_txt || '').replace(/\./g, ','))}</div></td>
+      <td>${x.prazo_dias == null ? FALTA : x.prazo_dias + (x.operadora === 'REDE-VALE-BANDEIRA' ? ' dias úteis' : ' dias')}</td>
+      <td>${x.mensalidade == null ? FALTA : R(x.mensalidade)}</td>
+      <td>${x.custo_mes == null ? FALTA : R(x.custo_mes) + (x.mensalidade == null ? ' <span class="mudo">+ mens.</span>' : '')}</td>
+      <td><b>${x.custo_por_100 == null ? '—' : 'R$ ' + Number(x.custo_por_100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</b></td></tr>`;
+  }).join('');
+  const se = L.map(x => `<tr><td>${esc(NOME[x.operadora] || x.operadora)}</td><td>${R(x.venda_mes)}</td>
+      <td>${x.custo_mes == null ? FALTA : R(x.custo_mes)}</td>
+      <td>${x.custo_mes == null ? '—' : P(100 * x.custo_mes / x.venda_mes)}</td></tr>`).join('');
+  const per = L[0].periodo, quando = new Date(L[0].calculado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  app.innerHTML = `<p class="eyebrow">Cidadão do Mundo · só Neto e Fabio</p><h1>Vales: o que vale manter</h1>
+    <p class="lede">Média por mês de ${esc(per)} · 3 lojas (Água Verde, São Braz, Ahú) · calculado ${esc(quando)}</p>
+    <h2>Por vale</h2>
+    <div class="tab"><table><thead><tr><th>Vale</th><th>Venda/mês</th><th>% do faturamento</th><th>Na maquininha</th>
+      <th>Taxa</th><th>Prazo</th><th>Mensalidade</th><th>Custo no mês</th><th>Custo por R$ 100</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <h2>Se tirar</h2>
+    <div class="tab"><table style="min-width:480px"><thead><tr><th>Vale</th><th>Venda em risco/mês</th><th>Custo que some/mês</th><th>Custo ÷ venda</th></tr></thead><tbody>${se}</tbody></table></div>
+    <h2>Como ler</h2>
+    <ul>
+      <li><b>Venda/mês</b>: o que a operadora pagou no banco (inclui o vale pago no app do iFood), voltado ao bruto pela taxa. Sem taxa conhecida, fica o líquido.</li>
+      <li><b>Na maquininha</b>: a parte passada no salão (Rede). O resto é vale pago no iFood.</li>
+      <li><b>Taxa</b>: a menor conhecida. Pluxee: PAT 3,6% por decreto; auxílio 3,9% na AV e 6,9% no Ahú.</li>
+      <li><b>Vale Visa/Master/Elo</b>: a Rede cobra 2,99% e paga em 2 dias úteis; a venda é estimada pelos dias lidos no portal.</li>
+      <li>"Falta do portal" some quando a Hellen grava o ✎ na tela <a href="sistema.html#rede">Taxas da maquininha</a>.</li>
+    </ul>`;
+}
+carregar();
+</script>
+</body>
+</html>
