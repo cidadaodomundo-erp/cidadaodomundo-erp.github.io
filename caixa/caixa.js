@@ -1616,6 +1616,7 @@ const CAIXA_VALID_DESDE = () => new Date(Date.now() - 60 * 864e5).toLocaleDateSt
 async function caixaRecarregarValidadas() {
   CAIXA_VALID = await consultarTudo('caixa_pendencia_validada?select=*&dia=gte.' + CAIXA_VALID_DESDE());
   renderModuloCaixa();
+  caixaFilaCarregar();   // 18/12 [dono] (c193): depois de cada ação, a fila do robô se relê (o pedido nasce no banco)
   if (CAIXA_DRILL) await abrirDiaConcartao(CAIXA_DRILL.unidade, CAIXA_DRILL.dia);
 }
 // Tipos de explicacao (dono, 11/09/2026): "vao existir vendas nao cobradas e vendas com
@@ -2676,6 +2677,7 @@ async function caixaHellenCarregar() {
     CAIXA_FRENTE = frentes || []; CAIXA_DIFSAI = difsai || [];
     CAIXA_DESCDET = {}; (descDet || []).forEach(x => { CAIXA_DESCDET[String(x.id_sale)] = x; });
     CAIXA_ATUAL = atual || []; CAIXA_ROBO = roboCx || [];
+    caixaFilaCarregar(); caixaFilaVigiar();   // 18/12 [dono] 02:43 (c193): a fila do robô (Em caixa + cofre), relida a cada 60 s
     // 30/11/2026 [dono] (15:32, §C28; Financeiro 577fc06): a Hellen escolhe a forma certa e o robô troca no Saipos
     // 05/12 [dono] (02:04, velocidade; caso c136): as 5 leituras que vinham uma depois da outra agora numa leva só
     // 30/11 (Financeiro 16:50): as formas mudam por loja (ex.: SB "PIX", Ahú "Pago iFood Online"): as da própria loja nos últimos 60 dias
@@ -3026,7 +3028,8 @@ function caixaQuadroHtml(todos, vis) {
     // SB 06/12 delivery seguia aberto no banco e tinha sumido daqui
     const semCarimbo = !lote && !ab.length && (CAIXA_TURNOS || []).some(t => { if (t.unidade !== u || String(t.dia).slice(0, 10) !== d) return false;
       const fr = t.caixa === 'SALÃO' || t.caixa === 'DELIVERY' ? t.caixa : caixaFrenteDoCanal(t.canal_dominante); return caixaNaFrente(fr) && !cf.some(c => c.caixa === fr); });
-    const autom = semCarimbo && !n && !semEnv && !esp ? 'Tudo resolvido. O sistema fecha este caixa sozinho na próxima rodada.' : '';
+    // 18/12 [dono] 02:43 (c193): "fecha na próxima rodada" diz QUANDO é a próxima rodada (caixa_fechar_dias_regra no pg_cron)
+    const autom = semCarimbo && !n && !semEnv && !esp ? `Tudo resolvido. O sistema fecha este caixa sozinho na próxima rodada (${caixaProximaRodada()}).` : '';
     const ord = ab.length ? 0 : (n || semEnv || esp || semCarimbo) ? 1 : 2;
     // 02/12/2026 [dono] (17:49, chat Rotinas: "quando um caixa fecha, ele sai da tela de pendencias e vai pro botão 'Ver os fechados'
     // que fica abaixo"): a tabela mostra só o que falta; os ✓ (inclusive lote) dos últimos 30 dias ficam numa tabela à parte, sob o botão
@@ -3052,7 +3055,7 @@ function caixaQuadroHtml(todos, vis) {
     const din = (l.antigo ? '<span style="color:var(--tx-4);">—</span>' : l.lote ? '<span style="color:var(--tx-4);">—</span>' : caixaDinContadoHtml(l.u, l.d, !l.ab.length && !l.n && !l.semEnv, todos))
       + (nt ? `<div class="cx-f5-nota">${nt}</div>` : '');
     return `<tr${aberto ? ' id="cxDiaAberto"' : ''} style="cursor:pointer;${aberto ? 'background:var(--surface-2);box-shadow:inset 6px 0 0 var(--info);' : ''}" onclick="if (${l.antigo ? 'true' : 'false'} || event.target.closest('button,a,input,select')) return; CAIXA_HIST_ABERTO = CAIXA_HIST_ABERTO === '${kk}' ? null : '${kk}'; renderModuloCaixa();">
-      <td class="cx-dia" style="white-space:nowrap;">${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}${l.esp ? `<div style="font-size:12.5px;color:var(--tx-3);">${l.esp}</div>` : ''}</td><td>${din}</td></tr>`
+      <td class="cx-dia" style="white-space:nowrap;">${aberto ? '▾' : '▸'} ${caixaDdm(l.d)} <span style="font-size:11.5px;color:var(--tx-4);">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(l.d + 'T12:00:00').getDay()]}</span></td><td>${nomeLoja(l.u)}</td><td>${est(l)}${l.esp ? `<div style="font-size:12.5px;color:var(--tx-3);">${l.esp}</div>` : ''}${l.antigo ? '' : caixaRetornoHtml(l.u, l.d)}</td><td>${din}</td></tr>`
       + (aberto ? `<tr><td colspan="4" class="det-aberto" style="white-space:normal;"><div class="det-painel">${l.so.length ? `<div class="contexto" style="text-align:left;margin-bottom:8px;">${l.so.map(x => { const [t, b] = CAIXA_CURTA(x); return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);"><span>${t}</span>${b}</div>`; }).join('')}</div>` : ''}${caixaConfHtml(l.u, l.d)}</div></td></tr>` : '');
   }).join('');
   const LP = linhas.filter(l => l.ord < 2), LF = linhas.filter(l => l.ord === 2);
@@ -3063,6 +3066,7 @@ function caixaQuadroHtml(todos, vis) {
   const LFv = CAIXA_PER ? { lista: LF } : (CAIXA_LINK && LF.some(l => (l.u + l.d).replace(/[^A-Z0-9]/g, '') === CAIXA_LINK) ? { lista: LF.filter(l => (l.u + l.d).replace(/[^A-Z0-9]/g, '') === CAIXA_LINK) } : null);
   return `<div class="section-label" style="text-align:left;">Caixas${nPend ? ` · <span style="color:var(--farol-perto);">${nPend} ${nPend === 1 ? 'dia por fechar' : 'dias por fechar'}</span>` : ''}</div>
     <div class="caption-label" style="text-align:left;">Toque no dia (no computador, clique). Os mais antigos aparecem primeiro.</div>
+    ${caixaFilaResumoHtml()}
     <div id="tabelaCaixaQuadro" style="overflow-x:auto;">${grade(LP, '<tr><td colspan="4" style="color:var(--farol-ok);">✓ Nenhum caixa por fechar.</td></tr>')}</div>
     ${!CAIXA_PER && !LFv ? caixaFechados5Html(linhas, hojeSP, grade) : ''}
     <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:13px;color:var(--tx-2);font-weight:600;">Consultar caixa fechado: de</span><input type="date" id="cxFiltroDe" max="${hojeSP}" value="${CAIXA_PER ? CAIXA_PER.de : ''}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--tx-1);padding:4px;">
@@ -3261,7 +3265,8 @@ function caixaAtualBotao(u, dia) {
     const fila = R.filter(x => !x.feito_em), err = R.filter(x => x.feito_em && x.resultado !== 'LANCADO' && x.resultado !== 'JA_CERTO' && !espera(x));
     R = R.filter(x => !espera(x));
     const fim = R.map(x => x.feito_em).concat([P.terminado_em]).filter(Boolean).sort().slice(-1)[0];
-    if (fila.length) h = bt('', RL) + cap('var(--farol-perto)', `${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do robô${SOZ}`);
+    // 18/12 [dono] 02:43 (c193): o contador abre a lista desses pedidos, com o estado de cada um
+    if (fila.length) h = bt('', RL) + caixaFilaLink(u, dia, cap('var(--farol-perto)', `${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do robô${SOZ}`));
     else if (err.length) h = bt(' active', RL) + cap('var(--farol-fora)', 'Lançamento no Saipos falhou · ' + err.map(x => trEscH(x.forma_saipos + ' — ' + String(x.resultado || '').replace(/^FALHOU:\s*/, '').replace(/\s*—\s*não lançado$/, ''))).join(' · '));
     else { const nL = R.length - jaCerto.length;
       h = bt('', RL) + cap('var(--farol-ok)', `✓ tudo lançado no Saipos ${hh(fim)}${nL ? ` · ${nL} lançamento${nL > 1 ? 's' : ''} pelo robô` : ''}${SOZ}`);   // 30/11 (dono 15:32): sem "corrigir no Saipos"
@@ -3283,8 +3288,97 @@ function caixaAtualVigiar() {
       consultarTudo('caixa_atualizacao_pedido?select=id,unidade,dia,quem,pedido_em,status,terminado_em,resumo&dia=gte.' + H.des + '&' + un + '&order=id').catch(() => null),
       consultarTudo('fin_robo_em_caixa?select=unidade,dia,caixa,forma_saipos,pedido_em,feito_em,resultado,cancelado&dia=gte.' + H.des + '&' + un).catch(() => null)]);
     if (a) CAIXA_ATUAL = a; if (b) CAIXA_ROBO = b;
-    if (MODULO_ATUAL === 'caixa') renderModuloCaixa();
+    caixaRedesenharSeLivre();
   }, 30000);
+}
+// 18/12/2026 [dono] RETORNO NA HORA (sex 02:43, print do Fechamento de caixas: "essa tela o ideal é atualizar sempre que a ação foi tomada,
+// é importante para o usuario sentir que está resolvendo as pendencia, quanto mais mostrarmos pra ele isso acontecendo, melhor, isso vale
+// para todas as telas"; caso c193; CHECKLIST-POR-TELA item 13):
+// - a linha do dia mostra o que VOCÊ fez hoje ("✓ feito por você HH:MM", do caixa_pendencia_validada já gravado), o que espera o robô
+//   ("⏳ robô lança: …") e o que ele já lançou ("✓ lançado HH:MM: …"), lendo vw_caixa_robo_fila (Em caixa + cofre);
+// - o contador "N lançamentos na fila do robô" abre a lista desses pedidos (#cxFilaRobo), com o estado de cada um;
+// - a fila se relê a cada 60 s e depois de cada ação, sem recarregar a página; só redesenha se mudou e ninguém está digitando;
+// - "Tudo resolvido… próxima rodada" diz a hora da próxima rodada.
+let CAIXA_FILA = null, CAIXA_FILA_SIG = '', CAIXA_FILA_TIMER = null, CAIXA_FILA_ABERTA = '';
+// horário de Curitiba das rodadas de caixa_fechar_dias_regra (pg_cron em UTC: 1,31 10-12 · 31 13 · 31 14 · 1 15 · 1 18); c193 confere
+const CAIXA_RODADAS_SP = ['07:01', '07:31', '08:01', '08:31', '09:01', '09:31', '10:31', '11:31', '12:01', '15:01'];
+function caixaProximaRodada() {
+  const agora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false });
+  const h = CAIXA_RODADAS_SP.find(r => r > agora);
+  return h ? 'hoje às ' + h : 'amanhã às ' + CAIXA_RODADAS_SP[0];
+}
+// redesenha só com a tela do caixa aberta e ninguém digitando (o que foi digitado não se perde); senão tenta no próximo ciclo
+function caixaRedesenharSeLivre() {
+  if (MODULO_ATUAL !== 'caixa') return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest && a.closest('#view-caixa')) { CAIXA_FILA_SIG = ''; return; }
+  renderModuloCaixa();
+}
+async function caixaFilaCarregar() {
+  const H = CAIXA_HELLEN; if (!H || !H.lojas || !H.lojas.length) return;
+  const un = 'unidade=in.(' + H.lojas.map(u => '"' + encodeURIComponent(u) + '"').join(',') + ')';
+  const L = await consultarTudo('vw_caixa_robo_fila?select=*&' + un + '&order=dia,pedido_em').catch(() => null);
+  if (!L) return;
+  const sig = JSON.stringify(L.map(x => [x.origem, x.id, x.estado, x.feito_em]));
+  const mudou = sig !== CAIXA_FILA_SIG; CAIXA_FILA = L; CAIXA_FILA_SIG = sig;
+  if (mudou) caixaRedesenharSeLivre();
+}
+function caixaFilaVigiar() {
+  if (CAIXA_FILA_TIMER) return;
+  CAIXA_FILA_TIMER = setInterval(() => { if (MODULO_ATUAL === 'caixa' && !document.hidden) caixaFilaCarregar(); }, 60000);
+}
+const caixaFilaHm = t => t ? new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '';
+function caixaFilaNome(x) {
+  const R = x.valor == null ? '' : ' R$ ' + fmt(Number(x.valor));
+  if (x.origem === 'cofre') return trEscH(String(x.o_que || '').replace(/^Cofre · /, 'cofre: ').split(/ [|(-] /)[0].slice(0, 60)) + R;
+  return trEscH(String(x.o_que || '').replace(/^Em caixa · /, 'Em caixa ') + (x.caixa ? ' ' + String(x.caixa).toLowerCase() : '')) + R;
+}
+const caixaFilaLista = L => L.slice(0, 3).map(caixaFilaNome).join(' · ') + (L.length > 3 ? ` · +${L.length - 3}` : '');
+function caixaRetornoHtml(u, d) {
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const diaSP = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const eu = String((typeof rmbSessao === 'function' && rmbSessao() || {}).email || '').toLowerCase();
+  const meus = !eu ? [] : (CAIXA_VALID || []).filter(v => v.unidade === u && String(v.dia).slice(0, 10) === d && !v.desfeita_em && v.validado_em
+    && diaSP(v.validado_em) === hoje && String(v.quem || '').toLowerCase() === eu).map(v => v.validado_em).sort();
+  const F = (CAIXA_FILA || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d);
+  const fila = F.filter(x => x.estado === 'fila'), ok = F.filter(x => x.estado === 'lancado' || x.estado === 'ja_certo'), err = F.filter(x => x.estado === 'falhou');
+  const lin = (cor, tx) => `<div style="font-size:12px;color:${cor};">${tx}</div>`;
+  let h = '';
+  if (meus.length) h += lin('var(--farol-ok)', `✓ feito por você ${caixaFilaHm(meus[meus.length - 1])}${meus.length > 1 ? ` · ${meus.length} decisões hoje` : ''}${fila.length ? ' · na fila do robô' : ''}`);
+  if (fila.length) h += lin('var(--farol-perto)', '⏳ robô lança: ' + caixaFilaLista(fila));
+  if (ok.length) h += lin('var(--farol-ok)', `✓ lançado ${caixaFilaHm(ok.map(x => x.feito_em).sort().pop())}: ` + caixaFilaLista(ok));
+  if (err.length) h += lin('var(--farol-fora)', '✗ o robô não conseguiu lançar: ' + caixaFilaLista(err));
+  return h;
+}
+const caixaFilaLink = (u, dia, html) => `<a href="#cxFilaRobo" title="Ver cada pedido ao robô" style="color:inherit;text-decoration:underline;" onclick="event.preventDefault(); event.stopPropagation(); caixaFilaAbrir('${u}', '${dia}')">${html}</a>`;
+function caixaFilaAbrir(u, dia) {
+  CAIXA_FILA_ABERTA = u && dia ? u + '|' + dia : '*';
+  renderModuloCaixa();
+  const el = document.getElementById('cxFilaRobo'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function caixaFilaResumoHtml() {
+  const F = CAIXA_FILA || []; if (!F.length) return '';
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const diaSP = t => t ? new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : '';
+  const nomeLoja = u => typeof lojaNome === 'function' ? lojaNome(u) : u;
+  const fila = F.filter(x => x.estado === 'fila'), okHoje = F.filter(x => (x.estado === 'lancado' || x.estado === 'ja_certo') && diaSP(x.feito_em) === hoje);
+  const err = F.filter(x => x.estado === 'falhou');
+  const filtro = CAIXA_FILA_ABERTA && CAIXA_FILA_ABERTA !== '*' ? CAIXA_FILA_ABERTA.split('|') : null;
+  const L = F.filter(x => !filtro || (x.unidade === filtro[0] && String(x.dia).slice(0, 10) === filtro[1]))
+    .sort((a, b) => (a.estado === 'fila' ? 0 : 1) - (b.estado === 'fila' ? 0 : 1) || String(a.dia).localeCompare(String(b.dia)));
+  const est = x => x.estado === 'fila' ? `<span style="color:var(--farol-perto);">⏳ na fila desde ${caixaDdm(diaSP(x.pedido_em))} ${caixaFilaHm(x.pedido_em)}</span>`
+    : x.estado === 'falhou' ? `<span style="color:var(--farol-fora);">✗ não lançou${x.resultado ? ' · ' + trEscH(String(x.resultado).replace(/^FALHOU:\s*/, '').slice(0, 80)) : ''}</span>`
+    : x.estado === 'espera' ? '<span style="color:var(--tx-3);">espera a Rede</span>'
+    : `<span style="color:var(--farol-ok);">✓ ${x.estado === 'ja_certo' ? 'já estava certo' : 'lançado'} ${caixaDdm(diaSP(x.feito_em))} ${caixaFilaHm(x.feito_em)}</span>`;
+  const resumo = [fila.length ? `<b style="color:var(--farol-perto);">⏳ ${fila.length} lançamento${fila.length > 1 ? 's' : ''} na fila do robô</b>` : '<span style="color:var(--farol-ok);">✓ nada na fila do robô</span>',
+    okHoje.length ? `<span style="color:var(--farol-ok);">✓ ${okHoje.length} lançado${okHoje.length > 1 ? 's' : ''} hoje</span>` : '',
+    err.length ? `<span style="color:var(--farol-fora);">✗ ${err.length} não lançou</span>` : ''].filter(Boolean).join(' · ');
+  return `<details id="cxFilaRobo" class="contexto" style="text-align:left;margin:6px 0 8px;"${CAIXA_FILA_ABERTA ? ' open' : ''} ontoggle="CAIXA_FILA_ABERTA = this.open ? (CAIXA_FILA_ABERTA || '*') : ''">
+    <summary style="cursor:pointer;">${resumo} <span style="font-size:12px;color:var(--tx-4);">· toque para ver cada pedido · atualiza sozinho a cada minuto</span></summary>
+    ${filtro ? `<div style="font-size:12.5px;margin:6px 0;">Só ${nomeLoja(filtro[0])} ${caixaDdm(filtro[1])} · <a href="#cxFilaRobo" onclick="event.preventDefault(); caixaFilaAbrir()">ver todos</a></div>` : ''}
+    <table class="cx-grade" style="margin-top:6px;"><thead><tr><th>Dia</th><th>Loja</th><th>O que o robô lança</th><th>Situação</th></tr></thead><tbody>
+    ${L.map(x => `<tr><td>${caixaDdm(String(x.dia).slice(0, 10))}</td><td>${nomeLoja(x.unidade)}</td><td>${caixaFilaNome(x)}</td><td>${est(x)}</td></tr>`).join('') || '<tr><td colspan="4">Nada neste dia.</td></tr>'}
+    </tbody></table></details>`;
 }
 // 26/11 18:35 (dono: "no Ahu pode tirar o salão, lá é só o caixa delivery"): loja de um caixa só não mostra o filtro Salão/Delivery
 const CAIXA_SO_DELIVERY = new Set(['AHU']);
