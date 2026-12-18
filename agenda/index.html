@@ -46,6 +46,21 @@
   .ag-eq { margin-top:26px; padding-top:10px; border-top:1px solid var(--line); }
   .ag-eq select { background:var(--surface-2); color:var(--tx-1); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
   @media (max-width:760px) { .ag-lin { flex-wrap:wrap; } .ag-lin .bts { width:100%; justify-content:flex-start; } }
+  /* 18/12/2026 (dono 00:12, #3276: "texto longo e pequeno, difícil de ler ... cards menores, textos mais curtos e letras maiores"):
+     card com título 17 px, texto 15 px, resumo em 2 linhas (ver mais), lista e passo a passo recolhidos (agCtxHtml) */
+  .ag-lin { padding:12px 14px; border-radius:10px; margin:8px 0; }
+  .ag-lin .t { font-size:17px; font-weight:700; line-height:1.4; color:var(--tx-1); }
+  .ag-lin .f { font-size:13px; font-weight:400; white-space:normal; }
+  .ag-ctx { font-size:15px; line-height:1.5; color:var(--tx-2); margin-top:6px; }
+  .ag-tag { display:inline-block; font-size:13px; font-weight:700; padding:1px 9px; border:1px solid currentColor; border-radius:999px; white-space:nowrap; }
+  .ag-onde { font-size:13px; color:var(--tx-4); }
+  .ag-clamp { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ag-vermais { font-size:14px; font-weight:700; color:var(--info); cursor:pointer; background:none; border:0; padding:2px 0; font-family:inherit; }
+  details.ag-det { margin-top:6px; }
+  details.ag-det > summary { cursor:pointer; color:var(--info); font-weight:700; font-size:15px; padding:4px 0; }
+  .ag-itens { margin:4px 0 2px; padding-left:20px; }
+  .ag-itens li { margin:4px 0; }
+  .ag-lin .preset-btn { font-size:14px; min-height:38px; }
 </style>
 </head>
 <body>
@@ -69,6 +84,61 @@ const agE = (s) => trEscH(String(s == null ? '' : s));
 // 18/11/2026 (dono, agenda #283 "não tem como mandar o link do artefato por aqui?", #284 "mandar o link tbem", #851 "aonde está
 // o dossie?"): endereço dentro do texto (contexto, retorno, resposta, conversa) vira link de um clique, numa aba nova
 const agT = (s) => agE(s).replace(/(https?:\/\/[^\s<"']+?)([.,;:)]*)(?=\s|$|<)/g, (m, u, fim) => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--info);font-weight:700;">${u.length > 60 ? u.slice(0, 57) + '…' : u}</a>${fim}`);
+// 18/12/2026 (dono 00:12, #3276: "Esse texto da agenda é longo e pequeno, difícil de ler"): o contexto vem do banco num texto
+// só; a tela separa pelos marcadores que os geradores já gravam — "Onde: X.", linhas "•", cabeçalho "+ N nota(s) …:", lista
+// corrida com "; ", "Passo a passo:"/"Passos: 1) 2)" — em: onde (linha pequena), resumo (2 linhas + ver mais), lista recolhida
+// ("ver as 6 notas", uma linha por item) e passo a passo recolhido (1-2-3). Teste: agenda_casos.py r_ctx_*.
+const AG_CTX_CLAMP = 140;   // resumo maior que isso fica em 2 linhas com "ver mais"
+function agCtxPartes(txt) {
+  const linhas = String(txt || '').replace(/\r/g, '').split('\n').map((l) => l.trim());
+  const res = [], itens = [], bloco = []; let rot = '', modo = 'res';
+  linhas.forEach((l) => {
+    if (!l) { if (modo === 'lista') modo = 'res'; return; }
+    if (/^(passo a passo|passos)\s*:?$/i.test(l)) { modo = 'passo'; return; }
+    if (modo === 'passo') { bloco.push(l.replace(/^\d+\s*[.)]\s*/, '')); return; }
+    if (/^[•·\-–]\s+/.test(l)) { itens.push(l.replace(/^[•·\-–]\s+/, '')); modo = 'lista'; return; }
+    if (/:$/.test(l) && l.length <= 60 && /^\+\s*\d/.test(l)) { rot = l.slice(0, -1); modo = 'lista'; return; }
+    res.push(l);
+  });
+  let r = res.join(' '), onde = '';
+  const mo = r.match(/^Onde:\s*([^.]{3,90})\.\s*/);
+  if (mo) { onde = mo[1]; r = r.slice(mo[0].length); }
+  // "Passos: 1) … 2) …" dentro do parágrafo vale mais que o passo a passo genérico do fim
+  let passos = bloco;
+  const mp = r.match(/\s*(?:Passo a passo|Passos):\s*(1\s*[.)].*)$/i);
+  if (mp) { r = r.slice(0, mp.index); passos = mp[1].split(/\s(?=\d+\s*[.)]\s)/).map((s) => s.replace(/^\d+\s*[.)]\s*/, '')); }
+  // lista corrida ("A; B; C") num texto longo: o que vem antes do último ". " anterior ao 1º ";" é o resumo
+  if (!itens.length && r.length > 200 && r.split('; ').length >= 3) {
+    const p1 = r.indexOf('; '), corte = r.lastIndexOf('. ', p1);
+    const cab = corte > 0 ? r.slice(0, corte + 1) : '', resto = corte > 0 ? r.slice(corte + 2) : r;
+    resto.split('; ').forEach((s) => { if (s.trim()) itens.push(s.trim()); });
+    r = cab;
+    const ml = itens[0].match(/^([A-ZÀ-Ú][a-zà-úç]+):\s+/);   // "Lançamentos: 03/11 …" → rótulo "lançamentos"
+    if (ml) { rot = ml[1].toLowerCase(); itens[0] = itens[0].slice(ml[0].length); }
+    const mf = itens[itens.length - 1].match(/^(.{10,}?[.)])\s+([A-ZÀ-Ú].*)$/);   // frase final colada ao último item volta ao texto
+    if (mf && !/\d$/.test(mf[1])) { itens[itens.length - 1] = mf[1].replace(/\.$/, ''); r = (r + ' ' + mf[2]).trim(); }
+  }
+  return { onde, res: r.trim(), rot, itens, passos };
+}
+function agCtxHtml(txt) {
+  const P = agCtxPartes(txt);
+  if (!P.res && !P.itens.length && !P.passos.length && !P.onde) return '';
+  const longo = P.res.length > AG_CTX_CLAMP;
+  let h = P.onde ? `<div class="ag-onde">onde: ${agE(P.onde)}</div>` : '';
+  if (P.res) h += `<div class="ag-res${longo ? ' ag-clamp' : ''}">${agT(P.res)}</div>${longo ? '<button type="button" class="ag-vermais" onclick="agVerMais(this)">ver mais</button>' : ''}`;
+  if (P.itens.length) {
+    const m = P.rot.match(/(\d+)\s+([a-zà-úç]+)\(s\)\s*(.*)$/i);
+    const sum = m ? `ver ${/a$/i.test(m[2]) ? 'as' : 'os'} ${P.itens.length} ${m[2]}${P.itens.length === 1 ? '' : 's'}${m[3] ? ` <span class="f">${agE(m[3])}</span>` : ''}`
+      : /^[a-zà-úç]+s$/.test(P.rot) ? `ver os ${P.itens.length} ${agE(P.rot)}`
+      : `ver ${P.rot ? agE(P.rot) + ' · ' : 'os '}${P.itens.length} ${P.itens.length === 1 ? 'item' : 'itens'}`;
+    h += `<details class="ag-det"><summary>${sum}</summary><ul class="ag-itens">${P.itens.map((s) => {
+      const k = s.indexOf(' — ');
+      return `<li>${k > 0 && k < 50 ? `<b>${agE(s.slice(0, k))}</b>${agT(s.slice(k))}` : agT(s)}</li>`; }).join('')}</ul></details>`;
+  }
+  if (P.passos.length) h += `<details class="ag-det"><summary>como fazer (${P.passos.length} ${P.passos.length === 1 ? 'passo' : 'passos'})</summary><ol class="ag-itens">${P.passos.map((s) => `<li>${agT(s)}</li>`).join('')}</ol></details>`;
+  return `<div class="ag-ctx">${h}</div>`;
+}
+function agVerMais(b) { const r = b.previousElementSibling; const fechado = r.classList.toggle('ag-clamp'); b.textContent = fechado ? 'ver mais' : 'ver menos'; }
 // o campo link do item: endereço (http…, página .html) abre numa aba nova; nome de tela abre a tela; "chat:" é só rótulo
 function agLinkDe(link) {
   const l = String(link || '').trim();
@@ -254,7 +324,7 @@ function agDesenhar() {
     const bts = p.resposta || p.feito_em ? '' : `<button type="button" class="preset-btn" onclick="agRespForm(${p.id})">Responder</button><button type="button" class="preset-btn" title="o item sai de hoje sem fechar" onclick="agAdiarForm(${p.id})">Adiar para…</button>`;
     const nv = agRetNovo(p);
     return `<div class="ag-lin ${x.tipo}" id="agItem_${p.id}" style="flex-wrap:wrap;"${nv ? ` onclick="agRetVisto(${p.id})"` : ''}><span class="t"><span class="ag-id" title="número do item (os chats citam por ele)">#${p.id}</span>${nv ? agBolinha(p.id) : ''}${x.txt}${x.frente ? ` <span class="f">· ${agE(x.frente)}</span>` : ''}</span>${acao}${bts}${feito}
-      ${p.contexto ? `<div class="ag-ctx">${agT(p.contexto)}</div>` : ''}${feitoTx}${volta}${resp}${conversa}${agAnxLugar('pendencia', p.id)}<div id="agForm_${p.id}" style="flex-basis:100%;"></div></div>`;
+      ${agCtxHtml(p.contexto)}${feitoTx}${volta}${resp}${conversa}${agAnxLugar('pendencia', p.id)}<div id="agForm_${p.id}" style="flex-basis:100%;"></div></div>`;
   };
   const porDia = (lista, vazio) => {
     let b = '';
@@ -490,7 +560,7 @@ function agDatas(desde, prazo, semFarol) {
   const nDias = d ? Math.round((new Date(hoje + 'T12:00:00') - new Date(d + 'T12:00:00')) / 86400000) : null;
   const cor = semFarol || !p ? 'var(--tx-4)' : p < hoje ? 'var(--farol-fora)' : p === hoje ? 'var(--farol-perto)' : 'var(--tx-4)';
   return `<span class="f">${d ? `desde ${agDm(d)} (${nDias} ${nDias === 1 ? 'dia' : 'dias'})` : ''}${d && p ? ' · ' : ''}${p
-    ? `<b style="color:${cor};">prazo ${agDm(p)}${!semFarol && p < hoje ? ' · vencido' : !semFarol && p === hoje ? ' · vence hoje' : ''}</b>` : ''}</span>`;
+    ? `<b class="ag-tag" style="color:${cor};">prazo ${agDm(p)}${!semFarol && p < hoje ? ' · vencido' : !semFarol && p === hoje ? ' · vence hoje' : ''}</b>` : ''}</span>`;
 }
 // ordenar (preferência visual, guardada no navegador): por prazo (padrão), mais antigos primeiro, por frente
 function agOrdemLer() { try { return localStorage.getItem('agOrdem') || 'prazo'; } catch (e) { return 'prazo'; } }
@@ -629,7 +699,7 @@ async function agPlanoMontar(reler) {
     const bts = dono || p.resposta || p.feito_em ? '' : `<button type="button" class="preset-btn" onclick="agRespForm(${p.id})">Responder</button><button type="button" class="preset-btn" title="avisar que já fez (o robô confere)" onclick="agFeito(${p.id})">Feito</button>`;
     const nv = !dono && agRetNovo(p);   // no "Com o Fabio" a resposta é para ele: só ele apaga a bolinha
     return `<div class="ag-lin ${atraso ? 'atraso' : p.resposta || p.feito_em ? '' : 'alerta'}" id="agItem_${p.id}" style="flex-wrap:wrap;"${nv ? ` onclick="agRetVisto(${p.id})"` : ''}><span class="t"><span class="ag-id" title="número do item (os chats citam por ele)">#${p.id}</span>${nv ? agBolinha(p.id) : ''}${agE(p.o_que)} ${agDatas(p.desde, p.prazo, !!(p.resposta || p.feito_em))}${p.frente ? ` <span class="f">· ${agE(p.frente)}</span>` : ''}</span>${bts}
-      ${p.contexto ? `<div class="ag-ctx">${agT(p.contexto)}</div>` : ''}${estado}${fio.length > 1 ? `<details class="ag-ctx"><summary style="cursor:pointer;">conversa (${fio.length})</summary>${fio.map((m) => `<div><b>${agE(m.de)}</b> ${quando(m.em)}: ${agT(m.texto)}</div>`).join('')}</details>` : ''}${agAnxLugar('pendencia', p.id)}<div id="agForm_${p.id}" style="flex-basis:100%;"></div></div>`;
+      ${agCtxHtml(p.contexto)}${estado}${fio.length > 1 ? `<details class="ag-ctx"><summary style="cursor:pointer;">conversa (${fio.length})</summary>${fio.map((m) => `<div><b>${agE(m.de)}</b> ${quando(m.em)}: ${agT(m.texto)}</div>`).join('')}</details>` : ''}${agAnxLugar('pendencia', p.id)}<div id="agForm_${p.id}" style="flex-basis:100%;"></div></div>`;
   };
   let h = '';
   if (AGPL.pend && AGPL.pend.erro) h += `<div class="contexto" style="text-align:left;border-color:var(--farol-fora);">✗ Não li as pendências: ${agE(AGPL.pend.erro)}</div>`;
@@ -775,7 +845,7 @@ function agPessoaHtml(L, soLeitura) {
       const conversa = fio.length > 1 ? `<details class="ag-ctx"><summary style="cursor:pointer;">conversa (${fio.length})</summary>${fio.map((m) =>
         `<div><b>${m.de === 'voce' ? 'você' : agE(m.de)}</b> ${agQuando(m.em)}: ${agT(m.texto)}</div>`).join('')}</details>` : '';
       h += `<div class="ag-lin ${AG_ESTADO[x.estado] || ''}" id="agItem_${id}" style="flex-wrap:wrap;"><span class="t"><span class="ag-id" title="número do item">#${id}</span>${agE(x.atividade)} ${agDatas(x.dia_original, x.dia, AG_FEITO.includes(x.estado))}${nota ? ` <span class="f">· ${nota}</span>` : ''}</span><span class="bts">${bts}</span>
-        ${x.contexto ? `<div class="ag-ctx">${agT(x.contexto)}</div>` : ''}${conversa}${agAnxLugar('tarefa', id)}</div>`;
+        ${agCtxHtml(x.contexto)}${conversa}${agAnxLugar('tarefa', id)}</div>`;
       if (!soLeitura && AGP.form && AGP.form.id === id) h += agPessoaFormHtml(id, AGP.form.tipo);
     });
   });
@@ -845,7 +915,7 @@ async function agBuscaAplicar() {
           <span class="f">· ${agE(p.frente || '')}${p.para ? ' · agenda de ' + agE(quem(p.para)) : ''}${p.desde ? ' · desde ' + agDm(String(p.desde).slice(0, 10)) : ''}</span> · ${est}</span>
         ${naTela && naTela.style.display !== 'none' ? `<button type="button" class="preset-btn" onclick="document.getElementById('agItem_${p.id}').scrollIntoView({block:'center',behavior:'smooth'})">ir ao cartão</button>` : agBuscaAcoes(p)}
         <details class="ag-ctx"${AG_BUSCA_FOCO === p.id || L.length === 1 ? ' open' : ''}><summary style="cursor:pointer;">detalhes</summary>
-          ${p.contexto ? `<div>${agT(p.contexto)}</div>` : ''}
+          ${agCtxHtml(p.contexto)}
           ${p.resposta ? `<div style="color:var(--farol-ok);">resposta${p.respondido_em ? ' (' + dmh(p.respondido_em) + ')' : ''}: ${agT(p.resposta)}</div>` : ''}
           ${p.retorno ? `<div style="color:var(--info);">retorno${p.retorno_em ? ' (' + dmh(p.retorno_em) + ')' : ''}: ${agT(p.retorno)}</div>` : ''}
           ${fio.length ? fio.map((m) => `<div><b>${m.de === 'dono' ? 'você' : agE(m.de)}</b> ${dmh(m.em)}: ${agE(m.texto || m.text || '')}</div>`).join('') : ''}
