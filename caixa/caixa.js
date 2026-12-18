@@ -3299,7 +3299,7 @@ function caixaAtualVigiar() {
 // - o contador "N lançamentos na fila do robô" abre a lista desses pedidos (#cxFilaRobo), com o estado de cada um;
 // - a fila se relê a cada 60 s e depois de cada ação, sem recarregar a página; só redesenha se mudou e ninguém está digitando;
 // - "Tudo resolvido… próxima rodada" diz a hora da próxima rodada.
-let CAIXA_FILA = null, CAIXA_FILA_SIG = '', CAIXA_FILA_TIMER = null, CAIXA_FILA_ABERTA = '';
+let CAIXA_FILA = null, CAIXA_FILA_SIG = '', CAIXA_FILA_TIMER = null, CAIXA_FILA_ABERTA = '', CAIXA_FILA_1A = false;
 // horário de Curitiba das rodadas de caixa_fechar_dias_regra (pg_cron em UTC: 1,31 10-12 · 31 13 · 31 14 · 1 15 · 1 18); c193 confere
 const CAIXA_RODADAS_SP = ['07:01', '07:31', '08:01', '08:31', '09:01', '09:31', '10:31', '11:31', '12:01', '15:01'];
 function caixaProximaRodada() {
@@ -4573,6 +4573,8 @@ function renderModuloCaixa() {
     ${caixaContagemFimHtml()}
 `;
   if (CAIXA_HELLEN !== null) caixaGuia();   // só com a lista "o que fazer" montada, nunca no "Montando…"
+  // c193: a 1ª leitura da fila do robô sai quando as lojas já estão lidas (antes disso não há o que filtrar)
+  if (CAIXA_FILA === null && !CAIXA_FILA_1A && CAIXA_HELLEN && CAIXA_HELLEN.lojas && CAIXA_HELLEN.lojas.length) { CAIXA_FILA_1A = true; caixaFilaCarregar(); }
 }
 // 05/12/2026 (dono: "excluir essa tela antiga dos descontos"): saiu a tela à parte "Descontos do salão e do balcão" (?modo=descontos);
 // os descontos se decidem no quadro "3 · Descontos" de cada dia (caso c132).
