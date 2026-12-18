@@ -120,8 +120,12 @@ function agCtxPartes(txt) {
   }
   return { onde, res: r.trim(), rot, itens, passos };
 }
-function agCtxHtml(txt) {
+// 18/12/2026 (dono 01:06, print do #10374: "ficaria melhor se aqui tivesse um link que já abrisse a tela"): com o link direto
+// do item (link_tela de vw_recados_popup, AG_LINKS), o passo "Toque em abrir a tela / Abra o link / Resolver" vira link que abre
+// a tela já no item, com o quadro dos passos e o Feito lá (docs/sistema.html, tqMostrar). Teste recados_popup_casos r12.
+function agCtxHtml(txt, idTarefa) {
   const P = agCtxPartes(txt);
+  const lk = idTarefa && AG_LINKS[idTarefa];
   if (!P.res && !P.itens.length && !P.passos.length && !P.onde) return '';
   const longo = P.res.length > AG_CTX_CLAMP;
   let h = P.onde ? `<div class="ag-onde">onde: ${agE(P.onde)}</div>` : '';
@@ -136,7 +140,8 @@ function agCtxHtml(txt) {
       return `<li>${k > 0 && k < 50 ? `<b>${agE(s.slice(0, k))}</b>${agT(s.slice(k))}` : agT(s)}</li>`; }).join('')}</ul></details>`;
   }
   if (longo) agVerMaisAjustar();
-  if (P.passos.length) h += `<details class="ag-det"><summary>como fazer (${P.passos.length} ${P.passos.length === 1 ? 'passo' : 'passos'})</summary><ol class="ag-itens">${P.passos.map((s) => `<li>${agT(s)}</li>`).join('')}</ol></details>`;
+  if (P.passos.length) h += `<details class="ag-det"><summary>como fazer (${P.passos.length} ${P.passos.length === 1 ? 'passo' : 'passos'})</summary><ol class="ag-itens">${P.passos.map((s) => `<li>${lk && /abrir a tela|abra o link|"resolver"/i.test(s)
+    ? `<a href="#" class="ag-link-item" style="color:var(--info);font-weight:700;" onclick="agIrLink(AG_LINKS[${Number(idTarefa)}]);return false;">${agE(s.replace(/^\s*(toque em\s+)?/i, '').replace(/^"?abrir a tela\s*→?"?/i, 'Abrir a tela'))} →</a>` : agT(s)}</li>`).join('')}</ol></details>`;
   return `<div class="ag-ctx">${h}</div>`;
 }
 // "ver mais" só onde o texto foi mesmo cortado (no computador, 140+ caracteres às vezes cabem em 2 linhas)
@@ -159,6 +164,12 @@ function agLinkDe(link) {
 const agNome = (s) => String(s || '').toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 // atalho para a tela onde o dono age (na casca abre a tela; solta, troca o endereço)
 function agIr(nome) { if (NA_CASCA) avisarCasca({ tipo: 'casca-modulo', nome }); else location.href = '../sistema.html#' + nome; }
+// 18/12/2026: o link direto do item (tela já no item + quadro dos passos); fora da casca, abre o painel no mesmo endereço
+let AG_LINKS = {};
+function agIrLink(href) { if (!href) return; if (NA_CASCA) avisarCasca({ tipo: 'casca-link', href }); else location.href = '../sistema.html' + href.slice(href.indexOf('?')); }
+async function agLinksLer() {
+  try { (await consultarTudo('vw_recados_popup?select=chave,link_tela&link_tela=not.is.null')).forEach((x) => { AG_LINKS[Number(String(x.chave).replace('wa:', ''))] = x.link_tela; }); } catch (e) {}
+}
 
 async function entrarAgenda(silencioso) {   // silencioso = releitura sozinha (sem "Carregando…", sem piscar)
   const alvo = document.getElementById('view-agenda');
@@ -802,7 +813,7 @@ const AG_FEITO = ['Conferindo', 'Feito sem conferência', 'Conferido'];
 const agHm = (t) => t ? new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '';
 
 async function agPessoaLer(verComo) {
-  const r = await trRpcSeguro('minha_agenda', verComo ? { p_ver_como: verComo } : {});
+  const [r] = await Promise.all([trRpcSeguro('minha_agenda', verComo ? { p_ver_como: verComo } : {}), agLinksLer()]);
   if (!r.ok) throw new Error(await trErroDe(r));
   return r.json();
 }
@@ -854,7 +865,7 @@ function agPessoaHtml(L, soLeitura) {
       const conversa = fio.length > 1 ? `<details class="ag-ctx"><summary style="cursor:pointer;">conversa (${fio.length})</summary>${fio.map((m) =>
         `<div><b>${m.de === 'voce' ? 'você' : agE(m.de)}</b> ${agQuando(m.em)}: ${agT(m.texto)}</div>`).join('')}</details>` : '';
       h += `<div class="ag-lin ${AG_ESTADO[x.estado] || ''}" id="agItem_${id}" style="flex-wrap:wrap;"><span class="t"><span class="ag-id" title="número do item">#${id}</span>${agE(x.atividade)} ${agDatas(x.dia_original, x.dia, AG_FEITO.includes(x.estado))}${nota ? ` <span class="f">· ${nota}</span>` : ''}</span><span class="bts">${bts}</span>
-        ${agCtxHtml(x.contexto)}${conversa}${agAnxLugar('tarefa', id)}</div>`;
+        ${agCtxHtml(x.contexto, id)}${conversa}${agAnxLugar('tarefa', id)}</div>`;
       if (!soLeitura && AGP.form && AGP.form.id === id) h += agPessoaFormHtml(id, AGP.form.tipo);
     });
   });
@@ -1018,7 +1029,7 @@ function agPessoaFormHtml(id, tipo) {
 function agPessoaAbrir(id) {
   const x = AGP.linhas.find((l) => Number(l.tarefa_id) === id); if (!x || !x.tela) return;
   trRpcSeguro('agenda_abrir', { p_tarefa: id });   // registra que abriu; não segura a pessoa
-  agIr(x.tela);
+  if (AG_LINKS[id]) agIrLink(AG_LINKS[id]); else agIr(x.tela);   // 18/12: já no item, com o quadro dos passos
 }
 async function agPessoaGravar(fn, args, ok, refazer) {
   avisoAcao('enviando', '… gravando');
