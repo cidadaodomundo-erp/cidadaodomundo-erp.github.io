@@ -80,6 +80,7 @@ async function sispagCard() {
   SISPAG_LIDO = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
   box.innerHTML = sispagMoldura(sispagTelaHtml(L, P, dia, hoje, W));
   sispagBoletosTirados();
+  sispagTesteUnico(dia);
   if (!SISPAG_FAV) trRpcSeguro('fin_favorecido_lista', {}).then(async r => { if (r.ok) { SISPAG_FAV = await r.json(); sispagPreencherNomes(); } });
   else sispagPreencherNomes();
   // motoboys na mesma língua da tela Pagar motoboys: as chegadas (corte por atraso, garantido à mão) só o navegador logado lê
@@ -188,7 +189,7 @@ function sispagTelaHtml(L, P, dia, hoje, W) {
     .concat(refaz.map(x => `<div>⏳ <b>${nomeArq(x)}</b>: a lista mudou. O robô refaz o arquivo${x.refazer_ate ? ' até ' + sispagQuando(x.refazer_ate, x.dia) : ' em até 5 min'} e você confere de novo.</div>`)).join('');
   const avTopo = topo ? `<div class="sp-aviso" id="sispagTopoAviso" style="border-color:var(--farol-fora);"><div style="flex:1 1 300px;display:grid;gap:4px;">${topo}</div>
       <span class="sp-acoes"><button type="button" class="preset-btn active" onclick="sispagAtualizar(this)">↻ Atualizar</button><span class="sp-min">atualizado às ${SISPAG_LIDO}</span></span></div>` : '';
-  return `${avTopo}<div class="sp-dia"><button type="button" class="preset-btn" onclick="sispagIrDia('${sispagSoma(dia, -1)}')" aria-label="dia anterior">◀</button>
+  return `${avTopo}<div id="sispagTesteUnico"></div><div class="sp-dia"><button type="button" class="preset-btn" onclick="sispagIrDia('${sispagSoma(dia, -1)}')" aria-label="dia anterior">◀</button>
       <b>${sispagDiaNome(dia)}</b><button type="button" class="preset-btn" onclick="sispagIrDia('${sispagSoma(dia, 1)}')" aria-label="dia seguinte">▶</button>
       <input type="date" class="trc-in" value="${dia}" max="${sispagSoma(hoje, 60)}" onchange="sispagIrDia(this.value)" aria-label="escolher o dia do pagamento">
       ${eHoje ? '<span class="sp-min">hoje</span>' : `<button type="button" class="preset-btn active" onclick="sispagIrDia('${hoje}')">Ir para hoje</button>`}
@@ -668,6 +669,27 @@ async function sispagBaixar(id, bt) {
   if (b.erro) { avisoAcao('erro', '✗ Não baixou: ' + b.erro, () => sispagBaixar(id, bt)); return; }
   avisoAcao('ok', `✓ Arquivo baixado: ${b.nome} — às ${avisoHora()}.`);
   sispagCard();
+}
+// Teste do arquivo único por tipo (dono 18/12/2026: "para segunda podemos testar um arquivo só por tipo, separado por CNPJ dentro
+// do mesmo arquivo"): faixa só no dia do teste, com Baixar e Anexar o retorno. Passou → o botão do tipo vira "Baixar o arquivo do tipo".
+async function sispagTesteUnico(dia) {
+  const box = document.getElementById('sispagTesteUnico');
+  if (!box) return;
+  let T = [];
+  try { T = await consultarTudo(`itau_sispag_remessa?select=id,nome_arquivo,valor_total,baixado_em&tipo=eq.TESTE&nome_arquivo=like.U*&teste_descartado_em=is.null&dia=eq.${dia}`) || []; } catch (e) { T = []; }
+  box.innerHTML = T.map(t => `<div class="sp-aviso" style="border-color:var(--marca-amarelo);"><div style="flex:1 1 300px;text-align:left;display:grid;gap:4px;">
+      <div>🧪 <b>Arquivo teste: um arquivo só para 2 contas</b> · <span style="user-select:all;">${trEscH(t.nome_arquivo || '')}</span> · ${sispagRS(t.valor_total)}${t.baixado_em ? ' · baixado' : ''}</div>
+      <div class="sp-min">1) Baixar arquivo teste. 2) Envie pelo mesmo acesso do Bankline (grupo), em Transmissão (não a de teste). 3) Autorize os 2 Pix de R$ 0,01 (ITAU AV e ITAU FF AV, um para a outra). 4) Quando o banco devolver o retorno, anexe aqui.</div></div>
+    <span class="sp-acoes"><button type="button" class="preset-btn active" onclick="sispagBaixarTeste(${Number(t.id)}, this)">Baixar arquivo teste</button>
+      <label class="preset-btn" style="cursor:pointer;">Anexar o retorno (.RET)<input type="file" accept=".ret,.RET,.txt" style="display:none;" onchange="sispagRetornoAnexar(this)"></label></span></div>`).join('');
+}
+async function sispagBaixarTeste(id, bt) {
+  bt.disabled = true;
+  const b = await sispagBaixarUm(id);
+  bt.disabled = false;
+  if (b.erro) { avisoAcao('erro', '✗ Não baixou: ' + b.erro, () => sispagBaixarTeste(id, bt)); return; }
+  avisoAcao('ok', `✓ Arquivo teste baixado: ${b.nome} — às ${avisoHora()}. Envie pelo mesmo acesso do Bankline (grupo), em Transmissão.`);
+  sispagTesteUnico(SISPAG_DIA);
 }
 // Baixar todos de um tipo, um arquivo por conta (dono sex 18/12/2026 14:46: "um por tipo e por loja, com o botão que geram todos";
 // a Hellen envia todos pelo mesmo acesso do Bankline do grupo). Só baixa o conferido e sem trava; o resto ela vê pelo nome da conta.
