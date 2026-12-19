@@ -20,7 +20,7 @@ jobs:
           GH_TOKEN: ${{ secrets.CDM_CI_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "::warning::sem CDM_CI_TOKEN: os testes do núcleo não rodaram para este PR"; exit 0; fi
-          gh workflow run testes.yml --repo cidadaodomundo-erp/ifood-dashboard-core \
+          gh workflow run testes.yml --repo cidadaodomundo-erp/ifood-dashboard-core --ref master \
             -f painel_sha="${{ github.event.pull_request.head.sha }}" \
             -f painel_pr="${{ github.event.pull_request.number }}" \
             -f painel_base="${{ github.base_ref }}"
