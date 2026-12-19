@@ -243,14 +243,39 @@ function redeFiltrar(campo, valor) { REDE_FILTRO[campo] = valor; renderModuloRed
 async function carregarRede() {
   await carregarEmailDono();   // decide se aparecem os botoes "definir combinado"
   const [taxas, aluguel, cobrancas, depara, taxaComb, alugComb] = await Promise.all([
-    consultarTudo('vw_rede_taxas_efetivas?select=unidade,mes,modalidade,bandeira_codigo,parcelas,n_vendas,bruto,mdr_cobrado&ambiente=eq.producao'),
+    consultarTudo('vw_rede_taxas_efetivas?select=unidade,mes,modalidade,bandeira_codigo,parcelas,n_vendas,bruto,mdr_cobrado,liquido&ambiente=eq.producao'),
     consultarTudo('vw_rede_aluguel?select=unidade,mes,n_cobrancas,aluguel&ambiente=eq.producao'),
     consultarTudo('vw_rede_cobrancas?select=unidade,mes,tipo_codigo,tipo_descricao,n,valor&ambiente=eq.producao'),
     consultarTudo('cartao_bandeira_de_para?select=modalidade,bandeira_codigo,bandeira'),
     consultarTudo('rede_taxa_combinada?select=*'),
     consultarTudo('rede_aluguel_combinado?select=*'),
   ]);
-  return { taxas, aluguel, cobrancas, depara, taxaComb, alugComb };
+  // 18/12/2026 [dono] (02:35): vale em Visa/Master/Elo (só no CSV do portal da Rede; a API não traz) e o levantamento dos
+  // portais (Rede, iFood, vales, Tuna) — a Hellen grava o combinado no ✎ (voucher_registrar). Falhou = tela segue sem os blocos.
+  const [valeBand, levant, valeComb] = await Promise.all([
+    consultarTudo('vw_rede_vale_bandeira_mes?select=*').catch(() => []),
+    consultarTudo('voucher_levantamento?select=*&order=id').catch(() => []),
+    consultarTudo('voucher_condicao?select=*').catch(() => []),
+  ]);
+  return { taxas, aluguel, cobrancas, depara, taxaComb, alugComb, valeBand, levant, valeComb };
+}
+
+// Registrar o que se copiou do portal: taxa, prazo e mensalidade (qualquer um pode ficar em branco).
+async function valeRegistrar(id) {
+  const lerN = (x) => { const t = String((document.getElementById(x) || {}).value || '').trim(); return t === '' ? null : Number(t.replace(/\./g, '').replace(',', '.')); };
+  const taxa = lerN('vlTx_' + id), prazo = lerN('vlPz_' + id), mens = lerN('vlMs_' + id);
+  const anot = String((document.getElementById('vlAn_' + id) || {}).value || '').trim() || null;
+  if ([taxa, prazo, mens].some(v => v !== null && !(v >= 0))) { avisoAcao('erro', 'Digite números: taxa como 3,6; prazo em dias; mensalidade em reais.'); return; }
+  avisoAcao('atencao', 'Gravando...');
+  let r;
+  try {
+    r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/voucher_registrar`, { method: 'POST', headers: rmbHeaders(),
+      body: JSON.stringify({ p_id: id, p_taxa: taxa, p_prazo: prazo === null ? null : Math.round(prazo), p_mensalidade: mens, p_anotacao: anot }) });
+  } catch (e) { avisoAcao('erro', 'Não gravou: sem conexão.'); return; }
+  if (!r.ok) { avisoAcao('erro', 'Não gravou: ' + (await r.text()).slice(0, 160)); return; }
+  avisoAcao('ok', '✓ Gravado. A linha ' + id + ' saiu da lista.');
+  REDE_EDITANDO.delete('vl' + id);
+  await redeRecarregar();
 }
 
 async function entrarRede() {
@@ -269,14 +294,23 @@ async function redeRecarregar() { REDE_DADOS = await carregarRede(); renderModul
 // PROPRIA LINHA: o campo ja chega com o valor que esta gravado. Era prompt() em
 // sequencia, e prompt nao mostra o que ja existe — alem de que cancelar o segundo
 // jogava fora o primeiro. Gravava-se no escuro, sem ver e sem desfazer.
+// 18/12/2026 [dono] (01:24, "acerta as linhas das tabelas do taxas"): a edição saiu da linha (campos soltos sob a combinada)
+// e fica atrás do ✎ da própria célula; a gravação avisa pela barra (avisoAcao), sem alert.
+const REDE_EDITANDO = new Set();
+function redeEditar(k) { REDE_EDITANDO.has(k) ? REDE_EDITANDO.delete(k) : REDE_EDITANDO.add(k); renderModuloRede(REDE_DADOS); }
 async function redeGravar(tabela, conflito, corpo) {
   const s = rmbSessao();
-  if (!s || !s.email) { alert('Sessão expirada — faça login de novo.'); return false; }
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?on_conflict=${conflito}`, {
-    method: 'POST', headers: rmbHeaders({ Prefer: 'resolution=merge-duplicates' }),
-    body: JSON.stringify({ ...corpo, quem: s.email, atualizado_em: new Date().toISOString() }),
-  });
-  if (!r.ok) { alert('Não consegui gravar: ' + (await r.text()).slice(0, 160)); return false; }
+  if (!s || !s.email) { avisoAcao('erro', 'Sessão expirada — entre de novo para gravar.'); return false; }
+  avisoAcao('atencao', 'Gravando o combinado...');
+  let r;
+  try {
+    r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?on_conflict=${conflito}`, {
+      method: 'POST', headers: rmbHeaders({ Prefer: 'resolution=merge-duplicates' }),
+      body: JSON.stringify({ ...corpo, quem: s.email, atualizado_em: new Date().toISOString() }),
+    });
+  } catch (e) { avisoAcao('erro', 'Não gravou: sem conexão.', () => redeGravar(tabela, conflito, corpo)); return false; }
+  if (!r.ok) { avisoAcao('erro', 'Não gravou: ' + (await r.text()).slice(0, 160)); return false; }
+  avisoAcao('ok', '✓ Combinado gravado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.');
   return true;
 }
 
@@ -289,14 +323,14 @@ async function redeDefinirTaxa(modalidade, bandeira, parcelas, chave) {
   if (!eT || !eD) return;
   const txt = String(eT.value).trim();
   const pct = Number(txt.replace(',', '.'));
-  if (!txt || !(pct >= 0 && pct < 20)) { alert('Digite a taxa em %, como 1,43.'); eT.focus(); return; }
+  if (!txt || !(pct >= 0 && pct < 20)) { avisoAcao('erro', 'Digite a taxa em %, como 1,43.'); eT.focus(); return; }
   const desde = String(eD.value).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) {
-    alert('Escolha a partir de que dia essa taxa passa a valer. Os meses anteriores continuam comparados com a taxa que valia neles.');
+    avisoAcao('erro', 'Escolha a partir de que dia essa taxa vale (os meses de antes seguem com a taxa deles).');
     eD.focus(); return;
   }
   if (await redeGravar('rede_taxa_combinada', 'modalidade,bandeira,parcelas,desde',
-      { modalidade, bandeira, parcelas, taxa_pct: pct, desde })) await redeRecarregar();
+      { modalidade, bandeira, parcelas, taxa_pct: pct, desde })) { REDE_EDITANDO.delete(chave); await redeRecarregar(); }
 }
 
 async function redeDefinirAluguel(unidade, chave) {
@@ -304,10 +338,10 @@ async function redeDefinirAluguel(unidade, chave) {
   if (!eV || !eM) return;
   const txt = String(eV.value).trim();
   const valor = Number(txt.replace('.', '').replace(',', '.'));
-  if (!txt || !(valor >= 0)) { alert('Digite o valor em reais, como 69 ou 69,00.'); eV.focus(); return; }
+  if (!txt || !(valor >= 0)) { avisoAcao('erro', 'Digite o valor em reais, como 69 ou 69,00.'); eV.focus(); return; }
   const maquinas = parseInt(String(eM.value).trim(), 10);
-  if (!(maquinas >= 0)) { alert('Digite a quantidade de máquinas.'); eM.focus(); return; }
-  if (await redeGravar('rede_aluguel_combinado', 'unidade', { unidade, valor_mes: valor, maquinas })) await redeRecarregar();
+  if (!(maquinas >= 0)) { avisoAcao('erro', 'Digite a quantidade de máquinas.'); eM.focus(); return; }
+  if (await redeGravar('rede_aluguel_combinado', 'unidade', { unidade, valor_mes: valor, maquinas })) { REDE_EDITANDO.delete(chave); await redeRecarregar(); }
 }
 
 function renderModuloRede(d) {
@@ -335,17 +369,32 @@ function renderModuloRede(d) {
     ${meses.slice(0, 6).map(m => btn(F.mes === m, `redeFiltrar('mes','${m}')`, mesLabel(m))).join('')}${btn(F.mes === '', "redeFiltrar('mes','')", 'tudo')}
   </div>`;
   const dentro = x => (!F.loja || x.unidade === F.loja) && (!F.mes || x.mes === F.mes);
-  const tx = taxas.filter(dentro), al = aluguel.filter(dentro), cb = cobrancas.filter(dentro);
+  const tx = taxas.filter(dentro), al = aluguel.filter(dentro);
+  // "Outras cobranças" = o que NÃO é aluguel (o 28 também é aluguel; antes caía aqui em dobro)
+  const ALUG_COD = [6, 20, 28, 48, 49, 95];
+  const cb = cobrancas.filter(dentro).filter(x => !ALUG_COD.includes(+x.tipo_codigo));
+
+  // 18/12/2026 [dono] (01:24): A REDE COBRA DUAS COISAS NO CRÉDITO. A taxa (MDR, 1,43% Master/Visa, 2,23% Elo/Amex) e o
+  // "recebimento automático" (antecipação, 1,42%) — o portal mostra o crédito à vista como 2,85% = 1,43% + 1,42%
+  // (relatorios/rede-condicoes-comerciais.md, lido 12/11). A tela só mostrava o MDR: em dez/26 faltavam ~R$ 1,1 mil.
+  // A antecipação é o que sobra entre o bruto, o MDR e o líquido (vale fica de fora: a Rede só captura, o líquido vem 0).
+  // O combinado da antecipação ainda não está no banco (o portal não abriu o detalhe dela): fica aqui até ser levantado.
+  const ANTECIP_COMBINADA = 1.42;
+  const antecDe = (t) => t.modalidade === 'VAN' ? 0 : Math.max(0, +t.bruto - +t.mdr_cobrado - +(t.liquido ?? (+t.bruto - +t.mdr_cobrado)));
 
   // cards
+  const txCartao = tx.filter(t => t.modalidade !== 'VAN');
   const totBruto = tx.reduce((a, t) => a + +t.bruto, 0), totMdr = tx.reduce((a, t) => a + +t.mdr_cobrado, 0);
+  const totBrutoCartao = txCartao.reduce((a, t) => a + +t.bruto, 0);
+  const totAntec = tx.reduce((a, t) => a + antecDe(t), 0);
   const totAlug = al.reduce((a, x) => a + +x.aluguel, 0);
-  const card = (rot, val, sub, cor) => `<div class="card"${cor ? ` style="border:1px solid ${cor};"` : ''}><div style="font-size:12px; color:#a5a49a; text-transform:uppercase;">${rot}</div>
-      <div style="font-size:24px; font-weight:700;${cor ? ` color:${cor};` : ''}">${val}</div><div style="font-size:12px; color:#8a897e;">${sub}</div></div>`;
-  const cards = card('Passou na maquininha', reais(totBruto), F.mes ? mesLabel(F.mes) : 'todo o período')
-    + card('Taxa cobrada', reais(totMdr), 'taxa efetiva média <b style="color:#e8e6dc;">' + pc(efetiva(totMdr, totBruto)) + '</b>')
-    + card('Aluguel cobrado', reais(totAlug), al.reduce((a, x) => a + +x.n_cobrancas, 0) + ' cobrança(s) de máquina')
-    + card('Custo total com a Rede', reais(totMdr + totAlug), 'taxa + aluguel', '#f5a623');
+  // aluguel: a Rede cobra no começo do mês o aluguel do mês ANTERIOR (cobrado em 01/12 = aluguel de novembro)
+  const mesRef = (m) => { if (!m) return ''; const d = new Date(m + 'T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) + '-01'; };
+  const card = (rot, val, sub, cls) => `<div class="card ${cls || 'neutral'}"><div class="card-lbl">${rot}</div><div class="card-val">${val}</div><div class="card-pct">${sub}</div></div>`;
+  const cards = card('Passou na maquininha', reais(totBruto), (F.mes ? mesLabel(F.mes) : 'todo o período') + ' · vale ' + reais(totBruto - totBrutoCartao))
+    + card('Taxa cobrada', reais(totMdr + totAntec), `taxa ${reais(totMdr)} + antecipação ${reais(totAntec)} · <b>${pc(efetiva(totMdr + totAntec, totBrutoCartao))}</b> do cartão`)
+    + card('Aluguel cobrado', reais(totAlug), F.mes ? 'cobrado em ' + mesLabel(F.mes) + ' (aluguel de ' + mesLabel(mesRef(F.mes)) + ')' : al.length + ' cobrança(s)')
+    + card('Custo total com a Rede', reais(totMdr + totAntec + totAlug), 'taxa + antecipação + aluguel', 'highlight');
 
   // taxa cobrada x combinada, por modalidade + bandeira + parcelas
   // O COMBINADO TEM VIGENCIA (12/09/2026). A taxa da Rede mudou de patamar num dia
@@ -386,129 +435,183 @@ function renderModuloRede(d) {
   };
   const redeHojeIso = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
   const idRede = (s) => String(s).replace(/[^A-Za-z0-9]/g, '');
-  const campoRede = (id, val, ph, w, tit) => `<input id="${id}" value="${val}" placeholder="${ph}" title="${tit}" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:3px 5px; width:${w}px; text-align:right; font:inherit; font-size:11px;">`;
+  const campoRede = (id, val, ph, w, tit) => `<input id="${id}" value="${val}" placeholder="${ph}" aria-label="${tit}" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:3px 5px; width:${w}px; font:inherit; font-size:12px;">`;
   const grupos = {};
   tx.forEach(t => {
     const b = band(t.modalidade, t.bandeira_codigo), p = +t.parcelas || 1;
     const k = t.modalidade + '|' + b + '|' + p;
-    const g = (grupos[k] = grupos[k] || { modalidade: t.modalidade, bandeira: b, parcelas: p, n: 0, bruto: 0, mdr: 0 });
+    const g = (grupos[k] = grupos[k] || { modalidade: t.modalidade, bandeira: b, parcelas: p, n: 0, bruto: 0, mdr: 0, antec: 0, brutoAntec: 0 });
     g.n += +t.n_vendas; g.bruto += +t.bruto; g.mdr += +t.mdr_cobrado;
+    const a = antecDe(t); g.antec += a;
   });
   const ordemMod = { CREDIT: 0, DEBIT: 1, VAN: 2 };
   const dono = souODono();
   let foraDoCombinado = 0, semCombinado = 0;
   // Quanto a Rede cobrou ACIMA do combinado no filtro que esta na tela: a soma dos
-  // desvios positivos das duas tabelas, taxa e aluguel. O que ela cobrou a MENOS nao
-  // abate — o card responde "quanto esta saindo a mais", nao o saldo dos dois lados.
+  // desvios positivos das tabelas (taxa, antecipação e aluguel). O que ela cobrou a MENOS
+  // nao abate — o card responde "quanto esta saindo a mais", nao o saldo dos dois lados.
   let cobradoAMais = 0;
-  // A ORDEM DAS DUAS TABELAS E' O DINHEIRO FORA DO COMBINADO, do maior para o menor.
-  // Antes vinha por modalidade e depois por volume, e a linha que cobrou a mais podia
-  // cair no fim — quem abre esta tela quer ver primeiro onde esta saindo dinheiro. Linha
-  // sem desvio (vale, sem combinado, duas vigencias no mes) volta para a ordem antiga.
   const desvioRS = (g) => {
     const ef = efetiva(g.mdr, g.bruto), cmb = combinada(g.modalidade, g.bandeira, g.parcelas);
     if (g.modalidade === 'VAN' || typeof cmb !== 'number' || Math.abs(ef - cmb) < 0.02) return 0;
     return g.bruto * (ef - cmb) / 100;
   };
-  const linhasTaxa = Object.values(grupos).sort((a, b) => Math.abs(desvioRS(b)) - Math.abs(desvioRS(a)) || (ordemMod[a.modalidade] ?? 9) - (ordemMod[b.modalidade] ?? 9) || b.bruto - a.bruto).map(g => {
+  // antecipação acima do combinado (1,42%): só no crédito, só quando passa (pré-pago vem sem antecipação = abaixo, não acusa)
+  const desvioAntec = (g) => {
+    if (g.modalidade !== 'CREDIT' || !(g.antec > 0)) return 0;
+    const ea = efetiva(g.antec, g.bruto);
+    return ea - ANTECIP_COMBINADA >= 0.02 ? g.bruto * (ea - ANTECIP_COMBINADA) / 100 : 0;
+  };
+  // A ORDEM E' O DINHEIRO FORA DO COMBINADO, do maior para o menor; sem desvio, por tipo e volume.
+  const tdN = 'white-space:nowrap;';
+  const linhasTaxa = Object.values(grupos).sort((a, b) => Math.abs(desvioRS(b) + desvioAntec(b)) - Math.abs(desvioRS(a) + desvioAntec(a)) || (ordemMod[a.modalidade] ?? 9) - (ordemMod[b.modalidade] ?? 9) || b.bruto - a.bruto).map(g => {
     const ef = efetiva(g.mdr, g.bruto), cmb = combinada(g.modalidade, g.bandeira, g.parcelas);
-    let sit, cor = '#e8e6dc';
-    if (g.modalidade === 'VAN') { sit = 'a Rede só captura; a taxa é da bandeira'; cor = '#8a897e'; }
-    else if (cmb === null) { sit = 'sem combinado cadastrado'; cor = '#9aa4af'; semCombinado++; }
-    else if (cmb === 'VARIAS') { sit = 'o período tem duas taxas combinadas — escolha um mês para comparar'; cor = '#8a897e'; }
-    else if (Math.abs(ef - cmb) < 0.02) { sit = '✔ bate com o combinado'; cor = '#3f9c5a'; }
-    else { const d = ef - cmb; if (d > 0) cobradoAMais += g.bruto * d / 100; sit = `cobrou ${pc(Math.abs(d))} ${d > 0 ? 'a MAIS' : 'a menos'} que o combinado (${reais(g.bruto * d / 100)})`; cor = d > 0 ? '#ff6b6b' : '#f5a623'; foraDoCombinado++; }
-    // edicao NA LINHA: os dois campos ja chegam com o combinado vigente
+    const da = desvioAntec(g);
+    let sit, cor = 'var(--tx-2)';
+    if (g.modalidade === 'VAN') { sit = 'vale: a taxa é da bandeira'; cor = 'var(--tx-5)'; }
+    else if (cmb === null) { sit = 'sem combinado'; cor = 'var(--tx-4)'; semCombinado++; }
+    else if (cmb === 'VARIAS') { sit = 'duas taxas no período: escolha um mês'; cor = 'var(--tx-5)'; }
+    else if (Math.abs(ef - cmb) < 0.02 && !da) { sit = '✓ bate'; cor = 'var(--farol-ok)'; }
+    else {
+      const d = Math.abs(ef - cmb) < 0.02 ? 0 : ef - cmb;
+      if (d > 0) cobradoAMais += g.bruto * d / 100;
+      if (da) cobradoAMais += da;
+      foraDoCombinado++;
+      const partes = [];
+      if (d) partes.push(`taxa ${d > 0 ? 'a mais' : 'a menos'} ${reais(Math.abs(g.bruto * d / 100))}`);
+      if (da) partes.push(`antecipação a mais ${reais(da)}`);
+      sit = partes.join(' · ');
+      cor = d > 0 || da ? 'var(--farol-fora)' : 'var(--farol-perto)';
+    }
+    // edição atrás do ✎ (só o dono): taxa e desde quando vale, já preenchidos com o vigente
     const kEd = idRede(g.modalidade + '_' + g.bandeira + '_' + g.parcelas);
     const vig = combinadaVig(g.modalidade, g.bandeira, g.parcelas);
-    const definir = dono && g.modalidade !== 'VAN'
-      ? `<div style="margin-top:4px; display:flex; gap:4px; align-items:center; justify-content:flex-end; white-space:nowrap;">
-          ${campoRede('rdTx_' + kEd, vig ? String(vig.taxa).replace('.', ',') : '', '1,43', 48, 'taxa combinada com a Rede, em % sobre a venda')}
-          <span style="font-size:11px; color:var(--tx-5);">% desde</span>
-          <input id="rdDt_${kEd}" type="date" value="${vig ? vig.desde : redeHojeIso}" title="a partir de que dia essa taxa passa a valer — os meses anteriores continuam comparados com a taxa que valia neles" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:3px 5px; font:inherit; font-size:11px;">
-          <button class="preset-btn" onclick="redeDefinirTaxa('${g.modalidade}','${g.bandeira}',${g.parcelas},'${kEd}')">salvar</button>
-        </div>`
-      : '';
+    const editando = dono && g.modalidade !== 'VAN' && REDE_EDITANDO.has(kEd);
+    const lapis = dono && g.modalidade !== 'VAN' ? ` <button class="preset-btn" style="padding:1px 6px; font-size:11px;" aria-label="editar combinada" onclick="redeEditar('${kEd}')">${editando ? '✕' : '✎'}</button>` : '';
+    const celComb = editando
+      ? `<span style="display:inline-flex; gap:4px; align-items:center; ${tdN}">${campoRede('rdTx_' + kEd, vig ? String(vig.taxa).replace('.', ',') : '', '1,43', 46, 'taxa combinada em %')}<span style="font-size:11px; color:var(--tx-5);">% desde</span>
+          <input id="rdDt_${kEd}" type="date" value="${vig ? vig.desde : redeHojeIso}" aria-label="desde quando vale" style="background:var(--surface-2); border:1px solid var(--line); border-radius:6px; color:var(--tx-1); padding:2px 4px; font:inherit; font-size:12px;">
+          <button class="preset-btn" style="padding:2px 8px;" onclick="redeDefinirTaxa('${g.modalidade}','${g.bandeira}',${g.parcelas},'${kEd}')">salvar</button>${lapis}</span>`
+      : `<span style="${tdN}">${g.modalidade === 'VAN' ? '—' : cmb === null ? '—' : cmb === 'VARIAS' ? 'duas' : pc(cmb)}${lapis}</span>`;
+    const nome = `${MOD[g.modalidade] || g.modalidade} ${g.bandeira.charAt(0) + g.bandeira.slice(1).toLowerCase()}${g.parcelas > 1 ? ' ' + g.parcelas + 'x' : ''}`;
+    const antTxt = g.modalidade === 'CREDIT' && g.antec > 0 ? `${reais(g.antec)} <span style="color:var(--tx-5);">(${pc(efetiva(g.antec, g.bruto))})</span>` : '—';
     return `<tr>
-      <td style="padding:5px 8px;">${MOD[g.modalidade] || g.modalidade} ${g.bandeira.charAt(0) + g.bandeira.slice(1).toLowerCase()}${g.parcelas > 1 ? ' ' + g.parcelas + 'x' : ''}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${g.n.toLocaleString('pt-BR')}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(g.bruto)}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(g.mdr)}</td>
-      <td style="padding:5px 8px; text-align:right; font-weight:600;">${g.modalidade === 'VAN' ? '—' : pc(ef)}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${cmb === null ? '—' : cmb === 'VARIAS' ? 'duas' : pc(cmb)}${definir}</td>
-      <td style="padding:5px 8px; color:${cor};">${sit}</td></tr>`;
+      <td style="${tdN}">${nome}</td>
+      <td>${g.n.toLocaleString('pt-BR')}</td>
+      <td style="${tdN}">${reais(g.bruto)}</td>
+      <td style="${tdN}">${g.modalidade === 'VAN' ? '—' : reais(g.mdr)}</td>
+      <td style="${tdN} font-weight:700;">${g.modalidade === 'VAN' ? '—' : pc(ef)}</td>
+      <td>${celComb}</td>
+      <td style="${tdN}">${antTxt}</td>
+      <td style="color:${cor};">${sit}</td></tr>`;
   }).join('');
+  const totTaxaLinha = Object.values(grupos);
+  const rodTaxa = totTaxaLinha.length ? `<tr class="liq"><td>Total</td><td>${totTaxaLinha.reduce((a, g) => a + g.n, 0).toLocaleString('pt-BR')}</td>
+      <td style="${tdN}">${reais(totBruto)}</td><td style="${tdN}">${reais(totMdr)}</td><td style="${tdN}">${pc(efetiva(totMdr, totBrutoCartao))}</td><td></td>
+      <td style="${tdN}">${reais(totAntec)}</td><td></td></tr>` : '';
 
-  // aluguel cobrado x combinado, por loja e mes
+  // aluguel cobrado x combinado, por loja e mes. O combinado tem `desde` (01/11/2026, lido no portal em 12/11): mês de
+  // referência anterior a ele não tem combinado (antes comparava jul–out com o de novembro e acusava "a mais" falso).
+  // O aluguel tem isenção pelo volume (Adapt): cobrar MENOS que o combinado é a isenção maior, não alarme.
   const alugCombDe = {};
   alugComb.forEach(c => { alugCombDe[c.unidade] = c; });
+  const combAlug = (u, mesCobr) => { const c = alugCombDe[u]; if (!c) return null; const ref = mesRef(mesCobr); return (c.desde || '1900-01-01') <= ref ? c : 'ANTES'; };
+  // loja com combinado e sem cobrança no mês escolhido (ex.: São Braz em dez/26) também aparece, com R$ 0
+  const alLinhas = al.slice();
+  if (F.mes) Object.keys(alugCombDe).filter(u => (!F.loja || u === F.loja) && !al.some(x => x.unidade === u)).forEach(u => alLinhas.push({ unidade: u, mes: F.mes, n_cobrancas: 0, aluguel: 0 }));
   let alugFora = 0;
-  // Mesma regra da tabela de cima: primeiro o maior desvio em R$ contra o combinado;
-  // sem desvio (ou sem combinado cadastrado), volta a ordem por loja e mes.
-  const desvioAlug = (x) => {
-    const c = alugCombDe[x.unidade];
-    const d = c ? (+x.aluguel - (+c.valor_mes * +c.maquinas)) : 0;
-    return Math.abs(d) < 0.01 ? 0 : d;   // o mesmo piso que a linha usa para dizer "bate"
-  };
-  const linhasAlug = al.slice().sort((a, b) => Math.abs(desvioAlug(b)) - Math.abs(desvioAlug(a)) || (a.unidade < b.unidade ? -1 : 1) || (a.mes < b.mes ? 1 : -1)).map(x => {
-    const c = alugCombDe[x.unidade];
-    let sit, cor = '#e8e6dc';
-    if (!c) { sit = 'sem combinado cadastrado'; cor = '#9aa4af'; semCombinado++; }
+  const desvioAlug = (x) => { const c = combAlug(x.unidade, x.mes); if (!c || c === 'ANTES') return 0; const d = +x.aluguel - (+c.valor_mes * +c.maquinas); return Math.abs(d) < 0.01 ? 0 : d; };
+  const linhasAlug = alLinhas.sort((a, b) => desvioAlug(b) - desvioAlug(a) || (a.unidade < b.unidade ? -1 : 1) || (a.mes < b.mes ? 1 : -1)).map(x => {
+    const c = combAlug(x.unidade, x.mes);
+    let sit, cor = 'var(--tx-2)';
+    if (!c) { sit = 'sem combinado'; cor = 'var(--tx-4)'; semCombinado++; }
+    else if (c === 'ANTES') { sit = 'sem combinado para o mês'; cor = 'var(--tx-5)'; }
     else {
-      const esperado = +c.valor_mes * +c.maquinas;
-      if (Math.abs(+x.aluguel - esperado) < 0.01) { sit = '✔ bate com o combinado'; cor = '#3f9c5a'; }
-      else { const d = +x.aluguel - esperado; if (d > 0) cobradoAMais += d; sit = `${d > 0 ? 'cobrou a MAIS' : 'cobrou a menos'}: ${reais(Math.abs(d))} (combinado ${reais(esperado)} = ${c.maquinas} × ${reais(c.valor_mes)})`; cor = d > 0 ? '#ff6b6b' : '#f5a623'; alugFora++; }
+      const esperado = +c.valor_mes * +c.maquinas, d = +x.aluguel - esperado;
+      if (Math.abs(d) < 0.01) { sit = '✓ bate'; cor = 'var(--farol-ok)'; }
+      else if (d > 0) { cobradoAMais += d; alugFora++; sit = `a mais ${reais(d)}`; cor = 'var(--farol-fora)'; }
+      else { sit = `a menos ${reais(-d)} (isenção pelo volume)`; cor = 'var(--tx-4)'; }
     }
-    // edicao NA LINHA: valor por maquina x quantidade, ja preenchidos. A chave leva
-    // o mes porque a mesma loja aparece em varias linhas (uma por mes) e dois campos
-    // com o mesmo id na pagina fariam o salvar ler sempre o primeiro.
     const kAl = idRede(x.unidade + '_' + (x.mes || ''));
-    const definir = dono
-      ? `<div style="margin-top:4px; display:flex; gap:4px; align-items:center; justify-content:flex-end; white-space:nowrap;">
-          ${campoRede('rdAl_' + kAl, c ? String(+c.valor_mes).replace('.', ',') : '', '69,00', 58, 'aluguel combinado por máquina, por mês, em reais')}
-          <span style="font-size:11px; color:var(--tx-5);">×</span>
-          ${campoRede('rdMq_' + kAl, c ? String(c.maquinas) : '1', '1', 28, 'quantas máquinas nesta loja')}
-          <button class="preset-btn" onclick="redeDefinirAluguel('${x.unidade}','${kAl}')">salvar</button>
-        </div>`
-      : '';
+    const cc = alugCombDe[x.unidade];
+    const editando = dono && REDE_EDITANDO.has(kAl);
+    const lapis = dono ? ` <button class="preset-btn" style="padding:1px 6px; font-size:11px;" aria-label="editar aluguel combinado" onclick="redeEditar('${kAl}')">${editando ? '✕' : '✎'}</button>` : '';
+    const celComb = editando
+      ? `<span style="display:inline-flex; gap:4px; align-items:center; ${tdN}">${campoRede('rdAl_' + kAl, cc ? String(+cc.valor_mes).replace('.', ',') : '', '69,00', 56, 'aluguel por máquina')}<span style="font-size:11px; color:var(--tx-5);">×</span>${campoRede('rdMq_' + kAl, cc ? String(cc.maquinas) : '1', '1', 30, 'máquinas')}
+          <button class="preset-btn" style="padding:2px 8px;" onclick="redeDefinirAluguel('${x.unidade}','${kAl}')">salvar</button>${lapis}</span>`
+      : `<span style="${tdN}">${c && c !== 'ANTES' ? reais(+c.valor_mes * +c.maquinas) + ` <span style="color:var(--tx-5);">(${c.maquinas} × ${reais(c.valor_mes)})</span>` : '—'}${lapis}</span>`;
     return `<tr>
-      <td style="padding:5px 8px; font-weight:600;">${x.unidade}</td>
-      <td style="padding:5px 8px;">${mesLabel(x.mes)}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${x.n_cobrancas}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(x.aluguel)}</td>
-      <td style="padding:5px 8px; text-align:right; color:#a5a49a;">${c ? reais(+c.valor_mes * +c.maquinas) : '—'}${definir}</td>
-      <td style="padding:5px 8px; color:${cor};">${sit}</td></tr>`;
+      <td style="${tdN}">${x.unidade}</td>
+      <td style="${tdN}">${mesLabel(mesRef(x.mes))}</td>
+      <td style="${tdN}">${reais(x.aluguel)}</td>
+      <td>${celComb}</td>
+      <td style="color:${cor};">${sit}</td></tr>`;
   }).join('');
-  const outras = cb.filter(x => +x.tipo_codigo !== 20);
-  const linhasOutras = outras.map(x => `<tr><td style="padding:5px 8px;">${x.unidade}</td><td style="padding:5px 8px;">${mesLabel(x.mes)}</td>
-      <td style="padding:5px 8px;">${x.tipo_descricao || x.tipo_codigo}</td><td style="padding:5px 8px; text-align:right; color:#a5a49a;">${x.n}</td>
-      <td style="padding:5px 8px; text-align:right;">${reais(x.valor)}</td></tr>`).join('');
+  const rodAlug = alLinhas.length ? `<tr class="liq"><td>Total</td><td></td><td style="${tdN}">${reais(totAlug)}</td><td></td><td></td></tr>` : '';
+  const linhasOutras = cb.map(x => `<tr><td>${x.unidade}</td><td>${mesLabel(x.mes)}</td>
+      <td>${x.tipo_descricao || x.tipo_codigo}</td><td>${x.n}</td><td style="${tdN}">${reais(x.valor)}</td></tr>`).join('');
+
+  // 18/12/2026 [dono] (02:35): VALE EM VISA/MASTER/ELO NA REDE. Cartão de benefício que passa como Visa, Master ou Elo: a
+  // Rede cobra a taxa dela (2,99% em set–dez/26, 2 dias úteis). Só o CSV do portal traz ("voucher · vendas full"); a API não.
+  const vb = (d.valeBand || []).filter(dentro);
+  const vbComb = (d.valeComb || []).filter(c => c.operadora === 'REDE-VALE-BANDEIRA' && c.produto === 'GERAL').sort((a, b) => a.desde < b.desde ? 1 : -1)[0];
+  const linhasVale = vb.sort((a, b) => b.bruto - a.bruto).map(x => `<tr><td style="${tdN}">${x.unidade || '—'}</td><td style="${tdN}">${mesLabel(x.mes)}</td>
+      <td>vale ${x.bandeira}</td><td>${x.n_vendas}</td><td style="${tdN}">${reais(x.bruto)}</td><td style="${tdN}">${reais(x.taxa)}</td>
+      <td style="${tdN} font-weight:700;">${pc(x.taxa_pct)}</td><td style="${tdN}">${x.prazo || '—'}</td><td style="color:var(--tx-5); ${tdN}">${x.dias_lidos} dias no portal</td></tr>`).join('');
+  const vbBruto = vb.reduce((a, x) => a + +x.bruto, 0), vbTaxa = vb.reduce((a, x) => a + +x.taxa, 0);
+  const rodVale = vb.length ? `<tr class="liq"><td>Total</td><td></td><td></td><td>${vb.reduce((a, x) => a + +x.n_vendas, 0)}</td><td style="${tdN}">${reais(vbBruto)}</td><td style="${tdN}">${reais(vbTaxa)}</td><td style="${tdN}">${pc(efetiva(vbTaxa, vbBruto))}</td><td></td><td></td></tr>` : '';
+
+  // LEVANTAMENTO NOS PORTAIS (dono 18/12 02:35: "manda pra Hellen e pra mim essa lista"). Em ordem do que mais passa. O ✎
+  // abre taxa, prazo e mensalidade; gravar fecha a linha (voucher_registrar) e o card da Hellen desconta 1.
+  const LOJA_CURTA = { 'AGUA VERDE': 'Água Verde', 'SÃO BRAZ': 'São Braz', 'AHU': 'Ahú', 'TODAS': 'todas' };
+  const abertas = (d.levant || []).filter(l => !l.feito_em);
+  const feitas = (d.levant || []).filter(l => l.feito_em);
+  const linhasLev = abertas.map(l => {
+    const k = 'vl' + l.id, ed = REDE_EDITANDO.has(k);
+    const form = ed ? `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px;">
+        ${campoRede('vlTx_' + l.id, '', 'taxa %', 60, 'taxa em %')}${campoRede('vlPz_' + l.id, '', 'prazo dias', 70, 'prazo em dias')}
+        ${campoRede('vlMs_' + l.id, '', 'mensalidade R$', 100, 'mensalidade em reais')}${campoRede('vlAn_' + l.id, '', 'observação (ex.: auxílio 6,9%)', 200, 'observação')}
+        <button class="preset-btn" style="padding:2px 10px;" onclick="valeRegistrar(${l.id})">salvar</button></div>` : '';
+    return `<tr><td>${l.id}</td><td style="${tdN}"><b>${l.operadora === 'REDE' ? 'Rede' : l.operadora === 'IFOOD' ? 'iFood' : l.operadora.charAt(0) + l.operadora.slice(1).toLowerCase()}</b> · ${LOJA_CURTA[l.unidade] || l.unidade}</td>
+      <td><a href="${l.portal}" target="_blank" rel="noopener">abrir portal</a><div style="font-size:11px; color:var(--tx-5);">${l.onde} · ${l.cnpj || ''}</div></td>
+      <td>${l.copiar}${form}</td>
+      <td><button class="preset-btn" style="padding:1px 8px;" aria-label="registrar o que copiou" onclick="redeEditar('${k}')">${ed ? '✕' : '✎'}</button></td></tr>`;
+  }).join('');
+  const blocoLev = (d.levant || []).length ? `<div class="section-label" style="margin-top:18px;">Levantamento nos portais · falta ${abertas.length} de ${(d.levant || []).length}</div>
+    <div class="contexto" style="text-align:left;">Entre no portal, escolha a loja, copie o que a linha pede e grave no ✎. Não mude nada no portal.</div>
+    <div id="tabelaValeLevantamento" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:720px; font-size:13px;">
+      <thead><tr><th>#</th><th>Portal · loja</th><th>Onde</th><th>O que copiar</th><th></th></tr></thead>
+      <tbody>${linhasLev || '<tr><td colspan="5" style="color:var(--farol-ok);">✓ tudo levantado</td></tr>'}</tbody></table>
+      ${feitas.length ? `<div style="font-size:12px; color:var(--tx-5); margin-top:6px;">Feitas: ${feitas.map(l => '#' + l.id).join(', ')}</div>` : ''}</div>` : '';
 
   const resumo = foraDoCombinado || alugFora
-    ? `<b class="negativo">${foraDoCombinado + alugFora} item(ns) fora do combinado</b>${semCombinado ? ` · ${semCombinado} sem combinado cadastrado` : ''}.`
-    : semCombinado ? `Nada fora do combinado nos itens cadastrados · <b>${semCombinado} sem combinado</b>${dono ? ' — defina nas linhas abaixo' : ' — o dono define'}.`
-    : '<b style="color:#3f9c5a;">Tudo dentro do combinado.</b>';
-  const th = 'padding:4px 8px; font-weight:normal; color:#a5a49a; font-size:11px; text-transform:uppercase;';
+    ? `<b class="negativo">${foraDoCombinado + alugFora} item(ns) fora do combinado</b>${semCombinado ? ` · ${semCombinado} sem combinado` : ''}.`
+    : semCombinado ? `Nada fora do combinado · <b>${semCombinado} sem combinado</b>${dono ? ' (✎ na linha)' : ''}.`
+    : '<b style="color:var(--farol-ok);">Tudo dentro do combinado.</b>';
   alvo.innerHTML = `
     <div class="section-label">Taxas da maquininha</div>
     <div class="contexto" style="text-align:left;">
-      O que a <b>Rede</b> cobrou de fato (direto da API), comparado com o <b>combinado</b>. ${resumo}
+      O que a <b>Rede</b> cobrou (API) × o <b>combinado</b>. ${resumo}
       ${filtros}
     </div>
-    <div class="cards" style="display:flex; flex-wrap:wrap; gap:12px; margin:14px 0;">${cards}${card('Cobrado a mais que o combinado', reais(cobradoAMais), (F.mes ? mesLabel(F.mes) : 'todo o período') + (semCombinado ? ' · ' + semCombinado + ' sem combinado fica de fora' : ''), cobradoAMais > 0.005 ? 'var(--farol-fora)' : '')}</div>
+    <div class="cards" style="margin:14px 0;">${cards}${card('Cobrado a mais que o combinado', reais(cobradoAMais), (F.mes ? mesLabel(F.mes) : 'todo o período') + (semCombinado ? ' · ' + semCombinado + ' sem combinado fica de fora' : ''), cobradoAMais > 0.005 ? 'neg' : 'pos')}</div>
     <div class="section-label">Taxa cobrada × combinada</div>
-    <div class="card" style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%; min-width:760px;">
-      <tr><th style="${th} text-align:left;" title="Vale (VR, Ticket, Alelo, Pluxee) a Rede só captura: a taxa é da bandeira e não aparece aqui. Boqueirão fica fora (máquinas fora do credenciamento).">tipo e bandeira</th><th style="${th} text-align:right;">vendas</th><th style="${th} text-align:right;">passou</th>
-        <th style="${th} text-align:right;">taxa cobrada</th><th style="${th} text-align:right;" title="taxa cobrada ÷ o que passou, por tipo e bandeira">efetiva</th><th style="${th} text-align:right;" title="o negociado com a Rede; quem grava é o dono, pelo botão salvar">combinada</th><th style="${th} text-align:left;">situação</th></tr>
-      ${linhasTaxa || '<tr><td colspan="7" style="padding:8px; color:#9aa4af;">sem venda no filtro</td></tr>'}</table></div>
+    <div id="tabelaRedeTaxa" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:820px; font-size:13px;">
+      <thead><tr><th>Tipo e bandeira</th><th>Vendas</th><th>Passou</th><th>Taxa cobrada</th><th>Efetiva</th><th>Combinada</th><th>Antecipação</th><th>Situação</th></tr></thead>
+      <tbody>${linhasTaxa || '<tr><td colspan="8" style="color:var(--tx-4);">sem venda no filtro</td></tr>'}${rodTaxa}</tbody></table></div>
     <div class="section-label" style="margin-top:18px;">Aluguel cobrado × combinado</div>
-    <div class="card" style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%; min-width:640px;">
-      <tr><th style="${th} text-align:left;">loja</th><th style="${th} text-align:left;">mês</th><th style="${th} text-align:right;">máquinas cobradas</th>
-        <th style="${th} text-align:right;" title="cobrado por máquina, uma vez por mês">cobrado</th><th style="${th} text-align:right;">combinado</th><th style="${th} text-align:left;">situação</th></tr>
-      ${linhasAlug || '<tr><td colspan="6" style="padding:8px; color:#9aa4af;">sem cobrança de aluguel no filtro</td></tr>'}</table></div>
-    ${outras.length ? `<div class="section-label" style="margin-top:18px;">Outras cobranças da Rede</div>
-    <div class="card" style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12px; width:100%;">
-      <tr><th style="${th} text-align:left;">loja</th><th style="${th} text-align:left;">mês</th><th style="${th} text-align:left;">o que</th><th style="${th} text-align:right;">n</th><th style="${th} text-align:right;">valor</th></tr>${linhasOutras}</table></div>` : ''}`;
+    <div id="tabelaRedeAluguel" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:560px; font-size:13px;">
+      <thead><tr><th>Loja</th><th>Aluguel de</th><th>Cobrado</th><th>Combinado</th><th>Situação</th></tr></thead>
+      <tbody>${linhasAlug || '<tr><td colspan="5" style="color:var(--tx-4);">sem cobrança de aluguel no filtro</td></tr>'}${rodAlug}</tbody></table></div>
+    ${cb.length ? `<div class="section-label" style="margin-top:18px;">Outras cobranças da Rede</div>
+    <div id="tabelaRedeOutras" class="card" style="overflow-x:auto;"><table style="width:100%; font-size:13px;">
+      <thead><tr><th>Loja</th><th>Mês</th><th>O que</th><th>Vezes</th><th>Valor</th></tr></thead><tbody>${linhasOutras}</tbody></table></div>` : ''}
+    <div class="section-label" style="margin-top:18px;">Vale em Visa, Master e Elo (portal da Rede)</div>
+    <div class="contexto" style="text-align:left;">Cartão de benefício que passa como Visa, Master ou Elo. A Rede cobra a taxa dela${vbComb ? ' (' + pc(vbComb.taxa_pct) + ', ' + vbComb.prazo_dias + ' dias úteis)' : ''}. Vem só do portal; a API não traz.</div>
+    <div id="tabelaRedeValeBandeira" class="card" style="overflow-x:auto;"><table style="width:100%; min-width:720px; font-size:13px;">
+      <thead><tr><th>Loja</th><th>Mês</th><th>Tipo</th><th>Vendas</th><th>Passou</th><th>Taxa cobrada</th><th>Efetiva</th><th>Prazo</th><th></th></tr></thead>
+      <tbody>${linhasVale || '<tr><td colspan="9" style="color:var(--tx-4);">sem vale Visa/Master no filtro</td></tr>'}${rodVale}</tbody></table></div>
+    ${blocoLev}`;
   // 12/11/2026 (lote 3 dinheiro-31): sairam o "como ler" (o essencial foi para o title das colunas) e o rodapé da fonte
 }
 
@@ -2078,10 +2181,19 @@ function renderConcbanco() {
     // 15/12/2026 12:30 [dono]: em conferência não depende da Hellen → ela não vê o bloco (c60)
     if (!lista.length || !dono) return '';
     const idTabela = 'tabelaConcbFila' + conta.replace(/[^A-Za-z]/g, '') + 'conf';
+    // 17/12/2026 (dono 12:36/12:38: "o painel nos dar números, não o contrário ... só vai perguntar se sair algo diferente do que
+    // ele calculou"): a perna do ciclo da quarta com diferença mostra calculado · banco · diferença (os três números vêm na pista,
+    // de vw_fin_ciclo_quarta_pernas), no lugar de "dê a regra". Caso conciliacao_casos c69 (4).
+    const cicloDif = (p) => {
+      const m = /o plano previa (?:R\$ )?([\d.,]+)[^]*? e saiu (?:R\$ )?([\d.,]+) — diferença de (?:R\$ )?([\d.,-]+)/.exec(p.pista || '');
+      return m ? { calc: m[1], banco: m[2], dif: m[3] } : null;
+    };
+    const tresNum = (c) => '<b>calculado R$ ' + esc(c.calc) + ' · banco R$ ' + esc(c.banco) + ' · diferença R$ ' + esc(c.dif) + '</b>';
+    const soCiclo = lista.every(p => cicloDif(p));
     return '<div style="margin:14px 0 6px;padding:6px 10px;border-left:4px solid var(--tx-3);background:var(--surface-2)">'
     + '<b style="color:var(--tx-3);font-size:13px">🔎 Em conferência (' + lista.length + ') · R$ '
     + rs(lista.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '</b>'
-    + '<span style="font-size:12px;color:var(--tx-3)"> · ' + (dono ? 'Ainda não validada para a Hellen — dê a regra ou marque conciliado.' : 'Não precisa fazer nada agora.') + '</span></div>'
+    + '<span style="font-size:12px;color:var(--tx-3)"> · ' + (soCiclo ? 'O banco saiu diferente do que o painel calculou — veja calculado · banco · diferença em cada linha.' : dono ? 'Ainda não validada para a Hellen — dê a regra ou marque conciliado.' : 'Não precisa fazer nada agora.') + '</span></div>'
     + '<div style="overflow-x:auto" id="' + idTabela + '"><table style="width:100%">'
     + '<thead><tr><th style="text-align:left">Data</th><th style="text-align:left">Descrição</th><th style="text-align:left">Valor</th>'
     + '<th style="text-align:left">Categoria</th><th style="text-align:left">O que é</th><th style="text-align:left">Ação</th>'
@@ -2090,7 +2202,7 @@ function renderConcbanco() {
         + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
         + '<td style="text-align:left;font-weight:600;white-space:nowrap">' + rs(p.valor) + '</td>'
         + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.categoria ? esc(p.categoria) : '—') + '</td>'
-        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.pista ? esc(p.pista) : '—') + '</td>'
+        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (cicloDif(p) ? tresNum(cicloDif(p)) + '<div style="font-size:11px">' + esc(p.pista) + '</div>' : p.pista ? esc(p.pista) : '—') + '</td>'
         + '<td style="text-align:left;white-space:nowrap">' + (dono ? botoes(p) : '🔎 Em conferência') + '</td>'
         + '<td style="text-align:center">' + (dono ? marcar(p) : '') + '</td></tr>').join('')
     + '</tbody></table></div>'
@@ -7327,9 +7439,9 @@ async function projCarregar(jaLido) {
   const fxlVindo = fxlCarregar(true);   // não falha: sem resposta, FXL = null e a tela diz
   const pecasVindo = consultarTudo('fin_provisao_regra?select=peca,ativo&order=peca').catch(() => null);
   const segundaLeva = Promise.all([
-    consultarTudo('vw_beneficio_ifood_farol?select=ritmo_semanal,restante').catch(() => []),
+    Promise.resolve([]),   // 17/12/2026: era vw_beneficio_ifood_farol (ritmo do bônus do iFood, que acabou)
     consultarTudo('vw_comissao_atacado_pagamento?select=semana_ini,pagamento,pessoa,devido,pago,lancado_em,saiu_banco_em,diferenca,situacao,ajuste').catch(() => null),
-    consultarTudo('vw_fin_bonus_previsto?select=dia,valor,estimativa,semana,texto&order=dia,semana').catch(() => null),
+    Promise.resolve(null),   // 17/12/2026: era vw_fin_bonus_previsto (o bônus do iFood acabou; dono 12:33)
     consultarTudo('vw_fin_receita_prevista?select=unidade,dia,media,sem_atacado,feriado_movido&order=unidade,dia').catch(() => null),
     // o Boqueirao fora da media (18/10/2026): a regra, a provisao de cada mes e a parte de cada dia que saiu da media. Opcionais.
     consultarTudo('fin_receita_fora_da_media?select=subtipo,unidade,nome_tela').catch(() => null),
@@ -7347,8 +7459,9 @@ async function projCarregar(jaLido) {
     consultarTudo(`vw_fin_receitas_diarias_subtipo?select=data,subtipo,recebido&data=gte.${corteIso}&order=data`),
     // Benefício do iFood (comissão zero): quadro semanal para a Hellen acompanhar
     // e mandar para a XP toda quarta (regra do Fabio: não é dinheiro do fluxo).
-    consultarTudo('vw_beneficio_semanal?select=*&order=semana'),
-    consultarTudo('vw_beneficio_xp_pendente?select=semana,repasse_quarta,valor,falta'),
+    // 17/12/2026: o bônus do iFood acabou (dono 12:33) — o quadro saiu e nada mais lê vw_beneficio_xp_pendente
+    Promise.resolve([]),
+    Promise.resolve([]),
     consultarTudo('tr_cobrancas?select=unidade,tipo,valor_total,vencimento,status&tipo=in.(BENEFICIO,ACERTO)'),
     garantirDadosFin(),
     // contas a receber do atacado, lido do portal do ePadoca (rotina atacado-epadoca-portal)
@@ -8008,13 +8121,13 @@ function cpCartoes3(sentido) {
 function cpNTitulos(l) { return new Set(l.map(r => r.id_titulo != null ? 't' + r.id_titulo : `${r.conta}|${r.vencimento}|${r.descricao}|${r.valor}`)).size; }
 function cpCartao3(sit) { const f = CP.filtros[cpSentidoAtual()]; if (f.situacao !== sit) { f.per = 'hoje'; CP.tudo = false; } cpFiltro('situacao', sit); }
 
-function cpBarra() {
+function cpBarra(soAtualizar) {   // 18/12/2026: com a grade, a barra fica só com o "lido às" e o Atualizar (o período é da grade)
   const hoje = trHoje();
   const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   const f = CP.filtros[cpSentidoAtual()], per = f.per || 'hoje';
   return `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-      <span class="caption-label" style="margin:0 2px 0 0;">Período</span>
-      ${CP_PER.map(([k, rot]) => k === 'datas' ? `<span style="display:inline-flex;gap:4px;align-items:center;"><input type="date" id="cpPerDe" value="${f.perDe || ''}" onchange="cpPeriodoDatas()" title="de"><input type="date" id="cpPerAte" value="${f.perAte || ''}" onchange="cpPeriodoDatas()" title="até"></span>`
+      ${soAtualizar ? '' : '<span class="caption-label" style="margin:0 2px 0 0;">Período</span>'}
+      ${soAtualizar ? '' : CP_PER.map(([k, rot]) => k === 'datas' ? `<span style="display:inline-flex;gap:4px;align-items:center;"><input type="date" id="cpPerDe" value="${f.perDe || ''}" onchange="cpPeriodoDatas()" title="de"><input type="date" id="cpPerAte" value="${f.perAte || ''}" onchange="cpPeriodoDatas()" title="até"></span>`
         : `<button class="preset-btn ${per === k ? 'active' : ''}" onclick="cpPeriodo('${k}')">${rot}</button>`).join('')}
       <span style="flex:1;"></span>
       <span class="caption-label" style="margin:0;" title="O botão pede uma carga completa do Saipos à máquina das rotinas (2 a 3 minutos) e relê a lista quando ela termina.">lido às ${hora(CP.lidoEm)}${CP.saiposEm ? ` · Saipos carregado ${CP.saiposEm.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) === hoje ? 'hoje' : 'em ' + CP.saiposEm.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })} às ${hora(CP.saiposEm)}` : ''}</span>
@@ -8037,6 +8150,28 @@ function cpCartoes(sentido) {
   }
   return h + '</div>';
 }
+
+// a coluna Baixa (a mesma na lista e na grade; 18/12/2026): pago hoje · robô baixando · a filial já pagou · saiu do banco · tela da origem
+function cpBaixaHtml(r) {
+  const og = CP_ORIGEM[r.origem] || { rot: r.origem || '—', baixa: '—' };
+    // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
+  return r.pago ? '<span style="color:var(--farol-ok);" title="pago hoje: o Saipos já tem a data de pagamento">✓ pago hoje</span>' : r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
+    : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
+    : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
+    ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
+    : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
+    : `<span style="color:var(--tx-3);">${og.baixa}</span>`;
+}
+
+// a grade (contasgrade.js) pergunta a Baixa e o código para pagar de cada título: os mesmos da lista (CP.itens, por id_titulo)
+let CP_POR_ID = { de: null, m: new Map() };
+function cpItemDoTitulo(t) {
+  if (!CP || !t || !t.k || t.k[0] !== 'T') return null;
+  if (CP_POR_ID.de !== CP.itens) CP_POR_ID = { de: CP.itens, m: new Map((CP.itens || []).filter(r => r.idTitulo != null).map(r => [String(r.idTitulo), r])) };
+  return CP_POR_ID.m.get(t.k.slice(1)) || null;
+}
+window.cgBaixa = (t) => t.sit === 'PAGO' ? `<span style="color:var(--farol-ok);">✓ ${t.lado === 'RECEBER' ? 'recebido' : 'pago'} hoje</span>` : (cpItemDoTitulo(t) ? cpBaixaHtml(cpItemDoTitulo(t)) : '');
+window.cgCodigo = (t) => { const r = t.lado === 'PAGAR' ? cpItemDoTitulo(t) : null; return r && r.codigo ? cpCodigoHtml(r.codigo) : ''; };
 
 // a lista completa, com os chips de origem e unidade e a ordem pela coluna
 function cpTabela(sentido) {
@@ -8078,7 +8213,8 @@ function cpTabela(sentido) {
   const rotuloDe = (k) => agr === 'grupo' ? trEscH(cpGrupoRot(k)) : agr !== 'dia' ? trEscH(k)
     // 12/11/2026: "Antes de hoje" (vencidas + aguardando conciliação), para não brigar com o cartão "Vencidas"
     : k === '0000-00-00' ? (sentido === 'PAGAR' ? 'Antes de hoje (vencidas e aguardando conciliação)' : 'Antes de hoje (atrasados e aguardando conciliação)')
-    : `${ffDdmm(k)} (${SEM[new Date(k + 'T12:00:00').getDay()]})${k === hoje ? ' · hoje' : ''}`;
+    // 18/12/2026 (dono 00:50: o formato da "Para saber" da agenda): "Hoje · sex 18/12", "dom 20/12"
+    : `${k === hoje ? 'Hoje · ' : ''}${SEM[new Date(k + 'T12:00:00').getDay()]} ${ffDdmm(k)}`;
   const grupos = new Map();
   lista.forEach(r => { const k = chaveDe(r); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
   // 16/12/2026 (dono): o dia de hoje traz também o que já foi pago hoje (etiqueta "pago"); o total do grupo segue só o a pagar
@@ -8093,13 +8229,7 @@ function cpTabela(sentido) {
     const venc = `${r.venceuEm ? `<span style="color:var(--farol-fora);" title="a data andou ${r.vezesRolada || 1}x porque a conta não ${sentido === 'PAGAR' ? 'saiu' : 'entrou'} no banco (regra do dono, 14/12)">venceu em ${ffDdmm(r.venceuEm)}</span> · ` : ''}${r.vencTitulo && r.vencTitulo !== r.vencimento ? `vence ${ffDdmm(r.vencTitulo)} · paga em ` : ''}${ffDdmm(r.vencimento)}${r.situacao === 'VENCIDA' ? ` · ${r.dias_vencida}d` : ''}`;
     const nota = r.robo ? `<span style="color:var(--tx-3);" title="o banco já pagou no centavo; a baixa no Saipos é do robô (regra do dono, 09/11)">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : `🤖 robô baixando${r.robo.data_banco ? ` (pago no banco em ${ffDdmm(r.robo.data_banco)})` : ''}`}</span>`
       : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);" title="a conciliação do banco deste dia ainda não terminou (regra de 09/11)">aguardando a conciliação</span>' : '';
-    // "no Saipos" e' o caso comum: so aparece a baixa quando ela foge disso
-    const baixa = r.pago ? '<span style="color:var(--farol-ok);" title="pago hoje: o Saipos já tem a data de pagamento">✓ pago hoje</span>' : r.robo ? '<span style="color:var(--tx-3);">🤖 robô</span>'
-      : r.pagoEm ? `<span style="color:var(--amber-2);" title="a filial já pagou: o débito saiu do banco dela">pago em ${ffDdmm(r.pagoEm)} · fecha quando a AV conciliar</span>`
-      : r.origem === 'SAIPOS' && !r.saiuBanco ? '' : r.saiuBanco
-      ? `<span style="color:var(--amber-2);" title="o débito já apareceu no extrato do banco">saiu do banco em ${ffDdmm(r.saiuBanco)} · ${r.origem === 'LISTAS' ? 'fecha quando a AV conciliar' : 'robô dá a baixa'}</span>`   // 04/12 (Telas: Conciliação): a lista fecha pela conciliação da AV
-      : og.tela ? `<a href="javascript:void(0)" style="color:var(--tx-3);" onclick="${og.aba ? `sessionStorage.setItem('pesAbaPedida','${og.aba}');` : ''}mostrarModulo('${og.tela}')">${og.baixa} ›</a>`
-      : `<span style="color:var(--tx-3);">${og.baixa}</span>`;
+    const baixa = cpBaixaHtml(r);
     const jaNoTitulo = r.fornecedor && String(r.descricao || '').toUpperCase().includes(String(r.fornecedor).toUpperCase());
     const sub = [agr !== 'fornecedor' && !jaNoTitulo ? r.fornecedor : '', cat(r.categoria), agr !== 'origem' && r.origem !== 'SAIPOS' ? og.rot : '']
       .filter(Boolean).map(trEscH).join(' · ');
@@ -8115,6 +8245,41 @@ function cpTabela(sentido) {
       <td class="cp-banco" style="width:1%; white-space:nowrap;">${trEscH(r.conta_exibida || '—')}</td>
       <td class="cp-val" style="width:1%; white-space:nowrap;"><b>${fmt(r.valor)}</b></td><td class="cp-baixa" style="text-align:left; font-size:12px; width:1%;">${baixa}</td></tr>`;
   };
+  // 18/12/2026 (dono 00:50: "gostei da apresentação das contas a pagar aqui na agenda, podíamos aplicar esse formato no a pagar
+  // por data"): no agrupamento por Dia, um cartão por conta como a "Para saber" da agenda — etiqueta + "Nome: R$ valor · loja" e o
+  // botão; os detalhes (vence, banco, código para pagar, baixa) abrem no próprio cartão. Teste contaspagar_casos c56.
+  // 18/12/2026 15:12 (dono, print do "por dia": "podemos deixar somente a linha com todas as infos por coluna, como uma tabela
+  // mesmo, não tem necessidade de abrir no detalhe"): sai o cartão com "detalhes"; cada conta é UMA linha da tabela do dia —
+  // Vence · Situação · Conta (grupo › nome) · Loja · Banco · Valor · Baixa. Previsão em itálico com borda tracejada. Teste c58.
+  const cpPrev = (r) => r.origem === 'PROVISAO';
+  const linhaDia = (r) => {
+    const og = CP_ORIGEM[r.origem] || { rot: r.origem || '—', baixa: '—' };
+    const prev = cpPrev(r);
+    const [etq, etqCor] = cpEtq(r, sentido);
+    const etqH = `${prev ? '<span class="cp-etq" style="font-size:11px;font-weight:700;font-style:normal;color:var(--info);border:1px dashed currentColor;border-radius:999px;padding:0 7px;margin-right:4px;white-space:nowrap;">previsão</span>' : ''}<span class="cp-etq" style="font-size:11px;font-weight:700;font-style:normal;color:${etqCor};border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap;">${etq === 'vencida' ? 'atrasada' : etq}</span>`;
+    const venc = `${r.venceuEm ? `<span style="color:var(--farol-fora);" title="a data andou ${r.vezesRolada || 1}x porque a conta não ${sentido === 'PAGAR' ? 'saiu' : 'entrou'} no banco (regra do dono, 14/12)">venceu ${ffDdmm(r.venceuEm)}</span> · ` : ''}${r.vencTitulo && r.vencTitulo !== r.vencimento ? `vence ${ffDdmm(r.vencTitulo)} · paga ` : ''}${ffDdmm(r.vencimento)}`;
+    const grupo = sentido === 'PAGAR' ? cpGrupoRot(cpGrupoDfc(r)) : og.rot;
+    const selo = sentido === 'PAGAR' && r.idTitulo != null && cpProvSemBoleto().has(String(r.idTitulo))
+      ? ' <span style="font-size:11px;font-weight:700;font-style:normal;color:var(--farol-perto);border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap;" title="provisão que vence em até 7 dias e ainda não tem boleto nem código para pagar">provisão sem boleto</span>' : '';
+    const nota = r.robo ? `<span style="color:var(--tx-3);">${r.robo.estado === 'BAIXADO_AGUARDA_CARGA' ? '✓ baixado pelo robô, some na próxima carga' : '🤖 robô baixando'}</span>`
+      : r.situacao === 'AGUARDANDO EXTRATO' ? '<span style="color:var(--tx-3);">aguardando a conciliação</span>' : '';
+    // a baixa é a mesma da linha de sempre (pago hoje · robô · saiu do banco · tela da origem)
+    const baixa = cpBaixaHtml(r);
+    const tdP = prev ? 'font-style:italic;color:var(--tx-2);' : '';
+    return `<tr class="cp-dia-l${prev ? ' cp-prev' : ''}"${r.pago ? ' style="opacity:.72;"' : ''}>
+      <td style="white-space:nowrap;width:1%;${prev ? 'border-left:2px dashed var(--info);' : ''}${tdP}${r.situacao === 'VENCIDA' ? 'color:var(--farol-fora);' : ''}">${venc}</td>
+      <td style="white-space:nowrap;width:1%;">${etqH}</td>
+      <td style="text-align:left;white-space:normal;min-width:220px;${tdP}"${r.rateio ? ` title="rateio: ${trEscH(r.rateio)}"` : ''}><span style="color:var(--tx-3);">${trEscH(grupo)} ›</span> <b>${trEscH(limpa(r.descricao))}</b>${selo}${nota ? `<div style="font-size:11px;">${nota}</div>` : ''}${sentido === 'PAGAR' ? cpCodigoHtml(r.codigo) : ''}</td>
+      <td style="white-space:nowrap;width:1%;${tdP}">${trEscH(r.unidade || '—')}</td>
+      <td style="white-space:nowrap;width:1%;${tdP}">${trEscH(r.conta_exibida || '—')}</td>
+      <td style="white-space:nowrap;width:1%;text-align:right;${tdP}"><b>${fmt(r.valor)}</b></td>
+      <td style="text-align:left;font-size:12px;width:1%;white-space:nowrap;">${baixa}</td></tr>`;
+  };
+  // a tabela do dia: rolagem só dentro dela no celular (cel-fica-tabela: o núcleo não a vira em cartões)
+  const tabelaDia = (l) => `<div class="cel-fica-tabela cp-dia-tab" style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;"><table style="width:100%;min-width:760px;">
+      <thead><tr>${th('vencimento', 'Vence')}<th>Situação</th>${th('descricao', sentido === 'PAGAR' ? 'Conta a pagar' : 'Conta a receber')}<th>Loja</th>${th('conta', 'Banco')}${th('valor', 'Valor')}<th>Baixa</th></tr></thead>
+      <tbody>${l.map(linhaDia).join('')}</tbody>
+      <tfoot><tr><td colspan="5" style="text-align:right;color:var(--tx-3);">${(() => { const ab = l.filter(r => !r.pago), pg = l.filter(r => r.pago); return `${verbo}: R$ ${fmt(cpSoma(ab))}${pg.length ? ` · ${sentido === 'PAGAR' ? 'pago' : 'recebido'} hoje: R$ ${fmt(cpSoma(pg))}` : ''}`; })()}</td><td style="text-align:right;"><b>${fmt(cpSoma(l))}</b></td><td></td></tr></tfoot></table></div>`;
   // DENTRO DE CADA GRUPO (dono, 16/10/2026: "ordena por banco e depois por valor, do menor para o maior, se der pra
   // colocar as colunas com ordenação quando clica"): o titulo da coluna ordena; o empate cai no banco e no menor valor.
   const o = CP.ordem || { col: 'conta', dir: 1 };
@@ -8145,7 +8310,7 @@ function cpTabela(sentido) {
     <div class="caption-label" style="text-align:left;"><b>R$ ${fmt(cpSoma(lista))} ${verbo}</b> em ${lista.length} título(s), ${ordem.length} grupo(s) · clique num grupo para ver os títulos.</div>
     <div id="tabelaContasPagar">${ordem.map(({ k, l, tot }) => {
       const id = `${sentido}|${agr}|${k}`;
-      const aberto = so1 || CP.abertos.has(id);
+      const aberto = so1 || CP.abertos.has(id) || (agr === 'dia' && k === hoje && !CP.fechados?.has(id));
       const atraso = agr === 'dia' && k === '0000-00-00';
       // 16/12/2026 (dono): o cabeçalho do dia diz quantas de cada situação (a pagar · pagas · vencidas · aguardando conciliação)
       const porEtq = {}; l.forEach(r => { const [e] = cpEtq(r, sentido); (porEtq[e] = porEtq[e] || { n: 0, v: 0 }); porEtq[e].n++; porEtq[e].v += r.valor; });
@@ -8157,14 +8322,18 @@ function cpTabela(sentido) {
         <summary><span class="cp-grupo-nome"${atraso ? ' style="color:var(--farol-fora);"' : ''}>${rotuloDe(k)}</span>
           <span class="cp-grupo-n">${nTxt}</span>
           <b class="cp-grupo-v"${atraso ? ' style="color:var(--farol-fora);"' : ''}>R$ ${fmt(tot)}</b></summary>
-        <table>${cab(agr !== 'dia' || atraso)}<tbody>${ordena(l).map(r => linha(r, agr !== 'dia' || atraso)).join('')}</tbody></table>
+        ${agr === 'dia' && !atraso ? tabelaDia(ordena(l))
+          : `<table>${cab(agr !== 'dia' || atraso)}<tbody>${ordena(l).map(r => linha(r, agr !== 'dia' || atraso)).join('')}</tbody></table>`}
       </details>`; }).join('')}</div>`;
   return h;
 }
 
 function cpAgrupar(k) { CP.agrupar[cpSentidoAtual()] = k; cpRender(); }
 
-function cpAbre(el) { const k = el.dataset.k; if (el.open) CP.abertos.add(k); else CP.abertos.delete(k); }
+function cpAbre(el) {
+  const k = el.dataset.k; CP.fechados = CP.fechados || new Set();   // 18/12/2026: o dia de hoje abre sozinho; fechado à mão, fica fechado
+  if (el.open) { CP.abertos.add(k); CP.fechados.delete(k); } else { CP.abertos.delete(k); CP.fechados.add(k); }
+}
 
 // ---- CONTAS A PAGAR — "o que eu pago hoje e nesta semana?" (dono, 16/10/2026: so a pagar; o a receber
 // ganhou tela propria). Ordem: situacao -> pagar hoje conta a conta -> os proximos dias por grupo ->
@@ -8310,13 +8479,15 @@ function renderContasPagar() {
   // linha de estado no topo (sai o quadro longo vw_fin_contas_aviso); 3 cartões (fin_contas_cartoes); abre em Hoje com o
   // filtro de período; saem Planejar a semana, 5 maiores, Comissão do atacado, Bônus do iFood e Sobra das filiais (foi para o Fluxo).
   void semTitulo;
+  // 18/12/2026 (dono, Organizador 15:14: "eu já havia autorizado a troca do contas a pagar e a receber pelas grades, saída do gráfico
+  // de pizza... pode aplicar essa"): saem os 3 cartões, a pizza e a lista agrupada; entra a grade aprovada na prévia (contasgrade.js).
+  // Ficam a linha de estado, o Atualizar (puxa o Saipos) e, acima, o SISPAG (sispag.js). Teste contaspagar_casos c59.
   alvo.innerHTML = `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('PAGAR'))}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a pagar · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpEstadoHtml('CONTAS')}
-  ${cpCartoes3('PAGAR')}
-  ${cpBarra()}
-  ${cpPizza('PAGAR')}
-  ${cpTabela('PAGAR')}`;   // 15/12/2026 (dono 16:35, "aprovado as 4"): saiu o 2º título do A pagar (repetia o do alto). Teste contaspagar_casos
+  ${cpBarra(true)}
+  <div id="cgWrap" class="cg"></div>`;
+  if (typeof cgEntrar === 'function') cgEntrar(document.getElementById('cgWrap'), 'PAGAR', CP.loja || '', CP.lidoEm ? +CP.lidoEm : 0);   // 15/12/2026 (dono 16:35, "aprovado as 4"): saiu o 2º título do A pagar (repetia o do alto). Teste contaspagar_casos
 }
 
 // ---- COMISSÃO DO ATACADO por fora do motor (09/12/2026): as mesmas duas views do projCarregar; uma tentativa só
@@ -8379,7 +8550,7 @@ function cpAvisoHtml() {
 // fácil de achar e ler" — tela cicloquarta (livro chat-frente-financeiro/respostas/ciclo-quarta-tela-validada); o Fluxo só tem o link.
 // Fonte: vw_fin_ciclo_quarta (cache do pg_cron fin-sobra-aquecer; mesmo plano da "Sobra das filiais"). Regras: livros
 // sobra-pos-repasse-de-quarta-vai-ao-av, sobra-av-part-xp-fecha, tesouraria-e-da-hellen; ficha tesouraria regras 4 e 13. Filial não vê (RLS).
-const CICLO = { linhas: null, erro: null, carregando: false };
+const CICLO = { linhas: null, erro: null, carregando: false, prev: null, pernas: null };
 function cicloQuartaAbrir() {
   if (typeof NA_CASCA !== 'undefined' && NA_CASCA && typeof avisarCasca === 'function') { avisarCasca({ tipo: 'casca-modulo', nome: 'cicloquarta' }); return; }
   mostrarModulo('cicloquarta');
@@ -8388,35 +8559,75 @@ function cicloQuartaLink() { return '<a href="javascript:void(0)" onclick="ciclo
 async function cicloQuartaCarregar(forcar) {
   if (CICLO.carregando || (CICLO.linhas && !forcar)) return;
   CICLO.carregando = true; CICLO.erro = null;
-  try { CICLO.linhas = await consultarTudo('vw_fin_ciclo_quarta?select=*'); } catch (e) { CICLO.erro = e.message; }
+  // 16/12/2026 (corte das quartas, dono 17:44): a previsão das próximas quartas vem do MESMO cálculo (vw_fin_ciclo_quarta_previsao)
+  // 17/12/2026 (dono 14:11: "o ultimo bloco deve conversar com a conciliação"): o histórico lê as pernas do ciclo pelo extrato
+  // e pela conciliação (vw_fin_ciclo_quarta_pernas), não o lançamento
+  // 18/12/2026 (dono 00:30: "incluir uma coluna com o que é (lucro, lista, bonus...)"): de cada quarta fechada, o corte diz
+  // quanto de cada filial foi lista e quanto foi lucro (fin_ciclo_quarta_corte.linhas: vai_lista, vira_lucro, lista_mes)
+  const [a, b, c, d] = await Promise.allSettled([consultarTudo('vw_fin_ciclo_quarta?select=*'),
+    consultarTudo('vw_fin_ciclo_quarta_previsao?select=*&order=quarta,sigla'),
+    consultarTudo('vw_fin_ciclo_quarta_pernas?select=quarta,perna,ordem,valor_plano,origem_plano,banco_valor,banco_dia,saipos_valor,prev_valor,situacao,o_que&order=quarta.desc,ordem,perna'),
+    consultarTudo('fin_ciclo_quarta_corte?select=quarta,linhas&situacao=eq.FECHADO&order=quarta.desc')]);
+  if (a.status === 'fulfilled') CICLO.linhas = a.value; else CICLO.erro = a.reason && a.reason.message;
+  CICLO.prev = b.status === 'fulfilled' && Array.isArray(b.value) ? b.value : [];
+  CICLO.pernas = c.status === 'fulfilled' && Array.isArray(c.value) ? c.value : null;
+  CICLO.cortes = d.status === 'fulfilled' && Array.isArray(d.value) ? d.value : [];
+  CICLO.lido = new Date();
   CICLO.carregando = false;
   const w = document.getElementById('cicloQuartaWrap');
   if (w) w.outerHTML = cicloQuartaHtml();
 }
+// 17/12/2026 14:09 (dono: "o ciclo deva ser de quinta até a próxima quarta, essa semana seria de 17/12 a 23/12, pois é no dia do
+// repasse que vamos saber exatamente o que sobrou na conta e pode ser aplicado") e 14:11 ("reveja toda a tela e deixa ela didatica,
+// limpa e com infos frescas e confiáveis"). Uma ordem só: o ciclo (sobra na quarta, o que fica até o próximo repasse, folga, pode
+// mandar) → o texto da Hellen → as próximas quartas → o histórico pelo extrato. Explicação longa vira "?" (title).
+// Fonte: vw_fin_ciclo_quarta (fin_ciclo_quarta_calcular_em: saldo_quarta, fica_ate_proximo, cofre, saipos_lido_em). Livro
+// chat-frente-financeiro/respostas/ciclo-quinta-a-quarta-fecha-no-repasse; tesouraria_casos t20.
 function cicloQuartaHtml() {
   if (CICLO.erro) return `<div id="cicloQuartaWrap" class="caption-label" style="text-align:left;">✗ O ciclo da quarta não carregou. <button type="button" class="preset-btn" onclick="cicloQuartaCarregar(true)">Tentar de novo</button></div>`;
   if (CICLO.linhas === null) return '<div id="cicloQuartaWrap" class="caption-label" style="text-align:left;">Carregando o ciclo da quarta…</div>';
   const L = Array.isArray(CICLO.linhas) ? CICLO.linhas : [];
   if (!L.length) return '<div id="cicloQuartaWrap" class="contexto" style="text-align:left;">Esta tela é do dono e do financeiro.</div>';
   const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0)));
-  const dm = agDmSobra, ehHoje = (d) => String(d) === sobraHoje();
+  const dm = agDmSobra, hojeS = sobraHoje(), ehHoje = (d) => String(d) === hojeS;
+  const mais = (d, n) => new Date(new Date(String(d) + 'T12:00:00').getTime() + n * 864e5).toLocaleDateString('en-CA');
   const av = L.find((x) => x.sigla === 'AV'), fil = L.filter((x) => x.sigla !== 'AV');
-  const q = (av || L[0]).quarta, vesp = new Date(new Date((av || L[0]).proxima_quarta + 'T12:00:00').getTime() - 864e5).toLocaleDateString('en-CA');
+  const x0 = av || L[0], q = String(x0.quarta);
+  const ini = mais(q, -6) > hojeS ? mais(q, -6) : hojeS;            // o ciclo começa na quinta (ou hoje, se já começou)
+  const dIni = mais(q, -6), dDep = mais(q, 1), dAte = mais(q, 6);   // 24/12 a 29/12: o repasse de 30/12 paga o dia 30
   const nome = { AHU: 'Ahú', SB: 'São Braz', AV: 'Água Verde' };
   const mesL = (d) => ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(String(d).slice(5, 7)) - 1] || '';
-  const li = (rot, v, sinal, sub) => `<li><span>${rot}${sub ? `<small>${sub}</small>` : ''}</span><b>${sinal}${R(v)}</b></li>`;
+  const aj = (t) => ` <span title="${trEscH(t)}" style="cursor:help;color:var(--tx-4);font-weight:normal;">ⓘ</span>`;
+  const li = (rot, v, sinal, sub, dica) => `<li><span>${rot}${dica ? aj(dica) : ''}${sub ? `<small>${sub}</small>` : ''}</span><b>${sinal}${R(v)}</b></li>`;
   const sn = (v) => Number(v) < 0 ? '− ' : '+ ';
-  const contas = (x) => (x.contas || []).map((c) => `${trEscH(c.conta)} ${Number(c.saldo) < 0 ? '−' : ''}${R(c.saldo)}`).join(' · ');
-  const base = (x) => li(`Banco no fim de ${dm(x.contas && x.contas[0] ? x.contas[0].fim_de : '')}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x))
-    + li('Contas de hoje e vencidas', x.titulos_hoje, sn(x.titulos_hoje), 'o que vence até hoje e ainda está em aberto, e o que já foi pago hoje')
-    + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
-    + li(`Outras entradas até ${dm(vesp)}`, x.outras_entradas, '+ ', 'cartão, dinheiro, atacado e o que está lançado a receber')
-    + li(`Sai até ${dm(vesp)}`, x.saidas_ciclo, '− ', 'contas a pagar abertas do ciclo (fornecedor, folha, impostos)');
+  const sd = (v) => Number(v) < 0 ? '− ' : '= ';
+  const nomeCt = (c) => (typeof nomeConta === 'function' ? nomeConta(c) : c);
+  const contas = (x) => (x.contas || []).map((c) => `${trEscH(nomeCt(c.conta))} ${Number(c.saldo) < 0 ? '−' : ''}${R(c.saldo)}`).join(' · ');
+  const fimBanco = (x) => dm(x.contas && x.contas[0] ? x.contas[0].fim_de : '');
+  // o MESMO aviso do Fluxo (finConciliadoAteHtml): conta com extrato depois do último dia que bateu
+  const atrasadas = (x) => (x.contas || []).filter((c) => c.extrato_ate && (!c.conciliado_ate || c.conciliado_ate < c.extrato_ate));
+  const avisoConc = (x) => { const a = atrasadas(x); return a.length ? `<li style="display:block;border-bottom:none;"><small style="color:var(--amber-2);">Conciliação atrasada — partindo do último saldo bom: ${a.map((c) => `${trEscH(nomeCt(c.conta))} (${c.conciliado_ate ? 'bateu até ' + dm(c.conciliado_ate) : 'ainda não bateu em ' + dm(c.fim_de)}; extrato até ${dm(c.extrato_ate)})`).join(' · ')}</small></li>` : ''; };
+  const cofre = (x) => Number(x.cofre) > 0.005 ? `<li style="display:block;border-bottom:none;"><small>Fora desta conta: cofre (dinheiro) ${R(x.cofre)} — o Fluxo soma o cofre no saldo da loja; o dinheiro vai ao AV na mão, não por PIX.</small></li>` : '';
+  const negAntes = (x) => x.saldo_min_antes != null && Number(x.saldo_min_antes) < 0
+    ? `<li style="display:block;border-bottom:none;"><small style="color:var(--farol-fora);font-weight:600;">⚠ A conta fica negativa antes do repasse: − ${R(x.saldo_min_antes)} em ${dm(x.dia_min_antes)}.</small></li>` : '';
+  const conta = (x) => {
+    if (x.saldo_quarta == null) return '';   // linha antiga (corte antes de 17/12): sem a conta nova
+    return li(`Banco no fim de ${fimBanco(x)}`, x.banco_ontem, Number(x.banco_ontem) < 0 ? '− ' : '', contas(x), 'saldo do extrato do banco (API do Itaú/OFX), o mesmo de onde o Fluxo parte')
+      + avisoConc(x) + cofre(x)
+      + li(`Contas de hoje (${dm(hojeS)}) e vencidas`, x.titulos_hoje, sn(x.titulos_hoje), '', 'o que vence até hoje e ainda está em aberto, e o que já entrou ou foi pago hoje')
+      + (ehHoje(q) ? '' : li(`Entra de ${dm(ini)} a ${dm(q)}`, x.entradas_ate_quarta, '+ ', '', 'cartão, dinheiro, atacado e o que está lançado a receber, sem o repasse do iFood')
+        + li(`Sai de ${dm(ini)} a ${dm(q)}`, x.saidas_ate_quarta, '− ', '', 'contas a pagar abertas (fornecedor, folha, impostos) até a quarta'))
+      + li(`Repasse do iFood ${ehHoje(q) ? 'hoje' : dm(q)}`, x.repasse_ifood, '+ ', x.situacao_repasse || 'previsão do repasse')
+      + negAntes(x);
+  };
+  const fica = (x) => li(`Fica para pagar até o próximo repasse`, x.fica_ate_proximo, '− ', Number(x.fica_ate_proximo) > 0.005 ? `${dm(dDep)} a ${dm(dAte)} · o dia mais apertado é ${dm(x.dia_min_ciclo)}` : `${dm(dDep)} a ${dm(dAte)} · as entradas cobrem as saídas`,
+    `o que sai depois da quarta e as entradas desses dias não cobrem; fica na conta até o repasse de ${dm(mais(q, 7))}, que paga o próprio dia`);
   const cartaoFil = (x) => {
     const pode = Number(x.pode_mandar || 0), manda = Number(x.manda_av || 0);
     const usaLimite = manda > pode + 0.01;
-    return `<div class="fx-caixa"><h4>${nome[x.sigla] || trEscH(x.sigla)}</h4><ul>${base(x)}
-      ${li(`Ponto mais baixo do ciclo (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ')}
+    return `<div class="fx-caixa"><h4>${nome[x.sigla] || trEscH(x.sigla)}</h4><ul>${conta(x)}
+      <li class="res"><span>Sobra na conta em ${dm(q)}</span><b>${sd(x.saldo_quarta)}${R(x.saldo_quarta)}</b></li>
+      ${fica(x)}
       ${li('Folga que fica na loja', x.folga, '− ')}
       <li class="res ${pode > 0 ? 'pos' : 'neg'}"><span>Pode mandar ao AV</span><b>${R(pode)}</b></li></ul>
       <div class="fx-mandar">${manda <= 0.005 ? 'Não manda nada nesta quarta.'
@@ -8428,9 +8639,11 @@ function cicloQuartaHtml() {
   };
   const cartaoAv = (x) => {
     const apl = Number(x.aplicar || 0), fal = Number(x.falta || 0);
-    return `<div class="fx-caixa"><h4>Água Verde → PART → XP</h4><ul>${base(x)}
-      ${li(`Ponto mais baixo sem as filiais (${dm(x.dia_min_ciclo)})`, x.saldo_min_ciclo, Number(x.saldo_min_ciclo) < 0 ? '− ' : '= ')}
-      ${li('Entra das filiais nesta quarta', x.entra_filiais, '+ ', fil.map((f) => `${nome[f.sigla]} ${R(f.manda_av)}`).join(' · '))}
+    const sobraAv = Number(x.saldo_quarta || 0) + Number(x.entra_filiais || 0);
+    return `<div class="fx-caixa"><h4>Água Verde → PART → XP</h4><ul>${conta(x)}
+      ${li(`Entra das filiais em ${dm(q)}`, x.entra_filiais, '+ ', fil.map((f) => `${nome[f.sigla]} ${R(f.manda_av)}`).join(' · '))}
+      <li class="res"><span>Sobra na conta em ${dm(q)}</span><b>${sd(sobraAv)}${R(sobraAv)}</b></li>
+      ${fica(x)}
       ${li('Folga que fica no AV', x.folga, '− ')}
       <li class="res ${fal > 0.005 ? 'neg' : 'pos'}"><span>${fal > 0.005 ? 'Falta para fechar o ciclo' : 'Dá para aplicar'}</span><b>${R(fal > 0.005 ? fal : apl)}</b></li></ul>
       <div class="fx-mandar">${fal > 0.005 ? `Nada vai à PART nem à XP nesta quarta: mesmo com as filiais, o AV fica <b>${R(fal)}</b> abaixo da folga em ${dm(x.dia_min_ciclo)}.`
@@ -8441,27 +8654,125 @@ function cicloQuartaHtml() {
   const passos = fil.filter((x) => Number(x.manda_av) > 0.005).map((x) => `PIX ${nome[x.sigla]} → Itaú AV: ${R(x.manda_av)}${Number(x.vai_lista) > 0.005 ? ` (lista de ${mesL(x.lista_mes)})` : ' (lucro)'}`);
   if (av && Number(av.aplicar) > 0.005) passos.push(`Itaú AV → PART → XP: ${R(av.aplicar)} (no mesmo dia)`);
   const txt = passos.map((p, i) => `${i + 1}. ${p}`).join('\n');
-  const hellen = `<div class="contexto" style="text-align:left;margin-top:10px;"><b>Hellen — ${ehHoje(q) ? 'hoje' : 'quarta ' + dm(q)}${caiu ? '' : ', depois que o repasse do iFood cair'}:</b>
+  const hellen = `<div class="section-label" style="text-align:left;margin-top:14px;">Hellen · ${ehHoje(q) ? 'hoje' : 'quarta ' + dm(q)}${caiu ? '' : ', depois que o repasse do iFood cair'}</div>
+    <div class="contexto" style="text-align:left;">
     ${passos.length ? `<ol style="margin:6px 0 6px 18px;padding:0;">${passos.map((p) => `<li>${trEscH(p)}</li>`).join('')}</ol>` : '<div style="margin:6px 0;">Nenhum movimento nesta quarta.</div>'}
     ${av && Number(av.falta) > 0.005 ? `<div style="color:var(--farol-perto);margin-bottom:6px;">O AV não fecha o ciclo sozinho: faltam ${R(av.falta)} até ${dm(av.dia_min_ciclo)}.</div>` : ''}
     ${passos.length ? `<button type="button" class="preset-btn" onclick="navigator.clipboard.writeText(${trEscH(JSON.stringify(txt))}).then(() => { this.textContent = '✓ Copiado'; })">Copiar o passo a passo</button>` : ''}
     <span style="font-size:12px;color:var(--tx-3);margin-left:8px;">O robô lança os títulos no Saipos e dá a baixa quando o PIX aparece no extrato.</span></div>`;
-  return `<div id="cicloQuartaWrap"><div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} a ${dm(vesp)}${rgSub('o repasse do iFood de quarta paga o ciclo até a véspera da próxima quarta; o que sobra vai ao AV, e o que sobra no AV vai à XP')}</div>
-    <div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}</div>`;
+  // 16/12/2026 (dono 17:44): às 14:00 da quarta o ciclo congela (fin_ciclo_quarta_corte); antes disso é prévia
+  const hhmm = (t) => t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
+  const selo = x0.fechado
+    ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-ok);"><b>🔒 Fechado às ${hhmm(x0.fechado_em)} — valores para a Hellen.</b> Até a próxima quarta estes números não mudam; o que entrar ou sair depois vai para a quarta seguinte.</div>`
+    : x0.corte_motivo
+      ? `<div class="contexto" style="text-align:left;margin:6px 0;border-left:3px solid var(--farol-perto);"><b>Ainda sem corte:</b> ${trEscH(x0.corte_motivo)}. Os valores abaixo ainda podem mudar.</div>`
+      : `<div class="contexto" style="text-align:left;margin:6px 0;"><b>Prévia: fecha às ${trEscH(x0.corte_as || '14:00')}${ehHoje(q) ? '' : ' da quarta ' + dm(q)}.</b>${aj('até lá os valores mudam com o banco e o Saipos; no corte eles congelam e o texto vai à Hellen')}</div>`;
+  // 17/12/2026 (dono 14:11: "infos frescas e confiáveis"): de quando é o número e de onde vem; fonte velha é dita, não escondida
+  const extAte = L.flatMap((x) => (x.contas || []).map((c) => c.extrato_ate).filter(Boolean)).sort()[0] || null;
+  const velhoCalc = !x0.fechado && x0.calculado_em && (Date.now() - new Date(x0.calculado_em).getTime()) > 45 * 60e3;
+  const velhoExt = extAte && extAte < mais(hojeS, -3);
+  const velhoSai = x0.saipos_lido_em && (Date.now() - new Date(x0.saipos_lido_em).getTime()) > 6 * 3600e3;
+  const fresco = `<div class="caption-label" style="text-align:left;margin:4px 0;">${x0.fechado ? 'Fechado às ' + hhmm(x0.fechado_em) : 'Atualizado às ' + hhmm(x0.calculado_em)}`
+    + ` · extrato até ${extAte ? dm(extAte) : '—'}` + (x0.saipos_lido_em ? ` · Saipos lido às ${hhmm(x0.saipos_lido_em)}` : '')
+    + (velhoCalc || velhoExt || velhoSai ? ` · <b style="color:var(--farol-fora);">⚠ ${[velhoCalc && 'o cálculo está velho', velhoExt && 'o extrato está parado', velhoSai && 'o Saipos não é lido há mais de 6 h'].filter(Boolean).join(', ')}: confira antes de usar</b>` : '')
+    + '</div>';
+  // as próximas quartas: previsão do mesmo cálculo (o número real só sai no corte de cada quarta)
+  // 18/12/2026 (dono 00:30: "incluir na previsão o da semana corrente ... arrumar as linhas da grade, incluir uma coluna com o
+  // que é"): a quarta deste ciclo entra na previsão (mesmos números dos cartões acima), a grade é a padrão (div#tabela…) e cada
+  // quarta diz o que é: lista do mês anterior, lucro ou aplicação (a mesma regra da tesouraria: bônus → lista → lucro)
+  const P = (Array.isArray(CICLO.prev) ? CICLO.prev : []).filter((x) => String(x.quarta) >= q);
+  const qs = [...new Set(P.map((x) => String(x.quarta)).concat([String(q)]))].sort();
+  const pv = (qq, sg, campo) => {
+    const r = (qq === String(q) ? L.find((x) => x.sigla === sg) : null) || P.find((x) => String(x.quarta) === qq && x.sigla === sg);
+    return r ? Number(r[campo] || 0) : 0; };
+  const mesAnt = (qq) => { const d = new Date(String(qq).slice(0, 7) + '-15T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('en-CA').slice(0, 8) + '01'; };
+  const oQueFil = (qq, sg) => {
+    const li = pv(qq, sg, 'vai_lista'), lu = pv(qq, sg, 'vira_lucro');
+    const r = qq === String(q) ? L.find((x) => x.sigla === sg) : null;
+    const mes = mesL((r && r.lista_mes) || mesAnt(qq));
+    return [li > 0.005 && `lista de ${mes}`, lu > 0.005 && 'lucro'].filter(Boolean).join(' + ') || '—'; };
+  const prevHtml = qs.length ? `<div class="section-label" style="text-align:left;margin-top:14px;">Próximas quartas · previsão${aj('a mesma conta, partindo do que esta quarta deixa em cada loja; o número real sai no corte das 14:00 de cada quarta')}</div>
+    <div id="tabelaCicloPrevisao" style="overflow-x:auto;"><table style="width:100%;font-variant-numeric:tabular-nums;"><thead><tr><th>Quarta</th><th>Ahú → AV</th><th>São Braz → AV</th><th>Entra no AV</th><th>AV → PART → XP</th><th>O que é</th></tr></thead><tbody>
+    ${qs.map((qq) => { const fal = pv(qq, 'AV', 'falta');
+      const oque = [`Ahú: ${oQueFil(qq, 'AHU')}`, `São Braz: ${oQueFil(qq, 'SB')}`, fal > 0.005 ? 'AV: não aplica' : 'AV: aplicação na XP'].join(' · ');
+      return `<tr><td>${dm(qq)}${qq === String(q) ? ' <b>(esta)</b>' : ''} <small style="color:var(--tx-4);">ciclo ${dm(mais(qq, -6))} a ${dm(qq)}</small></td><td>${R(pv(qq, 'AHU', 'manda_av'))}</td><td>${R(pv(qq, 'SB', 'manda_av'))}</td><td>${R(pv(qq, 'AV', 'entra_filiais'))}</td>
+        <td>${fal > 0.005 ? `<span style="color:var(--farol-fora);">falta ${R(fal)}</span>` : R(pv(qq, 'AV', 'aplicar'))}</td><td>${oque}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '';
+  return `<div id="cicloQuartaWrap">${fresco}
+    <div class="section-label" style="text-align:left;margin-top:6px;">Esta quarta · ${dm(q)} · ciclo de ${dm(dIni)} a ${dm(q)}${aj('o ciclo vai de quinta até a quarta do repasse do iFood: no dia do repasse se sabe o que sobrou na conta. O que sobra nas filiais vai ao AV (primeiro a lista, depois o lucro); o que sobra no AV vai à PART e, no mesmo dia, à XP. Valores em reais inteiros (para baixo)')}</div>
+    ${selo}<div class="fx-caixas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;">${fil.map(cartaoFil).join('')}${av ? cartaoAv(av) : ''}</div>${hellen}${prevHtml}${cicloHistHtml()}</div>`;
+}
+// 17/12/2026 (dono 14:11: "o ultimo bloco deve conversar com a conciliação para se atualizar e mostrar as movimentações entre empresas
+// e o que foi pra XP"): uma linha por perna (Ahú → AV, SB → AV, AV → PART, PART → XP): plano · saiu no banco (extrato, com o dia) ·
+// lançado no Saipos · diferença (e para onde vai). Desde 16/12 pelas pernas (vw_fin_ciclo_quarta_pernas); antes, pela foto do plano.
+// 18/12/2026 (dono 00:30): "o histórico pode mostrar os 3 últimos e ter filtro de data para ver anteriores" e "essa diferença de
+// 205,13 já foi explicada, ela saiu duas vezes do SB". Coluna "O que é" pela regra da tesouraria (bônus → lista → lucro; o AV
+// aplica na XP): desde 16/12 pelo corte (vai_lista, vira_lucro), antes pela foto do plano (bônus, lista, lucro).
+// Linha explicada = decisão do dono no livro, com o PIX do extrato; não vira "vai ao ciclo seguinte".
+const CICLO_EXPLICADO = {
+  // SB 09/12: dono 18/12 00:48: "lança os 205,13 como bonus e os 10K como pagamento de lista de dezembro". O PIX SB → AV de 09/12
+  // (205,13) é o bônus; a TEF de 07/12 (10.000) é pagamento da lista. O Saipos já está assim e o saldo banco × Saipos bate em
+  // 07/12 e 09/12 (chat da lei do saldo, 18/12). Livro chat-frente-financeiro/respostas/sb-205-bonus-e-10k-lista.
+  '2026-12-09|SB → AV': { banco: 205.13, dia: '2026-12-09', txt: '✓ 205,13 = bônus (PIX de 09/12) · os 10.000 de 07/12 = pagamento da lista',
+    tit: 'Dono 18/12 00:48: os R$ 205,13 do PIX de 09/12 são o bônus e os R$ 10.000 da TEF de 07/12 são pagamento da lista. O Saipos já está assim e o saldo do banco bate.' },
+};
+function cicloHistFiltro(campo, v) { CICLO[campo] = v || ''; const w = document.getElementById('cicloHistWrap'); if (w) w.outerHTML = cicloHistHtml(); }
+function cicloHistHtml() {
+  const R = (v) => 'R$ ' + fmt(Math.abs(Number(v || 0))), dm = agDmSobra;
+  const mais = (d, n) => new Date(new Date(String(d) + 'T12:00:00').getTime() + n * 864e5).toLocaleDateString('en-CA');
+  const mesL = (m) => m ? ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(String(m).slice(5, 7)) - 1] : '';
+  const pe = Array.isArray(CICLO.pernas) ? CICLO.pernas : [];
+  const desde = pe.length ? pe.map((p) => String(p.quarta)).sort()[0] : '9999';
+  const nomeU = { AHU: 'Ahú', 'SÃO BRAZ': 'SB', 'SAO BRAZ': 'SB' };
+  const corte = {};
+  (CICLO.cortes || []).forEach((k) => (Array.isArray(k.linhas) ? k.linhas : []).forEach((x) => { corte[String(k.quarta) + '|' + x.sigla] = x; }));
+  const oQueCorte = (q, perna) => {
+    if (/^AV → PART/.test(perna)) return 'sobra do AV para a PART';
+    if (/^PART → XP/.test(perna)) return 'aplicação na XP';
+    const x = corte[q + '|' + String(perna).split(' ')[0]];
+    if (!x) return '—';
+    return [Number(x.vai_lista) > 0.005 && `lista de ${mesL(x.lista_mes)}`, Number(x.vira_lucro) > 0.005 && 'lucro'].filter(Boolean).join(' + ') || '—'; };
+  const oQueFoto = (h) => [Number(h.bonus) > 0.005 && 'bônus', Number(h.lista) > 0.005 && 'lista', Number(h.lucro) > 0.005 && 'lucro'].filter(Boolean).join(' + ') || '—';
+  const velhas = (SOBRA.hist || []).filter((h) => String(h.quarta_ref) < desde && String(h.quarta_ref) < sobraHoje());
+  const linhas = pe.map((p) => ({ q: String(p.quarta), perna: p.perna, oque: oQueCorte(String(p.quarta), p.perna), plano: Number(p.valor_plano), banco: p.banco_valor == null ? null : Number(p.banco_valor),
+      dia: p.banco_dia, saipos: p.situacao === 'LANCADO' ? 'sim' : p.saipos_valor != null ? 'sim' : p.prev_valor != null ? 'previsto, o robô baixa' : 'não, o robô lança' }))
+    .concat(velhas.map((h) => ({ q: String(h.quarta_ref), perna: `${nomeU[h.unidade] || h.unidade} → AV`, oque: oQueFoto(h), plano: Number(h.total_plano), banco: h.pix_banco == null ? null : Number(h.pix_banco), dia: null, saipos: '—' })));
+  if (!linhas.length) return '';
+  const todas = [...new Set(linhas.map((l) => l.q))].sort().reverse();
+  const de = CICLO.histDe || '', ate = CICLO.histAte || '';
+  const qsH = de || ate ? todas.filter((qq) => (!de || qq >= de) && (!ate || qq <= ate)) : todas.slice(0, 3);
+  const nomePerna = (t) => String(t).replace(/^AHU\b/, 'Ahú').replace(/^SB\b/, 'São Braz');
+  const corpo = qsH.map((qq) => linhas.filter((l) => l.q === qq).map((l, i) => {
+    const ex = CICLO_EXPLICADO[qq + '|' + l.perna];
+    const banco = ex ? ex.banco : l.banco, dia = ex ? ex.dia : l.dia;
+    const dif = banco == null ? null : Math.round((banco - l.plano) * 100) / 100;
+    const ok = dif != null && Math.abs(dif) < 0.01;
+    const difTxt = ex ? `<span style="color:var(--farol-ok);cursor:help;" title="${trEscH(ex.tit)}">${ex.txt}</span>`
+      : banco == null ? (qq >= sobraHoje() ? 'ainda não saiu' : '<span style="color:var(--farol-perto);">não achei no extrato</span>')
+      : ok ? '<span style="color:var(--farol-ok);">✓ bate</span>'
+      : `<span style="color:var(--farol-perto);">${dif > 0 ? '+' : '−'} ${R(dif)} · vai ao ciclo de ${dm(mais(qq, 7))}</span>`;
+    return `<tr${i === 0 ? ' style="border-top:2px solid var(--line-2);"' : ''}><td>${i === 0 ? dm(qq) : ''}</td><td>${trEscH(nomePerna(l.perna))}</td><td>${l.oque}</td><td>${R(l.plano)}</td><td>${banco == null ? '—' : R(banco) + (dia ? ` <small style="color:var(--tx-4);">${dm(dia)}</small>` : '')}</td><td>${l.saipos}</td><td>${difTxt}</td></tr>`;
+  }).join('')).join('');
+  const filtro = `<div class="caption-label" style="text-align:left;margin:4px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      ${de || ate ? `Quartas de ${de ? dm(de) : 'o início'} a ${ate ? dm(ate) : 'hoje'} (${qsH.length})` : `As 3 últimas quartas (de ${todas.length})`} ·
+      <label>de <input type="date" value="${de}" min="${todas[todas.length - 1]}" max="${todas[0]}" onchange="cicloHistFiltro('histDe', this.value)"></label>
+      <label>até <input type="date" value="${ate}" min="${todas[todas.length - 1]}" max="${todas[0]}" onchange="cicloHistFiltro('histAte', this.value)"></label>
+      ${de || ate ? `<button type="button" class="preset-btn" onclick="CICLO.histDe='';cicloHistFiltro('histAte','')">Só as 3 últimas</button>` : ''}</div>`;
+  return `<div id="cicloHistWrap"><div class="section-label" style="text-align:left;margin-top:18px;">Histórico · o que saiu no banco em cada quarta${'<span title="plano = o valor do corte das 14:00 (ou o decidido); saiu no banco = o PIX achado no extrato pela conciliação; antes de 16/12 só as filiais → AV, pela foto do plano" style="cursor:help;color:var(--tx-4);font-weight:normal;"> ⓘ</span>'}</div>
+    ${filtro}<div id="tabelaCicloHistorico" style="overflow-x:auto;"><table style="width:100%;font-variant-numeric:tabular-nums;"><thead><tr>${['Quarta', 'Perna', 'O que é', 'Plano', 'Saiu no banco', 'Lançado no Saipos', 'Diferença'].map((t) => `<th data-ordem-propria>${t}</th>`).join('')}</tr></thead><tbody>${corpo || '<tr><td colspan="7">Nenhuma quarta nessas datas.</td></tr>'}</tbody></table></div></div>`;
 }
 function renderModuloCicloQuarta() {
   const alvo = document.getElementById('view-cicloquarta');
   if (!alvo) return;
   alvo.innerHTML = `<div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Ciclo da quarta</div>
-  <div class="caption-label" style="text-align:center;">Toda quarta o repasse do iFood paga a semana de cada loja. O que sobra nas filiais vai ao Água Verde (primeiro a lista, depois o lucro); o que sobra no Água Verde vai à PART e, no mesmo dia, à XP.</div>
-  ${cicloQuartaHtml()}
-  <div class="section-label" style="text-align:left;margin-top:18px;">Movimentação entre empresas · próximas quartas e histórico${rgSub(RG_CAIXA)}</div>
-  ${sobraFilialHtml()}`;
+  <div class="caption-label" style="text-align:center;">De quinta a quarta: no dia do repasse do iFood se sabe o que sobrou em cada loja. As filiais mandam ao Água Verde (primeiro a lista, depois o lucro); o Água Verde manda à PART e, no mesmo dia, à XP.</div>
+  ${cicloQuartaHtml()}`;
 }
 async function entrarCicloQuarta() {
   renderModuloCicloQuarta();
   cicloQuartaCarregar();
-  if (!SOBRA.plano && !SOBRA.carregando) sobraFilialCarregar(SOBRA.erro ? true : undefined);
+  // 17/12/2026: as quartas antes de 16/12 do histórico vêm da foto do plano (SOBRA.hist); chegou, o ciclo redesenha
+  if (!SOBRA.plano && !SOBRA.carregando) sobraFilialCarregar(SOBRA.erro ? true : undefined).then(() => { const w = document.getElementById('cicloQuartaWrap'); if (w && CICLO.linhas) w.outerHTML = cicloQuartaHtml(); });
 }
 
 // ---- SOBRA DAS FILIAIS → ÁGUA VERDE (dono 18/11/2026 15:38, pelo Organizador: "esses valores de lista (o que foi feito e quanto
@@ -8531,8 +8842,8 @@ function sobraFilialHtml() {
     const tot = cobId != null && SOBRA.cob[cobId] != null ? SOBRA.cob[cobId] : null;
     const jaPago = tot != null && p.abate_lista != null && p.lista_fica_aberta != null ? tot - Number(p.abate_lista) - Number(p.lista_fica_aberta) : null;
     if (fil.cls === 'fora' || av.cls === 'fora' || fil.cls === 'perto' || av.cls === 'perto') furos++;
-    const pergunta = Number(p.lista_mes_pergunta) > 0 ? nota(`sobraria ${sobraR(p.lista_mes_pergunta)} para adiantar a lista do mês (pergunta ao dono)`, 'var(--farol-perto)') : '';
-    const bonus = p.bonus != null ? sobraR(p.bonus) : p.bonus_estimado != null ? `≈ ${sobraR(p.bonus_estimado)}` : v(null);
+    // 17/12/2026 (proposta bonus-ifood-fora-das-telas): saíram a coluna do bônus do iFood (acabou, dono 12:33) e a nota "adiantar a
+    // lista do mês (pergunta ao dono)" (lista_mes_pergunta é sempre 0 desde a regra de 24/10: lista do mês anterior, depois lucro)
     // repasse_valor = repasse semanal do iFood que caiu no banco da FILIAL (Financeiro 18/11 15:47); o PIX para a AV é sai_da_filial
     const total = p.sai_da_filial == null ? v(null) : sobraR(p.sai_da_filial) + (p.travado && p.repasse_valor != null ? nota(`repasse do iFood no banco da filial: ${sobraR(p.repasse_valor)}`) : '');
     const sit = p.travado ? '<b style="color:var(--farol-ok);">no banco</b>' : p.resto_lista_no_vencimento != null ? '<span style="color:var(--farol-perto);">vence o resto da lista</span>' : '<span style="color:var(--tx-4);">previsão</span>';
@@ -8543,7 +8854,7 @@ function sobraFilialHtml() {
     const limite = Number(p.abate_lista) > 0 && p.saldo_min_depois != null && Number(p.saldo_min_depois) < 0
       ? nota(`usa ${sobraR(-Number(p.saldo_min_depois))} do limite`, 'var(--farol-perto)') : '';
     return `<tr><td ${tdT}>${agDmSobra(p.quarta)}</td><td ${tdT}><b>${nome[p.sigla] || trEscH(p.sigla)}</b></td><td ${tdT}>${sit}</td>
-      <td ${tdN}>${v(tot)}</td><td ${tdN}>${v(jaPago)}</td><td ${tdN}>${v(p.abate_lista)}${limite}</td><td ${tdN}>${falta}</td><td ${tdN}>${bonus}</td><td ${tdN}>${v(p.lucro)}</td><td ${tdN}><b>${total}</b>${pergunta}</td>
+      <td ${tdN}>${v(tot)}</td><td ${tdN}>${v(jaPago)}</td><td ${tdN}>${v(p.abate_lista)}${limite}</td><td ${tdN}>${falta}</td><td ${tdN}>${v(p.lucro)}</td><td ${tdN}><b>${total}</b></td>
       <td class="centro" style="padding:6px 8px;vertical-align:top;">${lado(fil)}</td><td class="centro" style="padding:6px 8px;vertical-align:top;">${lado(av)}</td></tr>`;
   }).join('');
   const hoje = sobraHoje(), prox = (SOBRA.plano.map((p) => String(p.quarta)).filter((d) => d >= hoje).sort()[0]) || null;
@@ -8554,9 +8865,9 @@ function sobraFilialHtml() {
   // 16/12/2026 [conserto] (dono não achava o histórico): o seletor do histórico fica FORA do quadro fechado, com nome claro
   // 16/12/2026: na tela Ciclo da quarta os PIX de hoje já estão nos cartões e no passo a passo da Hellen: os cartões do PIX saem
   void pix;
-  return `<div id="sobraFilialWrap">${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista, bônus e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
-    <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista, o bônus do iFood e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
-    <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Bônus do iFood</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
+  return `<div id="sobraFilialWrap">${sobraSeletor()}<details class="detalhes-extra"${furos ? ' open' : ''}><summary>Sobra das filiais → Água Verde — lista e lucro de cada quarta <span style="color:var(--tx-4); font-weight:normal;">· ${RG_CAIXA}</span>${furos ? ` · <span style="color:var(--farol-fora);">${furos} quarta${furos > 1 ? 's' : ''} com título faltando ou diferente no Saipos</span>` : ' · <span style="color:var(--farol-ok);">✓ Saipos certo dos dois lados</span>'}</summary>
+    <div class="caption-label" style="text-align:left;">Toda quarta a filial manda à Água Verde: a parcela da lista e o lucro. As duas últimas colunas dizem se o título está no Saipos dos dois lados (passe o mouse para ver cada parte).</div>
+    <div id="tabelaSobraFilial" style="overflow-x:auto;"><table style="width:100%;min-width:900px;table-layout:fixed;font-variant-numeric:tabular-nums;"><colgroup><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:13%"><col style="width:6.5%"><col style="width:6.5%"></colgroup><thead><tr><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Filial</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Situação</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista do mês</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista já paga</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Lista paga nesta quarta</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Falta da lista</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;" title="o lucro que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE">Lucro</th><th style="text-align:left;vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Total do repasse</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: filial paga</th><th class="centro" style="vertical-align:bottom;white-space:normal;line-height:1.2;padding:6px 8px;">Saipos: AV recebe</th></tr></thead>
     <tbody>${linhas}</tbody></table></div>
     <div class="caption-label" style="text-align:left;">Lucro = o que a filial manda por PIX na quarta (caixa); não é o resultado do mês da DRE.</div></details></div>`;
 }
@@ -8809,13 +9120,13 @@ function renderContasReceber() {
   const detAberto = !!alvo.querySelector('details.detalhes-extra[open]');   // redesenhar não fecha o que a pessoa abriu
   const semTituloCr = (h) => h.replace(/<div class="section-label"[^>]*>[\s\S]*?<\/div>/, '');   // o título vai no "abrir"
   alvo.innerHTML = `
-  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()} · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
+  <div class="section-label" style="border-top:none; margin-top:0; padding-top:0;">Contas a receber · ${cpNomeLoja()}${rgSub(RG_CAIXA)}</div>
   ${cpEstadoHtml('CONTAS')}
-  ${cpCartoes3('RECEBER')}
-  ${cpBarra()}
-  <div class="section-label">Títulos a receber · ${trEscH(cpPeriodoRot('RECEBER'))}${rgSub(RG_CAIXA)}</div>
-  ${cpTabela('RECEBER')}
+  ${cpBarra(true)}
+  <div id="cgWrap" class="cg"></div>
   <details class="detalhes-extra"${detAberto ? ' open' : ''}><summary>Quem está atrasado</summary>${semTituloCr(blocoAtraso)}</details>`;
+  // 18/12/2026 (dono, Organizador 15:14): a grade da prévia também no A receber (saem os cartões e a lista; fica quem está atrasado)
+  if (typeof cgEntrar === 'function') cgEntrar(document.getElementById('cgWrap'), 'RECEBER', CP.loja || '', CP.lidoEm ? +CP.lidoEm : 0);
   // 15/12/2026 (dono 16:35 pelo Organizador, "aprovado as 4"; livro telas-sai-e-junta-proposta-2026-12-15): saiu "O que vai entrar por
   // origem" (cartões + tabela por origem): era o mesmo número do Fluxo de caixa, ao centavo. Fica quem está atrasado e onde cobrar.
   // O cálculo de topo/tabela acima segue (não se apaga código); só não aparece. Teste contaspagar_casos.
@@ -9236,12 +9547,8 @@ function blocoSaldoDiaADia() {
   jan.filter(x => PROJ_FERIADOS[x.d] && dow(x.d) >= 1 && dow(x.d) <= 5).forEach(x =>
     avisos.push(`<b>${rot(x.d)} é feriado</b> (${trEscH(PROJ_FERIADOS[x.d])}): banco fechado — boleto e depósito desse dia passam para o dia útil seguinte.`));
   const bonusJan = jan.reduce((s, x) => s + (bonusDia[x.d] || 0), 0);
-  const pendXp = ((PROJ_BENEF && PROJ_BENEF.xp) || []).reduce((s, r) => s + Number(r.falta != null ? r.falta : r.valor), 0);
-  if (P.bonusDia) {
-    if (bonusJan > 0.005) avisos.push(`Conta com ${reais(bonusJan)} de bônus do iFood para a XP nas quartas; a semana que ainda não fechou é estimativa.`);
-  } else if (pendXp > 0.005 && loja !== 'AHU' && loja !== 'SÃO BRAZ') {
-    avisos.push(`<b style="color:var(--amber-2);">Ainda não desconta o bônus do iFood para a XP:</b> ${reais(pendXp)} já fechados, mais a semana em curso, na quarta.`);
-  }
+  // 17/12/2026: o bônus do iFood acabou (dono 12:33) — sem aviso de bônus pendente para a XP
+  void bonusJan;
   // a filial nao tem, do lado dela, a conta do que deve a Agua Verde (so existe o a receber na AV)
   const SUB_FILIAL = { 'AHU': 'RECEITAS AHU', 'SÃO BRAZ': 'RECEITAS SAO BRAZ' };
   if (SUB_FILIAL[loja]) {
@@ -9330,8 +9637,13 @@ function blocoSaldoDiaADia() {
 // for maior — ate acabar o `restante` da isencao (quando ela acaba, o bonus para de sair).
 // ------------------------------------------------------------------
 function projBonusQuartas(hojeIso, horizonte) {
-  // O PREVISTO NUM LUGAR SO (16/10/2026): a conta mora no banco (fin_bonus_previsto, a mesma regra que estava aqui).
-  // O calculo abaixo fica so de reserva, para quando a leitura falhar.
+  // 17/12/2026 (dono 12:33: "sem os bonus do iFood, eles já acabaram"): o bônus ACABOU — o Fluxo não tem mais saída de
+  // bônus para a XP (quem manda à XP é o ciclo da quarta, tela própria). Sem leitura e sem reserva: a reserva inventava
+  // saída de bônus numa quarta quando a leitura falhava. O histórico fica no relatório, sem recalcular o passado.
+  void hojeIso; void horizonte;
+  return [];
+}
+function projBonusQuartasAntes(hojeIso, horizonte) {   // o cálculo até 16/12/2026, só para histórico; ninguém chama
   if (PROJ_BONUS_PREV) {
     const fimIso = fxSomaDias(hojeIso, horizonte);
     return PROJ_BONUS_PREV.filter(r => r.dia <= fimIso)
@@ -10195,15 +10507,24 @@ function fxlCicloCol(u) {
       : 'o que pode ir do Itaú AV à PART e à XP na quarta sem furar a folga, depois do que entra das filiais; a mesma conta da tela Ciclo da quarta',
     celula: (dia) => {
       if (new Date(dia + 'T12:00:00').getDay() !== 3) return nada;
+      // 16/12/2026 (corte das quartas, dono 17:44): o número real só depois do corte das 14:00; antes é prévia, e as quartas
+      // futuras mostram a previsão do MESMO cálculo da tela Ciclo da quarta (vw_fin_ciclo_quarta_previsao) — Fluxo e Ciclo batem
+      const sg = fil || 'AV';
+      const c = L.find((x) => x.sigla === sg && String(x.quarta) === dia);
+      const p = c ? null : (Array.isArray(CICLO.prev) ? CICLO.prev : []).find((x) => x.sigla === sg && String(x.quarta) === dia);
+      const x = c || p;
+      if (!x) return `<span style="opacity:.55" title="sem previsão para esta quarta (o plano olha 14 dias à frente)">—</span>`;
+      const real = !!(c && c.fechado);
+      const pre = real ? '' : (c ? 'prévia ≈ ' : 'previsto ≈ ');
+      const dica = real ? 'fechado no corte das 14:00 da quarta: não muda mais'
+        : c ? 'prévia: o número fecha no corte das 14:00 da quarta' : 'previsão: o número real sai no corte das 14:00 dessa quarta';
+      const op = real ? '' : ' opacity:.75;';
       if (!fil) {
-        if (!av || String(av.quarta) !== dia) return `<span style="opacity:.55" title="o ciclo desta quarta é calculado na própria quarta, com o banco da véspera">na quarta</span>`;
-        return Number(av.falta) > 0.005 ? `<span style="color:var(--farol-fora);" title="mesmo com o que entra das filiais, o AV fica abaixo da folga em ${agDmSobra(av.dia_min_ciclo)}">falta ${R(av.falta)}</span>` : R(av.aplicar);
+        return Number(x.falta) > 0.005
+          ? `<span style="color:var(--farol-fora);${op}" title="${dica}; mesmo com o que entra das filiais, o AV fica abaixo da folga em ${agDmSobra(x.dia_min_ciclo)}">${real ? '' : '≈ '}falta ${R(x.falta)}</span>`
+          : `<span style="${op}" title="${dica}">${pre}${R(x.aplicar)}</span>`;
       }
-      const c = L.find((x) => x.sigla === fil && String(x.quarta) === dia);
-      if (c) return Number(c.manda_av) > 0.005 ? R(c.manda_av) : nada;
-      if (!Array.isArray(SOBRA.plano)) return '<span style="opacity:.55">…</span>';
-      const p = SOBRA.plano.find((x) => x.sigla === fil && String(x.quarta) === dia);
-      return p && Number(p.sai_da_filial) > 0.005 ? `<span title="plano: ${R(p.abate_lista || 0)} de lista + ${R(p.lucro || 0)} de lucro; fecha na própria quarta">${R(p.sai_da_filial)}</span>` : nada;
+      return Number(x.manda_av) > 0.005 ? `<span style="${op}" title="${dica}; ${R(x.vai_lista || 0)} de lista + ${R(x.vira_lucro || 0)} de lucro">${pre}${R(x.manda_av)}</span>` : nada;
     },
   };
 }

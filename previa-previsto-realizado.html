@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Previsto × realizado · prévia</title>
+<!-- PRÉVIA da aba "Previsto × realizado" do Fluxo de caixa (sex 18/12/2026, dono 02:35 pelo Organizador: "a ideia de previsto x
+     realizado é boa pra comparar o fluxo e acompanhar qual conta está dentro ou fora da previsão"). NÃO troca a tela oficial do
+     Fluxo (docs/gestao/gestao.js) até o OK do dono. Com o login do painel, sem conta nova:
+       - rpc fin_pxr_resumo(p_de, p_ate, p_unidade): uma linha por conta do plano (grupo › subgrupo) com previsto, realizado,
+         diferença, % e o farol — calculados NO BANCO (script/sql/previsto_x_realizado_por_conta_2026_12_18.sql);
+       - rpc fin_pxr_linhas(...): as linhas de cada conta (o clique abre); rpc fin_pxr_limites(): os limites do farol (um lugar só).
+     Previsto = a foto da manhã do motor do Fluxo (fin_previsao_dia_foto); de 01 a 17/12 reconstruído do rastro do Saipos (só
+     títulos lançados). Realizado = pago/recebido no Saipos. Nenhum dado fica gravado na página. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="nucleo/nucleo.css?v=20261209abas">
+<script>try { if (sessionStorage.getItem('temaProposta') === '1') document.documentElement.classList.add('tema-proposta'); } catch (e) {}</script>
+<style>
+  body { margin:0; background:var(--bg); color:var(--tx-1); font-family:'Inter','Segoe UI',system-ui,sans-serif; }
+  .cp { max-width:1240px; margin:0 auto; padding:16px 16px 48px; box-sizing:border-box; }
+  .cp h1 { margin:0; font-size:21px; font-weight:800; }
+  .cp-sub { color:var(--tx-3); font-size:12.5px; margin:3px 0 10px; }
+  .cp-sub a { color:var(--info); }
+  .cp-abas { display:flex; gap:6px; margin:4px 0 12px; }
+  .cp-abas button { background:var(--surface-2); color:var(--tx-2); border:1px solid var(--line); border-radius:20px; padding:6px 16px; font:inherit; font-weight:700; cursor:pointer; }
+  .cp-abas button.on { background:var(--brand); border-color:var(--brand); color:var(--tx-1); }
+  .cp-num { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px; }
+  .cp-num > div, .cp-num button { text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 12px; color:var(--tx-1); font:inherit; }
+  .cp-num button { cursor:pointer; }
+  .cp-num button.on { border-color:var(--amber-2); box-shadow:0 0 0 1px var(--amber-2) inset; }
+  .cp-num .l { font-size:11.5px; color:var(--tx-3); text-transform:uppercase; letter-spacing:.04em; }
+  .cp-num .v { font-size:21px; font-weight:800; margin-top:2px; }
+  .cp-num .q { font-size:12px; color:var(--tx-3); }
+  .cp-num .fora .v { color:var(--farol-fora); }
+  .cp-fil { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
+  .cp-fil label { display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--tx-3); }
+  .cp-fil select, .cp-fil input { background:var(--surface-2); color:var(--tx-1); border:1px solid var(--line); border-radius:7px; padding:6px 8px; font:inherit; font-size:13px; }
+  .cp-fil input[type=date] { width:132px; color-scheme:dark; }
+  .cp-per { display:flex; gap:4px; flex-wrap:wrap; }
+  .cp-chip { background:var(--surface-2); color:var(--tx-2); border:1px solid var(--line); border-radius:7px; padding:6px 10px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .cp-chip.on { border-color:var(--amber-2); color:var(--tx-1); }
+  .cp-grade { width:100%; border-collapse:collapse; font-size:13px; }
+  .cp-grade th { position:sticky; top:0; background:var(--surface-2); color:var(--tx-3); font-size:11px; text-transform:uppercase; letter-spacing:.03em; text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .cp-grade th.num, .cp-grade td.num { text-align:right; white-space:nowrap; }
+  .cp-grade td { padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .cp-grade tr.g td { background:var(--surface-2); font-weight:800; }
+  .cp-grade tr.c { cursor:pointer; }
+  .cp-grade tr.c:hover td { background:var(--zebra); }
+  .cp-grade tr.c td:first-child { padding-left:22px; }
+  .cp-grade tr.c.on td { background:var(--zebra); }
+  .cp-grade tr.det > td { padding:0 0 10px 22px; background:var(--bg); }
+  .cp-grade .min { color:var(--tx-3); font-size:11.5px; }
+  .fr { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:20px; border:1px solid currentColor; white-space:nowrap; }
+  .fr.DENTRO { color:var(--farol-ok); } .fr.ATENCAO { color:var(--farol-perto); } .fr.FORA { color:var(--farol-fora); } .fr.SEM { color:var(--info); border-style:dashed; }
+  .pos { color:var(--farol-ok); } .neg { color:var(--farol-fora); }
+  /* o detalhe: a mesma grade da prévia de Contas; previsão em itálico com borda tracejada */
+  .dt { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:6px; }
+  .dt th { color:var(--tx-3); font-size:10.5px; text-transform:uppercase; text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); }
+  .dt td { padding:5px 6px; border-bottom:1px solid var(--line); }
+  .dt th.num, .dt td.num { text-align:right; white-space:nowrap; }
+  .dt tr.prev td { font-style:italic; color:var(--tx-2); }
+  .dt tr.prev td:first-child { border-left:2px dashed var(--info); }
+  .dt tr.rep td { opacity:.55; }
+  .etq { display:inline-block; font-size:10.5px; font-weight:700; font-style:normal; padding:1px 7px; border-radius:20px; border:1px solid currentColor; white-space:nowrap; margin-right:4px; }
+  .etq.prev { color:var(--info); border-style:dashed; } .etq.pago { color:var(--farol-ok); } .etq.rec { color:var(--tx-3); }
+  .vazio { color:var(--tx-3); padding:18px 8px; text-align:center; }
+  .cp-nota { color:var(--tx-3); font-size:12px; margin-top:12px; line-height:1.5; }
+  .login { max-width:340px; margin:60px auto; display:flex; flex-direction:column; gap:10px; }
+  .login input { background:var(--surface-2); color:var(--tx-1); border:1px solid var(--line); border-radius:7px; padding:8px; font:inherit; }
+  .login button { background:var(--brand); color:var(--tx-1); border:none; border-radius:7px; padding:9px; font:inherit; font-weight:700; cursor:pointer; }
+  .login .erro { color:var(--farol-fora); font-size:13px; min-height:16px; }
+  @media (max-width:760px) {
+    .cp-num { grid-template-columns:repeat(2,1fr); gap:6px; } .cp-num .v { font-size:15px; }
+    .cp-fil label { flex:1 1 44%; } .cp-fil select, .cp-fil input, .cp-fil input[type=date] { width:100%; box-sizing:border-box; }
+    .cp-grade th.hm, .cp-grade td.hm { display:none; }
+    .cp-grade td, .cp-grade th { padding:6px 4px; }
+    .cp-grade tr.c td:first-child { padding-left:8px; }
+    .cp-grade tr.det > td { padding-left:4px; }
+    .dt .hm { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="cp" id="app"><div class="vazio">Carregando…</div></div>
+<script>
+const SUPABASE_URL = 'https://rtmgzsikwglsvpopbfbw.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bWd6c2lrd2dsc3Zwb3BiZmJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU4NDgwMjcsImV4cCI6MjEwMTQyNDAyN30.-vwbQkcuAbbonmBVCeUWXjTg54uB5MNN94QmMlBxTA4';
+const app = document.getElementById('app');
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const brl = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const dm = (d) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+const dsem = (d) => DS[new Date(d + 'T12:00:00').getDay()];
+const somaDias = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const LOJA = { 'AGUA VERDE': 'Água Verde', AHU: 'Ahú', 'SÃO BRAZ': 'São Braz', 'BOQUEIRAO': 'Boqueirão' };
+const cap = (s) => String(s || '').toLowerCase().replace(/(^|[\s/(-])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/ (E|De|Da|Do|Das|Dos) /g, (m) => m.toLowerCase());
+const semAc = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+const nomeLoja = (l) => LOJA[l] || cap(l);
+
+// ---------- sessão (a mesma do painel; renova sozinha, uma por vez) ----------
+function sessao() { try { return JSON.parse(localStorage.getItem('rmbSessao') || 'null'); } catch (e) { return null; } }
+function sessaoValida() { const s = sessao(); return s && s.access_token && (!s.expira_em || s.expira_em > Date.now() + 60000) ? s : null; }
+let RENOVANDO = null;
+function renovar() {
+  if (RENOVANDO) return RENOVANDO;
+  RENOVANDO = (async () => {
+    const s = sessao(); if (!s || !s.refresh_token) return false;
+    try {
+      const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+      const n = await r.json().catch(() => ({}));
+      if (!r.ok || !n.access_token) { if (r.status === 400 || r.status === 401) localStorage.removeItem('rmbSessao'); return false; }
+      localStorage.setItem('rmbSessao', JSON.stringify({ access_token: n.access_token, refresh_token: n.refresh_token, email: s.email, expira_em: Date.now() + (n.expires_in || 3600) * 1000 }));
+      return true;
+    } catch (e) { return false; }
+  })().finally(() => setTimeout(() => { RENOVANDO = null; }, 0));
+  return RENOVANDO;
+}
+const cab = () => ({ apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + ((sessao() || {}).access_token || '') });
+async function pedir(caminho, corpo) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+  try {
+    const op = corpo === undefined ? { headers: cab(), signal: ac.signal } : { method: 'POST', headers: Object.assign(cab(), { 'Content-Type': 'application/json' }), body: JSON.stringify(corpo), signal: ac.signal };
+    const r = await fetch(SUPABASE_URL + '/rest/v1/' + caminho, op);
+    return { status: r.status, ok: r.ok, corpo: r.ok ? await r.json() : null };
+  } finally { clearTimeout(t); }
+}
+async function ler(caminho, corpo) {
+  if (!sessaoValida()) await renovar();
+  let r = await pedir(caminho, corpo);
+  if (r.status === 401 && await renovar()) r = await pedir(caminho, corpo);
+  if (r.status === 401) { telaLogin('Sua sessão acabou. Entre de novo.'); throw new Error('401'); }
+  if (!r.ok) throw new Error(caminho.split('?')[0] + ' (' + r.status + ')');
+  return r.corpo;
+}
+const opc = (caminho, corpo) => ler(caminho, corpo).catch((e) => { if (e.message === '401') throw e; return null; });
+function telaLogin(msg) {
+  app.innerHTML = `<div class="login"><h1 style="font-size:20px;margin:0;">Previsto × realizado · prévia</h1>
+    <div class="cp-sub">Entre com o mesmo nome e senha do painel.</div>
+    <input id="e" type="text" autocapitalize="none" autocomplete="username" placeholder="seu nome">
+    <input id="s" type="password" autocomplete="current-password" placeholder="senha">
+    <button id="b" type="button">Entrar</button><div class="erro" id="m">${esc(msg || '')}</div></div>`;
+  const ir = async () => {
+    let t = String(document.getElementById('e').value || '').trim();
+    if (t && !t.includes('@')) t = t.normalize('NFD').replace(/[^\x00-\x7f]/g, '').replace(/\s+/g, '').toLowerCase() + '@cidadaodomundo.com.br';
+    const r = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: t, password: document.getElementById('s').value }) });
+    const s = await r.json().catch(() => ({}));
+    if (!r.ok || !s.access_token) { document.getElementById('m').textContent = 'Nome ou senha não conferem.'; return; }
+    localStorage.setItem('rmbSessao', JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, email: (s.user && s.user.email) || '', expira_em: Date.now() + (s.expires_in || 3600) * 1000 }));
+    carregar();
+  };
+  document.getElementById('b').onclick = ir;
+  document.getElementById('s').onkeydown = (e) => { if (e.key === 'Enter') ir(); };
+}
+
+// ---------- dados ----------
+const ABA0 = (() => { try { return new URLSearchParams(location.search).get('aba') === 'receber' ? 'RECEBER' : 'PAGAR'; } catch (e) { return 'PAGAR'; } })();
+const ONTEM = somaDias(HOJE, -1);
+// semana do ciclo: quinta a quarta (ficha tesouraria, regra 18)
+const quintaDe = (d) => { const w = new Date(d + 'T12:00:00').getDay(); return somaDias(d, -((w + 3) % 7)); };
+const PER = {
+  mes: () => [HOJE.slice(0, 8) + '01', ONTEM],
+  sem: () => [quintaDe(ONTEM), ONTEM],
+  sem1: () => { const q = somaDias(quintaDe(ONTEM), -7); return [q, somaDias(q, 6)]; },
+};
+const F = { lado: ABA0, per: 'mes', de: '', ate: '', loja: '', soFora: false, aberto: '' };
+let RES = [], LIN = [], LIM = { dentro: 5, atencao: 15 }, LIDO = '';
+const FAROL_TXT = { DENTRO: 'dentro', ATENCAO: 'atenção', FORA: 'fora', 'SEM CONTA': 'sem conta' };
+const pct = (v) => v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+const sinal = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + brl(Math.abs(v)).replace('R$ ', 'R$ ');
+
+function periodo() { return F.per === 'livre' ? [F.de || HOJE.slice(0, 8) + '01', F.ate || ONTEM] : PER[F.per](); }
+
+async function carregar() {
+  app.innerHTML = '<div class="vazio">Carregando previsto × realizado…</div>';
+  if (!sessaoValida() && !(await renovar())) { telaLogin(); return; }
+  const [de, ate] = periodo();
+  const corpo = { p_de: de, p_ate: ate, p_unidade: F.loja || null };
+  try {
+    const [res, lin, lim] = await Promise.all([ler('rpc/fin_pxr_resumo', corpo), ler('rpc/fin_pxr_linhas', corpo), opc('rpc/fin_pxr_limites', {})]);
+    RES = res || []; LIN = lin || []; if (lim) LIM = lim;
+    LIDO = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) {
+    if (e.message === '401') return;
+    app.innerHTML = `<div class="vazio">Não deu para ler agora (${esc(e.message)}). <a href="#" onclick="carregar();return false;" style="color:var(--info)">Tentar de novo</a></div>`; return;
+  }
+  desenhar();
+}
+
+function desenhar() {
+  const [de, ate] = periodo();
+  const res = RES.filter((r) => r.sentido === F.lado);
+  const comConta = res.filter((r) => !r.sem_conta);
+  const fora = comConta.filter((r) => r.farol === 'FORA');
+  const tot = (a, k) => a.reduce((s, r) => s + Number(r[k] || 0), 0);
+  const tPrev = tot(comConta, 'previsto'), tReal = tot(comConta, 'realizado');
+  const semConta = res.filter((r) => r.sem_conta);
+  const reconst = res.some((r) => Number(r.previsto_reconstruido) > 0);
+  const vis = F.soFora ? fora : res;
+  // agrupa por grupo; "Previsão sem conta" no fim
+  const grupos = {};
+  vis.forEach((r) => { (grupos[r.grupo] = grupos[r.grupo] || []).push(r); });
+  const ordem = Object.keys(grupos).sort((a, b) => (a === 'PREVISÃO SEM CONTA') - (b === 'PREVISÃO SEM CONTA') || a.localeCompare(b));
+  const lojas = ['AGUA VERDE', 'AHU', 'SÃO BRAZ'];
+  const linhaConta = (r) => {
+    const k = r.grupo + '|' + r.subgrupo, on = F.aberto === k;
+    const dif = Number(r.diferenca);
+    // pagar: gastar MAIS que o previsto é ruim (vermelho); receber: receber MENOS é ruim
+    const ruim = F.lado === 'PAGAR' ? dif > 0 : dif < 0;
+    const fr = r.farol ? `<span class="fr ${r.farol === 'SEM CONTA' ? 'SEM' : r.farol}">${FAROL_TXT[r.farol]}</span>` : '<span class="min">—</span>';
+    let h = `<tr class="c${on ? ' on' : ''}" data-k="${esc(k)}"><td>${esc(cap(r.subgrupo))} <span class="min">${r.n_previsto} prev · ${r.n_realizado} real</span></td>
+      <td class="num">${brl(r.previsto)}</td><td class="num">${brl(r.realizado)}</td>
+      <td class="num ${dif === 0 ? '' : ruim ? 'neg' : 'pos'}">${sinal(dif)}</td><td class="num hm">${pct(r.pct)}</td><td>${fr}</td></tr>`;
+    if (on) h += `<tr class="det"><td colspan="6">${detalhe(r)}</td></tr>`;
+    return h;
+  };
+  let corpo = '';
+  ordem.forEach((g) => {
+    const a = grupos[g], p = tot(a, 'previsto'), rl = tot(a, 'realizado');
+    corpo += `<tr class="g"><td>${esc(g === 'PREVISÃO SEM CONTA' ? 'Previsão sem conta' : cap(g))}</td><td class="num">${brl(p)}</td><td class="num">${brl(rl)}</td><td class="num">${sinal(rl - p)}</td><td class="hm"></td><td></td></tr>`;
+    a.forEach((r) => { corpo += linhaConta(r); });
+  });
+  app.innerHTML = `
+    <h1>Previsto × realizado</h1>
+    <div class="cp-sub"><b>Prévia</b> da aba do Fluxo de caixa · lido às ${esc(LIDO)} · ${dm(de)} a ${dm(ate)} · <a href="previa-contas-pagar.html">Contas a pagar e receber ›</a></div>
+    <div class="cp-abas"><button data-lado="PAGAR" class="${F.lado === 'PAGAR' ? 'on' : ''}">Saídas</button><button data-lado="RECEBER" class="${F.lado === 'RECEBER' ? 'on' : ''}">Entradas</button></div>
+    <div class="cp-num">
+      <button id="bfora" class="${fora.length ? 'fora' : ''}${F.soFora ? ' on' : ''}"><div class="l">Contas fora da previsão</div><div class="v">${fora.length}</div><div class="q">${F.soFora ? 'mostrando só elas · toque para ver todas' : 'toque para ver só elas'}</div></button>
+      <div><div class="l">Previsto</div><div class="v">${brl(tPrev)}</div><div class="q">${comConta.length} conta(s) do plano</div></div>
+      <div><div class="l">Realizado</div><div class="v">${brl(tReal)}</div><div class="q">pago/recebido no Saipos</div></div>
+      <div><div class="l">Diferença</div><div class="v">${sinal(tReal - tPrev)}</div><div class="q">${tPrev ? pct((tReal - tPrev) / tPrev * 100) + ' do previsto' : '—'}</div></div>
+    </div>
+    <div class="cp-fil">
+      <label>Período<span class="cp-per">
+        <button class="cp-chip${F.per === 'sem' ? ' on' : ''}" data-per="sem">Semana (qui–qua)</button>
+        <button class="cp-chip${F.per === 'sem1' ? ' on' : ''}" data-per="sem1">Semana passada</button>
+        <button class="cp-chip${F.per === 'mes' ? ' on' : ''}" data-per="mes">Mês</button></span></label>
+      <label>De<input type="date" id="fde" value="${esc(de)}" max="${ONTEM}"></label>
+      <label>Até<input type="date" id="fate" value="${esc(ate)}" max="${ONTEM}"></label>
+      <label>Loja<select id="floja"><option value="">Todas</option>${lojas.map((l) => `<option value="${esc(l)}"${F.loja === l ? ' selected' : ''}>${esc(nomeLoja(l))}</option>`).join('')}</select></label>
+    </div>
+    ${vis.length ? `<table class="cp-grade"><thead><tr><th>Grupo › subgrupo</th><th class="num">Previsto</th><th class="num">Realizado</th><th class="num">Diferença</th><th class="num hm">%</th><th>Farol</th></tr></thead><tbody>${corpo}</tbody></table>`
+      : `<div class="vazio">${F.soFora ? 'Nenhuma conta fora da previsão no período.' : 'Nada previsto nem realizado no período.'}</div>`}
+    <div class="cp-nota">
+      <b>Farol</b> (diferença ÷ previsto): <span class="fr DENTRO">dentro</span> até ${LIM.dentro}% · <span class="fr ATENCAO">atenção</span> de ${LIM.dentro}% a ${LIM.atencao}% · <span class="fr FORA">fora</span> acima de ${LIM.atencao}% ou saiu sem previsão.
+      Toque numa conta para ver os títulos e as previsões dela.<br>
+      <b>Previsto</b> = o que o Fluxo previa para o dia, de manhã (a foto das 06h às 10h, desde 18/12).
+      ${reconst ? '<b>Antes de 18/12 o previsto foi reconstruído</b> pelo histórico das cargas do Saipos: só os títulos lançados que estavam em aberto às 06h do dia; as estimativas do sistema daqueles dias não ficaram guardadas. ' : ''}
+      <b>Realizado</b> = pago ou recebido no Saipos, no dia do pagamento. Fora da conta: transferências entre contas e aplicações.
+      ${semConta.length ? `<br><b>Previsão sem conta</b> (${brl(tot(semConta, 'previsto'))}): previsões do sistema que ainda não têm conta do plano (vendas pela média, "costuma sair", notas sem lançamento) — aparecem para não sumir e não entram no farol.` : ''}
+    </div>`;
+  app.querySelectorAll('[data-lado]').forEach((b) => { b.onclick = () => { F.lado = b.dataset.lado; F.aberto = ''; desenhar(); }; });
+  app.querySelectorAll('[data-per]').forEach((b) => { b.onclick = () => { F.per = b.dataset.per; F.aberto = ''; carregar(); }; });
+  document.getElementById('bfora').onclick = () => { F.soFora = !F.soFora; desenhar(); };
+  document.getElementById('fde').onchange = (e) => { F.per = 'livre'; F.de = e.target.value; F.ate = document.getElementById('fate').value; carregar(); };
+  document.getElementById('fate').onchange = (e) => { F.per = 'livre'; F.ate = e.target.value; F.de = document.getElementById('fde').value; carregar(); };
+  document.getElementById('floja').onchange = (e) => { F.loja = e.target.value; F.aberto = ''; carregar(); };
+  app.querySelectorAll('tr.c').forEach((tr) => { tr.onclick = () => { F.aberto = F.aberto === tr.dataset.k ? '' : tr.dataset.k; desenhar(); }; });
+}
+
+function detalhe(r) {
+  const ls = LIN.filter((l) => l.sentido === F.lado && l.grupo === r.grupo && l.subgrupo === r.subgrupo)
+    .sort((a, b) => a.dia.localeCompare(b.dia) || (a.lado === 'PREVISTO' ? -1 : 1) || Number(b.valor) - Number(a.valor));
+  if (!ls.length) return '<div class="vazio">Sem linhas.</div>';
+  const pri = {};
+  ls.forEach((l) => { if (l.lado === 'PREVISTO' && l.id_titulo && !l.repetida) pri[l.id_titulo] = l.dia; });
+  const tr = ls.map((l) => {
+    const prev = l.lado === 'PREVISTO';
+    let etq = prev ? (l.confianca === 'LANCADO' ? '<span class="etq prev">previsto · título</span>' : `<span class="etq prev">previsão do sistema</span>`) : '<span class="etq pago">' + (F.lado === 'PAGAR' ? 'pago' : 'recebido') + '</span>';
+    if (l.reconstruida) etq += '<span class="etq rec">reconstruído</span>';
+    if (l.repetida) etq += `<span class="etq rec">já contado em ${dm(pri[l.id_titulo] || '')}</span>`;
+    return `<tr class="${prev ? 'prev' : ''}${l.repetida ? ' rep' : ''}"><td>${dsem(l.dia)} ${dm(l.dia)}</td><td>${etq}<div>${esc(l.fornecedor ? l.fornecedor + ' · ' : '')}${esc(l.descricao || '')}</div></td>
+      <td class="hm">${esc(nomeLoja(l.unidade))}</td><td class="hm">${esc(l.conta || '—')}</td><td class="num">${brl(l.valor)}</td></tr>`;
+  }).join('');
+  return `<table class="dt"><thead><tr><th>Dia</th><th>Título / previsão</th><th class="hm">Loja</th><th class="hm">Conta</th><th class="num">Valor</th></tr></thead><tbody>${tr}</tbody></table>`;
+}
+
+carregar();
+</script>
+</body>
+</html>

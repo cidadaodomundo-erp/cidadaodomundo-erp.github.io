@@ -163,7 +163,7 @@ window.CASCA_TELAS_SEM_LOJA = ['contabfech', 'plano', 'telas', 'rotinas', 'ativi
 // 28/10/2026 (seletor de loja único): telas que já seguem a loja escolhida no topo da casca. As outras mostram a faixa
 // "esta tela ainda não separa pela loja". Entra uma chave por tela migrada (proposta 2026-10-28-seletor-loja-unico.md).
 window.CASCA_TELAS_POR_LOJA = ['caixa',
-  'contagem', 'processos', 'plprod', 'separacao', 'ordens', 'producao', 'fechaturno', 'comprateto', 'notaschegou', 'prodhist', 'controle', 'posicao', 'reqpedir', 'reqseparar',
+  'contagem', 'processos', 'plprod', 'separacao', 'ordens', 'producao', 'fechaturno', 'comprateto', 'notaschegou', 'notasfaltam', 'prodhist', 'controle', 'posicao', 'reqpedir', 'reqseparar',
   'listas', 'listasfin',
   'phoje', 'pcartao', 'pao', 'peventos', 'prh', 'padm', 'cargos', 'pcalc', 'pferias', 'presc', 'penvio', 'pconf', 'pacertos', 'flash', 'rateio', 'saiposcod',
   'estasemana', 'resumo', 'cancelamentos', 'promocoes', 'qualidade', 'site', 'evolucao',
