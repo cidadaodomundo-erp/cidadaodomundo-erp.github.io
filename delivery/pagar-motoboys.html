@@ -96,6 +96,8 @@
   .pm-vazio { padding:18px; color:var(--tx-3); }
   .pm-ok { color:var(--farol-ok, #2ea043); font-weight:700; }
   .pm-ruim { color:var(--farol-erro, #e5534b); font-weight:700; }
+  .pm-desc { margin-top:6px; font-size:12px; padding:4px 10px; border-color:var(--farol-erro, #e5534b); color:var(--farol-erro, #e5534b); font-weight:700; }
+  .pm-desc.sim { border-color:var(--farol-ok, #2ea043); color:#fff; background:var(--farol-ok, #2ea043); }
   .pm-espera { color:var(--farol-atencao, #d29922); font-weight:700; }
   .pm-form { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .pm-form select, .pm-form input { font:inherit; font-size:13px; padding:6px 8px; border-radius:8px; border:1px solid var(--line-2); background:var(--surface-2); color:inherit; }
@@ -598,6 +600,17 @@ function exigirLogin(recado) {
     $('painelObra').innerHTML = h;
   }
   $('painelObra').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-escpula]'); if (b) abaEscalas(Number(b.dataset.escpula)); });
+  // 17/12/2026: botão Descontado / Não descontado da aba Maquininha
+  $('painelObra').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-desc-sale]'); if (!b) return;
+    const novo = b.dataset.descAtual !== '1';
+    b.disabled = true;
+    let r; try { r = await trRpc('pagar_motoboys_marcar_descontado', { p_id_sale: Number(b.dataset.descSale), p_valor: Number(b.dataset.descValor), p_descontado: novo }); } catch (e) { b.disabled = false; b.textContent = 'Sem conexão, tente de novo'; return; }
+    if (!r.ok) { b.disabled = false; b.textContent = 'Não marcou, tente de novo'; return; }
+    const j = await r.json();
+    (ABAS.maquininha || []).filter((y) => String(y.id_sale) === b.dataset.descSale && Number(y.valor) === Number(b.dataset.descValor)).forEach((y) => { y.descontado = novo; y.desc_quem = j.quem; y.desc_em = j.em; });
+    if (ABA === 'maquininha') abaMaquininha();
+  });
 
   // 26/11/2026 (pedido da Hellen): horários da escala do dia acima da lista de cada loja. Só mostra.
   const ESCDIA = {};
@@ -631,11 +644,17 @@ function exigirLogin(recado) {
     if (!ls.length) { $('painelObra').innerHTML = h + '<div class="pm-vazio">Nenhuma venda de cartão na porta neste dia' + (LOJA !== 'todas' ? ' nesta loja' : '') + '.</div>'; return; }
     const ach = ls.filter((x) => x.cobrado).length, esp = ls.filter((x) => !x.cobrado && x.aguardando).length, nao = ls.length - ach - esp;
     h += '<div class="pm-caixa pm-resumo"><span><b>' + ls.length + '</b> vendas</span><span class="pm-ok">' + ach + ' achadas na Rede</span>' +
-      (esp ? '<span class="pm-espera">' + esp + ' esperando a Rede</span>' : '') + (nao ? '<span class="pm-ruim">' + nao + ' não achadas</span>' : '') + '</div>';
+      (esp ? '<span class="pm-espera">' + esp + ' esperando a Rede</span>' : '') + (nao ? '<span class="pm-ruim">' + nao + ' não achadas' + (ls.filter((x) => !x.cobrado && !x.aguardando && x.descontado).length ? ' (' + ls.filter((x) => !x.cobrado && !x.aguardando && x.descontado).length + ' já descontada' + (ls.filter((x) => !x.cobrado && !x.aguardando && x.descontado).length > 1 ? 's' : '') + ')' : '') + '</span>' : '') + '</div>';
     h += '<div class="pm-tab-wrap"><table class="pm-tab"><thead><tr><th>Motoboy</th><th>Loja</th><th>Hora</th><th>Pedido</th><th>Forma</th><th>Valor</th><th>Rede</th></tr></thead><tbody>';
     ls.forEach((x) => {
       // r16 (dono 03/12 16:43): vale esperando a Rede = "aguardando Rede até dd/mm" (5 dias), sem botão; a decisão do não achado é no caixa
-      const st = x.cobrado ? '<span class="pm-ok">✓ achada</span>' : x.aguardando ? '<span class="pm-espera">aguardando Rede' + (x.grupo === 'VOUCHER' ? ' até ' + esc(dm(somaDias($('dia').value, 5))) : '') + '</span>' : '<span class="pm-ruim">✗ não achada</span>';
+      let st = x.cobrado ? '<span class="pm-ok">✓ achada</span>' : x.aguardando ? '<span class="pm-espera">aguardando Rede' + (x.grupo === 'VOUCHER' ? ' até ' + esc(dm(somaDias($('dia').value, 5))) : '') + '</span>' : '<span class="pm-ruim">✗ não achada</span>';
+      // 17/12/2026 (pedido do Fábio): embaixo do "não achada", botão para marcar se já descontou do motoboy. Só lembrete; não muda valor.
+      if (!x.cobrado && !x.aguardando && x.id_sale != null) {
+        st += '<br><button type="button" class="pm-btn pm-desc' + (x.descontado ? ' sim' : '') + '" data-desc-sale="' + esc(x.id_sale) + '" data-desc-valor="' + esc(x.valor) + '" data-desc-atual="' + (x.descontado ? '1' : '0') + '">' +
+          (x.descontado ? '✓ Descontado' : 'Não descontado') + '</button>' +
+          (x.descontado && x.desc_em ? '<br><small class="pm-fraco">' + esc(x.desc_quem || '') + ' ' + esc(x.desc_em) + '</small>' : '');
+      }
       h += '<tr><td data-rot="Motoboy">' + esc(x.motoboy || '—') + '</td><td data-rot="Loja">' + esc(x.loja) + '</td><td data-rot="Hora">' + esc(x.hora || '—') + '</td><td data-rot="Pedido">' + (x.numero_venda != null ? '<b>#' + esc(x.numero_venda) + '</b>' : '—') + (x.numero_pedido ? '<br><small class="pm-fraco">' + esc(x.parceiro || 'parceiro') + ' ' + esc(x.numero_pedido) + '</small>' : '') + '</td><td data-rot="Forma">' + esc(x.tipo || x.grupo) +
         '</td><td data-rot="Valor">' + brl(x.valor) + '</td><td data-rot="Rede">' + st + '</td></tr>';
     });
