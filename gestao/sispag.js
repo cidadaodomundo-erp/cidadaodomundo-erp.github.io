@@ -55,7 +55,7 @@ async function sispagCard() {
   if (!SISPAG_DIA) SISPAG_DIA = hoje;
   const dia = SISPAG_DIA;
   if (SISPAG_VISTA === 'quem') { box.innerHTML = sispagMoldura(`<button type="button" class="preset-btn" onclick="sispagVista('dia')">◀ Voltar aos arquivos</button><div id="sispagCorpo" style="margin-top:10px;">Carregando…</div>`); sispagQuemAba(); return; }
-  const cols = 'id,tipo,resumo,itens,baixado_por,transmitido_por';
+  const cols = 'id,tipo,resumo,itens,baixado_por,transmitido_por,arquivo_tipo';
   let L, P, X, W = [];
   try {
     const rp = trRpcSeguro('sispag_pix_grade', { p_dia: dia }), rx = trRpcSeguro('sispag_arquivos_extra', {}), rw = dia === hoje ? trRpcSeguro('sispag_taxa_semanal', {}) : null;
@@ -278,8 +278,9 @@ function sispagAcao(x, eHoje) {
   switch (x.estado) {
     case 'PRONTO_PARA_CONFERIR': return prox('Conferi a lista', 'sispagConferir') + nao;
     case 'ESPERANDO_ROBO': return '<span class="sp-min">⏳ O robô está refazendo este arquivo (aviso no topo).</span>';
-    case 'PRONTO_PARA_ENVIO': return prox('Baixar arquivo', 'sispagBaixar') + nao;
-    case 'BAIXADO': return `<span class="sp-min" style="flex-basis:100%;">Envie o arquivo <b style="user-select:all;">${trEscH(x.nome_arquivo || '')}</b> pelo mesmo acesso do Bankline (grupo), em Transmissão de arquivos (não a de teste); não precisa trocar de conta. Depois volte aqui.</span>${prox('Enviei ao banco', 'sispagEnviei')}
+    case 'PRONTO_PARA_ENVIO': return sispagUnico(x.dia) ? `<span class="sp-min" style="flex-basis:100%;">✓ Conferido. Baixe no botão <b>Baixar o arquivo do tipo</b>, no topo deste bloco (um arquivo só, com todas as contas).</span>${nao}` : prox('Baixar arquivo', 'sispagBaixar') + nao;
+    case 'BAIXADO': if (sispagUnico(x.dia) && x.arquivo_tipo) return `<span class="sp-min" style="flex-basis:100%;">Vai no arquivo do tipo <b style="user-select:all;">${trEscH(x.arquivo_tipo)}</b> (um lote desta conta). Envie pelo mesmo acesso do Bankline (grupo), em Transmissão de arquivos (não a de teste). Depois volte aqui.</span>${prox('Enviei ao banco', 'sispagEnviei')}<span>${nao}</span>`;
+      return `<span class="sp-min" style="flex-basis:100%;">Envie o arquivo <b style="user-select:all;">${trEscH(x.nome_arquivo || '')}</b> pelo mesmo acesso do Bankline (grupo), em Transmissão de arquivos (não a de teste); não precisa trocar de conta. Depois volte aqui.</span>${prox('Enviei ao banco', 'sispagEnviei')}
       <span><button type="button" class="sp-link" onclick="sispagBaixar(${id}, this)">Baixar de novo</button>${nao}</span>`;
     case 'NAO_APARECEU': case 'REJEITADO': return `<span class="sp-nao" style="flex-basis:100%;">${x.estado === 'REJEITADO' ? 'O banco recusou parte dos pagamentos.' : 'Enviado, mas não saiu no extrato.'}</span>
       <label class="preset-btn active sp-prox" style="cursor:pointer;">Anexar a resposta do banco (.RET)<input type="file" accept=".ret,.RET,.txt" style="display:none;" onchange="sispagRetornoAnexar(this)"></label>`;
@@ -677,13 +678,21 @@ function sispagRetornoAnexar(inp) {
   };
   rd.readAsText(f, 'latin1');
 }
-async function sispagBaixarUm(id) {   // a mesma trava do banco (itau_sispag_baixar) para o botão do arquivo e o Baixar todos
-  const r = await trRpcSeguro('itau_sispag_baixar', { p_id: id });
+// 21/12/2026: o UAV21121 baixado pelo painel voltou "Tamanho do Registro 1 Inválido" — saiu com fim de linha só LF (1.928 bytes);
+// o gerado tem CRLF (1.936). O arquivo baixado sai sempre CRLF e em latin-1, byte a byte igual ao gerado (itau_sispag_cnab.py).
+function sispagBytesCnab(txt) {
+  const s = String(txt).replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n*$/, '').split('\n').join('\r\n') + '\r\n';
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xFF;
+  return b;
+}
+async function sispagBaixarUm(id, rpc = 'itau_sispag_baixar', args = null) {   // a mesma trava do banco para o botão do arquivo, o Baixar todos e o arquivo do tipo
+  const r = await trRpcSeguro(rpc, args || { p_id: id });
   if (!r.ok) return { erro: await trErroDe(r) };
   const j = await r.json(), a = Array.isArray(j) ? j[0] : j;
   if (!a || a.conteudo == null) return { erro: 'o arquivo veio vazio' };
   const nome = a.nome_arquivo || ('sispag-' + id + '.txt');
-  const url = URL.createObjectURL(new Blob([a.conteudo], { type: 'text/plain' }));
+  const url = URL.createObjectURL(new Blob([sispagBytesCnab(a.conteudo)], { type: 'application/octet-stream' }));
   const ln = document.createElement('a'); ln.href = url; ln.download = nome;
   document.body.appendChild(ln); ln.click(); ln.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   return { nome };
@@ -722,9 +731,43 @@ async function sispagBaixarTeste(id, bt) {
 function sispagTodosAbertos(arqs) { return arqs.filter(x => !x.transmitido_em && !sispagProcessado(x) && x.dia >= sispagHoje() && ['PRONTO_PARA_CONFERIR', 'PRONTO_PARA_ENVIO', 'BAIXADO', 'ESPERANDO_ROBO'].includes(x.estado)); }
 function sispagTodosPode(x) { return !(x.bloqueio && !/já passou/.test(x.bloqueio)) && ['PRONTO_PARA_ENVIO', 'BAIXADO'].includes(x.estado); }
 function sispagTodosFalta(x) { return x.bloqueio && !/já passou/.test(x.bloqueio) ? 'parado' : x.estado === 'ESPERANDO_ROBO' ? 'o robô está refazendo' : 'falta conferir'; }
+// Arquivo único por tipo (dono seg 21/12/2026 14:50: "arquivo teste processou certo"; vale desde ter 22/12): cada conta segue
+// conferida na sua linha (total por conta à vista); o botão do tipo junta, no banco, as contas conferidas num arquivo só (um lote
+// por conta) — itau_sispag_baixar_tipo, a mesma trava de cada conta. Conta já baixada não entra num 2º arquivo. Regra 65, s71.
+const SISPAG_UNICO_DESDE = '2026-12-22';
+function sispagUnico(dia) { return String(dia || '') >= SISPAG_UNICO_DESDE; }
+function sispagTipoHtml(k, ab) {
+  const vai = ab.filter(x => sispagTodosPode(x) && x.estado === 'PRONTO_PARA_ENVIO' && !x.arquivo_tipo);
+  const falta = ab.filter(x => !sispagTodosPode(x)), tot = vai.reduce((a, x) => a + Number(x.valor_total || 0), 0);
+  const feitos = [...new Set(ab.filter(x => x.arquivo_tipo && x.baixado_em).map(x => x.arquivo_tipo))];
+  return `<span class="sp-todos" style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;">
+    ${vai.length ? `<button type="button" class="preset-btn active" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTipo('${k}', this)">⬇ Baixar o arquivo do tipo (${vai.length} conta${vai.length > 1 ? 's' : ''} · ${sispagRS(tot)})</button>` : ''}
+    ${feitos.map(f => `<span class="sp-min">Baixado: <b style="user-select:all;">${trEscH(f)}</b> (${trEscH(ab.filter(x => x.arquivo_tipo === f).map(x => x.conta).join(', '))}) <button type="button" class="sp-link" data-nome="${trEscH(f)}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTipoDeNovo(this.dataset.nome, this)">Baixar de novo</button></span>`).join('')}
+    ${falta.length ? `<span class="sp-min">${trEscH(sispagTodosFaltaTxt(falta))}</span>` : ''}${sispagEnvieiTodosHtml(k, ab)}</span>`;
+}
+async function sispagBaixarTipo(k, bt) {
+  const ab = sispagTodosAbertos((window._sispagL || []).filter(x => x.dia === SISPAG_DIA && sispagBloco(x) === k));
+  const vai = ab.filter(x => sispagTodosPode(x) && x.estado === 'PRONTO_PARA_ENVIO' && !x.arquivo_tipo);
+  const fx = ab.filter(x => !sispagTodosPode(x)), resto = fx.length ? ` Ficaram de fora (vão num 2º arquivo do tipo): ${sispagTodosFaltaTxt(fx)}.` : '';
+  if (!vai.length) { avisoAcao('atencao', `Nada baixado: ${fx.length ? sispagTodosFaltaTxt(fx) : 'nenhuma conta conferida'}. Clique em Conferi a lista em cada conta e tente de novo.`); return; }
+  const txt = bt.textContent; bt.disabled = true; bt.textContent = 'baixando…';
+  const b = await sispagBaixarUm(null, 'itau_sispag_baixar_tipo', { p_ids: vai.map(x => Number(x.id)) });
+  bt.disabled = false; bt.textContent = txt;
+  if (b.erro) { avisoAcao('erro', '✗ Não baixou: ' + b.erro, () => sispagBaixarTipo(k, bt)); return; }
+  avisoAcao(fx.length ? 'atencao' : 'ok', `✓ Arquivo ${b.nome} baixado às ${avisoHora()}: ${vai.map(x => x.conta).join(', ')} (um lote por conta). Envie pelo mesmo acesso do Bankline (grupo), em Transmissão de arquivos (não a de teste).${resto}`);
+  sispagCard();
+}
+async function sispagBaixarTipoDeNovo(nome, bt) {
+  bt.disabled = true;
+  const b = await sispagBaixarUm(null, 'itau_sispag_baixar_tipo_de_novo', { p_nome: nome });
+  bt.disabled = false;
+  if (b.erro) { avisoAcao('erro', '✗ Não baixou: ' + b.erro); return; }
+  avisoAcao('ok', `✓ ${b.nome} baixado de novo às ${avisoHora()} (o mesmo arquivo).`);
+}
 function sispagTodosHtml(k, arqs) {
   const ab = sispagTodosAbertos(arqs);
   if (!ab.length) return '';
+  if (sispagUnico(SISPAG_DIA)) return sispagTipoHtml(k, ab);
   const falta = ab.filter(x => !sispagTodosPode(x)), n = ab.length;
   return `<span class="sp-todos" style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;">
     <button type="button" class="preset-btn${ab.some(x => sispagTodosPode(x) && x.estado === 'PRONTO_PARA_ENVIO') ? ' active' : ''}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTodos('${k}', this)">⬇ Baixar todos (${n} arquivo${n > 1 ? 's' : ''})</button>
