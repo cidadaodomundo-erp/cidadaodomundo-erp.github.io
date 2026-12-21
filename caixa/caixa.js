@@ -2186,13 +2186,25 @@ async function cofreCarregar() {
       // 11/11/2026 (regra do dono: o dinheiro do SB tem gaveta própria na AV e fica fora da contagem da AV): o saldo dessa gaveta
       consultarTudo('vw_caixa_gaveta_sb_dia?select=unidade,dia,entrou,saiu,saldo_fim_dia&order=dia').catch((x) => { console.warn('gaveta SB:', x.message); return []; }),
       // 25/11/2026 [dono] (Financeiro ab947ab): a contagem do DIA (o dinheiro do fechamento, um valor só) × o dinheiro do Saipos
-      consultarTudo('vw_caixa_contagem_dia?select=*').catch(() => []),
+      // 21/12/2026 [dono] (c198; print 11:44 com "—" em AV 16-18 já contados): leitura que falha NÃO vira "—" — a tela diz que não carregou
+      consultarTudo('vw_caixa_contagem_dia?select=*').catch(() => null),
       // 02/12 (dono 19:01): lançamento que o robô ainda vai mudar de dia (ex. retirada "taxa gabriel" 27/11 → 26/11)
       consultarTudo('vw_caixa_troca_data_aguardando?select=*').catch(() => []),
       consultarTudo('vw_caixa_maquininha_no_dinheiro?select=unidade,dia,caixa,a_mais').catch(() => []),
     ]);
-    COFRE_MAQDIN = maqdin; COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g; COFRE_CDIA = cdia; COFRE_TDATA = tdata;
-  } catch (err) { COFRE_DIA = []; COFRE_ENVIOS = []; COFRE_GAVETA_SB = []; console.warn('cofre:', err.message); }
+    COFRE_MAQDIN = maqdin; COFRE_DIA = d; COFRE_ENVIOS = e; COFRE_GAVETA_SB = g; COFRE_TDATA = tdata;
+    if (cdia) { COFRE_CDIA = cdia; COFRE_CDIA_ERRO = false; COFRE_CDIA_TENT = 0; } else cofreCdiaFalhou();
+  } catch (err) { COFRE_DIA = []; COFRE_ENVIOS = []; COFRE_GAVETA_SB = []; cofreCdiaFalhou(); console.warn('cofre:', err.message); }
+}
+// 21/12 (c198): a contagem não carregou → marca o erro (a linha diz "não carregou") e tenta de novo sozinha (20 s, até 3 vezes)
+function cofreCdiaFalhou() {
+  if ((COFRE_CDIA || []).length) return;   // já tinha a contagem lida: segue mostrando
+  COFRE_CDIA_ERRO = true;
+  if (COFRE_CDIA_TENT++ < 3) setTimeout(() => cofreCarregar().then(() => { if (typeof renderModuloCaixa === 'function') renderModuloCaixa(); }), 20000);
+}
+function cofreCdiaReler(bt) {
+  if (bt) { bt.disabled = true; bt.textContent = 'Carregando…'; }
+  COFRE_CDIA_TENT = 0; cofreCarregar().then(() => renderModuloCaixa());
 }
 function cofreHtml() {
   if (!COFRE_DIA) return '';
@@ -2382,6 +2394,7 @@ async function cofreGravarDia(unidade, dia, k, caixa, valorFixo) {
     if (document.getElementById('cfBox_' + k)) cofreRedesenhar(unidade, dia); else renderModuloCaixa();
   } catch (e) { avisoAcao('erro', '✗ Não foi possível gravar. Tente de novo. (' + e.message + ')', () => cofreGravarDia(unidade, dia, k, caixa)); }
 }
+let COFRE_CDIA_ERRO = false, COFRE_CDIA_TENT = 0;   // 21/12 (c198): a leitura da contagem falhou
 let COFRE_CORRIGINDO = {}, COFRE_CDIA = [], COFRE_TDATA = [], CDIA_CORRIGINDO = {}, COFRE_DATA = {}, COFRE_MOM = {};
 let COFRE_SALDO = {}, COFRE_SALDO_ERR = {};
 async function cofreSaldoCarregar(unidade, data, k, mom) {
@@ -3108,7 +3121,9 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
   const R = v => 'R$ ' + fmt(Math.abs(Number(v)));   // 04/12 (checklist, 375 px): "R$" não se separa do valor
   const S = (COFRE_CDIA || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO'));
   const dois = S.length > 1, V = dois ? S.filter(x => caixaNaFrente(x.caixa)) : S;
-  if (!V.length) return '<span style="color:var(--tx-4);">—</span>';
+  // 21/12 (c198): "—" só quando a contagem foi LIDA e o dia não tem; leitura que falhou diz que não carregou e tenta de novo
+  if (!V.length) return COFRE_CDIA_ERRO ? `<span style="color:var(--farol-perto);">Não carregou · tentando de novo</span> <button class="preset-btn" onclick="event.stopPropagation(); cofreCdiaReler(this)">↻ Carregar</button>`
+    : '<span style="color:var(--tx-4);">—</span>';
   return V.sort((a, b) => String(a.caixa).localeCompare(String(b.caixa))).map(x => {
     const rot = dois ? (x.caixa === 'SALÃO' ? 'Salão: ' : 'Delivery: ') : '';
     if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}Falta contar</b></div>`;
