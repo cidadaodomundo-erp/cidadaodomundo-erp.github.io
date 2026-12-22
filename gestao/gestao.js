@@ -758,7 +758,7 @@ async function entrarConcbanco(quieto) {
     if (typeof carregarEmailDono === 'function') await carregarEmailDono().catch(() => null);
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
            diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco,
-           fresco, corrigindo, licoesNovas, naFilaRobo, esperando] = await Promise.all([
+           fresco, corrigindo, licoesNovas, naFilaRobo, esperando, caminho] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -804,12 +804,14 @@ async function entrarConcbanco(quieto) {
       consultarTudo('vw_fin_conciliacao_na_fila_robo?select=conta,fitid,data,valor,nome,o_que,travada').catch(() => null),
       // ter 22/12/2026 [dono] 18:11: marcado como lançado com o saldo ainda sem bater — espera a leitura do Saipos (c76)
       consultarTudo('vw_fin_conciliacao_esperando_leitura?select=conta,fitid,data,valor,nome,memo,quem,marcado_em,unidade&order=marcado_em').catch(() => []),
+      // ter 22/12/2026 [dono] 19:36: qual dos dois caminhos vale em cada linha (o robô lança · marcado, só confere · só casamento) e o que falta (c78)
+      consultarTudo('vw_fin_conciliacao_caminho?select=conta,fitid,caminho,frase').catch(() => []),
     ]);
     if (quieto && concbOcupada()) return;   // começou a marcar ou escrever enquanto lia: fica como está
     CONCB_ENVIADAS.clear();   // 15/12/2026: leitura nova manda; o que segue sem aplicar volta por licoesNovas (c61)
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
               diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco, fresco, corrigindo, licoesNovas,
-              naFilaRobo, esperando };
+              naFilaRobo, esperando, caminho };
   } catch (e) {
     console.error('conciliação: não leu', e);
     if (quieto) return;
@@ -2143,7 +2145,7 @@ function renderConcbanco() {
         '<td style="text-align:left;font-size:12px;white-space:normal">'
           + (p.categoria ? esc(p.categoria) : '—') + '</td>' +
         '<td style="text-align:left;color:var(--tx-3);font-size:12px;white-space:normal">'
-          + (p.pista ? esc(p.pista) : '—') + '</td>' +
+          + fraseHtml(p) + '</td>' +
         '<td style="text-align:left;white-space:nowrap">' + botoes(p) + '</td>' +
         '<td style="text-align:center">' + marcar(p) + '</td></tr>').join('') +
       '</tbody></table></div>' +
@@ -2170,7 +2172,17 @@ function renderConcbanco() {
   // 04/12/2026 [conserto] (dono, print do R$ 3,60 "DEBORAH29/11": "Entra na regra de pix avulso que já existe"): linha
   // com regra (acao LANCAR + descricao_lancar) é do robô — a rodada da conciliação lança, como o aviso da Hellen já
   // dizia (texto_aviso_hellen.py). A tela mostrava "ensinar / não sei" nela; agora vai para o bloco do robô.
-  const roboLanca = (p) => p.acao === 'LANCAR' && !!(p.descricao_lancar || '').trim();
+  // ter 22/12/2026 [dono] 19:36 ("esse Allan nem apareceu no painel pra mim"): os dois caminhos vêm do banco
+  // (vw_fin_conciliacao_caminho). Regra "só casamento" (ALLAN R$ 40,00 SB, regra 492: o robô não lança) nunca vai para
+  // "Na fila do robô": fica na lista com a frase do que falta e os botões ensinar / marcar (c78).
+  const caminhoDe = {};
+  (cru.caminho || []).forEach(c => { caminhoDe[c.conta + '|' + c.fitid] = c; });
+  const caminhoP = (p) => caminhoDe[p.conta + '|' + p.fitid] || {};
+  const soCasaP = (p) => caminhoP(p).caminho === 'SO_CASA';
+  const fraseHtml = (p) => caminhoP(p).frase
+    ? '<b>' + esc(caminhoP(p).frase) + '</b>' + (p.pista ? '<div style="font-size:11px">' + esc(p.pista) + '</div>' : '')
+    : (p.pista ? esc(p.pista) : '—');
+  const roboLanca = (p) => p.acao === 'LANCAR' && !!(p.descricao_lancar || '').trim() && !soCasaP(p);
   const doRoboP = (p) => !!roboDe[p.conta + '|' + p.fitid] || roboLanca(p);
   // 05/12/2026 (dono: "só vira pendencia pra Hellen depois de validarmos"): linha que não é do robô só ganha caixa e
   // botão depois que nós validamos (fin_conciliacao_validacao, vai_para HELLEN); antes disso fica cinza, sem ação.
@@ -2207,7 +2219,7 @@ function renderConcbanco() {
         + '<td style="text-align:left;white-space:normal">' + esc(p.nome || memoLimpo(p.memo)) + '</td>'
         + '<td style="text-align:left;font-weight:600;white-space:nowrap">' + rs(p.valor) + '</td>'
         + '<td style="text-align:left;font-size:12px;white-space:normal">' + (p.categoria ? esc(p.categoria) : '—') + '</td>'
-        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (cicloDif(p) ? tresNum(cicloDif(p)) + '<div style="font-size:11px">' + esc(p.pista) + '</div>' : p.pista ? esc(p.pista) : '—') + '</td>'
+        + '<td style="text-align:left;font-size:12px;white-space:normal">' + (cicloDif(p) ? tresNum(cicloDif(p)) + '<div style="font-size:11px">' + esc(p.pista) + '</div>' : fraseHtml(p)) + '</td>'
         + '<td style="text-align:left;white-space:nowrap">' + (dono ? botoes(p) : '🔎 Em conferência') + '</td>'
         + '<td style="text-align:center">' + (dono ? marcar(p) : '') + '</td></tr>').join('')
     + '</tbody></table></div>'
@@ -2233,7 +2245,8 @@ function renderConcbanco() {
     if (!lst.length) return '';
     const fez = (e) => e.tipo === 'NOME' ? 'regra ensinada' : e.tipo === 'DUVIDA' ? (e.sem ? 'dúvida enviada' : 'recado enviado') : 'respondida';
     const oQue = (p) => { const e = CONCB_ENVIADAS.get(p.conta + '|' + p.fitid), r = noRoboDe[p.conta + '|' + p.fitid];
-      return e ? fez(e) + ' às ' + esc(e.hora) : r ? esc(r.o_que) : 'o robô lança na próxima rodada'; };
+      const c = caminhoP(p), daRegra = c.caminho === 'ROBO_LANCA' && (!r || /^o robô lança "/.test(r.o_que || ''));
+      return e ? fez(e) + ' às ' + esc(e.hora) : daRegra && c.frase ? esc(c.frase) : r ? esc(r.o_que) : 'O robô vai lançar na próxima rodada'; };
     return '<details class="concb-na-fila" data-conta="' + esc(conta) + '"' + (CONCB_NA_FILA_ABERTO.has(conta) ? ' open' : '') + ' style="margin:10px 0">'
       + '<summary style="cursor:pointer;font-size:13px;min-height:28px;color:var(--farol-ok)">✓ <b>Na fila do robô (' + lst.length + ')</b> · R$ '
       + rs(lst.reduce((s, x) => s + Math.abs(n(x.valor)), 0)) + '<span style="color:var(--tx-3)"> · não depende de você; saem daqui quando o robô lançar</span></summary>'
