@@ -731,7 +731,8 @@ async function concbGravar(ir) {
       console.error('conciliação: não gravou', r.status, txt);
       let j = {}; try { j = JSON.parse(txt); } catch (e) {}
       // P0001 = recado escrito por nós dentro da função do banco; o resto é técnico
-      return { ok: false, msg: j.code === 'P0001' && j.message ? 'Não salvou: ' + String(j.message).slice(0, 160)
+      // 22/12/2026 [dono]: o recado inteiro, sem corte (c76)
+      return { ok: false, msg: j.code === 'P0001' && j.message ? 'Não salvou: ' + String(j.message)
         : r.status === 409 ? 'Esta linha já foi respondida. Atualize a tela.'
         : 'Não salvou. Recarregue a página e tente de novo.' };
     }
@@ -757,7 +758,7 @@ async function entrarConcbanco(quieto) {
     if (typeof carregarEmailDono === 'function') await carregarEmailDono().catch(() => null);
     const [placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer,
            diaSaldo, duvidas, sresiduo, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco,
-           fresco, corrigindo, licoesNovas, naFilaRobo] = await Promise.all([
+           fresco, corrigindo, licoesNovas, naFilaRobo, esperando] = await Promise.all([
       consultarTudo('vw_fin_conciliacao_placar?select=*&order=data.desc'),
       consultarTudo('vw_fin_conciliacao_pendencias?select=*&order=dias.desc'),
       consultarTudo('rmb_pessoas?select=pessoa,email&ativo=is.true'),
@@ -801,12 +802,14 @@ async function entrarConcbanco(quieto) {
       // ter 15/12/2026 14:15 [dono] (Luiz 649 e FF AV 100): linha do banco que já está com o robô — pedido de excluir, alterar
       // ou baixar, regra ensinada, recado ou lançamento com regra — e a travada (o robô não consegue lançar) (c62)
       consultarTudo('vw_fin_conciliacao_na_fila_robo?select=conta,fitid,data,valor,nome,o_que,travada').catch(() => null),
+      // ter 22/12/2026 [dono] 18:11: marcado como lançado com o saldo ainda sem bater — espera a leitura do Saipos (c76)
+      consultarTudo('vw_fin_conciliacao_esperando_leitura?select=conta,fitid,data,valor,nome,memo,quem,marcado_em,unidade&order=marcado_em').catch(() => []),
     ]);
     if (quieto && concbOcupada()) return;   // começou a marcar ou escrever enquanto lia: fica como está
     CONCB_ENVIADAS.clear();   // 15/12/2026: leitura nova manda; o que segue sem aplicar volta por licoesNovas (c61)
     CONCB = { placar, pend, pessoas, marcadas, naoConf, saldoConf, aFazer, sresiduo,
               diaSaldo, duvidas, parcial, robo, cobertura, ofxFalta, notaChat, sispag, validacao, recados, buraco, fresco, corrigindo, licoesNovas,
-              naFilaRobo };
+              naFilaRobo, esperando };
   } catch (e) {
     console.error('conciliação: não leu', e);
     if (quieto) return;
@@ -1404,18 +1407,20 @@ async function concbConciliarMarcadas(bt) {
   if (!marcadas.length) { avisoAcao('atencao', 'Nenhuma linha marcada. Marque as que já estão conciliadas.'); return; }
   const quem = await concbGarantirQuem();
   if (!quem) return;
-  const s = rmbSessao();
-  const corpo = marcadas.map(x => ({ conta: x.dataset.conta, fitid: x.dataset.fitid,
-    tipo: 'CONCILIADO', quem, email: (s && s.email) || null }));
+  // ter 22/12/2026 [dono] 18:11 ("já lancei todas e marquei conciliadas ... o robo vai fechar a próxima rodada do Saipos"): uma
+  // função do banco decide linha a linha — saldo do dia batendo = conciliada; senão fica "lançado no Saipos, esperando a
+  // leitura" (quem e quando) e pede UMA rodada. Nada fecha sem o saldo batendo (regra de 18/12 intacta). Caso c76.
+  const linhas = marcadas.map(x => ({ conta: x.dataset.conta, fitid: x.dataset.fitid }));
   const texto = bt.textContent;
   bt.disabled = true; bt.textContent = 'gravando...';
-  const r = await concbGravar(() => fetch(`${SUPABASE_URL}/rest/v1/fin_conciliacao_marcacao`, {
-    method: 'POST', headers: rmbHeaders({ Prefer: 'return=minimal' }),
-    body: JSON.stringify(corpo) }));
+  const r = await concbRpc('fin_conc_marcar_lancado', { p_linhas: linhas, p_quem: quem });
   bt.disabled = false; bt.textContent = texto;
   if (!r.ok) { avisoAcao('erro', '✗ ' + r.msg, () => concbConciliarMarcadas(bt)); return; }
-  avisoAcao('ok', '✓ ' + marcadas.length + (marcadas.length === 1 ? ' linha conciliada' : ' linhas conciliadas') + ' às ' + concbHora()
-    + ' · saíram da lista');
+  let res = {}; try { res = await r.r.json(); } catch (e) {}
+  const nc = Number(res.conciliadas || 0), ne = Number(res.esperando || 0);
+  avisoAcao('ok', (ne ? '✓ Marcado. O robô confere na próxima rodada do Saipos e fecha sozinho.' : '✓ Conciliado.')
+    + (nc ? ' ' + nc + (nc === 1 ? ' linha conciliada' : ' linhas conciliadas') + ' · saíram da lista' + '.' : '')
+    + (ne && nc ? ' ' + ne + ' esperando a leitura do Saipos.' : '') + ' (' + concbHora() + ')');
   CONCB = null;
   await entrarConcbanco();
 }
@@ -2322,6 +2327,18 @@ function renderConcbanco() {
     + (duvidas.length > 6 ? '<br>… e mais ' + (duvidas.length - 6) : '')
     + '</div></div>';
 
+  // ter 22/12/2026 [dono] 18:11: "marcado, o robô fecha na próxima rodada do Saipos" — calmo, sem ação; volta à lista com o que
+  // falta se o Saipos for relido e o lançamento não aparecer (vw_fin_conciliacao_pendencias, pista "Não achei R$ ..."). c76
+  const esperaDia = soDoDia(daLoja(cru.esperando));
+  const esperaHtml = esperaDia.length
+    ? '<div class="section-label">⏳ Lançado no Saipos · esperando a leitura (' + esperaDia.length + ')</div>'
+      + '<div class="contexto">Marcado. O robô confere na próxima rodada do Saipos e fecha sozinho. Não precisa fazer nada.</div>'
+      + '<div id="tabelaConcbEspera"><table><thead><tr><th>Dia</th><th>Conta</th><th>Valor</th><th>O que o banco diz</th><th>Quem marcou</th></tr></thead><tbody>'
+      + esperaDia.map(x => '<tr style="color:var(--tx-3)"><td>' + ddmm(x.data) + '</td><td>' + esc(nomeConta(x.conta)) + '</td>'
+        + '<td style="text-align:left">' + rs(x.valor) + '</td><td style="white-space:normal">' + esc(x.nome || memoLimpo(x.memo)) + '</td>'
+        + '<td>' + esc(x.quem || '') + ' · ' + new Date(x.marcado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) + '</td></tr>').join('')
+      + '</tbody></table></div>'
+    : '';
   const naoConfDia = soDoDia(naoConf);
   const trava = naoConfDia.length
     // 12/11/2026 (usabilidade 07/11): legenda de uma linha, valor à esquerda, memo inteiro e escapado, total e
@@ -2412,6 +2429,7 @@ function renderConcbanco() {
       linhasGrade +
     '</tbody></table></div>' +
     blocoDiferenca +
+    esperaHtml +
     trava +
     (blocosConferir
       ? '<div class="section-label">O que conferir no Saipos</div>' +
