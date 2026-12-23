@@ -83,6 +83,9 @@ async function entrarCartao() {
   } catch (e) { CC.erro = e.message; }
   // 09/12/2026 [dono]: a categoria de cada compra e se este login pode trocá-la (rpc fin_cartao_compras_categoria)
   CC.catCompra = await ccRpcJson('fin_cartao_compras_categoria').then((L) => Object.fromEntries((L || []).map((x) => [Number(x.compra_id), { categoria: x.categoria, pode: !!x.pode_trocar }]))).catch(() => null);
+  // 23/12/2026 [dono] (13:47: "a caixa de som foi a Hellen ... verifica como amarrar isso"): desconto em folha de cada compra e a dúvida
+  // "é a mesma compra?" entre a lançada por pessoa e a lida do Mercado Livre (o banco junta sozinho quando o par é certo)
+  CC.amarra = await ccRpcJson('fin_cartao_compras_amarra').catch(() => []) || [];
   // as faturas já anexadas: só quem vê o financeiro lê; os outros não veem a lista (o anexar continua valendo)
   // 18/11/2026 (Cartões; proposta 2026-11-18-fatura-cartao-conferir-no-anexo): o resultado da leitura de cada fatura
   // (estado, leitura_obs) e as cobranças da fatura fechada que ninguém registrou
@@ -129,7 +132,7 @@ function ccDesenhar() {
       ${MI.meses.length ? `<select id="ccMes" aria-label="mês do vencimento" style="${selSt}" onchange="ccMesTrocar(this.value)">${MI.meses.map((m) => `<option value="${m}"${m === MI.mes ? ' selected' : ''}>Vencimento em ${MI.rot(m)}</option>`).join('')}</select>` : ''}
       <button type="button" class="preset-btn${CC.lancar ? '' : ' active'}" style="padding:8px 14px;" onclick="CC.lancar=!CC.lancar;ccDesenhar()">${CC.lancar ? 'Fechar o lançamento' : '＋ Lançar compra'}</button></div>`;
   if (CC.lancar) h += `<div class="section-label" style="text-align:left;border-top:none;margin-top:0;padding-top:0;">Lançar compra</div>
-    <div class="caption-label" style="text-align:left;margin-bottom:6px;">Lance aqui compras avulsas, no dia da compra. Mercado Livre, Amazon, contas fixas e parcelas já lançadas ficam fora. O que aparecer na fatura sem lançamento vai para a conferência da Hellen.</div>
+    <div class="caption-label" style="text-align:left;margin-bottom:6px;">Lance aqui compras avulsas, no dia da compra. Mercado Livre e Amazon entram sozinhos; se você lançar aqui, fica uma linha só, com o seu nome. Contas fixas e parcelas já lançadas ficam fora. O que aparecer na fatura sem lançamento vai para a conferência da Hellen.</div>
     <div class="cc-form">
       <label>Cartão<select id="ccCartao">${opc}</select></label>
       <label>Data da compra<input id="ccData" type="date" value="${ccHoje()}"></label>
@@ -398,6 +401,9 @@ function ccLinhaGradeHtml(r, nomeCartao, todas) {
   if (l && c) sub.push('na fatura: ' + ccE(l.descricao));
   if (c && c.origem === 'ASSINATURA') sub.push('assinatura');
   if (todas && r.quem) sub.push(ccE(r.quem));
+  if (c) { const A = (CC.amarra || []).filter((x) => Number(x.compra_id) === Number(c.compra_id)), d = A.find((x) => x.desconto);
+    if (d) sub.push(ccE(d.desconto));
+    A.filter((x) => x.duvida).forEach((x) => sub.push(ccParHtml(x))); }
   if (s === 'NAO_VEIO') sub.push('<span style="color:var(--farol-perto);">a fatura lida não tem esta parcela</span>');
   if (s === 'BAIXADA' && r.semLinhas) sub.push('fatura paga; as linhas dela não foram lidas');
   if (s === 'FALTA_SAIPOS') sub.push('<span style="color:var(--farol-perto);">nota ainda sem lançamento no Saipos</span>');
@@ -865,7 +871,19 @@ async function ccRegistrar() {
   } catch (e) { return avisoAcao('erro', '✗ Não foi possível registrar a compra. ' + e.message, () => ccRegistrar()); }
   await entrarCartao();
   const p = CC.compras.filter((x) => Number(x.compra_id) === Number(id)).sort((a, b) => (a.parcela || 0) - (b.parcela || 0))[0];
-  avisoAcao('ok', `✓ Compra registrada às ${avisoHora()}${p && p.fatura_vencimento ? ` · fatura com vencimento em ${ccD(p.fatura_vencimento)}` : ''}.`);
+  avisoAcao('ok', `✓ Compra registrada às ${avisoHora()}${p && p.origem === 'MERCADO_LIVRE' ? ' · já lida do Mercado Livre: ficou uma linha só, com o seu nome' : ''}${p && p.fatura_vencimento ? ` · fatura com vencimento em ${ccD(p.fatura_vencimento)}` : ''}.`);
+}
+// a dúvida "é a mesma compra?": enquanto ninguém responde, o título da que ainda não foi ao Saipos espera
+function ccParHtml(x) {
+  const b = (mesma, rot) => ` <button type="button" class="preset-btn" onclick="ccParDecidir(${Number(x.pessoa_id)},${Number(x.ml_id)},${mesma})">${rot}</button>`;
+  return `<span style="color:var(--farol-perto);">${ccE(x.duvida)}</span>${x.pode_decidir ? b(true, 'É a mesma compra') + b(false, 'São duas compras') : ''}`;
+}
+async function ccParDecidir(pessoa, ml, mesma) {
+  avisoAcao('enviando', 'Gravando a resposta…');
+  try { await ccRpcJson('fin_cartao_par_decidir', { p_pessoa: pessoa, p_ml: ml, p_mesma: mesma }); }
+  catch (e) { return avisoAcao('erro', '✗ Não foi possível gravar. ' + e.message, () => ccParDecidir(pessoa, ml, mesma)); }
+  await ccRecarregarNoLugar();
+  avisoAcao('ok', `✓ ${mesma ? 'Ficou uma linha só' : 'Ficaram duas compras'} às ${avisoHora()}.`);
 }
 async function ccCancelar(id) {
   avisoAcao('enviando', 'Cancelando a compra…');
