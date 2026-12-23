@@ -348,7 +348,7 @@ function exigirLogin(recado) {
     } else {
       C.tu.forEach((t, i) => { h += ln((i ? '2º' : '1º') + ' turno · ' + (t.vale === 'gar' ? 'garantido' : 'corridas') + (t.perde ? ' <span class="pm-nao">(perdeu o garantido)</span>' : ''), brl(t.paga)); });
       if (C.ref > 0) h += ln('Lanche além do direito (' + C.dir + ' de ' + (Array.isArray(l.lanches_precos) ? l.lanches_precos.length : 0) + ' com direito)', '− ' + brl(C.ref));
-      if (Math.abs(C.aj) > 0.004) h += ln('Acerto à mão' + (l.ajuste_motivos ? ' (' + esc(l.ajuste_motivos) + ')' : ''), (C.aj > 0 ? '+ ' : '− ') + brl(Math.abs(C.aj)));
+      if (Math.abs(C.aj) > 0.004) h += ln('Acerto à mão' + ((l.ajuste_motivos || l.motivos) ? ' (' + esc(l.ajuste_motivos || l.motivos) + ')' : ''), (C.aj > 0 ? '+ ' : '− ') + brl(Math.abs(C.aj)));
       h += '<div class="ln tot"><span>Total pela conta por turno</span><span><b>' + brl(C.total) + '</b></span></div>';
       if (C.semPreco) h += '<div class="av">Falta o preço de um lanche: não foi cobrado.</div>';
       if (Math.abs(C.total - Number(l.pagar || 0)) >= 0.01) h += '<div class="av">⚠ A tela hoje paga <b>' + brl(l.pagar) + '</b>, pela conta do dia inteiro. Pela conta por turno daria <b>' + brl(C.total) + '</b> (diferença de ' + brl(Math.abs(C.total - Number(l.pagar || 0))) + '). <b>O valor pago não mudou</b>: mudar a regra é decisão de vocês.</div>';
@@ -406,7 +406,7 @@ function exigirLogin(recado) {
     const comeu = lan.length ? lan.map((x) => esc(x.produto) + (x.preco ? ' ' + brl(x.preco) : '')).join(', ') : 'nada na comanda Z Motoboys';
     h += '<tr><td><b>Refeição</b></td><td colspan="5">Tinha direito a ' + dir + ' (uma por turno sem atraso). Comeu ' + lan.length + ': ' + comeu + '.' + (cob > 0 ? ' Desconta o que passou do direito.' : ' Nada a descontar.') + '</td><td><b>' + (cob > 0 ? '− ' + brl(cob) : 'R$ 0,00') + '</b></td></tr>';
     if (cob > 0) partes.push('− ' + brl(cob).replace('R$ ', ''));
-    if (Math.abs(aj) > 0.004) { h += '<tr><td><b>Acerto à mão</b></td><td colspan="5">' + esc(l.ajuste_motivos || 'combinado pela loja') + '</td><td><b>' + (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) + '</b></td></tr>'; partes.push((aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)).replace('R$ ', '')); }
+    if (Math.abs(aj) > 0.004) { h += '<tr><td><b>Acerto à mão</b></td><td colspan="5">' + esc(l.ajuste_motivos || l.motivos || 'motivo não anotado') + '</td><td><b>' + (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) + '</b></td></tr>'; partes.push((aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)).replace('R$ ', '')); }
     h += '<tr class="tot"><td>Total a pagar</td><td colspan="5">' + partes.join(' + ').replace(/\+ −/g, '−').replace(/\+ \+/g, '+') + '</td><td>' + brl(l.pagar) + '</td></tr></table>';
     if (l.planilha != null) {
       // 10/12/2026 [dono] "pagamos de lojas separadas": a diferença do banco já soma o motoboy em todas as lojas do dia
