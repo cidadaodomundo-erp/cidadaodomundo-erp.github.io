@@ -3039,7 +3039,7 @@ function caixaQuadroHtml(todos, vis) {
     if (d === hojeSP && (ab.length || !CAIXA_TURNOS || !temCaixa(u, d))) return;   // hoje só com o caixa já fechado no Saipos (c148)
     // 15/12 (c177; dono 13:29, AV: "está trazendo a linha com o caixa de hoje já, está correto?"): a madrugada do caixa de ONTEM (o Saipos
     // põe as vendas depois da meia-noite no dia seguinte) não é o caixa de hoje — hoje só entra com um caixa ABERTO hoje e já fechado
-    if (d === hojeSP && !(CAIXA_TURNOS || []).some(t => t.unidade === u && String(t.dia).slice(0, 10) === d && String(t.aberto_em || '').slice(0, 10) === d)) return;
+    if (d === hojeSP && !(CAIXA_TURNOS || []).some(t => t.unidade === u && caixaTurnoDoDia(t, CAIXA_TURNOS, d))) return;
     // r13 (A): a MESMA conta do dia aberto (caixaDiaContagem) — cartão e Pix, fiado, descontos e cancelamentos (caso c66)
     const pend = caixaDiaContagem(u, d).nTot;
     const so = soltas(u, d);
@@ -3126,6 +3126,18 @@ function caixaDinDestino(x, u, d) {
 }
 // 23/12/2026 [dono] (qua 11:55: "pode corrigir todos os lançamentos necessários do caixa do SB"; caso c205): Delivery com o caixa fechado e sem venda
 // em dinheiro não tem envelope — nada a contar. É a mesma regra do banco (caixa_fechar_dias_regra, dono 25/11; caso c141): SB 19, 20 e 21/12
+// 23/12/2026 (Organizador 12:15; caso c206): de quem é o turno. SB 21/12: o salão foi aberto em 20/12 às 23:47 e fechado em 21/12 às 23:26, e a tela
+// dizia "falta fechar". O turno é do dia d quando abriu em d, ou abriu antes e fechou em d depois do meio-dia, ou foi aberto na véspera a partir
+// das 20:00 sem venda na véspera. A madrugada do caixa de ontem (fecha de madrugada ou de manhã) continua fora (c177)
+function caixaTurnoDoDia(t, L, d) {
+  if (String(t.dia).slice(0, 10) !== d || !t.aberto_em) return false;
+  const ab = String(t.aberto_em), fe = String(t.fechado_em || '');
+  if (ab.slice(0, 10) === d) return true;
+  if (t.fechado !== false && (fe.slice(0, 10) > d || (fe.slice(0, 10) === d && fe.slice(11, 16) >= '12:00'))) return true;
+  const vesp = caixaHellenMais(d, -1);
+  return ab.slice(0, 10) === vesp && ab.slice(11, 16) >= '20:00'
+    && !(L || []).some(x => x.unidade === t.unidade && x.caixa === t.caixa && x.aberto_em === t.aberto_em && String(x.dia).slice(0, 10) === vesp);
+}
 function caixaSemDinheiro(x) {
   if (!x || x.contado != null || x.caixa !== 'DELIVERY' || x.dinheiro_saipos == null || x.esperado_saipos == null) return false;
   if (Number(x.dinheiro_saipos) !== 0 || Math.abs(Number(x.esperado_saipos)) > 1 || Number(x.retiradas || 0)) return false;
@@ -4557,12 +4569,12 @@ async function caixaDiegoCarregar() {
 }
 function caixaDiegoPasso1(d) {
   // só o caixa do salão ABERTO neste dia (a madrugada do caixa de ontem não conta: c177)
-  const t = (CAIXA_DG.tur || []).filter(x => String(x.dia).slice(0, 10) === d && String(x.aberto_em || '').slice(0, 10) === d);
+  const t = (CAIXA_DG.tur || []).filter(x => caixaTurnoDoDia(x, CAIXA_DG.tur, d));
   const hm = x => String(x || '').slice(11, 16);
   const bt = `<button class="preset-btn" onclick="caixaAtualizarDia(this, 'SÃO BRAZ', '${d}')">Já fechei, conferir</button>`;
   if (!t.length) return { ok: false, txt: `<span style="color:var(--tx-3);">O painel ainda não leu o caixa do salão deste dia.</span>`, bt };
   const ab = t.find(x => x.fechado === false);
-  if (ab) return { ok: false, txt: `<b style="color:var(--farol-fora);">Ainda aberto no Saipos</b> <span style="color:var(--tx-3);">(aberto às ${hm(ab.aberto_em)})</span>`, bt };
+  if (ab) return { ok: false, txt: `<b style="color:var(--farol-fora);">Ainda aberto no Saipos</b> <span style="color:var(--tx-3);">(aberto ${String(ab.aberto_em).slice(0, 10) === d ? '' : 'em ' + caixaDdm(ab.aberto_em) + ' '}às ${hm(ab.aberto_em)})</span>`, bt };
   const f = t.map(x => x.fechado_em).filter(Boolean).sort().pop();
   return { ok: true, txt: `<b style="color:var(--farol-ok);">✓ Fechado no Saipos${f ? ' em ' + caixaDdm(f) + ' às ' + hm(f) : ''}</b>`, bt: '' };
 }
@@ -4620,7 +4632,7 @@ function caixaDiegoDesenhar() {
   const alvo = document.getElementById('view-caixa'); if (!alvo || !CAIXA_DG) return;
   const lt = document.getElementById('cxLeitura'); if (lt) lt.style.display = 'none';   // a hora dos robôs não é do Diego
   const hoje = caixaDgTurno(), aberta = d => !CAIXA_DG.fechada.has(d);
-  const temSalao = d => (CAIXA_DG.tur || []).some(x => String(x.dia).slice(0, 10) === d && String(x.aberto_em || '').slice(0, 10) === d);
+  const temSalao = d => (CAIXA_DG.tur || []).some(x => caixaTurnoDoDia(x, CAIXA_DG.tur, d));
   const contado = d => (CAIXA_DG.cont || []).some(x => String(x.dia).slice(0, 10) === d && x.contado != null);
   const atras = []; for (let i = 6; i >= 1; i--) { const d = caixaHellenMais(hoje, -i); if (d >= CAIXA_SB_ABRE_100_FIXA && aberta(d) && temSalao(d) && (!contado(d) || CAIXA_DG_CORR[d])) atras.push(d); }
   const feitos = []; for (let i = 1; i <= 6 && feitos.length < 3; i++) { const d = caixaHellenMais(hoje, -i); if (aberta(d) && contado(d) && !atras.includes(d)) feitos.push(d); }
