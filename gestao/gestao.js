@@ -8074,12 +8074,26 @@ function cpPeriodoDatas() {
 function cpPeriodoRot(sentido) { const x = cpPerFaixa(CP.filtros[sentido]); return x ? x.rot : 'Tudo'; }
 
 // ---- LINHA DE ESTADO (10/12/2026, Word item 1): uma linha no topo, letra normal; clique abre o que falta. fin_linha_estado(tela)
+// 23/12/2026 (dono 15:27: "não está atualizando e confunde a Hellen"): lia uma vez só e ficava velha até recarregar a página. Agora relê a
+// cada 2 min com a tela à vista, e ao voltar para ela; só mostra o que ela faz agora e o clique abre a pendência (teste c63)
 const CPEST = {};
-async function cpEstadoCarregar(tela) {
-  CPEST[tela] = { carregando: true };
-  try { const r = await trRpcSeguro('fin_linha_estado', { p_tela: tela }); if (!r.ok) throw new Error(await trErroDe(r)); CPEST[tela] = { j: await r.json() }; }
-  catch (e) { CPEST[tela] = { erro: e.message }; }
+async function cpEstadoCarregar(tela, quieto) {
+  if (!quieto) CPEST[tela] = { carregando: true };
+  else if (CPEST[tela]) CPEST[tela].em = Date.now();
+  try { const r = await trRpcSeguro('fin_linha_estado', { p_tela: tela }); if (!r.ok) throw new Error(await trErroDe(r)); CPEST[tela] = { j: await r.json(), em: Date.now() }; }
+  catch (e) { if (!quieto || !(CPEST[tela] || {}).j) CPEST[tela] = { erro: e.message, em: Date.now() }; }
   document.querySelectorAll('.cp-estado-' + tela).forEach(w => { w.outerHTML = cpEstadoHtml(tela); });
+}
+function cpEstadoVigiar(idade) {
+  if (document.hidden) return;
+  Object.keys(CPEST).forEach(t => { const s = CPEST[t], w = document.querySelector('.cp-estado-' + t);
+    if (w && w.offsetParent !== null && !s.carregando && Date.now() - (s.em || 0) > idade) cpEstadoCarregar(t, true); });
+}
+setInterval(() => cpEstadoVigiar(120000), 30000);
+document.addEventListener('visibilitychange', () => cpEstadoVigiar(15000));
+function cpEstadoIr(tela, dia) {
+  if (tela === 'concbanco' && /^\d{4}-\d{2}-\d{2}$/.test(dia || '')) CONCB_DIA_ESCOLHIDO = dia;
+  mostrarModulo(tela);
 }
 function cpEstadoHtml(tela) {
   const s = CPEST[tela];
@@ -8090,8 +8104,8 @@ function cpEstadoHtml(tela) {
   const j = s.j || {}, it = Array.isArray(j.itens) ? j.itens : [];
   const cor = j.ok ? 'var(--farol-ok)' : 'var(--amber-2)';
   if (!it.length) return `<div class="${cls}" style="text-align:left;margin:0 0 8px;font-size:14px;color:${cor};">${trEscH(j.texto || '')}</div>`;
-  return `<details class="${cls}" style="text-align:left;margin:0 0 8px;font-size:14px;"><summary style="cursor:pointer;color:${cor};">${trEscH(j.texto || '')}</summary>
-    <ul style="margin:4px 0 0 18px;padding:0;">${it.map(i => `<li>${trEscH(i.texto || '')}${i.conta ? ' · ' + trEscH(i.conta) : ''}${i.valor != null ? ' · R$ ' + fmt(Number(i.valor)) : ''}${i.quem ? ` <span class="caption-label">(${trEscH(i.quem)})</span>` : ''}</li>`).join('')}</ul></details>`;
+  const um = (i) => `<a href="javascript:void(0)" style="color:inherit;text-decoration:underline;" data-tela="${trEscH(i.tela || 'concbanco')}" data-dia="${trEscH(i.dia || '')}" onclick="cpEstadoIr(this.dataset.tela, this.dataset.dia)">${trEscH(i.texto || '')}</a>`;
+  return `<div class="${cls}" style="text-align:left;margin:0 0 8px;font-size:14px;color:${cor};">⚠ Falta (Hellen): ${it.slice(0, 3).map(um).join(' · ')}${it.length > 3 ? `<details style="display:inline-block;margin-left:6px;"><summary style="cursor:pointer;">mais ${it.length - 3}</summary>${it.slice(3).map(i => `<div>${um(i)}</div>`).join('')}</details>` : ''}</div>`;
 }
 
 // ---- 3 CARTÕES (10/12/2026, Word item 2): fin_contas_cartoes() (o mesmo dia 0 do fluxo limpo). A pagar: Vencidas ·

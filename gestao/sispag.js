@@ -212,7 +212,7 @@ function sispagSemChave(p) { return p.situacao === 'PROPOSTO' && p.remessa_id ==
 function sispagSituacao(arqs, soltos) {   // o que falta neste bloco, legível com ele fechado
   const n = (f) => arqs.filter(f).length, s = [], conta = (q, um) => { if (q) s.push(`${q} ${um}`); };
   conta(n(x => x.bloqueio), 'parado'); conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_CONFERIR'), 'para conferir');
-  conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_ENVIO'), 'para baixar'); conta(n(x => !x.bloqueio && x.estado === 'BAIXADO'), 'baixado, falta marcar Enviei');
+  conta(n(x => !x.bloqueio && x.estado === 'PRONTO_PARA_ENVIO'), 'para baixar'); const bx = n(x => !x.bloqueio && x.estado === 'BAIXADO'); conta(bx, bx > 1 ? 'baixados, falta marcar Enviei' : 'baixado, falta marcar Enviei');
   conta(n(x => ['REJEITADO', 'NAO_APARECEU', 'PAGO_COM_REJEITADO'].includes(x.estado)), 'com recusa'); conta(soltos.filter(sispagSemChave).length, 'fora, sem chave Pix');
   const pede = s.length > 0;
   conta(n(x => !x.bloqueio && x.estado === 'ESPERANDO_ROBO'), 'o robô está refazendo'); conta(n(x => ['TRANSMITIDO', 'AGENDADO', 'PARCIAL'].includes(x.estado)), 'esperando o banco');
@@ -242,7 +242,7 @@ function sispagBlocoHtml([k, nome, um, vazio], vivos, P, dia, eHoje, fds, W) {
   }).join('');
   const [pede, sit] = sispagSituacao(arqs, soltos), chave = k + '|' + dia, lembrado = sispagLembra(chave), aberto = lembrado === undefined ? pede : lembrado;
   return `<section class="sp-bl" id="sispagBl${k}"><details${aberto ? ' open' : ''}><summary onclick="sispagLembra('${chave}', !this.parentNode.open)"><b>${nome}</b><span>${qtd ? `${qtd} ${um}${qtd > 1 && um !== 'Pix' ? 's' : ''} · <b style="font-size:inherit;">${sispagRS(tot)}</b>` : '<span class="sp-min">nada neste dia</span>'}</span>
-      <span class="sp-sit"${pede ? ' style="color:var(--marca-laranja);font-weight:700;"' : ''}>${sit}</span>${eHoje ? sispagTodosHtml(k, arqs) : ''}</summary>
+      <span class="sp-sit"${pede ? ' style="color:var(--marca-laranja);font-weight:700;"' : ''}>${sit}</span>${eHoje ? sispagTodosHtml(k, arqs) : ''}${sispagEnviadoHtml(arqs)}</summary>
     ${eHoje && !fds && (k === 'TAXAS' || k === 'AVULSOS') ? sispagIncluirHtml(k) : ''}
     ${cartoes ||`<div class="sp-min" style="text-align:left;margin-top:6px;">${nada}</div>`}
     ${semana ? `<div style="text-align:left;margin-top:12px;"><div class="sp-min">Recebem por semana · valor até agora</div>${semana}</div>` : ''}
@@ -319,7 +319,7 @@ function sispagAcao(x, eHoje) {
     case 'NAO_APARECEU': case 'REJEITADO': return `<span class="sp-nao" style="flex-basis:100%;">${x.estado === 'REJEITADO' ? 'O banco recusou parte dos pagamentos.' : 'Enviado, mas não saiu no extrato.'}</span>
       <label class="preset-btn active sp-prox" style="cursor:pointer;">Anexar a resposta do banco (.RET)<input type="file" accept=".ret,.RET,.txt" style="display:none;" onchange="sispagRetornoAnexar(this)"></label>`;
     case 'AGENDADO': return '<span><b>O banco aceitou.</b> <span class="sp-min">Falta sair no extrato.</span></span>';
-    default: return x.transmitido_em ? `<span><b>Enviado, esperando o banco.</b> <span class="sp-min">O extrato confirma sozinho${sispagFds(x.dia) ? ' na segunda' : ''}.</span></span>` : '';
+    default: return x.transmitido_em ? `<span><b>Enviado ao banco às ${sispagQuando(x.transmitido_em, x.dia)}.</b> <span class="sp-min">O extrato confirma sozinho${sispagFds(x.dia) ? ' na segunda' : ''}.</span>${sispagPodeDesfazer(x) ? ' ' + sispagDesfazerHtml([x.id]) : ''}</span>` : '';
   }
 }
 function sispagArquivoHtml(x, pix, soltos, k, dia, eHoje) {
@@ -709,7 +709,7 @@ async function sispagEnviei(id, bt) {
   const r = await trRpcSeguro('itau_sispag_transmitido', { p_id: id });
   bt.disabled = false;
   if (!r.ok) { avisoAcao('erro', '✗ Não gravou o envio: ' + (await trErroDe(r)), () => sispagEnviei(id, bt)); return; }
-  avisoAcao('ok', `✓ Envio registrado às ${avisoHora()}. Agora é esperar sair no extrato.`);
+  avisoAcao('ok', `✓ Enviado ao banco às ${avisoHora()}. O extrato confirma o pagamento sozinho.`);
   sispagCard();
 }
 function sispagRetornoAnexar(inp) {
@@ -820,8 +820,24 @@ function sispagTodosHtml(k, arqs) {
     <button type="button" class="preset-btn${ab.some(x => sispagTodosPode(x) && x.estado === 'PRONTO_PARA_ENVIO') ? ' active' : ''}" onclick="event.preventDefault();event.stopPropagation();sispagBaixarTodos('${k}', this)">⬇ Baixar todos (${n} arquivo${n > 1 ? 's' : ''})</button>
     ${falta.length ? `<span class="sp-min">${trEscH(sispagTodosFaltaTxt(falta))}</span>` : ''}${sispagEnvieiTodosHtml(k, ab)}</span>`;
 }
-// Enviei todos ao banco (18/12/2026 16:35, dono: "tem que atualizar o status ... já foram baixados"): os baixados do tipo viram
-// "enviado" num clique dela, pela mesma função do botão do arquivo (itau_sispag_transmitido). Nunca marca sem o clique. Caso s62.
+// Enviei ao banco em UM clique (dono qua 23/12/2026 15:28, sobre o "Confirmar: já transmiti os 3": "tem necessidade?"): grava na hora,
+// mostra "Enviado ao banco às HH:MM" e um "desfazer" enquanto o banco não pagou nada. Sem o clique, o extrato marca sozinho. Regra 69, s76.
+function sispagPodeDesfazer(x) { return !!x.transmitido_em && x.estado === 'TRANSMITIDO' && !Number(x.n_pagos) && !x.retorno_status && x.dia >= sispagHoje(); }
+function sispagDesfazerHtml(ids) { return `<button type="button" class="sp-link" onclick="event.preventDefault();event.stopPropagation();sispagDesfazerEnvio([${ids.map(Number).join(',')}], this)">desfazer</button>`; }
+function sispagEnviadoHtml(arqs) {
+  const env = arqs.filter(x => x.transmitido_em && ['TRANSMITIDO', 'AGENDADO', 'PARCIAL'].includes(x.estado)), hs = new Map();
+  env.forEach(x => { const q = sispagQuando(x.transmitido_em, x.dia); hs.set(q, (hs.get(q) || []).concat(x)); });
+  return [...hs].map(([q, xs]) => { const d = xs.filter(sispagPodeDesfazer);
+    return `<span class="sp-min">✓ Enviado ao banco às ${q} (${trEscH(xs.map(x => x.conta).join(', '))})${d.length ? ' · ' + sispagDesfazerHtml(d.map(x => x.id)) : ''}</span>`; }).join('');
+}
+async function sispagDesfazerEnvio(ids, bt) {
+  bt.disabled = true;
+  const r = await trRpcSeguro('itau_sispag_desfazer_envio', { p_ids: ids });
+  bt.disabled = false;
+  if (!r.ok) { avisoAcao('erro', '✗ Não desfez: ' + (await trErroDe(r)), () => sispagDesfazerEnvio(ids, bt)); return; }
+  avisoAcao('ok', `✓ Desfeito às ${avisoHora()}: o arquivo voltou para "baixado".`);
+  sispagCard();
+}
 function sispagEnvieiTodosHtml(k, ab) {
   const bx = ab.filter(x => x.estado === 'BAIXADO' && x.baixado_em);
   return bx.length ? `<button type="button" class="preset-btn active" onclick="event.preventDefault();event.stopPropagation();sispagEnvieiTodos('${k}', this)">✓ Enviei ao banco (${bx.length} baixado${bx.length > 1 ? 's' : ''})</button>` : '';
@@ -829,16 +845,15 @@ function sispagEnvieiTodosHtml(k, ab) {
 async function sispagEnvieiTodos(k, bt) {
   const bx = sispagTodosAbertos((window._sispagL || []).filter(x => x.dia === SISPAG_DIA && sispagBloco(x) === k)).filter(x => x.estado === 'BAIXADO' && x.baixado_em);
   if (!bx.length) return;
-  if (bt.dataset.ok !== '1') { bt.dataset.ok = '1'; bt.textContent = `Confirmar: já transmiti os ${bx.length} no Bankline (${bx.map(x => x.conta).join(', ')})`; return; }   // 2º clique dela confirma
-  bt.disabled = true;
+  bt.disabled = true; bt.textContent = 'gravando…';
   const ok = [], erro = [];
   for (const x of bx) {
     const r = await trRpcSeguro('itau_sispag_transmitido', { p_id: Number(x.id) });
-    if (r.ok) ok.push(x.nome_arquivo); else erro.push(`${x.conta}: ${await trErroDe(r)}`);
+    if (r.ok) ok.push(x.conta); else erro.push(`${x.conta}: ${await trErroDe(r)}`);
   }
   bt.disabled = false;
   if (erro.length) avisoAcao('erro', `✗ Não gravou o envio de ${erro.join(' · ')}.${ok.length ? ' Gravados: ' + ok.join(', ') + '.' : ''}`, () => sispagEnvieiTodos(k, bt));
-  else avisoAcao('ok', `✓ Envio registrado às ${avisoHora()}: ${ok.join(', ')}. Agora é esperar sair no extrato.`);
+  else avisoAcao('ok', `✓ Enviado ao banco às ${avisoHora()}: ${ok.join(', ')}. O extrato confirma o pagamento sozinho.`);
   sispagCard();
 }
 function sispagTodosFaltaTxt(falta) {   // "falta conferir: ITAU AV, ITAU SB · parado: ITAU AHU"
