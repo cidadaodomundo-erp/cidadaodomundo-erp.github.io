@@ -319,10 +319,16 @@ function caixaFiadoQuadroHtml(u, dia, cx, modo) {
     // r13f (dono 03/12, Organizador 14:00: "trazer aqui e nos descontos o campo consumidor, e o aviso deveria ser, sem identificação"):
     // consumidor embaixo do garçom; consumidor não identificado = "⚠ sem identificação" (o ⚠ vermelho segue = fora da lista)
     const semIdF = !String(f.cliente || '').trim() || /n[aã]o identificado|^sem nome$/i.test(String(f.cliente));
-    return caixaGradeLinha({ id: f.id_sale, dlv: !sal, hora: trEscH(horaTx(f)) + caixaHorasSub(f.id_sale), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usuTx(f)) + caixaGradeSub('consumidor: ' + (semIdF ? 'não identificado' : trEscH(f.cliente))), itens: caixaItensCel(f.id_sale),
+    // 23/12/2026 [dono] (Fábio, chat da Hellen: "os itens fiado ... assim como em nome de quem foi lançada, para facilitar a análise
+    // da Hellen sobre a liberação"): o nome digitado na venda do Saipos (vw_caixa_fiado.garcom = nome_venda, ex. "jane", "NETO") some
+    // quando os itens chegam e o garçom passa a ser quem lançou (ex. Yaimar) — fica em linha própria "em nome de", também em "O que é"
+    const usu = usuTx(f), emNome = String(f.garcom || '').trim();
+    const emNomeOk = emNome && emNome.toLowerCase() !== String(usu).trim().toLowerCase() && !/^(eduardo|cardápio digital)$/i.test(emNome);
+    const emNomeSub = emNomeOk ? caixaGradeSub('em nome de: <b>' + trEscH(emNome) + '</b>') : '';
+    return caixaGradeLinha({ id: f.id_sale, dlv: !sal, hora: trEscH(horaTx(f)) + caixaHorasSub(f.id_sale), mesa: trEscH(mesaTx(f)) + caixaGradeSub(setor), garcom: trEscH(usu) + caixaGradeSub('consumidor: ' + (semIdF ? 'não identificado' : trEscH(f.cliente))) + emNomeSub, itens: caixaItensCel(f.id_sale),
       reg: `<b>${R(f.valor)}</b>${Number(f.desconto || 0) >= 0.005 ? caixaGradeSub(`Fiado · Valor original ${R(f.valor_cheio)} · Desconto ${R(f.desconto)}`) : caixaGradeSub('Fiado')}`, pas: '',
       dif: caixaGradeDif(f.valor, false),
-      oque: semIdF ? `<b style="color:${m ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ sem identificação</b>`
+      oque: semIdF ? `<b style="color:${m ? 'var(--farol-fora)' : 'var(--farol-perto)'};">⚠ sem identificação</b>` + (emNomeOk ? caixaGradeSub('lançado em nome de ' + trEscH(emNome)) : '')
         : m ? `<b style="color:var(--farol-fora);">${trEscH(f.cliente)} fora da lista de fiado</b>` : `Fiado para ${trEscH(f.cliente)}`,
       onde: trEscH(`venda no Saipos (${mesaTx(f)}) · lista do fiado`),
       // corte de clique 2 (04/12, Organizador): fiado a decidir = botões visíveis na linha; decidido segue com "Mudar decisão"
