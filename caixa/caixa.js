@@ -613,7 +613,7 @@ function caixaTransitoHtml() {
   const nomeL = u => (typeof lojaNome === 'function' ? lojaNome(u) : u);
   return `<div class="section-label" style="text-align:left;margin-top:16px;">Dinheiro enviado à Água Verde · ${L.length}</div>
     <div class="contexto" style="text-align:left;">${L.map(x => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);">
-      <span>${trEscH(nomeL(x.unidade_origem))} · enviado ${dd(x.lancado_no_saipos_em)} · <b>${R(x.valor_enviado)}</b> ·
+      <span>${trEscH(nomeL(x.unidade_origem))} · ${x.origem === 'PAINEL' ? 'informado' : 'enviado'} ${dd(x.lancado_no_saipos_em)} · <b>${R(x.valor_enviado)}</b> ·
         <span style="color:${x.alerta ? 'var(--farol-fora)' : 'var(--tx-3)'};">${trEscH(x.situacao)}${x.situacao === 'EM TRÂNSITO' ? ' há ' + x.dias_em_transito + ' dia(s)' : ''}${x.diferenca && Math.abs(+x.diferenca) >= 0.005 ? ' · diferença ' + R(x.diferenca) : ''}</span></span>
       ${x.situacao === 'EM TRÂNSITO' ? `<span style="white-space:nowrap;"><button class="preset-btn active" onclick="caixaTransitoReceber(${Number(x.saida_id_titulo)}, ${Number(x.valor_enviado) || 0}, this)">Chegou</button>
         <a href="javascript:void(0)" style="font-size:12px;color:var(--tx-4);margin-left:6px;" onclick="caixaTransitoReceber(${Number(x.saida_id_titulo)}, ${Number(x.valor_enviado) || 0}, this, true)">outro valor</a></span>` : ''}</div>`).join('')}</div>`;
@@ -2367,7 +2367,16 @@ function cofreLinhaDia(unidade, dia) {
   return `<div id="cfBox_${k}">${c2}</div>`;   // 25/11: o envelope do dia foi para o cartão da loja (conferência do caixa de ontem)
 }
 // valorFixo: o botão "É o lucro enviado à AV" grava 0 sem abrir o campo (04/12)
-const caixaEnvioIgual = (u, dia, v) => (CAIXA_TRANSITO || []).find(x => x.unidade_origem === u && String(x.lancado_no_saipos_em).slice(0, 10) === dia && Math.abs(Number(x.valor_enviado) - v) < 0.005);
+// 23/12/2026 [dono] (11:26: "onde foi parar o campo do valor que o Diego envia para o AV?"; caso c202): o que o São Braz mandou no dia e se a
+// Hellen já recebeu. O envio do painel tem campo próprio: o mesmo valor na gaveta é contagem de verdade e não se barra (só o do Saipos)
+function caixaEnviadoAvTxt(u, d) {
+  return (CAIXA_TRANSITO || []).filter(x => x.unidade_origem === u && String(x.lancado_no_saipos_em).slice(0, 10) === d).map(x => {
+    const R = v => 'R$ ' + fmt(Math.abs(Number(v || 0))), dif = Math.abs(Number(x.diferenca || 0)) >= 0.005;
+    const st = x.recebido_em ? `<span style="color:${dif ? 'var(--farol-fora)' : 'var(--farol-ok)'};">recebido em ${caixaDdm(String(x.recebido_em).slice(0, 10))}${dif ? ' · chegaram ' + R(x.valor_recebido) : ''}</span>`
+      : `<span style="color:var(--farol-perto);">${x.situacao === 'EM TRÂNSITO' ? 'aguardando a Hellen' : 'não chegou'}</span>`;
+    return `<div>Enviado à AV ${R(x.valor_enviado)} · ${st}</div>`; }).join('');
+}
+const caixaEnvioIgual = (u, dia, v) => (CAIXA_TRANSITO || []).find(x => x.origem !== 'PAINEL' && x.unidade_origem === u && String(x.lancado_no_saipos_em).slice(0, 10) === dia && Math.abs(Number(x.valor_enviado) - v) < 0.005);
 const pode0 = u => (typeof souODono === 'function' && souODono()) || (CAIXA_RESP || []).some(x => String(x.email).toLowerCase() === String((rmbSessao() || {}).email || '').toLowerCase());
 async function cofreGravarDia(unidade, dia, k, caixa, valorFixo) {
   if (caixa !== 'DELIVERY' && caixa !== 'SALÃO') { avisoAcao('atencao', '! Grave o envelope no bloco do Delivery ou do Salão.'); return; }
@@ -2805,7 +2814,7 @@ function caixaHellenItens() {
   // dinheiro do SB para a AV parado há mais de 2 dias, ou marcado como não chegou
   const doisDias = mais(H.hoje, -2);
   if (H.lojas.includes('AGUA VERDE') || H.lojas.includes('SÃO BRAZ')) (COFRE_ENVIOS || []).forEach(x => {
-    if (x.situacao === 'ROBO VAI LANCAR' && x.data_envio <= doisDias) add({ u: 'SÃO BRAZ', dia: x.data_envio, ordem: 3, valor: +x.valor, oque: 'envio do São Braz para a Água Verde: o dinheiro chegou?', acao: 'naochegou', id: +x.saida_id_titulo, bloco: 'cofre', venda: 'envio SB → AV', forma: 'Dinheiro' });
+    if (x.situacao === 'ROBO VAI LANCAR' && x.data_envio <= doisDias && !(CAIXA_TRANSITO || []).some(t => Number(t.titulo_saipos) === Number(x.saida_id_titulo))) add({ u: 'SÃO BRAZ', dia: x.data_envio, ordem: 3, valor: +x.valor, oque: 'envio do São Braz para a Água Verde: o dinheiro chegou?', acao: 'naochegou', id: +x.saida_id_titulo, bloco: 'cofre', venda: 'envio SB → AV', forma: 'Dinheiro' });
     else if (String(x.situacao).startsWith('MARCADO')) add({ u: 'SÃO BRAZ', dia: x.data_envio, ordem: 3, valor: +x.valor, oque: 'Dinheiro não recebido em Água Verde' + (x.nao_recebido_obs ? ' (' + x.nao_recebido_obs + ')' : '') + ' · Registre o motivo em São Braz.', acao: 'cofre', botao: 'ver o cofre', bloco: 'cofre', venda: 'envio SB → AV não chegou', forma: 'Dinheiro' });
   });
   // 02/12 22:5x [dono] (regra-mãe 22:21): pendência de cartão é a do BANCO em todo lugar (contagem dos dias, lista da Hellen, quadro 1):
@@ -3143,7 +3152,7 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
       : fechado || !abertoDin(x.caixa) || Number(df) > 0 ? `<span style="color:var(--tx-3);">${R(df)} de diferença · ${Math.abs(Number(df)) <= 1.0001 ? (Number(df) > 0 ? 'Sobra de caixa (vira receita)' : 'Diferença coberta pela empresa (até R$ 1)') : caixaDinDestino(x, u, d)}</span>`
       : `<span style="color:${Number(df) < 0 ? 'var(--farol-fora)' : 'var(--farol-ok)'};">${Number(df) < 0 ? 'Faltou' : 'Sobrou'} ${R(df)} · A decidir</span>`;
     return `<div>${rot}${R(tot)} contado · ${res}</div>`;
-  }).join('');
+  }).join('') + (V.some(x => x.caixa === 'SALÃO') ? caixaEnviadoAvTxt(u, d) : '');
 }
 // 18/12/2026 [dono] (sex 12:41, SB 12/12: "ainda tem uma pendencia do SB do dia 12 aparecendo"; caso c194): a falta de dinheiro sem
 // destino é UMA decisão, sobre a parte ABERTA (vw_caixa_contagem_dia.diferenca_aberta = diferença − o que já está explicado em
@@ -4164,7 +4173,7 @@ function caixaConfHtml(u, dia) {
     // 04/12/2026 [dono] ("Tem que finalizar no chegou, sem mais cliques"; "Não é no mesmo dia, o Diego lança a saída, mas a Hellen pode
     // confirmar alguns dias depois"): o "Chegou" zera sozinho o envelope da filial no dia da SAÍDA (gatilho caixa_envelope_recebido_zera);
     // até lá a view diz 'enviado à AV, falta a Hellen confirmar que chegou' e a linha não é sobra (casos c104/c105). Sem botão aqui.
-    const envAvTx = '';
+    const envAvTx = cx === 'SALÃO' && caixaEnviadoAvTxt(u, dia) ? ln('Dinheiro para a Água Verde', caixaEnviadoAvTxt(u, dia)) : '';
     const envPend = /^enviado à AV/.test(String(cd.destino || ''));
     const tot = num(cd.total_contado), esp = num(cd.esperado_saipos), df = num(cd.diferenca_total);
     const tit = cx === 'LOJA' ? 'Envelope único (todos os setores)' : cx === 'DELIVERY' ? 'Delivery' : 'Salão';
@@ -4524,14 +4533,15 @@ async function caixaDiegoCarregar() {
   const alvo = document.getElementById('view-caixa'); if (!alvo) return;
   if (!CAIXA_DG) alvo.innerHTML = '<div class="contexto">Carregando o caixa…</div>';
   const U = encodeURIComponent('SÃO BRAZ'), de = caixaHellenMais(caixaDgTurno(), -6);
-  const [tur, cont, fren, abr] = await Promise.all([
+  const [tur, cont, fren, abr, difs] = await Promise.all([
     consultarTudo('vw_fechamento_caixa_turno?select=dia,caixa,aberto_em,fechado_em,fechado,canal_dominante&unidade=eq.' + U + '&dia=gte.' + de).catch(() => null),
     consultarTudo('caixa_contagem_dia?select=dia,contado,enviado_av,quem,atualizado_em&unidade=eq.' + U + '&caixa=eq.' + encodeURIComponent('SALÃO') + '&dia=gte.' + (de < CAIXA_SB_ABRE_100_FIXA ? de : CAIXA_SB_ABRE_100_FIXA)).catch(() => []),
     consultarTudo('caixa_frente_nome?select=caixa_usuario,nome&unidade=eq.' + U).catch(() => []),
-    consultarTudo('vw_loja_dia_aberto?select=dia,aberto&unidade=eq.' + U + '&dia=gte.' + de).catch(() => [])]);
+    consultarTudo('vw_loja_dia_aberto?select=dia,aberto&unidade=eq.' + U + '&dia=gte.' + de).catch(() => []),
+    consultarTudo('vw_caixa_contagem_dia?select=dia,diferenca_total&unidade=eq.' + U + '&caixa=eq.' + encodeURIComponent('SALÃO') + '&dia=gte.' + CAIXA_SB_ABRE_100_FIXA).catch(() => [])]);
   const salao = new Set((fren || []).filter(f => /sal/i.test(f.nome)).map(f => 'Caixa ' + f.caixa_usuario));
   CAIXA_DG = { tur: (tur || []).filter(t => salao.has(t.caixa) || (!/^Caixa \d/.test(t.caixa) && /SAL|BALC/i.test(t.canal_dominante || t.caixa))),
-    leu: tur !== null, cont: cont || [], fechada: new Set((abr || []).filter(x => x.aberto === false).map(x => String(x.dia).slice(0, 10))) };
+    leu: tur !== null, cont: cont || [], dif: new Map((difs || []).map(x => [String(x.dia).slice(0, 10), Number(x.diferenca_total || 0)])), fechada: new Set((abr || []).filter(x => x.aberto === false).map(x => String(x.dia).slice(0, 10))) };
   caixaDiegoDesenhar();
 }
 function caixaDiegoPasso1(d) {
@@ -4557,10 +4567,16 @@ function caixaDiegoDiaDeEnvio(d) {
   return true;
 }
 function caixaDiegoEnvelope(ate) {   // envelope da semana depois do dia `ate` (inclusive): null se faltou contar algum dia aberto
-  let e = 0, ultimo = null;
+  // 23/12/2026 [dono] (caso c204): o que ficou na gaveta acima dos R$ 100 não se soma de novo no dia seguinte. SB 18/12 = 270 (170 a mais) e
+  // 19/12 = 402 com sobra de 170,03: a sobra do dia é o dinheiro de ontem (até R$ 1), já contado; antes a tela sugeria mandar R$ 984
+  let e = 0, ultimo = null, ontem = 0;
   for (const c of (CAIXA_DG.cont || []).slice().sort((a, b) => String(a.dia).localeCompare(String(b.dia)))) {
     const d = String(c.dia).slice(0, 10); if (d < CAIXA_SB_ABRE_100_FIXA || d > ate || c.contado == null) continue;
-    e += Number(c.contado) - 100 - Number(c.enviado_av || 0); ultimo = d;
+    let dia = Number(c.contado) - 100 - Number(c.enviado_av || 0);
+    const dif = CAIXA_DG.dif ? CAIXA_DG.dif.get(d) || 0 : 0, resto = ontem;
+    ontem = Math.max(0, dia);
+    if (resto >= 1 && Math.abs(dif - resto) <= 1) dia -= resto;
+    e += dia; ultimo = d;
   }
   return { valor: Math.round(e * 100) / 100, ultimo };
 }
