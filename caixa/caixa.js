@@ -3043,7 +3043,7 @@ function caixaQuadroHtml(todos, vis) {
     // r13 (A): a MESMA conta do dia aberto (caixaDiaContagem) — cartão e Pix, fiado, descontos e cancelamentos (caso c66)
     const pend = caixaDiaContagem(u, d).nTot;
     const so = soltas(u, d);
-    const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null);
+    const semEnv = !lote && (COFRE_CDIA || []).some(x => x.unidade === u && String(x.dia).slice(0, 10) === d && (x.caixa === 'DELIVERY' || x.caixa === 'SALÃO') && caixaNaFrente(x.caixa) && x.contado == null && !caixaSemDinheiro(x));
     const n = pend + so.length;
     const esp = cf.length ? '' : caixaEsperaTxt(u, d);   // dia fechado não espera mais nada
     // 14/12 [dono] (c168): quem diz que o caixa fechou é o banco (carimbo em caixa_conferencia), nunca a falta de pendência na tela.
@@ -3124,6 +3124,14 @@ function caixaDinDestino(x, u, d) {
   if (/QUEBRA|PERDA|NAO_DESCONTA|EMPRESA|OUTRO/.test(t)) return 'Quebra de caixa (empresa)';
   return Number(x.diferenca_total) > 0 ? 'Sobra de caixa (vira receita)' : 'Quebra de caixa (empresa)';
 }
+// 23/12/2026 [dono] (qua 11:55: "pode corrigir todos os lançamentos necessários do caixa do SB"; caso c205): Delivery com o caixa fechado e sem venda
+// em dinheiro não tem envelope — nada a contar. É a mesma regra do banco (caixa_fechar_dias_regra, dono 25/11; caso c141): SB 19, 20 e 21/12
+function caixaSemDinheiro(x) {
+  if (!x || x.contado != null || x.caixa !== 'DELIVERY' || x.dinheiro_saipos == null || x.esperado_saipos == null) return false;
+  if (Number(x.dinheiro_saipos) !== 0 || Math.abs(Number(x.esperado_saipos)) > 1 || Number(x.retiradas || 0)) return false;
+  const T = (CAIXA_TURNOS || []).filter(t => t.unidade === x.unidade && String(t.dia).slice(0, 10) === String(x.dia).slice(0, 10));
+  return T.length > 0 && T.every(t => t.fechado !== false);
+}
 function caixaDinContadoHtml(u, d, fechado, todos) {
   // "a explicar (Hellen)" só quando a diferença do setor é um item aberto (bloco difsaipos); até R$ 1 o painel absorve
   const abertoDin = cx => (todos || []).some(t => t.u === u && t.dia === d && t.bloco === 'difsaipos' && (!t.caixa || t.caixa === cx));
@@ -3135,6 +3143,7 @@ function caixaDinContadoHtml(u, d, fechado, todos) {
     : '<span style="color:var(--tx-4);">—</span>';
   return V.sort((a, b) => String(a.caixa).localeCompare(String(b.caixa))).map(x => {
     const rot = dois ? (x.caixa === 'SALÃO' ? 'Salão: ' : 'Delivery: ') : '';
+    if (caixaSemDinheiro(x)) return `<div><span style="color:var(--tx-3);">${rot}Sem dinheiro no dia</span></div>`;
     if (x.contado == null) return `<div><b style="color:var(--farol-perto);">${rot}Falta contar</b></div>`;
     if (x.destino === 'foi para o cofre') return `<div>${rot}<span style="color:var(--tx-3);">${R(x.dinheiro_saipos)} em dinheiro · Foi para o cofre da loja</span></div>`;   // c122
     // 18/12 (c194): a parte já explicada (dois dias contados juntos, retirada paga com a gaveta) sai da conta; mostra-se só a parte aberta
@@ -4162,6 +4171,8 @@ function caixaConfHtml(u, dia) {
     const cx = cd.caixa || 'LOJA', kc = k + cx.replace(/[^A-Z]/g, '');
     // 26/11 18:56 (dono, Financeiro): abertura de até R$ 0,01 vale R$ 0,00 — o Saipos não abre zerado; a view já devolve 0 e a tela diz "sem troco"
     const gav = num(cd.gaveta_abertura_dia_seguinte), abre = num(cd.abertura_do_dia);
+    if (caixaSemDinheiro(cd) && !CDIA_CORRIGINDO[kc]) return `<div style="margin-top:6px;"><div style="font-weight:700;color:var(--tx-2);">Delivery</div>`
+      + ln('Sem venda em dinheiro no dia', '<span style="color:var(--farol-ok);">Nada a contar</span>', `<button class="preset-btn" onclick="CDIA_CORRIGINDO['${kc}']=true; renderModuloCaixa();">Informar valor</button>`) + '</div>';
     const grav = cd.contado != null && !CDIA_CORRIGINDO[kc]; if (!grav) envGrav = false;
     // 02/12/2026 [dono] (18:34: "quando o usuário grava o dinheiro, poderia aparecer algo que sinalize ... que já foi gravado")
     const gravTxt = cd.atualizado_em ? new Date(cd.atualizado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
@@ -4228,7 +4239,7 @@ function caixaConfHtml(u, dia) {
   const podeConf = (typeof souODono === 'function' && souODono()) || (CAIXA_RESP || []).some(r => r.unidade === u && String(r.email).toLowerCase() === eu);
   const ok = !pendF.length && !onlP.length && !nDesc && !nCanc && !abertosF.length && envGrav;
   // 26/11 (dono: SB "1 a fazer" com "nenhuma pendente"): diz QUAL é a coisa a fazer
-  const faltaEnv = setores.filter(cd => cd.contado == null).map(cd => 'contar o envelope do ' + (cd.caixa === 'SALÃO' ? 'Salão' : 'Delivery'));
+  const faltaEnv = setores.filter(cd => cd.contado == null && !caixaSemDinheiro(cd)).map(cd => 'contar o envelope do ' + (cd.caixa === 'SALÃO' ? 'Salão' : 'Delivery'));
   const fechPend = setores.reduce((a, cd) => a + (CAIXA_FECHDIF || []).filter(x => x.unidade === u && String(x.dia).slice(0, 10) === dia && x.caixa === cd.caixa && (x.situacao === 'PENDENTE' || x.situacao === 'SUGESTAO_FORMA') && caixaFechNaoFiado(x)).length, 0);
   if (fechPend) faltaEnv.push(fechPend + (fechPend === 1 ? ' pendência de pagamento do fechamento do Saipos' : ' pendências de pagamento do fechamento do Saipos'));
   const faltaCont = faltaEnv.filter(t => /^contar/.test(t));
