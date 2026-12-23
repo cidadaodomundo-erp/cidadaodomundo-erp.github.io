@@ -16,6 +16,8 @@
        ?modo=salao    -> Google (API oficial do Perfil da Empresa: google_avaliacao_recente / google_avaliacao_loja)
      22/11/2026: botão "Robô de respostas" (pedido do Fábio). Mostra o que o robô respondeu ou vai responder,
      pela RPC erp_robo_respostas (supabase/robo-respostas.sql). Daqui ninguém publica: só mostra.
+     01/12/2026: filtro por PERÍODO (de/até + atalhos Hoje, Ontem, 7 dias, Semana, Mês, Mês passado),
+     pela RPC erp_avaliacoes_periodo (supabase/avaliacoes-periodo.sql). Pedido da equipe do salão.
      Google: o robô fica no banco pessoal (chaves do Google não vêm para o ERP). iFood: só rascunhos até o OK do Fábio. -->
 <script>
   const NA_CASCA = window.parent !== window;
@@ -31,6 +33,8 @@
   .av-filtros select, .av-filtros input { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(--line-2); background:var(--surface); color:inherit; }
   .av-filtros button { font:inherit; padding:7px 12px; border-radius:8px; border:1px solid var(--line-2); background:var(--surface-2); color:inherit; cursor:pointer; font-weight:700; }
   .av-filtros button:hover, .av-filtros button.on { border-color:var(--brand); }
+  .av-atalhos { display:flex; flex-wrap:wrap; gap:6px; }
+  .av-aviso { font-size:12.5px; margin:0 0 8px; padding:7px 10px; border-radius:8px; border:1px solid var(--farol-perto, #e0a33a); }
   .av-fonte { font-size:12px; margin:0 0 4px; display:flex; flex-direction:column; gap:3px; }
   .av-fonte-linha { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; }
   .av-fonte-sem { opacity:.7; font-style:italic; }
@@ -80,11 +84,20 @@
           <option value="AHU">Ahú</option>
         </select>
       </label>
-      <label>Dia
-        <input type="date" id="fDia">
+      <label>De
+        <input type="date" id="fDe">
       </label>
-      <button type="button" id="btnHoje">Hoje</button>
-      <button type="button" id="btnOntem">Ontem</button>
+      <label>Até
+        <input type="date" id="fAte">
+      </label>
+      <div class="av-atalhos">
+        <button type="button" data-atalho="hoje">Hoje</button>
+        <button type="button" data-atalho="ontem">Ontem</button>
+        <button type="button" data-atalho="7d">Últimos 7 dias</button>
+        <button type="button" data-atalho="semana">Esta semana</button>
+        <button type="button" data-atalho="mes">Este mês</button>
+        <button type="button" data-atalho="mespassado">Mês passado</button>
+      </div>
       <button type="button" id="btnAtualizar">Atualizar</button>
       <button type="button" id="btnRobo" class="av-robo-btn">🤖 Robô de respostas</button>
     </div>
@@ -103,13 +116,25 @@ const MODO = new URLSearchParams(location.search).get('modo') === 'salao' ? 'sal
 const TELA = MODO === 'salao' ? 'avalsalao' : 'avaldel';
 document.getElementById('titulo').textContent = MODO === 'salao'
   ? 'Avaliações do dia · Salão (Google)' : 'Avaliações do dia · Delivery (iFood e Site)';
-const NOME_UN = { 'AGUA VERDE': 'Água Verde', 'AHU': 'Ahú', 'SÃO BRAZ': 'São Braz' };
+const NOME_UN = { 'AGUA VERDE': 'Água Verde', 'AHU': 'Ahú', 'SÃO BRAZ': 'São Braz', 'BOQUEIRAO': 'Boqueirão' };
 const un = (u) => NOME_UN[u] || u || '—';
 const esc = trEscH;
 const TZ = { timeZone: 'America/Sao_Paulo' };
 
 function hojeBR() { return new Date().toLocaleDateString('en-CA', TZ); }   // AAAA-MM-DD
 function menosDias(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); }
+// atalhos de período (semana começa na segunda)
+function periodoAtalho(k) {
+  const h = hojeBR();
+  if (k === 'hoje') return [h, h];
+  if (k === 'ontem') { const o = menosDias(h, 1); return [o, o]; }
+  if (k === '7d') return [menosDias(h, 6), h];
+  if (k === 'semana') { const dow = new Date(h + 'T12:00:00Z').getUTCDay(); return [menosDias(h, (dow + 6) % 7), h]; }
+  if (k === 'mes') return [h.slice(0, 8) + '01', h];
+  if (k === 'mespassado') { const fim = menosDias(h.slice(0, 8) + '01', 1); return [fim.slice(0, 8) + '01', fim]; }
+  return [h, h];
+}
+function rotuloPeriodo(de, ate) { return de === ate ? ddmm(de) : ddmm(de) + ' a ' + ddmm(ate); }
 function ddmm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '—'; }
 function quando(ts) {
   if (!ts) return '—';
@@ -156,13 +181,15 @@ async function carregar() {
     document.getElementById('conteudo').innerHTML = '<div class="av-vazio">Esta unidade não está nesta tela (só Água Verde, São Braz e Ahú).</div>';
     return;
   }
-  const fDia = document.getElementById('fDia');
-  if (!fDia.value) fDia.value = hojeBR();
+  const fDe = document.getElementById('fDe'), fAte = document.getElementById('fAte');
+  if (!fDe.value) fDe.value = hojeBR();
+  if (!fAte.value) fAte.value = fDe.value;
+  if (fAte.value < fDe.value) { const t = fDe.value; fDe.value = fAte.value; fAte.value = t; }
   marcarBotoes();
   document.getElementById('conteudo').innerHTML = '<div class="av-vazio">Carregando…</div>';
   let r;
   try {
-    r = await trRpcSeguro('erp_avaliacoes_dia', { p_modo: MODO, p_dia: fDia.value, p_unidade: document.getElementById('fUnidade').value || null });
+    r = await trRpcSeguro('erp_avaliacoes_periodo', { p_modo: MODO, p_de: fDe.value, p_ate: fAte.value, p_unidade: document.getElementById('fUnidade').value || null });
   } catch (e) { if (minha === ULTIMA) mostrarErro('Não foi possível completar a consulta agora. Tente novamente.'); return; }
   if (minha !== ULTIMA) return;
   if (r.status === 401) { exigirLogin('Entre de novo para ver as avaliações.'); return; }
@@ -174,9 +201,11 @@ async function carregar() {
   desenhar(d || {});
 }
 function marcarBotoes() {
-  const v = document.getElementById('fDia').value, h = hojeBR();
-  document.getElementById('btnHoje').classList.toggle('on', v === h);
-  document.getElementById('btnOntem').classList.toggle('on', v === menosDias(h, 1));
+  const de = document.getElementById('fDe').value, ate = document.getElementById('fAte').value;
+  document.querySelectorAll('[data-atalho]').forEach((b) => {
+    const p = periodoAtalho(b.dataset.atalho);
+    b.classList.toggle('on', p[0] === de && p[1] === ate);
+  });
 }
 
 // --------------------------------------------------------- desenho
@@ -202,11 +231,12 @@ function desenharFontes(lista) {
   });
 }
 
-function cartao(l, dia) {
+function cartao(l, dia, ate) {
+  const um = !ate || ate === dia;
   const ruins = Number(l.ruins) || 0, sem = Number(l.sem_resposta) || 0;
   return '<div class="av-card"><h3>' + esc(un(l.unidade)) + '</h3>' +
-    '<div class="n">' + esc(num(l.novas)) + '</div><div class="l">avaliações em ' + esc(ddmm(dia)) + '</div>' +
-    '<div class="linha"><span>Média do dia</span><b>' + esc(l.media == null ? '—' : num(l.media)) + '</b></div>' +
+    '<div class="n">' + esc(num(l.novas)) + '</div><div class="l">avaliações ' + (um ? 'em ' : 'de ') + esc(rotuloPeriodo(dia, ate || dia)) + '</div>' +
+    '<div class="linha"><span>' + (um ? 'Média do dia' : 'Média do período') + '</span><b>' + esc(l.media == null ? '—' : num(l.media)) + '</b></div>' +
     '<div class="linha"><span>Notas 1 e 2</span><b class="' + (ruins ? 'av-ruim' : '') + '">' + ruins + '</b></div>' +
     (MODO === 'delivery' ? '<div class="linha"><span>Com comentário</span><b>' + esc(num(l.com_texto)) + '</b></div>' : '') +
     '<div class="linha"><span>Sem resposta' + (MODO === 'delivery' ? ' (7 dias)' : ' (30 dias)') + '</span><b class="' + (sem ? 'av-ruim' : 'av-ok') + '">' + sem + '</b></div>' +
@@ -245,19 +275,24 @@ let DADOS = null;
 function desenhar(d) {
   DADOS = d;
   desenharFontes(d.fontes);
-  const dia = d.dia;
+  const dia = d.dia, ate = d.ate || d.dia, um = dia === ate;
   const lojas = Array.isArray(d.lojas) ? d.lojas : [];
   const avs = Array.isArray(d.avaliacoes) ? d.avaliacoes : [];
   const pend = Array.isArray(d.pendentes) ? d.pendentes : [];
   // notas ruins primeiro no dia, depois as mais novas
   const ordem = avs.slice().sort((a, b) => (Number(a.nota) <= 2 ? 0 : 1) - (Number(b.nota) <= 2 ? 0 : 1) || String(b.avaliado_em).localeCompare(String(a.avaliado_em)));
-  const vazioDia = d.dia === d.hoje
+  const vazioDia = (um && d.dia === d.hoje)
     ? 'Nenhuma avaliação recebida hoje até agora.' + (MODO === 'delivery' ? ' O iFood só libera a avaliação cerca de 24 horas depois; veja também "Ontem".' : '')
-    : 'Nenhuma avaliação neste dia.';
+    : (um ? 'Nenhuma avaliação neste dia.' : 'Nenhuma avaliação neste período.');
+  const total = Number(d.avaliacoes_total) || avs.length;
+  // Google: o sistema só começou a guardar em meados de novembro/2026
+  const aviso = (MODO === 'salao' && dia < '2026-11-14')
+    ? '<div class="av-aviso">Atenção: o sistema começou a guardar as avaliações do Google em meados de novembro/2026. Antes disso só aparecem algumas, então este período fica incompleto.</div>' : '';
+  const corte = total > avs.length ? ' Mostrando ' + avs.length + ' de ' + total + ' (primeiro as com comentário).' : '';
   document.getElementById('conteudo').innerHTML =
-    '<div class="av-cards">' + (lojas.length ? lojas.map((l) => cartao(l, dia)).join('') : '<div class="av-vazio">Nenhuma loja liberada para este login.</div>') + '</div>' +
-    '<div class="av-sec"><h2>Avaliações de ' + esc(ddmm(dia)) + ' (' + avs.length + ')</h2>' +
-      '<p class="av-sub">Notas 1 e 2 aparecem primeiro, com borda vermelha.</p>' +
+    aviso + '<div class="av-cards">' + (lojas.length ? lojas.map((l) => cartao(l, dia, ate)).join('') : '<div class="av-vazio">Nenhuma loja liberada para este login.</div>') + '</div>' +
+    '<div class="av-sec"><h2>Avaliações de ' + esc(rotuloPeriodo(dia, ate)) + ' (' + total + ')</h2>' +
+      '<p class="av-sub">Notas 1 e 2 aparecem primeiro, com borda vermelha.' + esc(corte) + '</p>' +
       lista('lDia', ordem, true, vazioDia) + '</div>' +
     '<div class="av-sec"><h2>Ainda sem resposta (' + pend.length + ')</h2>' +
       '<p class="av-sub">' + (MODO === 'delivery'
@@ -318,18 +353,28 @@ document.getElementById('btnRobo').addEventListener('click', () => {
 });
 
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
-document.getElementById('btnHoje').addEventListener('click', () => { document.getElementById('fDia').value = hojeBR(); carregar(); });
-document.getElementById('btnOntem').addEventListener('click', () => { document.getElementById('fDia').value = menosDias(hojeBR(), 1); carregar(); });
-document.getElementById('fDia').addEventListener('change', carregar);
+document.querySelectorAll('[data-atalho]').forEach((b) => b.addEventListener('click', () => {
+  const p = periodoAtalho(b.dataset.atalho);
+  document.getElementById('fDe').value = p[0]; document.getElementById('fAte').value = p[1]; carregar();
+}));
+document.getElementById('fDe').addEventListener('change', () => {
+  const de = document.getElementById('fDe'), ate = document.getElementById('fAte');
+  if (!ate.value || ate.value < de.value) ate.value = de.value;
+  carregar();
+});
+document.getElementById('fAte').addEventListener('change', () => {
+  const de = document.getElementById('fDe'), ate = document.getElementById('fAte');
+  if (!de.value || de.value > ate.value) de.value = ate.value;
+  carregar();
+});
 document.getElementById('fUnidade').addEventListener('change', () => {
   if (!SINCRONIZANDO && NA_CASCA && !(typeof lojaTravada === 'function' && lojaTravada())) {
     avisarCasca({ tipo: 'casca-loja-pedir', loja: document.getElementById('fUnidade').value || 'REDE' });
   }
   carregar();
 });
-(function limitesDia() {
-  const f = document.getElementById('fDia');
-  f.max = hojeBR(); f.min = menosDias(hojeBR(), 60);
+(function limitesPeriodo() {
+  ['fDe', 'fAte'].forEach((id) => { const f = document.getElementById(id); f.max = hojeBR(); f.min = menosDias(hojeBR(), 400); });
 })();
 
 if (!rmbSessao()) exigirLogin('Entre para ver as avaliações.');
