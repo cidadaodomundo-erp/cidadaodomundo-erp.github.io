@@ -919,6 +919,7 @@ function moldura(chave) {
     else { const q = (ABA_PEDIDA ? 'aba=' + encodeURIComponent(ABA_PEDIDA) + '&' : '') + 'cb=' + CASCA_CB;
       f.src = url.includes('#') ? url.replace('#', (url.split('#')[0].includes('?') ? '&' : '?') + q + '#') : url + (url.includes('?') ? '&' : '?') + q; }
     f.hidden = true;
+    f.addEventListener('load', () => recadosOuvir(f));   // 23/12: gravou na tela → confere os recados na hora
     $('vista').appendChild(f);
     MOLDURAS[url] = f;
   }
@@ -1277,6 +1278,70 @@ let COB_LIDO = 0;
 // ABRE SOZINHO só se há recado: 1x por sessão do navegador, ou quando entrou tarefa nova DELE (RECADOS.deveAbrir).
 // O botão fixo "Recados" reabre. Fechar não resolve: o item some quando o dado mostra que foi feito.
 let COB_L = [];
+// 23/12/2026 (dono 13:03: "os recados dos usuários não estão atualizando conforme as coisas estão sendo resolvidas"):
+// gravou em qualquer tela → o banco confere os recados da pessoa (recados_conferir) e a lista se redesenha sozinha; o que outra
+// pessoa ou o robô resolveu aparece em até 1 minuto pelo carimbo (recados_carimbo), sem recarregar a página.
+// Teste recados_popup_casos r22.
+let REC_CARIMBO = null, REC_T = null, REC_ULT = 0;
+async function recRpc(nome, corpo) {   // undefined = não deu para saber (segue como estava); null = conferência ocupada
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + nome, { method: 'POST', headers: Object.assign(cabecalho(), { 'Content-Type': 'application/json' }), body: JSON.stringify(corpo || {}) });
+    return r.ok ? await r.json() : undefined;
+  } catch (e) { return undefined; }
+}
+async function recadosVigiar(mudou) {
+  if (!sessao()) return;
+  const c = await recRpc('recados_carimbo');
+  if (c === undefined) { if (mudou) await carregarCobranca(false); return; }
+  const antes = REC_CARIMBO; REC_CARIMBO = c;
+  if (mudou || (antes !== null && c !== antes)) await carregarCobranca(false);
+}
+function recadosDepoisDeGravar(tentativa) {
+  clearTimeout(REC_T);
+  // espera a tela terminar de gravar; no máximo uma conferência a cada 8 s
+  REC_T = setTimeout(async () => {
+    if (!sessao()) return;
+    REC_ULT = Date.now();
+    const n = await recRpc('recados_conferir', { p_tela: ATUAL || null });
+    if (n === null && !tentativa) { recadosDepoisDeGravar(1); return; }
+    await recadosVigiar(n > 0);
+  }, Math.max(1200, 8000 - (Date.now() - REC_ULT)));
+}
+// a moldura é da mesma origem: escuta as gravações da tela (não as leituras) feitas até 30 s depois de um toque ou tecla
+function recadosOuvir(f) {
+  try {
+    const w = f.contentWindow;
+    if (!w || w.__recOuve || typeof w.fetch !== 'function') return;
+    w.__recOuve = true;
+    let toque = 0; const marca = () => { toque = Date.now(); };
+    ['pointerdown', 'keydown', 'change'].forEach((ev) => w.addEventListener(ev, marca, true));
+    const original = w.fetch;
+    w.fetch = async function (a, b) {
+      const r = await original.apply(this, arguments);
+      try {
+        const m = String((b && b.method) || (a && a.method) || 'GET').toUpperCase();
+        const u = String((a && a.url) || a);
+        if (r.ok && m !== 'GET' && m !== 'HEAD' && u.includes('/rest/v1/') && !/rpc\/(painel_|recados_)/.test(u) && Date.now() - toque < 30000) recadosDepoisDeGravar();
+      } catch (e) {}
+      return r;
+    };
+  } catch (e) {}
+}
+function recAbertos() {
+  return [...document.querySelectorAll('#cobLista details')].map((d) => {
+    const it = d.closest('.rec-it'), h = d.closest('section') && d.closest('section').querySelector('h3');
+    const b = it && it.querySelector('.rec-ti');
+    return { d, k: ((h && h.firstChild && h.firstChild.textContent) || '').trim() + '|' + (b ? b.textContent : 'tudo') };
+  });
+}
+function recGuardar() {
+  return { topo: document.querySelector('#cobranca .cob-caixa').scrollTop, ab: new Map(recAbertos().map((x) => [x.k, x.d.open])) };
+}
+function recDevolver(g) {
+  recAbertos().forEach((x) => { if (g.ab.has(x.k)) x.d.open = g.ab.get(x.k); });
+  document.querySelector('#cobranca .cob-caixa').scrollTop = g.topo;
+}
+setInterval(() => { if (document.visibilityState === 'visible') recadosVigiar(false); }, 60 * 1000);
 async function carregarCobranca(podeAbrir) {
   let L = [];
   const email = String((sessao() || {}).email || '').toLowerCase();
@@ -1310,7 +1375,9 @@ async function carregarCobranca(podeAbrir) {
   if (!ehDonoDaAgenda() && !(SINAIS.agenda > 0) && nMinhas) { SINAIS.agenda = nMinhas; desenharMenu(); }
   $('cobTitulo').textContent = dono ? 'Recados da equipe' : varios ? 'Recados: você e quem você acompanha' : 'Seus recados';
   document.querySelector('#cobranca .cob-caixa').classList.toggle('larga', varios);
+  const guarda = recGuardar();   // 23/12: o que a pessoa abriu e onde estava na lista continuam iguais
   $('cobLista').innerHTML = RECADOS.html(grupos, { marcarMeu: varios, passosAbertos: !dono });
+  recDevolver(guarda);
   $('cobSub').innerHTML = esc((nAtr === 1 ? '1 atrasado' : nAtr + ' atrasados') + (varios ? `, ${L.length} abertos em ${grupos.length} pessoas` : `, ${L.length} aberto${L.length === 1 ? '' : 's'}`)
     + '. Fechar não resolve: o recado some sozinho quando o dado mostrar que foi feito.'
     + (acompanha ? ' Nos blocos dos outros você acompanha e cobra: quem resolve é a pessoa do bloco.' : ''))
@@ -1329,7 +1396,7 @@ function abrirRecados() {
   const nv = $('recBotao').querySelector('.nv'); if (nv) nv.remove();
 }
 $('cobFaixa').addEventListener('click', (e) => { if (e.target.id === 'cobFaixaVer') { abrirRecados(); carregarCobranca(false); } });
-$('recBotao').addEventListener('click', () => { abrirRecados(); carregarCobranca(false); });
+$('recBotao').addEventListener('click', () => { abrirRecados(); carregarCobranca(false); recadosDepoisDeGravar(); });
 setInterval(() => { if (sessao()) carregarCobranca(true); }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && COB_LIDO && Date.now() - COB_LIDO > 60000) carregarCobranca(true); });
 // a 1ª entrada do dia por login (o navegador guarda o dia; sem guarda, conta como 1ª)
@@ -1463,7 +1530,7 @@ async function tqFeito() {
     if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} throw new Error(m || ('erro ' + r.status)); }
     const h = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
     T.feito = true; T.msg = { tipo: 'ok', texto: `✓ Marcado como feito às ${h}. O robô confere no dado e fecha a atividade.` };
-    carregarCobranca(false);
+    carregarCobranca(false); recadosDepoisDeGravar();
   } catch (e) { T.msg = { tipo: 'erro', texto: '✗ Não gravou: ' + e.message + '. Toque em Feito de novo.' }; }
   tqMostrar(true);
 }
