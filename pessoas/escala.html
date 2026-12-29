@@ -222,7 +222,7 @@ const DOW = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sába
 const STATUS = { aberto: 'Em aberto', pedido: 'Pedido feito', coberto: 'Coberto', cancelado: 'Não precisa mais' };
 const CANAIS = ['', 'Freela Certo', 'WhatsApp', 'Direto (já conhecido)', 'Outro'];
 let D = null, VISTA = 'dia', DIA = null, HOJE = null;
-// 15/12/2026 (Fábio: "faça ela separada pra mim"): aba Escala 5x2 = mesma folha do Dia, lida da proposta separada (equipe_escala_5x2), só leitura.
+// 15/12/2026 (Fábio: "faça ela separada pra mim"): aba Escala 5x2 = mesma folha do Dia, lida da proposta separada (equipe_escala_5x2); desde 29/12 também edita (equipe_escala_5x2_editar).
 let V52 = false; const INICIO_5X2 = '2026-12-21';
 function abaOn() { return V52 ? (VISTA === 'g52' ? 'g52' : 'd52') : VISTA; }
 let TX_FECHADO = false; try { TX_FECHADO = localStorage.getItem('escalaTxFechado') === '1'; } catch (e) {}
@@ -647,7 +647,7 @@ async function gravarEditor(acao) {
   const bad = ['inicio', 'int_ini', 'int_fim', 'fim'].find((k) => dados[k] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(dados[k]));
   if (acao !== 'apagar' && bad) { msg.textContent = 'Horário inválido. Use o formato 18:00.'; return; }
   document.querySelectorAll('#ed .ed-ac button').forEach((b) => { b.disabled = true; });
-  const r = await trRpcSeguro('equipe_escala_editar', { p_acao: acao, p_id: ED.id, p_dados: dados });
+  const r = await trRpcSeguro(V52 ? 'equipe_escala_5x2_editar' : 'equipe_escala_editar', { p_acao: acao, p_id: ED.id, p_dados: dados });
   if (r.status === 401) { exigirLogin('Entre de novo para salvar.'); return; }
   if (!r.ok) { document.querySelectorAll('#ed .ed-ac button').forEach((b) => { b.disabled = false; }); msg.textContent = 'Não consegui salvar agora. Tente de novo.'; return; }
   if (ED.fid && acao !== 'apagar' && dados.nome) {
@@ -697,7 +697,7 @@ async function salvar(card) {
 function desenhar() {
   if (!D) return;
   document.getElementById('sub').innerHTML = V52
-    ? '<b>Escala 5x2 (proposta, separada da escala de hoje).</b> Mesmo desenho da escala oficial: quem folga pela 5x2 sai da lista e o lugar vira vaga em aberto, para chamar taxa. Só para ver: aqui nada é alterado. Vai até ' + esc(br(D.ultimo_dia)) + '.'
+    ? '<b>Escala 5x2 (proposta, separada da escala de hoje).</b> Mesmo desenho da escala oficial: quem folga pela 5x2 sai da lista e o lugar vira vaga em aberto, para chamar taxa. Toque em qualquer nome para trocar o nome, o horário ou a cor (muda só a 5x2, não a escala de hoje). Vai até ' + esc(br(D.ultimo_dia)) + '.'
     : 'Água Verde · planilha de escala de dezembro (Drive), carregada em ' + esc(quando(D.carregado_em)) +
     ' · escala até ' + esc(br(D.ultimo_dia)) + '. Toque em qualquer nome para trocar, apagar ou incluir; no buraco aparecem as sugestões de quem chamar.';
   document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('on', b.dataset.v === abaOn()));
@@ -806,7 +806,7 @@ document.getElementById('conteudo').addEventListener('click', async (e) => {
   }
   const fd = e.target.closest('[data-ir]'); if (fd) { DIA = fd.dataset.ir; VISTA = 'dia'; carregar(); return; }
   const c = e.target.closest('.c[data-dia]'); if (c) { DIA = c.dataset.dia; VISTA = 'dia'; carregar(); return; }
-  const tr = e.target.closest('.xl tr.lin[data-id], .xl tr.set[data-id], .sm-l[data-id]'); if (tr) { if (V52) return; abrirEditor(Number(tr.dataset.id)); return; }
+  const tr = e.target.closest('.xl tr.lin[data-id], .xl tr.set[data-id], .sm-l[data-id]'); if (tr) { abrirEditor(Number(tr.dataset.id)); return; } // 29/12 (Fábio: "está tudo travado"): a Escala 5x2 também edita
   const s = e.target.closest('.salvar'); if (s) { salvar(s.closest('.eq-ped')); return; }
   const ch = e.target.closest('.chamar'); if (ch) { mostrarSugestoes(ch.closest('.eq-ped')); return; }
   const nm = e.target.closest('.sug .nome'); if (nm) { escolherNome(nm); return; }
