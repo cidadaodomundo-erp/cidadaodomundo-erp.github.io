@@ -1,6 +1,7 @@
 // GESTÃO DO RH — ERROS DO DIA (rota prh, Operação das lojas > RH). Lê o ponto por um GET ao leitor próprio
 // (Edge Function fabio-ponto-leitura, com o JWT de quem está logado) por dia/loja escolhidos. A única escrita é a
-// anotação "o que foi feito" (tabela ponto_feito, só pela função ponto_feito_gravar, que confere a chave do ponto).
+// anotação "o que foi feito" (tabela ponto_feito, só pela função ponto_feito_gravar, que confere a chave do ponto)
+// e a marca do dia de quem não bateu (folga, folga abonada, falta, atestado: tabela ponto_marca, só por ponto_marca_gravar).
 // Não muda ponto, cadastro nem folha; não tem temporizador, não guarda dado de pessoa no navegador, não toca em robô do Neto.
 // Regras em window.GestaoRhModelo (pessoas/gestao-rh-modelo.js); aqui só buscar e mostrar. Todo texto entra por textContent.
 (function (root, factory) {
@@ -21,6 +22,7 @@
     semacesso: 'Seu acesso não permite ver o ponto.', semloja: 'Nenhuma loja disponível para você.', dadosinvalidos: 'Resposta inesperada do leitor; nada exibido.',
     muitas: 'Muitas consultas em pouco tempo. Espere um minuto e clique em Atualizar.', fonte: 'O relógio de ponto (Flash) não respondeu agora. Nada exibido; tente Atualizar.',
   });
+  const MARCAS = Object.freeze([['FOLGA', 'Folga'], ['FOLGA_ABONADA', 'Folga abonada'], ['FALTA', 'Falta'], ['ATESTADO', 'Atestado']]);
   const REF_TXT = Object.freeze({
     pendente: 'dados da loja ainda não recebidos', indisponivel: 'fonte indisponível', sem_vinculo: 'sem vínculo de refeição confirmado',
   });
@@ -45,7 +47,7 @@
 
   function criar(deps) {
     const st = { ativo: false, fase: 'carregando', dia: null, loja: null, filtro: 'ERROS', dados: null, gen: 0, montado: false, ligado: false, abort: null,
-      feitos: {}, feitoErro: false, rascunho: {}, salvando: {}, msgFeito: {} };
+      feitos: {}, feitoErro: false, rascunho: {}, salvando: {}, msgFeito: {}, marcas: {}, marcaErro: false, marcando: {}, msgMarca: {} };
     const ui = {};
     const el = (t, c, txt) => { const e = deps.doc.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
     const dias = () => M.diasPermitidos(deps.diaOperacional());
@@ -131,13 +133,50 @@
 
       if (d.semBatida.length) {
         const det = el('details', 'grh-det');
-        det.appendChild(el('summary', null, d.semBatida.length + ' pessoa(s) do cadastro sem batida neste dia — pode ser folga, férias, atestado ou falta; este portal ainda não tem a escala para afirmar'));
-        const ul = el('ul'); d.semBatida.forEach((p) => ul.appendChild(el('li', null, p.nome + ' · ' + p.unidade))); det.appendChild(ul);
+        const faltaMarcar = d.semBatida.filter((p) => !st.marcas[p.id]).length;
+        det.appendChild(el('summary', null, d.semBatida.length + ' pessoa(s) do cadastro sem batida neste dia — marque se foi folga, folga abonada, falta ou atestado'
+          + (faltaMarcar ? ' (' + faltaMarcar + ' sem marcar)' : ' (todas marcadas)')));
+        if (faltaMarcar) det.open = true;
+        if (st.marcaErro) det.appendChild(el('div', 'grh-f-msg grh-erro', 'Não foi possível ler as marcas agora.'));
+        const ul = el('ul', 'grh-marcas'); d.semBatida.forEach((p) => ul.appendChild(itemMarca(p))); det.appendChild(ul);
         ui.sem.appendChild(det);
       }
       const notas = d.avisos.slice();
       notas.push('Ainda não aparece nesta tela: hora extra, jornada a menor, falta confirmada e atraso de dias passados (dependem de jornada contratada e escala neste sistema).');
       notas.forEach((a) => ui.avisos.appendChild(el('div', 'grh-aviso', a)));
+    }
+
+    // ---------- marca do dia de quem não bateu: folga, folga abonada, falta, atestado ----------
+    function itemMarca(p) {
+      const li = el('li', 'grh-m-item'); li.appendChild(el('span', 'grh-m-nome', p.nome + ' · ' + p.unidade));
+      const atual = st.marcas[p.id];
+      if (atual) li.appendChild(el('span', 'grh-f-quem', ' — ' + (MARCAS.find((m) => m[0] === atual.tipo) || [0, atual.tipo])[1] + ' (' + quem(atual.autor_email) + ')'));
+      if (!deps.marcaGravar || st.marcaErro) return li;
+      const box = el('span', 'grh-m-btns');
+      MARCAS.forEach(([tipo, rot]) => {
+        const on = atual && atual.tipo === tipo;
+        const b = el('button', 'grh-btn grh-m-btn' + (on ? ' grh-on' : ''), rot); b.type = 'button'; b.disabled = !!st.marcando[p.id];
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.addEventListener('click', () => salvarMarca(p, on ? null : tipo));
+        box.appendChild(b);
+      });
+      li.appendChild(box);
+      if (st.msgMarca[p.id]) li.appendChild(el('div', 'grh-f-msg' + (st.msgMarca[p.id].erro ? ' grh-erro' : ''), st.msgMarca[p.id].txt));
+      return li;
+    }
+    async function salvarMarca(p, tipo) {
+      const dia = st.dia, loja = st.loja;
+      st.marcando[p.id] = true; st.msgMarca[p.id] = null; desenhar();
+      try {
+        const r = await deps.marcaGravar({ dia, pessoa_id: p.id, unidade: loja, tipo });
+        if (st.dia !== dia || st.loja !== loja) return;
+        if (tipo) st.marcas[p.id] = { tipo, autor_email: (r && r.autor_email) || deps.sessaoId() }; else delete st.marcas[p.id];
+        st.msgMarca[p.id] = { erro: false, txt: tipo ? 'Marcado.' : 'Marca retirada.' };
+      } catch (e) {
+        const c = classeDoErro(e);
+        st.msgMarca[p.id] = { erro: true, txt: c === 'semacesso' ? 'Seu acesso não permite marcar no ponto.' : c === 'sessao' ? 'Sessão vencida. Entre de novo e marque outra vez.' : 'Não salvou. Tente de novo.' };
+        if (c === 'sessao' && deps.sessaoVencida) deps.sessaoVencida();
+      } finally { st.marcando[p.id] = false; if (st.ativo) desenhar(); }
     }
 
     // ---------- "o que foi feito": anotação por pessoa e dia ----------
@@ -191,7 +230,8 @@
       if (!vivo()) return;
       const atual = deps.lojaAtual();
       if (!info || !Array.isArray(info.lojas) || typeof atual !== 'string' || !info.lojas.includes(atual)) { st.loja = null; return falha('semloja'); }
-      st.loja = atual; const dia = st.dia; st.feitos = {}; st.feitoErro = false; st.rascunho = {}; st.msgFeito = {}; desenhar();
+      st.loja = atual; const dia = st.dia; st.feitos = {}; st.feitoErro = false; st.rascunho = {}; st.msgFeito = {}; st.marcas = {}; st.marcaErro = false; st.msgMarca = {}; desenhar();
+      const pMarcas = deps.marcaListar ? deps.marcaListar({ dia, unidade: atual, signal: ac ? ac.signal : undefined }).then((v) => ({ v }), (e) => ({ e })) : Promise.resolve({ v: [] });
       let resp;
       const pFeitos = deps.feitoListar ? deps.feitoListar({ dia, unidade: atual, signal: ac ? ac.signal : undefined }).then((v) => ({ v }), (e) => ({ e })) : Promise.resolve({ v: [] });
       try { resp = await deps.leituraDireta({ dia, unidade: atual, signal: ac ? ac.signal : undefined }); }
@@ -203,6 +243,10 @@
       if (!vivo() || st.dia !== dia || deps.lojaAtual() !== atual) return;
       if (fr.e || !Array.isArray(fr.v)) st.feitoErro = true;
       else fr.v.forEach((f) => { if (f && f.pessoa_id != null && typeof f.texto === 'string') (st.feitos[f.pessoa_id] = st.feitos[f.pessoa_id] || []).push(f); });
+      const mr = await pMarcas;
+      if (!vivo() || st.dia !== dia || deps.lojaAtual() !== atual) return;
+      if (mr.e || !Array.isArray(mr.v)) st.marcaErro = true;
+      else mr.v.forEach((m) => { if (m && m.pessoa_id != null && MARCAS.some((x) => x[0] === m.tipo)) st.marcas[m.pessoa_id] = m; });
       st.dados = r; st.fase = 'ok'; desenhar();
     }
     const recomecar = () => carregar();
@@ -248,6 +292,22 @@
         if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
         return await r.json();
       },
+      // marcas do dia (folga, folga abonada, falta, atestado) de quem não bateu
+      marcaListar: async ({ dia, unidade, signal }) => {
+        const s = rmbSessao(); if (!s || !s.access_token) throw Object.assign(new Error('401'), { status: 401 });
+        const r = await fetch(SUPABASE_URL + '/rest/v1/ponto_marca?select=pessoa_id,tipo,autor_email,em&dia=eq.' + encodeURIComponent(dia) + '&unidade=eq.' + encodeURIComponent(unidade),
+          { method: 'GET', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + s.access_token }, signal });
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+        return await r.json();
+      },
+      marcaGravar: async ({ dia, pessoa_id, unidade, tipo }) => {
+        const s = rmbSessao(); if (!s || !s.access_token) throw Object.assign(new Error('401'), { status: 401 });
+        const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/ponto_marca_gravar', { method: 'POST',
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_dia: dia, p_pessoa_id: pessoa_id, p_unidade: unidade, p_tipo: tipo }) });
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+        return await r.json();
+      },
       sessaoVencida: () => { if (typeof exigirLogin === 'function') exigirLogin('Sua sessão venceu. Entre de novo.'); },
       // mesmo dia operacional do Ponto ao Vivo: antes das 07:00 (Brasília) ainda é ontem
       diaOperacional: () => {
@@ -272,5 +332,5 @@
   let inst = null;
   function entrarPesGestaoRh() { if (!inst) inst = criar(depsPadrao()); return inst.entrar(); }
 
-  return { criar, entrarPesGestaoRh, KPIS, MSG, textoRefeicao, classeDoErro };
+  return { criar, entrarPesGestaoRh, KPIS, MSG, MARCAS, textoRefeicao, classeDoErro };
 });
