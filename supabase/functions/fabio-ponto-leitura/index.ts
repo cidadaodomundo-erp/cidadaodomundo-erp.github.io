@@ -28,6 +28,10 @@ const obterVinculos = async () => lerPrivado(async (tx) =>
 const obterJornadas = async () => lerPrivado(async (tx) =>
   await tx`select unidade, nome, entrada::text as entrada, saida::text as saida, conferido_em::text as conferido_em from fabio_ponto.jornada`);
 
+// (4) ponto do dia que o robô do escritório grava (o Flash recusa o IP da nuvem); só leitura
+const obterPontoGravado = async (empresa, dia) => lerPrivado(async (tx) =>
+  await tx`select payload, lido_em::text as lido_em from public.rh_flash_ponto_dia where empresa = ${empresa} and data = ${dia}::date`);
+
 const limitador = criarLimitador({ max: 12, janelaMs: 60000 });   // por auth user.id; memória limitada; nada de resposta guardada
 
 Deno.serve(async (req) => {
@@ -42,7 +46,7 @@ Deno.serve(async (req) => {
     metodo: req.method, authorization: req.headers.get("authorization"), origem, origens,
     query: { dia: u.searchParams.get("dia"), unidade: u.searchParams.get("unidade") },
     env: { supabaseUrl: Deno.env.get("SUPABASE_URL"), anonKey: Deno.env.get("SUPABASE_ANON_KEY") },
-    fetchImpl: fetch, agora: Date.now, cache, limitador, obterChaveFlash, obterVinculos, obterJornadas,
+    fetchImpl: fetch, agora: Date.now, cache, limitador, obterChaveFlash, obterVinculos, obterJornadas, obterPontoGravado,
   });
   return new Response(JSON.stringify(r.corpo), { status: r.status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
 });

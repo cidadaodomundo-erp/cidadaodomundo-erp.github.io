@@ -6,6 +6,7 @@ Leitura separada do Ponto ao Vivo (só leitura). `leitura.mjs` = regra pura (tes
 `GET /functions/v1/fabio-ponto-leitura?dia=YYYY-MM-DD&unidade=AGUA VERDE|SÃO BRAZ|AHU|REDE`, `Authorization: Bearer <JWT da pessoa>`.
 Resposta 200: `{fonte, dia, unidade, unidades, consultadoEm, lidoEm, pessoas, batidas, batidasAnterior, anterior:{pedido,ok}, refeicoes:{disponivel,porPessoa,identificados}, refeicoesAnterior, avisos}`.
 Erros: só `{erro:codigo}` (401, 403, 400, 405, 502). Falha do Flash = 502; a tela NÃO cai para `rh_flash_batida`.
+O Flash só aceita IPs cadastrados (a nuvem é recusada com 403). Por isso a leitura vem de `rh_flash_ponto_dia`, que o robô do escritório grava (resposta do Flash sem mudança, por empresa e dia); `lido_em` diz quando foi lido.
 
 ## Pré-requisitos (feitos pelo Codex, não por este código)
 - Segredo `vault.decrypted_secrets` name = `fabio_ponto_flash_api` (chave BUSINESS do Flash).

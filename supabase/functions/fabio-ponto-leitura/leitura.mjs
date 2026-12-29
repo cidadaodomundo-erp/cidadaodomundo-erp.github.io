@@ -485,6 +485,14 @@ async function executar(c) {
   if (invalidas) avisos.push(invalidas + ' cadastro(s) com dados inválidos não foram enviados.');
 
   const lerEmpresa = (un, d) => c.cache.obter(EMPRESAS[un] + '|' + d, async () => {
+    // o Flash só responde a IPs cadastrados (o servidor da nuvem é recusado): lê o ponto que o robô do escritório grava no ERP
+    if (typeof c.obterPontoGravado === 'function') {
+      let g; try { g = await c.obterPontoGravado(EMPRESAS[un], d); } catch (e) { throw new ErroLeitura('flash_indisponivel', 502); }
+      const linhas = Array.isArray(g) ? g : [];
+      const r = converterDia({ data: linhas.map((x) => (ehObj(x) ? x.payload : null)) }, d);
+      const ts = linhas.map((x) => (ehObj(x) ? Date.parse(x.lido_em) : NaN)).filter((n) => Number.isFinite(n));
+      return { funcionarios: r.funcionarios, descartes: r.descartes, lidoEm: new Date(ts.length ? Math.max(...ts) : agora()).toISOString() };
+    }
     let chave; try { chave = await c.obterChaveFlash(); } catch (e) { chave = null; }
     if (typeof chave !== 'string' || !chave) throw new ErroLeitura('config_indisponivel', 502);
     const r = await lerFlashDia(base, EMPRESAS[un], d, chave);
